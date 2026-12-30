@@ -299,13 +299,15 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
     }
 }
 
-/// The face LNReader draws where a list would be, its words and what to do about it.
+/// The face LNReader draws where a list would be, or none for "", its words and what to do about it.
 pub fn empty_view<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, face: str, words: str, actions: [(str, str, Msg)]) {
     let ink = l.t.p.outline
     v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(16.0) }) { mut v =>
-        l.centered(mut v, "face", face, Type { size: 40.0, face: BOLD }, ink)
-        v.decorative()
-        v.spacer("gap", .Fill, .Fixed(16.0))
+        if face != "" {
+            l.centered(mut v, "face", face, Type { size: 40.0, face: BOLD }, ink)
+            v.decorative()
+            v.spacer("gap", .Fill, .Fixed(16.0))
+        }
         l.centered(mut v, "words", words, PLAIN, ink)
         if actions.len() > 0 {
             v.spacer("gap 2", .Fill, .Fixed(20.0))
