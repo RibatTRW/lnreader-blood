@@ -3901,6 +3901,52 @@
       "afterClear": []
     }
   },
+  "PLG-45": {
+    "inputs": {
+      "pluginId": "scanlator_demo",
+      "novelPath": "novels/sample",
+      "sourceNovel": {
+        "path": "novels/sample",
+        "name": "Sample Novel",
+        "chapters": [
+          {
+            "name": "Ch 1",
+            "path": "c1",
+            "scanlator": ["Group A", "Group B"]
+          },
+          {
+            "name": "Ch 2",
+            "path": "c2",
+            "scanlator": "Solo"
+          },
+          {
+            "name": "Ch 3",
+            "path": "c3"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "path": "novels/sample",
+      "name": "Sample Novel",
+      "chapters": [
+        {
+          "name": "Ch 1",
+          "path": "c1",
+          "scanlator": "Group A, Group B"
+        },
+        {
+          "name": "Ch 2",
+          "path": "c2",
+          "scanlator": "Solo"
+        },
+        {
+          "name": "Ch 3",
+          "path": "c3"
+        }
+      ]
+    }
+  },
   "PLG-44": {
     "inputs": {
       "cases": [

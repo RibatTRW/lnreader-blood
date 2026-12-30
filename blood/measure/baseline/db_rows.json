@@ -495,6 +495,59 @@
       }
     ]
   },
+  "LIB-17": {
+    "inputs": {
+      "fixture_db": "lnreader.db",
+      "included_only": "adventure",
+      "excluded_only": "adventure",
+      "combined": {
+        "included": ["adventure"],
+        "excluded": ["drama"]
+      }
+    },
+    "expected": {
+      "genre_list": [
+        {
+          "name": "adventure",
+          "label": "Adventure"
+        },
+        {
+          "name": "drama",
+          "label": "Drama"
+        },
+        {
+          "name": "fantasy",
+          "label": "Fantasy"
+        },
+        {
+          "name": "mystery",
+          "label": "Mystery"
+        },
+        {
+          "name": "scifi",
+          "label": "Sci-Fi"
+        },
+        {
+          "name": "sliceoflife",
+          "label": "Slice of Life"
+        }
+      ],
+      "included_only": [1, 5],
+      "excluded_only": [2, 3, 4],
+      "combined": [1, 5]
+    }
+  },
+  "DL-10": {
+    "inputs": {
+      "pluginId": "synthetic-fixture",
+      "novelId": 4,
+      "chapterId": 33
+    },
+    "expected": {
+      "isDownloadedBefore": 1,
+      "isDownloadedAfter": 1
+    }
+  },
   "BG-56": {
     "inputs": {
       "novelId": 1,

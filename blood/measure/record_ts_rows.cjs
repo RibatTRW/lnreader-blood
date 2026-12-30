@@ -1422,6 +1422,38 @@ async function addExtraRows() {
     Date.now = origNow;
   }
 
+  // PLG-45: fetchNovel joins array scanlator values into comma-separated string
+  const plg45SourceNovel = {
+    path: 'novels/sample',
+    name: 'Sample Novel',
+    chapters: [
+      { name: 'Ch 1', path: 'c1', scanlator: ['Group A', 'Group B'] },
+      { name: 'Ch 2', path: 'c2', scanlator: 'Solo' },
+      { name: 'Ch 3', path: 'c3' },
+    ],
+  };
+  const plg45Mod = loadTsModule('src/services/plugin/fetch.ts', {
+    cache: new Map(),
+    pluginsMap: {
+      scanlator_demo: {
+        id: 'scanlator_demo',
+        site: 'https://demo.invalid/',
+        parseNovel: async () => ({
+          ...plg45SourceNovel,
+          chapters: plg45SourceNovel.chapters.map(c => ({ ...c })),
+        }),
+      },
+    },
+  });
+  results['PLG-45'] = {
+    inputs: {
+      pluginId: 'scanlator_demo',
+      novelPath: 'novels/sample',
+      sourceNovel: plg45SourceNovel,
+    },
+    expected: await plg45Mod.fetchNovel('scanlator_demo', 'novels/sample'),
+  };
+
   // PLG-44: resolveUrl
   const pluginFetchMod = loadTsModule('src/services/plugin/fetch.ts', {
     cache: new Map(),

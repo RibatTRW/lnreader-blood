@@ -54,6 +54,11 @@ import {
   getTopNovelsByTimeSpentFromDb,
 } from '@database/queries/StatsQueries';
 import { setNovelFetchInterval } from '@services/updates/novelSchedule';
+import {
+  buildLibraryGenres,
+  filterNovelsByGenres,
+} from '@screens/library/utils/genres';
+import { deleteChapter } from '@database/queries/ChapterQueries';
 
 /**
  * Execute LNReader's REAL database query modules against the synthetic fixture DB
@@ -451,7 +456,90 @@ test('record LNReader DB query baseline rows from fixture DB', async () => {
       },
     };
 
-    // 11. BG-56: setNovelFetchInterval on scratch copy (pins interval & recomputes nextUpdate)
+    // 11. LIB-17: filterNovelsByGenres + buildLibraryGenres on real library novels
+    const lib17GenreList = buildLibraryGenres(allLib);
+    const lib17FilterInput =
+      lib17GenreList.length >= 2
+        ? {
+            included: [lib17GenreList[0].name],
+            excluded: [lib17GenreList[1].name],
+          }
+        : { included: [], excluded: [] };
+    const lib17Included =
+      lib17GenreList.length >= 1
+        ? filterNovelsByGenres(allLib, {
+            included: [lib17GenreList[0].name],
+          }).map(n => n.id)
+        : [];
+    const lib17Excluded =
+      lib17GenreList.length >= 1
+        ? filterNovelsByGenres(allLib, {
+            excluded: [lib17GenreList[0].name],
+          }).map(n => n.id)
+        : [];
+    const lib17Combined = filterNovelsByGenres(allLib, lib17FilterInput).map(
+      n => n.id,
+    );
+    (out as any)['LIB-17'] = {
+      inputs: {
+        fixture_db: 'lnreader.db',
+        included_only: lib17GenreList[0]?.name ?? null,
+        excluded_only: lib17GenreList[0]?.name ?? null,
+        combined: lib17FilterInput,
+      },
+      expected: {
+        genre_list: lib17GenreList,
+        included_only: lib17Included,
+        excluded_only: lib17Excluded,
+        combined: lib17Combined,
+      },
+    };
+
+    // 12. DL-10: deleteChapter on a local novel leaves DB row untouched (isDownloaded stays true)
+    const dl10Db = openFixtureDb(fixtureDb);
+    try {
+      const localNovel = dl10Db.sqlite.executeSync(
+        'SELECT id, pluginId FROM Novel WHERE isLocal = 1 LIMIT 1',
+      ).rows?.[0];
+      if (!localNovel) {
+        throw new Error('Expected a local novel in fixture DB for DL-10');
+      }
+      const chBefore = dl10Db.sqlite.executeSync(
+        'SELECT id, isDownloaded FROM Chapter WHERE novelId = ? LIMIT 1',
+        [localNovel.id],
+      ).rows?.[0];
+      if (!chBefore) {
+        throw new Error('Expected a chapter on local novel for DL-10');
+      }
+      dl10Db.sqlite.executeSync(
+        'UPDATE Chapter SET isDownloaded = 1 WHERE id = ?',
+        [chBefore.id],
+      );
+      await deleteChapter(
+        String(localNovel.pluginId),
+        Number(localNovel.id),
+        Number(chBefore.id),
+      );
+      const chAfter = dl10Db.sqlite.executeSync(
+        'SELECT id, isDownloaded FROM Chapter WHERE id = ?',
+        [chBefore.id],
+      ).rows?.[0];
+      (out as any)['DL-10'] = {
+        inputs: {
+          pluginId: localNovel.pluginId,
+          novelId: localNovel.id,
+          chapterId: chBefore.id,
+        },
+        expected: {
+          isDownloadedBefore: 1,
+          isDownloadedAfter: chAfter?.isDownloaded ?? null,
+        },
+      };
+    } finally {
+      dl10Db.cleanup();
+    }
+
+    // 13. BG-56: setNovelFetchInterval on scratch copy (pins interval & recomputes nextUpdate)
     const schedDb = openFixtureDb(fixtureDb);
     try {
       const fixedNow = new Date('2026-03-15T12:00:00.000Z');
