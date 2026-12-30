@@ -1,0 +1,106 @@
+/// The library's genres, gathered into the person's groups for the statistics.
+namespace settings.genres
+
+/// A group and the genres in it, as LNReader keeps them under `GENRE_TAXONOMY`.
+@derive(std.Json, Eq, Show)
+pub struct Group { pub parent: str, pub children: Vec<str> }
+
+/// LNReader's own groups, until the person changes one.
+pub fn defaults() -> Vec<Group> {
+    [
+        Group { parent: "Fantasy", children: ["High Fantasy", "Urban Fantasy", "Modern Fantasy", "Portal Fantasy / Isekai"] },
+        Group { parent: "Lead", children: ["Female Lead", "Strong Lead", "Anti-Hero Lead", "Non-Human Lead", "Villainous Lead", "Male Lead"] },
+        Group { parent: "Romance", children: ["Lesbian Romance", "Romance Subplot"] },
+    ]
+}
+
+/// A genre with the novels that have it.
+@derive(Eq, Show)
+pub struct Leaf { pub name: str, pub novels: Vec<i64> }
+
+/// A group, or a genre in none. `count` is of novels that name it; `novels` also holds those of its genres.
+@derive(Eq, Show)
+pub struct Branch { pub name: str, pub count: u64, pub novels: Vec<i64>, pub children: Vec<Leaf> = [] }
+
+const UNKNOWN: str = "Unknown"
+
+/// What spellings of one genre share: "sci-fi", "sci fi" and "SCIFI" are all "Scifi".
+/// A name without Latin letters or digits becomes "", as in LNReader.
+pub fn key(genre: str) -> str {
+    let said = std.text.trim_matches(genre, data.SPACE)
+    if said.is_empty() { return UNKNOWN }
+    let out: Vec<u8> = []
+    for b in std.bytes.of_str(said.lower()) {
+        if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') { out.push(if out.len() == 0 && b >= 'a' { b - 32 } else { b }) }
+    }
+    out.to_str() ?? ""
+}
+
+/// One key's novels, and how often each spelling was seen, in the order they came.
+priv struct Seen { key: str, novels: Vec<i64> = [], spellings: Vec<(str, u64)> = [] }
+
+fn place(mut all: Vec<Seen>, mut at: Map<str, u64>, key: str) -> u64 {
+    if at.lookup(key) is .Some(i) { return i }
+    let i = all.len()
+    all.push(Seen { key: key.clone() })
+    at.insert(key.clone(), i)
+    i
+}
+
+fn add(mut novels: Vec<i64>, id: i64) { if !novels.contains(id) { novels.push(id) } }
+
+/// The spelling seen most, or the first of those.
+fn Seen.name(s: Seen) -> str {
+    let best = s.key.clone()
+    let most: u64 = 0
+    for (name, n) in s.spellings { if n > most { best = name.clone(); most = n } }
+    best
+}
+
+/// `novels` are IDs with their genres as the source wrote them, in order.
+pub fn tree(novels: [(i64, Option<str>)], groups: [Group]) -> Vec<Branch> {
+    let all: Vec<Seen> = []
+    let at = Map.new<str, u64>()
+    for (id, genres) in novels {
+        let said = genres ?? ""
+        if std.text.trim_matches(said, data.SPACE).is_empty() {
+            let i = place(mut all, mut at, UNKNOWN)
+            add(mut all[i].novels, id)
+            continue
+        }
+        for part in said.split(",") {
+            let i = place(mut all, mut at, key(part))
+            add(mut all[i].novels, id)
+            let name = std.text.trim_matches(part, data.SPACE)
+            if name.is_empty() { continue }
+            let known = false
+            for j in 0..all[i].spellings.len() { if all[i].spellings[j].0 == name { all[i].spellings[j].1 += 1; known = true } }
+            if !known { all[i].spellings.push((name, 1)) }
+        }
+    }
+    let used: Vec<bool> = Vec.filled<bool>(all.len(), false)
+    let out: Vec<Branch> = []
+    for g in groups {
+        let parent = at.lookup(key(g.parent))
+        let within: Vec<i64> = []
+        let count: u64 = 0
+        if parent is .Some(i) { within = all[i].novels.clone(); count = within.len() }
+        let children: Vec<Leaf> = []
+        for name in g.children {
+            if at.lookup(key(name)) is .Some(i) {
+                used[i] = true
+                for id in all[i].novels { add(mut within, id) }
+                children.push(Leaf { name: name.clone(), novels: all[i].novels.clone() })
+            }
+        }
+        if within.len() == 0 { continue }
+        if parent is .Some(i) { used[i] = true }
+        children.sort_by(|a, b| b.novels.len().cmp(a.novels.len()))
+        out.push(Branch { name: g.parent.clone(), count, novels: move within, children: move children })
+    }
+    for i in 0..all.len() {
+        if !used[i] { out.push(Branch { name: all[i].name(), count: all[i].novels.len(), novels: all[i].novels.clone() }) }
+    }
+    out.sort_by(|a, b| b.novels.len().cmp(a.novels.len()))
+    out
+}

@@ -1,0 +1,35 @@
+namespace settings.genres
+
+/// One line for each branch: name, how many name it, the novels, then its genres.
+fn told(all: [Branch]) -> str {
+    let lines: Vec<str> = []
+    for b in all {
+        let line = "${b.name} ${b.count} ${b.novels}"
+        for c in b.children { line.push(" > ${c.name} ${c.novels}") }
+        lines.push(line)
+    }
+    std.text.join(lines, "\n")
+}
+
+/// The inputs of STAT-05 and STAT-09 in `measure/baseline/rows.jsonl`.
+fn recorded() -> Vec<(i64, Option<str>)> {
+    [(1, .Some("Action, Sci-Fi, Cyberpunk")), (2, .Some("action, scifi, Fantasy")), (3, .Some("Romance, Slice of Life")), (4, .Some("")), (5, .Some("UniqueCustom, Unique-Custom"))]
+}
+
+/// Source: STAT-05 and STAT-09, with what LNReader 40443a6c answered.
+test "genres gather into LNReader's groups" {
+    assert told(tree(recorded(), defaults())) == "Action 2 [1, 2]\nSci-Fi 2 [1, 2]\nFantasy 1 [2]\nRomance 1 [3]\nCyberpunk 1 [1]\nSlice of Life 1 [3]\nUnknown 1 [4]\nUniqueCustom 1 [5]"
+}
+
+/// Source: STAT-09.
+test "genres gather into the person's own groups" {
+    let own = [Group { parent: "Speculative", children: ["Sci-Fi", "Cyberpunk", "Fantasy"] }, Group { parent: "Drama", children: ["Romance"] }]
+    assert told(tree(recorded(), own)) == "Speculative 0 [1, 2] > Sci-Fi [1, 2] > Cyberpunk [1] > Fantasy [2]\nAction 2 [1, 2]\nDrama 0 [3] > Romance [3]\nSlice of Life 1 [3]\nUnknown 1 [4]\nUniqueCustom 1 [5]"
+}
+
+/// Source: LNReader's own `GenreStatsScreen/__tests__/utils.test.ts`.
+test "a genre shows its commonest spelling, and the first on a tie" {
+    assert told(tree([(1, .Some("sci-fi")), (2, .Some("Sci-Fi")), (3, .Some("Sci-Fi")), (4, .Some("SCIFI"))], [])) == "Sci-Fi 4 [1, 2, 3, 4]"
+    assert told(tree([(1, .Some("ACTION")), (2, .Some("Action"))], [])) == "ACTION 2 [1, 2]"
+    assert told(tree([(1, .None), (2, .Some("玄幻"))], [])) == "Unknown 1 [1]\n玄幻 1 [2]"
+}
