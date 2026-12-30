@@ -24,7 +24,6 @@ from diff_utils import diff_json, diff_png
 from plugin_replay import compare_plugin_archive_with_dir, compare_synthetic_plugin
 from record_baseline import load_settings_defaults, record_fixture_queries, record_i18n_strings
 from sqllog_replay import (
-    KNOWN_REPLAY_DIFF_REASONS,
     compare_sqllog,
     load_sqllog_entries,
     replay_reference_sqlite,
@@ -276,7 +275,7 @@ def run_parity(
                     print(f"FAIL [sqllog_13217]: missing --sql-target file {sql_target_jsonl}")
                 else:
                     sql_target = _load_jsonl(sql_target_jsonl)
-                    matched, sql_diffs = compare_sqllog(
+                    exact, masked, sql_diffs = compare_sqllog(
                         entries,
                         sql_target,
                         max_diffs=max_diffs,
@@ -284,12 +283,12 @@ def run_parity(
                     )
                     if sql_diffs:
                         failures += 1
-                        _print_diffs("sqllog_13217", sql_diffs)
+                        _print_diffs(f"sqllog_13217 (exact={exact} masked={masked} total={len(entries)})", sql_diffs)
                     else:
-                        print(f"PASS [sqllog_13217]: {matched}/{len(entries)} matched (strict).")
+                        print(f"PASS [sqllog_13217]: exact={exact} masked={masked} total={len(entries)}.")
             else:
                 sql_ref = replay_reference_sqlite(entries)
-                matched, sql_diffs = compare_sqllog(
+                exact, masked, sql_diffs = compare_sqllog(
                     entries,
                     sql_ref,
                     max_diffs=max_diffs,
@@ -297,14 +296,9 @@ def run_parity(
                 )
                 if sql_diffs:
                     failures += 1
-                    _print_diffs(f"sqllog_13217 ({matched}/{len(entries)} matched)", sql_diffs)
+                    _print_diffs(f"sqllog_13217 (exact={exact} masked={masked} total={len(entries)})", sql_diffs)
                 else:
-                    note = (
-                        f" (with {len(KNOWN_REPLAY_DIFF_REASONS)} named wall-clock/type indices excused)"
-                        if allow_known_sql_diffs
-                        else ""
-                    )
-                    print(f"PASS [sqllog_13217]: {matched}/{len(entries)} matched{note}.")
+                    print(f"PASS [sqllog_13217]: exact={exact} masked={masked} total={len(entries)}.")
 
     if failures:
         print(f"PARITY RESULT: FAILED ({failures} failing section(s)).")

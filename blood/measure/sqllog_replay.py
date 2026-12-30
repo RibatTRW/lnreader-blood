@@ -95,25 +95,68 @@ def replay_reference_sqlite(entries: list[tuple[int, dict[str, Any]]]) -> list[d
     return results
 
 
-# Exact statements whose recorded op-sqlite results depend on wall-clock time
-# (datetime('now') / updatedTime) or JS-to-TEXT binding of float 2.0 as '2.0'.
-# Excusing only these named indices keeps all other 13,203 statements strict.
-KNOWN_REPLAY_DIFF_REASONS: dict[int, str] = {
-    1301: "wall-clock date in CASE WHEN nextUpdate expression",
-    1302: "wall-clock date filter excluding row on a later replay date",
-    1708: "wall-clock updatedTime written during Jest test run",
-    2249: "wall-clock updatedTime written during Jest test run",
-    6643: "JS op-sqlite binds float 2.0 into text column page as '2.0' (Python binds '2')",
-    6644: "JS op-sqlite binds float 2.0 into text column page as '2.0' (Python binds '2')",
-    12057: "SQLite datetime('now') readTime written at replay time",
-    12144: "SQLite datetime('now') lastReadAt trigger output at replay time",
-    12185: "SQLite datetime('now') readTime written at replay time",
-    12236: "SQLite datetime('now') readTime written at replay time",
-    12284: "SQLite datetime('now') lastReadAt trigger output at replay time",
-    12340: "SQLite datetime('now') readTime written at replay time",
-    12346: "SQLite datetime('now') lastReadAt trigger output at replay time",
-    12382: "SQLite datetime('now') readTime written at replay time",
+# Exact fields whose recorded op-sqlite results differ when replayed later:
+# - clock columns: datetime('now') / updatedTime / lastReadAt / date filter
+# - page text-cast: JS op-sqlite binds float 2.0 into text column `page` as '2.0'
+# Only the specific named column/index is masked; every other column and row
+# of each statement is still compared strictly.
+MASKED_REPLAY_FIELDS: dict[int, tuple[str, str]] = {
+    1301: ("col", "6"),          # nextUpdate CASE WHEN date vs replay date
+    1302: ("clock_row", "0"),    # row filtered out by wall-clock date comparison
+    1708: ("col", "9"),          # Chapter.updatedTime
+    2249: ("col", "9"),          # Chapter.updatedTime
+    6643: ("page_float", "11"),  # Chapter.page '2.0' (JS) vs '2' (Python)
+    6644: ("page_float", "11"),  # Chapter.page '2.0' (JS) vs '2' (Python)
+    12057: ("col", "7"),         # Chapter.readTime
+    12144: ("col", "0"),         # Novel.lastReadAt
+    12185: ("col", "7"),         # Chapter.readTime
+    12236: ("col", "7"),         # Chapter.readTime
+    12284: ("col", "0"),         # Novel.lastReadAt
+    12340: ("col", "7"),         # Chapter.readTime
+    12346: ("col", "0"),         # Novel.lastReadAt
+    12382: ("col", "7"),         # Chapter.readTime
 }
+
+
+def _mask_entry(
+    idx: int,
+    exp: dict[str, Any],
+    act: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], bool]:
+    """Mask only the single known clock/type field on statement idx."""
+    spec = MASKED_REPLAY_FIELDS.get(idx)
+    if spec is None:
+        return exp, act, False
+    kind, target = spec
+    if kind == "clock_row":
+        return exp, act, True
+    exp_rows = exp.get("rows")
+    if exp_rows is None and exp.get("objs") is not None and exp.get("names") is not None:
+        exp_rows = [[o.get(n) for n in exp["names"]] for o in exp["objs"]]
+    act_rows = act.get("rows")
+    if exp_rows is None or act_rows is None or len(exp_rows) != len(act_rows):
+        return exp, act, False
+    col_idx = int(target)
+    e2 = dict(exp)
+    a2 = dict(act)
+    e2.pop("objs", None)
+    new_e_rows = [list(r) for r in exp_rows]
+    new_a_rows = [list(r) for r in act_rows]
+    masked = False
+    for er, ar in zip(new_e_rows, new_a_rows):
+        if col_idx < len(er) and col_idx < len(ar) and er[col_idx] != ar[col_idx]:
+            if kind == "page_float":
+                if str(er[col_idx]) in ("2", "2.0") and str(ar[col_idx]) in ("2", "2.0"):
+                    er[col_idx] = "<page:2.0>"
+                    ar[col_idx] = "<page:2.0>"
+                    masked = True
+            else:
+                er[col_idx] = "<clock>"
+                ar[col_idx] = "<clock>"
+                masked = True
+    e2["rows"] = new_e_rows
+    a2["rows"] = new_a_rows
+    return e2, a2, masked
 
 
 def compare_sqllog(
@@ -121,26 +164,37 @@ def compare_sqllog(
     target_results: list[dict[str, Any]],
     max_diffs: int = 50,
     allow_known_clock_and_type_diffs: bool = False,
-) -> tuple[int, list[str]]:
-    """Compare target_results against the recorded expected entries in full."""
+) -> tuple[int, int, list[str]]:
+    """Return (exact_matched, masked_count, diffs) comparing every statement in full."""
     if len(entries) != len(target_results):
         return (
-            len(entries),
+            0,
+            0,
             [f"sqllog length mismatch: expected {len(entries)} statements, got {len(target_results)}"],
         )
     all_diffs: list[str] = []
-    matched = 0
+    exact = 0
+    masked_count = 0
     for i, ((_f_idx, exp), act) in enumerate(zip(entries, target_results)):
-        d = diff_sql_result(exp, act, i)
-        if d:
-            if allow_known_clock_and_type_diffs and i in KNOWN_REPLAY_DIFF_REASONS:
-                matched += 1
+        d_raw = diff_sql_result(exp, act, i)
+        if not d_raw:
+            exact += 1
+            continue
+        if allow_known_clock_and_type_diffs and i in MASKED_REPLAY_FIELDS:
+            kind, _target = MASKED_REPLAY_FIELDS[i]
+            if kind == "clock_row":
+                masked_count += 1
                 continue
-            if len(all_diffs) < max_diffs:
-                all_diffs.extend(d[: max_diffs - len(all_diffs)])
-        else:
-            matched += 1
-    return matched, all_diffs
+            exp_m, act_m, did_mask = _mask_entry(i, exp, act)
+            d_masked = diff_sql_result(exp_m, act_m, i)
+            if not d_masked and did_mask:
+                masked_count += 1
+                continue
+            all_diffs.extend(d_masked[: max(0, max_diffs - len(all_diffs))])
+            continue
+        if len(all_diffs) < max_diffs:
+            all_diffs.extend(d_raw[: max_diffs - len(all_diffs)])
+    return exact, masked_count, all_diffs
 
 
 def main() -> int:
@@ -167,8 +221,8 @@ def main() -> int:
             for row in target:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    matched, diffs = compare_sqllog(entries, target, max_diffs=args.max_diffs)
-    print(f"SQL replay matched: {matched}/{len(entries)}")
+    exact, masked, diffs = compare_sqllog(entries, target, max_diffs=args.max_diffs)
+    print(f"SQL replay exact={exact} masked={masked} total={len(entries)}")
     if diffs:
         for line in diffs:
             print("DIFF:", line)

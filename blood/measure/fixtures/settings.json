@@ -1,7 +1,4 @@
 {
-  "THEME_MODE": "system",
-  "AMOLED_BLACK": false,
-  "APP_LOCALE": "",
   "APP_SETTINGS": {
     "incognitoMode": false,
     "disableHapticFeedback": false,

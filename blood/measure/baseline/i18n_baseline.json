@@ -1,457 +1,527 @@
 {
   "af_ZA": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "ar_SA": {
-    "strings": {
-      "browse": "تصفح",
-      "common.cancel": "إلغاء",
-      "common.ok": "حسنآ",
-      "common.save": "حفظ",
-      "history": "السجل",
-      "library": "المكتبة",
-      "more": "المزيد",
-      "updates": "التحديثات"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "ديس كورد",
+      "aboutScreen.github": "Arabic",
+      "aboutScreen.helpTranslate": "المساعدة في الترجَمة",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "آلإصدار",
+      "aboutScreen.website": "الموقع",
+      "aboutScreen.whatsNew": "ما الجديد",
+      "advancedSettings": "متقدم",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "تم حذف الروايات المخزنة مؤقتًا",
+      "advancedSettingsScreen.chapterInsertFailed": "فشل إدراج الفصل"
+    }
   },
   "as_IN": {
-    "strings": {
-      "browse": "ব্ৰাউজ কৰক",
-      "common.cancel": "বাতিল",
-      "common.ok": "হ’ব",
-      "common.save": "সংৰক্ষণ",
-      "history": "ইতিহাস",
-      "library": "পুথিভঁৰাল",
-      "more": "অধিক",
-      "updates": "আপডেট"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "ca_ES": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "cs_CZ": {
-    "strings": {
-      "browse": "Procházet",
-      "common.cancel": "Zrušit",
-      "common.ok": "Ok",
-      "common.save": "Uložit",
-      "history": "Historie",
-      "library": "Knihovna",
-      "more": "Více",
-      "updates": "Aktualizace"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "da_DK": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "de_DE": {
-    "strings": {
-      "browse": "Durchsuchen",
-      "common.cancel": "Abbrechen",
-      "common.ok": "Ok",
-      "common.save": "Sichern",
-      "history": "Verlauf",
-      "library": "Bibliothek",
-      "more": "Mehr",
-      "updates": "Neu"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Hilf beim Übersetzen",
+      "aboutScreen.plugins": "German",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Webseite",
+      "aboutScreen.whatsNew": "Was neu ist",
+      "advancedSettings": "Erweitert",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "German",
+      "advancedSettingsScreen.chapterInsertFailed": "German"
+    }
   },
   "el_GR": {
-    "strings": {
-      "browse": "Περιήγηση",
-      "common.cancel": "Ακύρωση",
-      "common.ok": "Οκ",
-      "common.save": "Αποθήκευση",
-      "history": "Ιστορικό",
-      "library": "Βιβλιοθήκη",
-      "more": "More",
-      "updates": "Ενημερώσεις"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "en": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 44
+    "key_count": 927,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "es_ES": {
-    "strings": {
-      "browse": "Navegar",
-      "common.cancel": "Cancelar",
-      "common.ok": "Ok",
-      "common.save": "Guardar",
-      "history": "Historial",
-      "library": "Biblioteca",
-      "more": "Más",
-      "updates": "Actualizaciones"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Ayuda a traducir",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Versión",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "Novedades",
+      "advancedSettings": "Avanzado",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Novelas en caché eliminadas",
+      "advancedSettingsScreen.chapterInsertFailed": "inserción de capítulo fallida"
+    }
   },
   "fi_FI": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "fr_FR": {
-    "strings": {
-      "browse": "Parcourir",
-      "common.cancel": "Annuler",
-      "common.ok": "Ok",
-      "common.save": "Sauvegarder",
-      "history": "Historique",
-      "library": "Bibliothèque",
-      "more": "Suite",
-      "updates": "Mises à jour"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Aidez à traduire",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Site web",
+      "aboutScreen.whatsNew": "Quoi de neuf",
+      "advancedSettings": "Avancé",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Romans en cache supprimés",
+      "advancedSettingsScreen.chapterInsertFailed": "Insertion de chapitre échoué"
+    }
   },
   "he_IL": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "דיסקורד",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "עזור לתרגם",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "גרסה",
+      "aboutScreen.website": "אתר",
+      "aboutScreen.whatsNew": "מה חדש",
+      "advancedSettings": "הגדרות מתקדמות",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "רומנים שמורים במטמון נמחקו",
+      "advancedSettingsScreen.chapterInsertFailed": "הוספת הפרק נכשלה"
+    }
   },
   "hi_IN": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "hu_HU": {
-    "strings": {
-      "browse": "Böngészés",
-      "common.cancel": "Mégse",
-      "common.ok": "OK",
-      "common.save": "Mentés",
-      "history": "Előzmények",
-      "library": "Könyvtár",
-      "more": "Több",
-      "updates": "Frissítések"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "id_ID": {
-    "strings": {
-      "browse": "Telusur",
-      "common.cancel": "Batal",
-      "common.ok": "YA",
-      "common.save": "Simpan",
-      "history": "Sejarah",
-      "library": "Koleksi",
-      "more": "Lainnya",
-      "updates": "Pembaruan"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Bantu menerjemahkan",
+      "aboutScreen.plugins": "Plugin",
+      "aboutScreen.version": "Versi",
+      "aboutScreen.website": "Situs web",
+      "aboutScreen.whatsNew": "Fitur baru",
+      "advancedSettings": "Lanjutan",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Novel cache dihapus",
+      "advancedSettingsScreen.chapterInsertFailed": "Gagal menyisipkan bab"
+    }
   },
   "it_IT": {
-    "strings": {
-      "browse": "Esplora",
-      "common.cancel": "Annulla",
-      "common.ok": "Ok",
-      "common.save": "Salva",
-      "history": "Cronologia",
-      "library": "Libreria",
-      "more": "Altro",
-      "updates": "Novità"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Aiutaci a Tradurre",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Versione",
+      "aboutScreen.website": "Sito Web",
+      "aboutScreen.whatsNew": "Novità",
+      "advancedSettings": "Avanzate",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Romanzi in cache eliminati",
+      "advancedSettingsScreen.chapterInsertFailed": "Inserimento capitolo non riuscito"
+    }
   },
   "ja_JP": {
-    "strings": {
-      "browse": "閲覧",
-      "common.cancel": "キャンセル",
-      "common.ok": "わかりました",
-      "common.save": "保存",
-      "history": "履歴",
-      "library": "ライブラリ",
-      "more": "その他",
-      "updates": "更新"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "翻訳に協力",
+      "aboutScreen.plugins": "プラグイン",
+      "aboutScreen.version": "バージョン",
+      "aboutScreen.website": "ウェブサイト",
+      "aboutScreen.whatsNew": "新機能",
+      "advancedSettings": "詳細設定",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "キャッシュ済みの作品を削除しました",
+      "advancedSettingsScreen.chapterInsertFailed": "章を登録できませんでした"
+    }
   },
   "ko_KR": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "디스코드",
+      "aboutScreen.github": "깃허브",
+      "aboutScreen.helpTranslate": "번역에 도움을 주세요.",
+      "aboutScreen.plugins": "플러그인",
+      "aboutScreen.version": "버전 정보",
+      "aboutScreen.website": "웹사이트",
+      "aboutScreen.whatsNew": "새로운 소식",
+      "advancedSettings": "고급 설정",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "nl_NL": {
-    "strings": {
-      "browse": "Bladeren",
-      "common.cancel": "Annuleren",
-      "common.ok": "Oké",
-      "common.save": "Opslaan",
-      "history": "Geschiedenis",
-      "library": "Bibliotheek",
-      "more": "Meer",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "no_NO": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "or_IN": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "ଠିକ୍ ଅଛି",
-      "common.save": "ସଞ୍ଚୟ କରିବା",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "pl_PL": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Pomóż przetłumaczyć",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Wersja",
+      "aboutScreen.website": "Strona",
+      "aboutScreen.whatsNew": "Nowości",
+      "advancedSettings": "Zaawansowane",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "pt_BR": {
-    "strings": {
-      "browse": "Navegar",
-      "common.cancel": "Cancelar",
-      "common.ok": "Confirmar",
-      "common.save": "Salvar",
-      "history": "Histórico",
-      "library": "Biblioteca",
-      "more": "Mais",
-      "updates": "Atualizações"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Ajude a traduzir",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Versão",
+      "aboutScreen.website": "Site",
+      "aboutScreen.whatsNew": "Novidades",
+      "advancedSettings": "Avancado",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cache de novels deletado",
+      "advancedSettingsScreen.chapterInsertFailed": "falha ao inserir capítulo"
+    }
   },
   "pt_PT": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "ro_RO": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "ru_RU": {
-    "strings": {
-      "browse": "Обзор",
-      "common.cancel": "Отменить",
-      "common.ok": "Ок",
-      "common.save": "Сохранить",
-      "history": "История",
-      "library": "Библиотека",
-      "more": "Ещё",
-      "updates": "Обновления"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Помощь в переводе",
+      "aboutScreen.plugins": "Плагины",
+      "aboutScreen.version": "Версия",
+      "aboutScreen.website": "Веб-сайт",
+      "aboutScreen.whatsNew": "Что нового",
+      "advancedSettings": "Дополнительно",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Кэшированные новеллы удалены",
+      "advancedSettingsScreen.chapterInsertFailed": "не удалось вставить главу"
+    }
   },
   "sq_AL": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "sr_SP": {
-    "strings": {
-      "browse": "Browse",
-      "common.cancel": "Cancel",
-      "common.ok": "Ok",
-      "common.save": "Save",
-      "history": "History",
-      "library": "Library",
-      "more": "More",
-      "updates": "Updates"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   },
   "sv_SE": {
-    "strings": {
-      "browse": "Bläddra",
-      "common.cancel": "Avbryt",
-      "common.ok": "Ok",
-      "common.save": "Spara",
-      "history": "Historik",
-      "library": "Bibliotek",
-      "more": "Mer",
-      "updates": "Uppdateringar"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Hjälp till att översätta",
+      "aboutScreen.plugins": "Tillägg",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Hemsida",
+      "aboutScreen.whatsNew": "Vad är nytt",
+      "advancedSettings": "Avancerat",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cachade böcker borttagna",
+      "advancedSettingsScreen.chapterInsertFailed": "kapitlet kunde inte sättas in"
+    }
   },
   "tr_TR": {
-    "strings": {
-      "browse": "Göz at",
-      "common.cancel": "İptal",
-      "common.ok": "Tamam",
-      "common.save": "Kaydet",
-      "history": "Geçmiş",
-      "library": "Kitaplık",
-      "more": "Daha fazla",
-      "updates": "Güncellemeler"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Çevirmeye Yardım Et",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Versiyon",
+      "aboutScreen.website": "Web Sitesi",
+      "aboutScreen.whatsNew": "Yenilikler",
+      "advancedSettings": "Gelişmiş",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Önbellekteki romanlar silindi",
+      "advancedSettingsScreen.chapterInsertFailed": "bölüm yüklenirken hata"
+    }
   },
   "uk_UA": {
-    "strings": {
-      "browse": "Огляд",
-      "common.cancel": "Скасувати",
-      "common.ok": "Ок",
-      "common.save": "Зберегти",
-      "history": "Історія",
-      "library": "Бібліотека",
-      "more": "Більше",
-      "updates": "Оновлення"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Долучитися до перекладу",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Версія",
+      "aboutScreen.website": "Вебсайт",
+      "aboutScreen.whatsNew": "Останні оновлення",
+      "advancedSettings": "Розширені налаштування",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Кеш новел очищено",
+      "advancedSettingsScreen.chapterInsertFailed": "не вдалося додати розділ"
+    }
   },
   "vi_VN": {
-    "strings": {
-      "browse": "Tìm kiếm",
-      "common.cancel": "Hủy",
-      "common.ok": "Ok",
-      "common.save": "Lưu",
-      "history": "Lịch sử",
-      "library": "Thư viện",
-      "more": "Khác",
-      "updates": "Cập nhật"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Giúp chúng tôi dịch ứng dụng",
+      "aboutScreen.plugins": "Plugin",
+      "aboutScreen.version": "Phiên bản",
+      "aboutScreen.website": "Trang web",
+      "aboutScreen.whatsNew": "Có gì mới",
+      "advancedSettings": "Nâng cao",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Đã xoá các truyện được lưu tạm thời",
+      "advancedSettingsScreen.chapterInsertFailed": "lỗi khi thêm chương"
+    }
   },
   "zh_CN": {
-    "strings": {
-      "browse": "浏览",
-      "common.cancel": "取消",
-      "common.ok": "确定",
-      "common.save": "保存",
-      "history": "历史",
-      "library": "书库",
-      "more": "更多",
-      "updates": "更新"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "协助翻译",
+      "aboutScreen.plugins": "插件",
+      "aboutScreen.version": "版本",
+      "aboutScreen.website": "网站",
+      "aboutScreen.whatsNew": "新增内容",
+      "advancedSettings": "高级",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "缓存的小说已删除",
+      "advancedSettingsScreen.chapterInsertFailed": "章节插入失败"
+    }
   },
   "zh_TW": {
-    "strings": {
-      "browse": "浏览",
-      "common.cancel": "取消",
-      "common.ok": "确定",
-      "common.save": "保存",
-      "history": "历史",
-      "library": "书库",
-      "more": "更多",
-      "updates": "更新"
-    },
-    "top_level_keys": 43
+    "key_count": 853,
+    "sample_keys": {
+      "aboutScreen.discord": "Discord",
+      "aboutScreen.github": "GitHub",
+      "aboutScreen.helpTranslate": "Help translate",
+      "aboutScreen.plugins": "Plugins",
+      "aboutScreen.version": "Version",
+      "aboutScreen.website": "Website",
+      "aboutScreen.whatsNew": "What's new",
+      "advancedSettings": "Advanced",
+      "advancedSettingsScreen.cachedNovelsDeletedToast": "Cached novels deleted",
+      "advancedSettingsScreen.chapterInsertFailed": "chapter insert failed"
+    }
   }
 }

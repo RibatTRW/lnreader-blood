@@ -82,31 +82,10 @@
       "sort": 5
     }
   ],
-  "empty_default_category_check": [
-    {
-      "id": 1,
-      "name": "Default",
-      "novel_count": 0
-    },
-    {
-      "id": 2,
-      "name": "Local",
-      "novel_count": 1
-    },
+  "filter_downloaded_exclude": [
     {
       "id": 3,
-      "name": "Reading Now",
-      "novel_count": 2
-    },
-    {
-      "id": 4,
-      "name": "Multilingual",
-      "novel_count": 4
-    },
-    {
-      "id": 5,
-      "name": "Long Runs",
-      "novel_count": 1
+      "name": "港町の小さな時計店"
     }
   ],
   "filter_downloaded_include": [
@@ -119,8 +98,22 @@
       "name": "山间晨雾记"
     },
     {
-      "id": 3,
-      "name": "港町の小さな時計店"
+      "id": 4,
+      "name": "별빛 아래 도서관"
+    },
+    {
+      "id": 5,
+      "name": "The Synthetic 5000-Chapter Chronicle"
+    }
+  ],
+  "filter_unread_exclude": [
+    {
+      "id": 1,
+      "name": "حكاية الفانوس البعيد؟"
+    },
+    {
+      "id": 2,
+      "name": "山间晨雾记"
     },
     {
       "id": 4,
@@ -172,7 +165,7 @@
     },
     {
       "author": "架空作家",
-      "chaptersDownloaded": 3,
+      "chaptersDownloaded": 0,
       "chaptersUnread": 10,
       "fetchInterval": 12,
       "id": 3,
@@ -509,6 +502,28 @@
     {
       "id": 4,
       "name": "별빛 아래 도서관"
+    }
+  ],
+  "visible_category_tabs": [
+    {
+      "id": 2,
+      "name": "Local",
+      "novel_count": 1
+    },
+    {
+      "id": 3,
+      "name": "Reading Now",
+      "novel_count": 2
+    },
+    {
+      "id": 4,
+      "name": "Multilingual",
+      "novel_count": 4
+    },
+    {
+      "id": 5,
+      "name": "Long Runs",
+      "novel_count": 1
     }
   ]
 }

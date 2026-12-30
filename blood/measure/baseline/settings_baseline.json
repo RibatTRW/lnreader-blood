@@ -1,6 +1,4 @@
 {
-  "AMOLED_BLACK": false,
-  "APP_LOCALE": "",
   "APP_SETTINGS": {
     "appLockDelayMs": 0,
     "appLockEnabled": false,
@@ -95,6 +93,5 @@
     "showNumberOfNovels": false,
     "showUnreadBadges": true,
     "sortOrder": "id DESC"
-  },
-  "THEME_MODE": "system"
+  }
 }

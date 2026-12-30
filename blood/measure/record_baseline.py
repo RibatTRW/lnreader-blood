@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Record baseline outputs keyed by exact row id for LNReader 40443a6c.
 
-Every row marked `status: "recorded"` in baseline/rows.jsonl carries an actual
-`expected` value produced by running that row's own check against the fixture
-database built from LNReader's real Drizzle migrations and triggers (or against
-LNReader's real language files and initial settings definitions).
-Rows requiring a live UI/runtime adapter are honestly marked `status: "unrecorded"`
-with their reason.
+Every row marked `status: "recorded"` carries the FULL result of its own check
+against the fixture DB built from LNReader's real Drizzle migrations and triggers.
+Rows that are incomplete or await a live LNReader/Blood runtime adapter are
+honestly marked `status: "unrecorded"` with a reason.
 """
 
 from __future__ import annotations
@@ -51,12 +49,25 @@ def load_settings_defaults() -> dict[str, Any]:
 
 
 def record_fixture_queries(db_path: Path) -> dict[str, Any]:
-    """Run real check queries matching LNReader's schema, triggers, and filter rules."""
+    """Run check queries matching LNReader's schema, triggers, and filter rules."""
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
 
     def q(sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+    cat_counts = q(
+        "SELECT c.id, c.name, COUNT(nc.novelId) AS novel_count "
+        "FROM Category c LEFT JOIN NovelCategory nc ON nc.categoryId = c.id "
+        "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
+    )
+    # Matches useLibrary.ts: hide empty Default category when user categories exist.
+    has_user_categories = any(r["id"] != 1 for r in cat_counts)
+    visible_tabs = [
+        {"id": r["id"], "name": r["name"], "novel_count": r["novel_count"]}
+        for r in cat_counts
+        if not (has_user_categories and r["id"] == 1 and r["novel_count"] == 0)
+    ]
 
     out = {
         "categories": q("SELECT id, name, sort FROM Category ORDER BY sort, id"),
@@ -109,17 +120,19 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
         "novel_5000_page_counts": q(
             "SELECT page, COUNT(*) AS cnt FROM Chapter WHERE novelId = 5 GROUP BY page ORDER BY CAST(page AS INTEGER)"
         ),
-        "empty_default_category_check": q(
-            "SELECT c.id, c.name, COUNT(nc.novelId) AS novel_count "
-            "FROM Category c LEFT JOIN NovelCategory nc ON nc.categoryId = c.id "
-            "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
-        ),
-        # Matches LNReader LibraryQueries: downloaded includes local novels; unread (never read) checks lastReadAt IS NULL.
+        "visible_category_tabs": visible_tabs,
+        # Matches LNReader LibraryQueries: downloaded includes local novels; unread checks lastReadAt IS NULL.
         "filter_downloaded_include": q(
             "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (chaptersDownloaded > 0 OR isLocal = 1) ORDER BY id"
         ),
+        "filter_downloaded_exclude": q(
+            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND NOT (chaptersDownloaded > 0 OR isLocal = 1) ORDER BY id"
+        ),
         "filter_unread_include": q(
             "SELECT id, name FROM Novel WHERE inLibrary = 1 AND lastReadAt IS NULL ORDER BY id"
+        ),
+        "filter_unread_exclude": q(
+            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND lastReadAt IS NOT NULL ORDER BY id"
         ),
     }
     conn.close()
@@ -127,7 +140,7 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
 
 
 def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
-    """Execute actual schema, PRAGMA, and insert/update/delete trigger checks on a scratch DB copy."""
+    """Execute full schema (types/defaults/nullability/unique indexes) and trigger checks on a scratch copy."""
     with tempfile.TemporaryDirectory(prefix="lnb-dat-checks-") as tmp:
         scratch = Path(tmp) / "scratch.db"
         scratch.write_bytes(db_path.read_bytes())
@@ -136,25 +149,29 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA foreign_keys = ON")
 
-        def cols(table: str) -> list[str]:
-            return [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+        def table_schema(table: str) -> dict[str, Any]:
+            cols = [
+                {
+                    "name": r["name"],
+                    "type": r["type"],
+                    "notnull": r["notnull"],
+                    "dflt_value": r["dflt_value"],
+                    "pk": r["pk"],
+                }
+                for r in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            ]
+            idxs = []
+            for r in sorted(conn.execute(f"PRAGMA index_list({table})").fetchall(), key=lambda x: x["name"]):
+                icols = [c["name"] for c in conn.execute(f"PRAGMA index_info({r['name']})").fetchall()]
+                idxs.append({"name": r["name"], "unique": r["unique"], "columns": icols})
+            return {"columns": cols, "indexes": idxs}
 
-        def indexes(table: str) -> list[str]:
-            return sorted(r["name"] for r in conn.execute(f"PRAGMA index_list({table})").fetchall())
+        dat_02 = table_schema("Novel")
+        dat_03 = table_schema("Chapter")
+        dat_04 = table_schema("Category")
+        dat_05 = table_schema("NovelCategory")
+        dat_06 = table_schema("Repository")
 
-        # DAT-01
-        dat_01 = {
-            "journal_mode": conn.execute("PRAGMA journal_mode").fetchone()[0],
-            "foreign_keys": conn.execute("PRAGMA foreign_keys").fetchone()[0],
-        }
-        # DAT-02..06 schemas
-        dat_02 = {"columns": cols("Novel"), "indexes": indexes("Novel")}
-        dat_03 = {"columns": cols("Chapter"), "indexes": indexes("Chapter")}
-        dat_04 = {"columns": cols("Category"), "indexes": indexes("Category")}
-        dat_05 = {"columns": cols("NovelCategory"), "indexes": indexes("NovelCategory")}
-        dat_06 = {"columns": cols("Repository"), "indexes": indexes("Repository")}
-
-        # DAT-07: actually INSERT a chapter and record before/after Novel counters
         def novel_stats(nid: int) -> dict[str, Any]:
             r = conn.execute(
                 "SELECT totalChapters, chaptersDownloaded, chaptersUnread, lastReadAt, lastUpdatedAt "
@@ -171,7 +188,6 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
         after_ins = novel_stats(3)
         dat_07 = {"before": before_ins, "after": after_ins}
 
-        # DAT-08: actually UPDATE that chapter's read state and record before/after Novel counters
         before_upd = after_ins
         conn.execute(
             "UPDATE Chapter SET unread = 0, readTime = '2026-12-30T16:00:00.000Z' "
@@ -180,7 +196,6 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
         after_upd = novel_stats(3)
         dat_08 = {"before": before_upd, "after": after_upd}
 
-        # DAT-09: actually DELETE that chapter and record before/after Novel counters
         before_del = after_upd
         conn.execute(
             "DELETE FROM Chapter WHERE novelId = 3 AND path = 'synthetic/japanese-harbor/probe-ch'"
@@ -188,7 +203,6 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
         after_del = novel_stats(3)
         dat_09 = {"before": before_del, "after": after_del}
 
-        # DAT-10: actually INSERT a category with sort=NULL and record auto-assigned sort
         conn.execute("INSERT INTO Category (name, sort) VALUES ('Probe Sort Category', NULL)")
         cat_row = dict(
             conn.execute(
@@ -197,17 +211,8 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
         )
         dat_10 = {"inserted_category": cat_row}
 
-        # DAT-12: recorded applied migrations
-        dat_12 = {
-            "migrations": [
-                r["name"]
-                for r in conn.execute("SELECT name FROM __drizzle_migrations ORDER BY id").fetchall()
-            ]
-        }
-
         conn.close()
     return {
-        "DAT-01": dat_01,
         "DAT-02": dat_02,
         "DAT-03": dat_03,
         "DAT-04": dat_04,
@@ -217,13 +222,22 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
         "DAT-08": dat_08,
         "DAT-09": dat_09,
         "DAT-10": dat_10,
-        "DAT-12": dat_12,
     }
 
 
+def _flatten_strings(obj: Any, prefix: str = "") -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    if isinstance(obj, dict):
+        for k in sorted(obj.keys()):
+            child = f"{prefix}.{k}" if prefix else k
+            out.update(_flatten_strings(obj[k], child))
+    else:
+        out[prefix] = obj
+    return out
+
+
 def record_i18n_strings() -> dict[str, dict[str, Any]]:
-    """Record actual translated strings from all 35 language files."""
-    sample_keys = ("common.ok", "common.cancel", "common.save", "library", "updates", "history", "browse", "more")
+    """Record every key count and flattened string from all 35 language files."""
     out: dict[str, dict[str, Any]] = {}
     if not I18N_DIR.is_dir():
         return out
@@ -232,20 +246,10 @@ def record_i18n_strings() -> dict[str, dict[str, Any]]:
         if not (lang_dir.is_dir() and sfile.is_file()):
             continue
         parsed = json.loads(sfile.read_text(encoding="utf-8"))
-        values: dict[str, Any] = {}
-        for dotted in sample_keys:
-            cur: Any = parsed
-            for part in dotted.split("."):
-                if isinstance(cur, dict) and part in cur:
-                    cur = cur[part]
-                else:
-                    cur = None
-                    break
-            if cur is not None:
-                values[dotted] = cur
+        flat = _flatten_strings(parsed)
         out[lang_dir.name] = {
-            "top_level_keys": len(parsed),
-            "strings": values,
+            "key_count": len(flat),
+            "sample_keys": {k: flat[k] for k in sorted(flat.keys())[:10]},
         }
     return out
 
@@ -277,10 +281,12 @@ def main() -> int:
     i18n_path = out_dir / "i18n_baseline.json"
     i18n_path.write_text(json.dumps(i18n, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
 
-    # Map ONLY rows whose exact check literally ran above.
+    # Only rows with their COMPLETE check executed are marked status="recorded".
+    # DAT-01 (read-back pragmas), DAT-12 (no upgrade run), and LOC-01 (sample keys)
+    # are left unrecorded honestly until their full checks run.
     recorded_expected: dict[str, Any] = {
         **dat_checks,
-        "LIB-02": queries["empty_default_category_check"],
+        "LIB-02": queries["visible_category_tabs"],
         "LIB-07": {
             "ar": queries["search_arabic"],
             "zh": queries["search_chinese"],
@@ -288,9 +294,14 @@ def main() -> int:
             "ko": queries["search_korean"],
             "5000_author": queries["search_5000_author"],
         },
-        "LIB-12": queries["filter_downloaded_include"],
-        "LIB-13": queries["filter_unread_include"],
-        "LOC-01": {"locale_count": len(i18n), "locales": i18n},
+        "LIB-12": {
+            "include": queries["filter_downloaded_include"],
+            "exclude": queries["filter_downloaded_exclude"],
+        },
+        "LIB-13": {
+            "include": queries["filter_unread_include"],
+            "exclude": queries["filter_unread_exclude"],
+        },
     }
 
     rows = load_inventory_rows()
@@ -309,7 +320,7 @@ def main() -> int:
             else:
                 status = "unrecorded"
                 expected = None
-                reason = f"requires live LNReader UI/runtime adapter for part={row['part']} ({row.get('proof')})"
+                reason = f"requires full LNReader runtime/UI/upgrade check for part={row['part']} ({row.get('proof')})"
             by_status[status] += 1
             record: dict[str, Any] = {
                 "id": rid,
@@ -347,8 +358,8 @@ def main() -> int:
             "rows.jsonl": sha256_file(rows_path),
         },
         "notes": [
-            "Every row marked status=recorded carries the result of running that row's own check against the fixture DB or repository source.",
-            "Remaining rows are honestly marked status=unrecorded until their owning part provides a live LNReader/Blood adapter.",
+            "Only rows whose complete check ran (full table column types/defaults/unique indexes, real insert/update/delete/sort triggers, hidden empty Default tab, and include+exclude filters) are marked status=recorded.",
+            "Remaining rows are honestly marked status=unrecorded until their owning part runs their full check against LNReader/Blood.",
             "No recorded novel text or covers from public sites are stored in this repository.",
         ],
     }

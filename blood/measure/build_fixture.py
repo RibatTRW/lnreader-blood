@@ -325,10 +325,11 @@ def build_fixture(out_dir: Path, write_all_html: bool = False) -> dict:
             year = 2025 + ((i - 1) // 336)
             rel_time = f"{year:04d}-{month:02d}-{day:02d}T10:00:00.000Z"
             upd_time = f"{year:04d}-{month:02d}-{day:02d}T12:00:00.000Z" if i % 3 == 0 else None
-            # Novel 4 (local Korean) has 0 downloaded chapters so downloaded filter distinguishes it.
-            # Novel 2 (Chinese) has all chapters read so unread (never read) filter distinguishes it.
+            # Novel 3 (non-local Japanese) has 0 downloaded chapters so downloaded filter excludes it.
+            # Novel 4 (local Korean) has 0 downloaded chapters too, verifying isLocal=1 counts as downloaded.
+            # Novel 2 (Chinese) has all chapters read so unread (never read) filter excludes it.
             # Novel 3 (Japanese) has 0 read chapters so lastReadAt stays NULL.
-            is_downloaded = 0 if nid == 4 else (1 if (i <= 3 or (count == 5000 and i in (100, 2500, 5000))) else 0)
+            is_downloaded = 0 if nid in (3, 4) else (1 if (i <= 3 or (count == 5000 and i in (100, 2500, 5000))) else 0)
             bookmark = 1 if (i == 2 or (count == 5000 and i == 2500)) else 0
             page = str(((i - 1) // 500) + 1) if count == 5000 else "1"
             progress = 42 if (i == 6 and nid != 3) else None
