@@ -31,7 +31,7 @@ The app needs Android 9 or newer and a 64-bit ARM processor. LNReader supports A
 
 ## Check
 
-Build once first: the build fetches the packages and SQLite that these need, and writes the texts of all languages to `parts/words/strings.blood`.
+Build once first: the build fetches the packages, SQLite and QuickJS that these need, and writes the texts of all languages to `parts/words/strings.blood`.
 
 ```bash
 blood/build.sh preview
