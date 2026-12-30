@@ -48,6 +48,13 @@ if ! grep -q '"3.51.3"' parts/data/vendor/sqlite3.h 2>/dev/null; then
   unzip -qjo out/sqlite.zip '*/sqlite3.c' '*/sqlite3.h' -d parts/data/vendor
 fi
 
+if ! (cd parts/plugins/vendor 2>/dev/null && echo "$QUICKJS_SHA256  quickjs-amalgam.c" | sha256sum -c --status 2>/dev/null); then
+  mkdir -p parts/plugins/vendor
+  curl -fsSL --retry 3 -o out/quickjs.zip "https://github.com/quickjs-ng/quickjs/releases/download/$QUICKJS_ZIP"
+  echo "$QUICKJS_ZIP_SHA256  out/quickjs.zip" | sha256sum -c --quiet || stop "the QuickJS download is not the pinned one"
+  unzip -qjo out/quickjs.zip quickjs-amalgam.c quickjs.h -d parts/plugins/vendor
+fi
+
 # LNReader's language files change with every update from Crowdin, so their tables are never kept.
 python3 -I parts/words/tools/import_strings.py
 
