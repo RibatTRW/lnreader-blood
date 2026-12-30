@@ -31,7 +31,6 @@
     "useFabForContinueReading": false,
     "useLibraryFAB": false
   },
-  "APP_THEME_ID": 100,
   "BROWSE_SETTINGS": {
     "globalSearchConcurrency": 3,
     "showAniList": true,

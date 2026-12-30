@@ -11,10 +11,12 @@ Reads schema, migration names, and triggers directly from the repository:
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import re
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,8 +26,16 @@ MEASURE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = MEASURE_DIR.parents[1]
 DRIZZLE_DIR = REPO_ROOT / "drizzle"
 TRIGGERS_TS = REPO_ROOT / "src" / "database" / "queryStrings" / "triggers.ts"
-DB_TS = REPO_ROOT / "src" / "database" / "db.ts"
 FIXTURE_PAGES_DIR = MEASURE_DIR / "fixture_pages"
+
+
+def _folder_timestamp_ms(name: str) -> int:
+    """Derive created_at epoch ms from a Drizzle migration folder's 14-digit UTC timestamp."""
+    m = re.match(r"^(\d{14})_", name)
+    if not m:
+        raise ValueError(f"migration folder missing 14-digit timestamp prefix: {name}")
+    ts = time.strptime(m.group(1), "%Y%m%d%H%M%S")
+    return calendar.timegm(ts) * 1000
 
 
 def load_drizzle_migrations() -> list[tuple[str, int, str]]:
@@ -35,22 +45,12 @@ def load_drizzle_migrations() -> list[tuple[str, int, str]]:
     if not names:
         raise RuntimeError(f"could not parse migration names from {DRIZZLE_DIR / 'migrations.js'}")
 
-    # Read known created_at constants from src/database/db.ts when present.
-    db_ts = DB_TS.read_text(encoding="utf-8")
-    known_ts: dict[str, int] = {}
-    for m in re.finditer(
-        r"const\s+(\w+)_MIGRATION_NAME\s*=\s*'([^']+)';\s*const\s+\1_MIGRATION_CREATED_AT\s*=\s*(\d+);",
-        db_ts,
-    ):
-        known_ts[m.group(2)] = int(m.group(3))
-
     result: list[tuple[str, int, str]] = []
-    for idx, name in enumerate(names):
+    for name in names:
         sql_path = DRIZZLE_DIR / name / "migration.sql"
         if not sql_path.is_file():
             raise FileNotFoundError(f"missing migration SQL: {sql_path}")
-        ts = known_ts.get(name, 1766417172000 + idx * 1000)
-        result.append((name, ts, sql_path.read_text(encoding="utf-8")))
+        result.append((name, _folder_timestamp_ms(name), sql_path.read_text(encoding="utf-8")))
     return result
 
 
@@ -316,30 +316,32 @@ def build_fixture(out_dir: Path, write_all_html: bool = False) -> dict:
         )
 
         rows = []
+        read_updates = []
         count = novel["chapter_count"]
+        nid = novel["id"]
         for i in range(1, count + 1):
             day = ((i - 1) % 28) + 1
             month = (((i - 1) // 28) % 12) + 1
             year = 2025 + ((i - 1) // 336)
             rel_time = f"{year:04d}-{month:02d}-{day:02d}T10:00:00.000Z"
             upd_time = f"{year:04d}-{month:02d}-{day:02d}T12:00:00.000Z" if i % 3 == 0 else None
-            unread = 0 if i <= min(5, count // 3) else 1
-            read_time = f"{year:04d}-{month:02d}-{day:02d}T18:30:00.000Z" if unread == 0 else None
-            is_downloaded = 1 if (i <= 3 or (count == 5000 and i in (100, 2500, 5000))) else 0
+            # Novel 4 (local Korean) has 0 downloaded chapters so downloaded filter distinguishes it.
+            # Novel 2 (Chinese) has all chapters read so unread (never read) filter distinguishes it.
+            # Novel 3 (Japanese) has 0 read chapters so lastReadAt stays NULL.
+            is_downloaded = 0 if nid == 4 else (1 if (i <= 3 or (count == 5000 and i in (100, 2500, 5000))) else 0)
             bookmark = 1 if (i == 2 or (count == 5000 and i == 2500)) else 0
             page = str(((i - 1) // 500) + 1) if count == 5000 else "1"
-            progress = 100 if unread == 0 else (42 if i == 6 else None)
+            progress = 42 if (i == 6 and nid != 3) else None
             scanlator = "FixtureTL" if i % 2 == 0 else None
-            time_spent = 180 if unread == 0 else 0
             rows.append(
                 (
-                    novel["id"],
+                    nid,
                     f"{novel['path']}/ch-{i}",
                     f"{novel['chapter_prefix']} {i}",
                     rel_time,
                     bookmark,
-                    unread,
-                    read_time,
+                    1,  # inserted unread; UPDATE below sets read state so trigger fills lastReadAt
+                    None,
                     is_downloaded,
                     upd_time,
                     float(i),
@@ -347,9 +349,13 @@ def build_fixture(out_dir: Path, write_all_html: bool = False) -> dict:
                     i - 1,
                     progress,
                     scanlator,
-                    time_spent,
+                    0,
                 )
             )
+            should_mark_read = (nid == 2) or (nid in (1, 4, 5, 6) and i <= min(5, count // 3))
+            if should_mark_read:
+                read_time = f"{year:04d}-{month:02d}-{day:02d}T18:30:00.000Z"
+                read_updates.append((0, read_time, 100, 180, nid, f"{novel['path']}/ch-{i}"))
         conn.executemany(
             """INSERT INTO Chapter
                (novelId, path, name, releaseTime, bookmark, unread, readTime,
@@ -358,6 +364,13 @@ def build_fixture(out_dir: Path, write_all_html: bool = False) -> dict:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             rows,
         )
+        if read_updates:
+            conn.executemany(
+                """UPDATE Chapter
+                   SET unread = ?, readTime = ?, progress = ?, timeSpent = ?
+                   WHERE novelId = ? AND path = ?""",
+                read_updates,
+            )
 
         novel_ch_dir = chapters_dir / str(novel["id"])
         novel_ch_dir.mkdir(parents=True, exist_ok=True)

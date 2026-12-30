@@ -3,6 +3,7 @@
     {
       "id": 1,
       "inLibrary": 1,
+      "lastReadAt": "2025-01-04T18:30:00.000Z",
       "name": "حكاية الفانوس البعيد؟",
       "path": "synthetic/arabic-lantern",
       "pluginId": "synthetic-fixture",
@@ -11,6 +12,7 @@
     {
       "id": 2,
       "inLibrary": 1,
+      "lastReadAt": "2025-01-10T18:30:00.000Z",
       "name": "山间晨雾记",
       "path": "synthetic/chinese-mountain",
       "pluginId": "synthetic-fixture",
@@ -19,6 +21,7 @@
     {
       "id": 3,
       "inLibrary": 1,
+      "lastReadAt": null,
       "name": "港町の小さな時計店",
       "path": "synthetic/japanese-harbor",
       "pluginId": "synthetic-fixture",
@@ -27,6 +30,7 @@
     {
       "id": 4,
       "inLibrary": 1,
+      "lastReadAt": "2025-01-02T18:30:00.000Z",
       "name": "별빛 아래 도서관",
       "path": "synthetic/korean-library",
       "pluginId": "synthetic-fixture",
@@ -35,6 +39,7 @@
     {
       "id": 5,
       "inLibrary": 1,
+      "lastReadAt": "2025-01-05T18:30:00.000Z",
       "name": "The Synthetic 5000-Chapter Chronicle",
       "path": "synthetic/chronicle-5000",
       "pluginId": "synthetic-fixture",
@@ -43,6 +48,7 @@
     {
       "id": 6,
       "inLibrary": 0,
+      "lastReadAt": "2025-01-01T18:30:00.000Z",
       "name": "Unlisted Browse Entry",
       "path": "synthetic/not-in-library",
       "pluginId": "synthetic-fixture",
@@ -127,24 +133,8 @@
   ],
   "filter_unread_include": [
     {
-      "id": 1,
-      "name": "حكاية الفانوس البعيد؟"
-    },
-    {
-      "id": 2,
-      "name": "山间晨雾记"
-    },
-    {
       "id": 3,
       "name": "港町の小さな時計店"
-    },
-    {
-      "id": 4,
-      "name": "별빛 아래 도서관"
-    },
-    {
-      "id": 5,
-      "name": "The Synthetic 5000-Chapter Chronicle"
     }
   ],
   "library_novels": [
@@ -156,6 +146,7 @@
       "id": 1,
       "inLibrary": 1,
       "isLocal": 0,
+      "lastReadAt": "2025-01-04T18:30:00.000Z",
       "name": "حكاية الفانوس البعيد؟",
       "nextUpdate": "2026-12-31T00:00:00.000Z",
       "path": "synthetic/arabic-lantern",
@@ -166,11 +157,12 @@
     {
       "author": "示例作者甲",
       "chaptersDownloaded": 3,
-      "chaptersUnread": 7,
+      "chaptersUnread": 0,
       "fetchInterval": 0,
       "id": 2,
       "inLibrary": 1,
       "isLocal": 0,
+      "lastReadAt": "2025-01-10T18:30:00.000Z",
       "name": "山间晨雾记",
       "nextUpdate": null,
       "path": "synthetic/chinese-mountain",
@@ -181,11 +173,12 @@
     {
       "author": "架空作家",
       "chaptersDownloaded": 3,
-      "chaptersUnread": 7,
+      "chaptersUnread": 10,
       "fetchInterval": 12,
       "id": 3,
       "inLibrary": 1,
       "isLocal": 0,
+      "lastReadAt": null,
       "name": "港町の小さな時計店",
       "nextUpdate": "2026-12-30T12:00:00.000Z",
       "path": "synthetic/japanese-harbor",
@@ -195,12 +188,13 @@
     },
     {
       "author": "가상 작가",
-      "chaptersDownloaded": 3,
+      "chaptersDownloaded": 0,
       "chaptersUnread": 6,
       "fetchInterval": 0,
       "id": 4,
       "inLibrary": 1,
       "isLocal": 1,
+      "lastReadAt": "2025-01-02T18:30:00.000Z",
       "name": "별빛 아래 도서관",
       "nextUpdate": null,
       "path": "synthetic/korean-library",
@@ -216,6 +210,7 @@
       "id": 5,
       "inLibrary": 1,
       "isLocal": 0,
+      "lastReadAt": "2025-01-05T18:30:00.000Z",
       "name": "The Synthetic 5000-Chapter Chronicle",
       "nextUpdate": "2027-01-01T00:00:00.000Z",
       "path": "synthetic/chronicle-5000",

@@ -27,14 +27,14 @@
     "same-input": 224
   },
   "by_status": {
-    "recorded": 18,
-    "unrecorded": 735
+    "recorded": 16,
+    "unrecorded": 737
   },
   "files_sha256": {
-    "fixture_queries.json": "c8da22dd0aaacbedd6831a124802bd5edaf6014b65b4be295fa02b10bb044e22",
+    "fixture_queries.json": "452b746fed79c7ad9a6c7bb396385b2c0b2ebd7f31e1fd9b00aa00ef2caba6bb",
     "i18n_baseline.json": "a4665318bd5ba2aac85e1f79d0887b8b8b30b16a215bb8c820421eb942e120c2",
-    "rows.jsonl": "bea654ce9bf852c6a41649bbfbb5881bcd6e37f9dc2946c48c28bfc67d37c4ea",
-    "settings_baseline.json": "33f7f94f481b92b4d7904941f736ac10c2b684a156f53a6052dd34e1e385635c"
+    "rows.jsonl": "0dca3f50ff92329956011c18dc3645a905a06f06c3bf188b3d69c9ba5ab81eeb",
+    "settings_baseline.json": "4fcbc2b206abed205722144722c44ed085983b29fc1b3a1b333999d896671ac9"
   },
   "fixture_manifest": {
     "counts": {
@@ -46,14 +46,14 @@
       "novels": 6,
       "repositories": 2
     },
-    "db_sha256": "ecb6c2c76c07a212d853492cdddf799cfc2040c193795683d58ba137d12b55c7",
+    "db_sha256": "bb8e95c83d4c09ae5c25e96ba9afd38343887e946611c497926f6f8aa211161e",
     "scripts_present": ["ar", "zh", "ja", "ko", "en"],
-    "settings_sha256": "3e4e8d12a93a2b7e71faa015767ff5bda815e1cc31cd51f62ae138f022e11c4e"
+    "settings_sha256": "d0c412f7d739864065ede5c87507b270728b61a0c38877a51cafd24a70cb7c1c"
   },
   "i18n_language_count": 35,
   "notes": [
-    "Only rows with actual recorded expected values are marked status=recorded; remaining rows are marked status=unrecorded honestly until their owning part provides a live LNReader/Blood adapter.",
-    "Settings keys and defaults come from src/hooks/persisted/useSettings.ts, useTheme.ts, and src/i18n/translations.ts.",
+    "Every row marked status=recorded carries the result of running that row's own check against the fixture DB or repository source.",
+    "Remaining rows are honestly marked status=unrecorded until their owning part provides a live LNReader/Blood adapter.",
     "No recorded novel text or covers from public sites are stored in this repository."
   ],
   "total_same_input_and_flow_rows": 753

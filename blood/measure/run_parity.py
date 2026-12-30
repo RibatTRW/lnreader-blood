@@ -2,9 +2,10 @@
 """Full-diff parity runner for LNReader Blood vs baseline LNReader 40443a6c.
 
 Compares baseline and target results keyed by row id from baseline/rows.jsonl.
-Zero silent fallbacks: any missing expected or requested input, missing target
-row, SQL difference, plugin recording difference, or screenshot pixel difference
-causes a non-zero exit with full expected-vs-actual diffs.
+Zero silent fallbacks: any missing expected or requested input, 0 recorded rows
+selected, missing target row, mismatched play-cmd id, SQL difference, plugin
+recording difference, or screenshot pixel difference fails non-zero with full
+expected-vs-actual diffs.
 """
 
 from __future__ import annotations
@@ -22,7 +23,12 @@ from build_fixture import build_fixture
 from diff_utils import diff_json, diff_png
 from plugin_replay import compare_plugin_archive_with_dir, compare_synthetic_plugin
 from record_baseline import load_settings_defaults, record_fixture_queries, record_i18n_strings
-from sqllog_replay import compare_sqllog, load_sqllog_entries, replay_reference_sqlite
+from sqllog_replay import (
+    KNOWN_REPLAY_DIFF_REASONS,
+    compare_sqllog,
+    load_sqllog_entries,
+    replay_reference_sqlite,
+)
 
 MEASURE_DIR = Path(__file__).resolve().parent
 BASELINE_DIR = MEASURE_DIR / "baseline"
@@ -43,11 +49,13 @@ def _print_diffs(section: str, diffs: list[str]) -> None:
         print(f"  DIFF: {d}")
 
 
-def _play_row_with_cmd(cmd: str, row: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+def _play_row_with_cmd(cmd: str, row: dict[str, Any]) -> tuple[Any, str | None]:
+    """Send row metadata WITHOUT expected answer, and require matching id in reply."""
+    prompt_row = {k: v for k, v in row.items() if k != "expected"}
     proc = subprocess.run(
         cmd,
         shell=True,
-        input=json.dumps(row, ensure_ascii=False),
+        input=json.dumps(prompt_row, ensure_ascii=False),
         capture_output=True,
         text=True,
     )
@@ -57,6 +65,8 @@ def _play_row_with_cmd(cmd: str, row: dict[str, Any]) -> tuple[dict[str, Any] | 
         payload = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
         return None, f"play-cmd returned invalid JSON: {exc}"
+    if payload.get("id") != row["id"]:
+        return None, f"play-cmd returned wrong id {payload.get('id')!r} (expected {row['id']!r})"
     if "actual" not in payload:
         return None, "play-cmd JSON missing 'actual' field"
     return payload["actual"], None
@@ -74,6 +84,7 @@ def run_parity(
     plugin_target_dir: Path | None = None,
     screenshots_baseline: Path | None = None,
     screenshots_target: Path | None = None,
+    allow_known_sql_diffs: bool = False,
     max_diffs: int = 50,
 ) -> int:
     manifest = _load_json(BASELINE_DIR / "manifest.json")
@@ -95,45 +106,57 @@ def run_parity(
 
     failures = 0
 
+    # Refuse orphan target-only flags so nothing requested is silently ignored.
+    if sql_target_jsonl is not None and trial_kit is None:
+        failures += 1
+        print("FAIL [sqllog_13217]: --sql-target requires --trial-kit.")
+    if plugin_target_dir is not None and plugin_recordings is None:
+        failures += 1
+        print("FAIL [plugin_recordings]: --plugin-target-dir requires --plugin-recordings.")
+
     # 1. Per-row comparison keyed by row id
     if target_rows_path is not None or play_cmd is not None:
-        target_by_id: dict[str, Any] = {}
-        if target_rows_path is not None:
-            if not target_rows_path.is_file():
-                print(f"FAIL [target_rows]: missing file {target_rows_path}")
-                return 1
-            for entry in _load_jsonl(target_rows_path):
-                if "id" not in entry:
-                    print(f"FAIL [target_rows]: entry missing 'id': {entry!r}")
-                    return 1
-                target_by_id[entry["id"]] = entry.get("actual")
-
-        row_diffs: list[str] = []
-        matched_rows = 0
-        for row in recorded_rows:
-            rid = row["id"]
-            if play_cmd is not None:
-                actual, err = _play_row_with_cmd(play_cmd, row)
-                if err is not None:
-                    row_diffs.append(f"row[{rid}]: {err}")
-                    continue
-            else:
-                if rid not in target_by_id:
-                    row_diffs.append(f"row[{rid}]: missing target result")
-                    continue
-                actual = target_by_id[rid]
-            d = diff_json(row["expected"], actual, path=f"row[{rid}]", max_diffs=max_diffs - len(row_diffs))
-            if d:
-                row_diffs.extend(d)
-            else:
-                matched_rows += 1
-        if row_diffs:
+        if not recorded_rows:
             failures += 1
-            _print_diffs("rows", row_diffs[:max_diffs])
+            print(f"FAIL [rows]: 0 recorded rows selected for part={part_filter!r}; nothing compared.")
         else:
-            print(f"PASS [rows]: {matched_rows}/{len(recorded_rows)} recorded rows matched in full.")
+            target_by_id: dict[str, Any] = {}
+            if target_rows_path is not None:
+                if not target_rows_path.is_file():
+                    print(f"FAIL [target_rows]: missing file {target_rows_path}")
+                    return 1
+                for entry in _load_jsonl(target_rows_path):
+                    if "id" not in entry:
+                        print(f"FAIL [target_rows]: entry missing 'id': {entry!r}")
+                        return 1
+                    target_by_id[entry["id"]] = entry.get("actual")
 
-    # 2. Directory-based comparison (fixture_queries, settings, i18n, synthetic_plugin)
+            row_diffs: list[str] = []
+            matched_rows = 0
+            for row in recorded_rows:
+                rid = row["id"]
+                if play_cmd is not None:
+                    actual, err = _play_row_with_cmd(play_cmd, row)
+                    if err is not None:
+                        row_diffs.append(f"row[{rid}]: {err}")
+                        continue
+                else:
+                    if rid not in target_by_id:
+                        row_diffs.append(f"row[{rid}]: missing target result")
+                        continue
+                    actual = target_by_id[rid]
+                d = diff_json(row["expected"], actual, path=f"row[{rid}]", max_diffs=max_diffs - len(row_diffs))
+                if d:
+                    row_diffs.extend(d)
+                else:
+                    matched_rows += 1
+            if row_diffs:
+                failures += 1
+                _print_diffs("rows", row_diffs[:max_diffs])
+            else:
+                print(f"PASS [rows]: {matched_rows}/{len(recorded_rows)} recorded rows matched in full.")
+
+    # 2. Directory-based comparison
     if self_check or target_dir is not None:
         if self_check and target_dir is None:
             with tempfile.TemporaryDirectory(prefix="lnb-selfcheck-") as tmp:
@@ -142,7 +165,26 @@ def run_parity(
                 act_queries = record_fixture_queries(fix_dir / "lnreader.db")
                 act_settings = load_settings_defaults()
                 act_i18n = record_i18n_strings()
-                act_plugin_file = SYNTHETIC_PLUGIN
+            q_diffs = diff_json(_load_json(BASELINE_DIR / "fixture_queries.json"), act_queries, path="fixture_queries", max_diffs=max_diffs)
+            if q_diffs:
+                failures += 1
+                _print_diffs("fixture_queries", q_diffs)
+            else:
+                print("PASS [fixture_queries]: freshly rebuilt fixture DB matches recorded baseline queries.")
+
+            s_diffs = diff_json(_load_json(BASELINE_DIR / "settings_baseline.json"), act_settings, path="settings", max_diffs=max_diffs)
+            if s_diffs:
+                failures += 1
+                _print_diffs("settings", s_diffs)
+            else:
+                print("PASS [settings]: fixtures/settings.json matches settings_baseline.json (format/consistency check only).")
+
+            i_diffs = diff_json(_load_json(BASELINE_DIR / "i18n_baseline.json"), act_i18n, path="i18n", max_diffs=max_diffs)
+            if i_diffs:
+                failures += 1
+                _print_diffs("i18n", i_diffs)
+            else:
+                print("PASS [i18n]: 35 repository language files match recorded i18n_baseline.json strings.")
         else:
             assert target_dir is not None
             if not target_dir.is_dir():
@@ -161,53 +203,23 @@ def run_parity(
             if failures:
                 print(f"PARITY RESULT: FAILED ({failures} failing section(s)).")
                 return 1
-            act_queries = _load_json(target_dir / "fixture_queries.json")
-            act_settings = _load_json(target_dir / "settings_baseline.json")
-            act_i18n = _load_json(target_dir / "i18n_baseline.json")
-            act_plugin_file = target_dir / "synthetic_plugin.json"
-
-        q_diffs = diff_json(
-            _load_json(BASELINE_DIR / "fixture_queries.json"),
-            act_queries,
-            path="fixture_queries",
-            max_diffs=max_diffs,
-        )
-        if q_diffs:
-            failures += 1
-            _print_diffs("fixture_queries", q_diffs)
-        else:
-            print("PASS [fixture_queries]: exact full match across AR/ZH/JA/KO/EN and 5,000-chapter queries.")
-
-        s_diffs = diff_json(
-            _load_json(BASELINE_DIR / "settings_baseline.json"),
-            act_settings,
-            path="settings",
-            max_diffs=max_diffs,
-        )
-        if s_diffs:
-            failures += 1
-            _print_diffs("settings", s_diffs)
-        else:
-            print("PASS [settings]: exact full match (real LNReader MMKV keys and defaults).")
-
-        i_diffs = diff_json(
-            _load_json(BASELINE_DIR / "i18n_baseline.json"),
-            act_i18n,
-            path="i18n",
-            max_diffs=max_diffs,
-        )
-        if i_diffs:
-            failures += 1
-            _print_diffs("i18n", i_diffs)
-        else:
-            print("PASS [i18n]: exact full match across recorded strings in 35 languages.")
-
-        p_diffs = compare_synthetic_plugin(SYNTHETIC_PLUGIN, act_plugin_file)
-        if p_diffs:
-            failures += 1
-            _print_diffs("synthetic_plugin", p_diffs)
-        else:
-            print("PASS [synthetic_plugin]: exact full match.")
+            for label, exp_path, act_path in [
+                ("fixture_queries", BASELINE_DIR / "fixture_queries.json", target_dir / "fixture_queries.json"),
+                ("settings", BASELINE_DIR / "settings_baseline.json", target_dir / "settings_baseline.json"),
+                ("i18n", BASELINE_DIR / "i18n_baseline.json", target_dir / "i18n_baseline.json"),
+            ]:
+                d = diff_json(_load_json(exp_path), _load_json(act_path), path=label, max_diffs=max_diffs)
+                if d:
+                    failures += 1
+                    _print_diffs(label, d)
+                else:
+                    print(f"PASS [{label}]: exact full match.")
+            p_diffs = compare_synthetic_plugin(SYNTHETIC_PLUGIN, target_dir / "synthetic_plugin.json")
+            if p_diffs:
+                failures += 1
+                _print_diffs("synthetic_plugin", p_diffs)
+            else:
+                print("PASS [synthetic_plugin]: exact full match.")
 
     # 3. External plugin recordings archive (full content comparison, never counts only)
     if plugin_recordings is not None:
@@ -248,7 +260,7 @@ def run_parity(
                     else:
                         print(f"PASS [screenshot/{sp.name}]: exact pixel match.")
 
-    # 5. 13,217 recorded SQL statements replay (strict: any diff fails)
+    # 5. 13,217 recorded SQL statements replay
     if trial_kit is not None:
         if not trial_kit.exists():
             failures += 1
@@ -264,23 +276,35 @@ def run_parity(
                     print(f"FAIL [sqllog_13217]: missing --sql-target file {sql_target_jsonl}")
                 else:
                     sql_target = _load_jsonl(sql_target_jsonl)
-                    matched, sql_diffs = compare_sqllog(entries, sql_target, max_diffs=max_diffs)
+                    matched, sql_diffs = compare_sqllog(
+                        entries,
+                        sql_target,
+                        max_diffs=max_diffs,
+                        allow_known_clock_and_type_diffs=allow_known_sql_diffs,
+                    )
                     if sql_diffs:
                         failures += 1
                         _print_diffs("sqllog_13217", sql_diffs)
                     else:
-                        print(f"PASS [sqllog_13217]: {matched}/{len(entries)} exact full matches.")
+                        print(f"PASS [sqllog_13217]: {matched}/{len(entries)} matched (strict).")
             else:
                 sql_ref = replay_reference_sqlite(entries)
-                matched, sql_diffs = compare_sqllog(entries, sql_ref, max_diffs=max_diffs)
+                matched, sql_diffs = compare_sqllog(
+                    entries,
+                    sql_ref,
+                    max_diffs=max_diffs,
+                    allow_known_clock_and_type_diffs=allow_known_sql_diffs,
+                )
                 if sql_diffs:
                     failures += 1
-                    _print_diffs(
-                        f"sqllog_13217 ({matched}/{len(entries)} matched)",
-                        sql_diffs,
-                    )
+                    _print_diffs(f"sqllog_13217 ({matched}/{len(entries)} matched)", sql_diffs)
                 else:
-                    print(f"PASS [sqllog_13217]: {matched}/{len(entries)} exact full matches.")
+                    note = (
+                        f" (with {len(KNOWN_REPLAY_DIFF_REASONS)} named wall-clock/type indices excused)"
+                        if allow_known_sql_diffs
+                        else ""
+                    )
+                    print(f"PASS [sqllog_13217]: {matched}/{len(entries)} matched{note}.")
 
     if failures:
         print(f"PARITY RESULT: FAILED ({failures} failing section(s)).")
@@ -291,13 +315,14 @@ def run_parity(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run full-diff parity checks against LNReader 40443a6c baseline.")
-    parser.add_argument("--self-check", action="store_true", help="Run baseline against freshly rebuilt fixture.")
+    parser.add_argument("--self-check", action="store_true", help="Check freshly rebuilt fixture DB, settings consistency, and i18n strings.")
     parser.add_argument("--target", help="Target directory containing fixture_queries.json, settings_baseline.json, i18n_baseline.json, and synthetic_plugin.json.")
     parser.add_argument("--target-rows", help="Target JSONL with per-row results keyed by id ({id, actual}).")
-    parser.add_argument("--play-cmd", help="Command executed once per recorded row; receives row JSON on stdin and prints {id, actual}.")
+    parser.add_argument("--play-cmd", help="Command executed once per recorded row; receives row JSON (without expected) on stdin and prints {id, actual}.")
     parser.add_argument("--part", help="Optional part name filter for row checks.")
     parser.add_argument("--trial-kit", help="Path to trial-kit.tar.zst or unpacked dir for 13,217 SQL replay.")
     parser.add_argument("--sql-target", help="Path to target SQL replay JSONL.")
+    parser.add_argument("--allow-known-sql-diffs", action="store_true", help="Excuse only the 14 explicitly named wall-clock and JS float-text binding statement indices.")
     parser.add_argument("--plugin-recordings", help="Path to external plugin-recordings.tar.zst.")
     parser.add_argument("--plugin-target-dir", help="Directory of target plugin JSON outputs compared in full against --plugin-recordings.")
     parser.add_argument("--screenshots-baseline", help="Directory of baseline PNG screenshots.")
@@ -305,8 +330,19 @@ def main() -> int:
     parser.add_argument("--max-diffs", type=int, default=30)
     args = parser.parse_args()
 
-    if not any([args.self_check, args.target, args.target_rows, args.play_cmd, args.plugin_recordings, args.trial_kit, args.screenshots_baseline]):
-        parser.error("pass --self-check, --target, --target-rows, --play-cmd, --trial-kit, --plugin-recordings, or --screenshots-baseline")
+    if not any([
+        args.self_check,
+        args.target,
+        args.target_rows,
+        args.play_cmd,
+        args.plugin_recordings,
+        args.plugin_target_dir,
+        args.trial_kit,
+        args.sql_target,
+        args.screenshots_baseline,
+        args.screenshots_target,
+    ]):
+        parser.error("pass at least one check flag")
 
     return run_parity(
         target_dir=Path(args.target) if args.target else None,
@@ -320,6 +356,7 @@ def main() -> int:
         plugin_target_dir=Path(args.plugin_target_dir) if args.plugin_target_dir else None,
         screenshots_baseline=Path(args.screenshots_baseline) if args.screenshots_baseline else None,
         screenshots_target=Path(args.screenshots_target) if args.screenshots_target else None,
+        allow_known_sql_diffs=args.allow_known_sql_diffs,
         max_diffs=args.max_diffs,
     )
 
