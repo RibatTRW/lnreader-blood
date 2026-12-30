@@ -4,6 +4,55 @@ LNReader Blood starts from [LNReader](https://github.com/lnreader/lnreader), who
 
 SQLite 3.51.3, downloaded by `build.sh` and compiled into the app, is in the public domain.
 
+## Material Color Utilities
+
+`parts/kit/hct.blood` and the colour scheme in `parts/kit/theme.blood` are a translation into Blood of parts of [Material Color Utilities](https://github.com/material-foundation/material-color-utilities) 0.3.0, changed to fit this app.
+
+```text
+Copyright 2021 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+The whole licence is in `MATERIAL-COLOR-UTILITIES-LICENSE.txt`. The library comes without a NOTICE file.
+
+## Material Design Icons
+
+`parts/look/shell/assets/look_icons.ttf` is the unchanged font of [Material Design Icons](https://pictogrammers.com/library/mdi/) by the Pictogrammers group, under the Apache License 2.0, whose text is in `MATERIAL-COLOR-UTILITIES-LICENSE.txt`. It is taken from the package `@react-native-vector-icons/material-design-icons` 13.1.2, which carries this licence:
+
+```text
+MIT License
+
+Copyright (c) 2015 Joel Arvidsson
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Blood
 
 The compiler's runtime, the `ui` and `ui.android` packages compiled into the app, and the copy of its `jni` package in `jni/` carry this licence:

@@ -93,7 +93,7 @@ notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")
 mkdir -p "$notices"
 cp ../LICENSE "$notices/LNReader-LICENSE.txt"
-cp THIRD-PARTY-NOTICES.md "$notices/"
+cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt "$notices/"
 cp "$home/LICENSE" "$notices/Blood-LICENSE.txt"
 cp "$home/THIRD-PARTY-NOTICES.md" "$notices/Blood-THIRD-PARTY-NOTICES.md"
 cp "$home/UNICODE-LICENSE.txt" "$notices/Unicode-LICENSE.txt"

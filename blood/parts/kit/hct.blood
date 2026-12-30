@@ -1,3 +1,9 @@
+// Copyright 2021 Google LLC
+// SPDX-License-Identifier: Apache-2.0
+//
+// Translated from Material Color Utilities 0.3.0 into Blood and changed by the LNReader Blood project.
+// The licence is in blood/MATERIAL-COLOR-UTILITIES-LICENSE.txt.
+
 /// Material's colour space, hue, chroma and tone, as LNReader's version of the library works it out
 /// (material-color-utilities 0.3.0). It has to give the same bytes, so its steps are kept as they are.
 namespace kit.hct
