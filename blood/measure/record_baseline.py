@@ -98,12 +98,17 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
         ]
 
     visible_tabs_empty = _visible_tabs(cat_counts)
-    # Also compute the non-empty Default case so a part that always hides Default fails LIB-02.
-    cat_counts_non_empty = [
-        {**r, "novel_count": r["novel_count"] + 1} if r["id"] == 1 else dict(r)
-        for r in cat_counts
-    ]
+    # Record the non-empty Default case from a real DB row inside a scratch transaction.
+    conn.execute("SAVEPOINT lib02_non_empty")
+    conn.execute("INSERT OR IGNORE INTO NovelCategory (novelId, categoryId, pinned) VALUES (1, 1, 0)")
+    cat_counts_non_empty = q(
+        "SELECT c.id, c.name, COUNT(nc.novelId) AS novel_count "
+        "FROM Category c LEFT JOIN NovelCategory nc ON nc.categoryId = c.id "
+        "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
+    )
     visible_tabs_non_empty = _visible_tabs(cat_counts_non_empty)
+    conn.execute("ROLLBACK TO SAVEPOINT lib02_non_empty")
+    conn.execute("RELEASE SAVEPOINT lib02_non_empty")
 
     out = {
         "categories": q("SELECT id, name, sort FROM Category ORDER BY sort, id"),
@@ -405,8 +410,9 @@ def main() -> int:
             "exclude": queries["filter_unread_exclude"],
         },
     }
-    part_recordings = load_part_recordings(known_ids, set(measure_recorded.keys()))
-    recorded_expected: dict[str, Any] = {**measure_recorded, **part_recordings}
+    # Per-part recordings in blood/measure/parts/*.jsonl are loaded directly by run_parity.py,
+    # never merged into rows.jsonl, so measure-owned reserved ids never collide with part files.
+    recorded_expected: dict[str, Any] = {**measure_recorded}
     by_proof = Counter(r["proof"] for r in rows)
     by_part = Counter(r["part"] for r in rows)
     by_status: Counter[str] = Counter()

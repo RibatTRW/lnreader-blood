@@ -27,6 +27,7 @@ from record_baseline import (
     load_part_recordings,
     load_settings_defaults,
     record_fixture_queries,
+    record_i18n_strings,
 )
 from sqllog_replay import (
     compare_sqllog,
@@ -177,7 +178,7 @@ def run_parity(
                 build_fixture(fix_dir, write_all_html=False)
                 act_queries = record_fixture_queries(fix_dir / "lnreader.db")
                 act_settings = load_settings_defaults()
-                act_i18n_full = load_full_i18n_strings()
+                act_i18n_hashes = record_i18n_strings()
             q_diffs = diff_json(_load_json(BASELINE_DIR / "fixture_queries.json"), act_queries, path="fixture_queries", max_diffs=max_diffs)
             if q_diffs:
                 failures += 1
@@ -192,22 +193,17 @@ def run_parity(
             else:
                 print("PASS [settings]: fixtures/settings.json matches settings_baseline.json (format/consistency check only).")
 
-            exp_i18n_meta = _load_json(BASELINE_DIR / "i18n_baseline.json")
             i_diffs = diff_json(
-                load_full_i18n_strings(),
-                act_i18n_full,
-                path="i18n",
+                _load_json(BASELINE_DIR / "i18n_baseline.json"),
+                act_i18n_hashes,
+                path="i18n_baseline",
                 max_diffs=max_diffs,
             )
-            if set(exp_i18n_meta.keys()) != set(act_i18n_full.keys()):
-                i_diffs.append(
-                    f"i18n: locale set mismatch expected {sorted(exp_i18n_meta.keys())!r}, got {sorted(act_i18n_full.keys())!r}"
-                )
             if i_diffs:
                 failures += 1
                 _print_diffs("i18n", i_diffs)
             else:
-                print(f"PASS [i18n]: all {len(act_i18n_full)} repository language files checked key-by-key.")
+                print(f"PASS [i18n]: all {len(act_i18n_hashes)} repository language files match recorded i18n_baseline.json hashes.")
         else:
             assert target_dir is not None
             if not target_dir.is_dir():
@@ -216,7 +212,7 @@ def run_parity(
             required_files = [
                 ("fixture_queries.json", target_dir / "fixture_queries.json"),
                 ("settings_baseline.json", target_dir / "settings_baseline.json"),
-                ("i18n_baseline.json", target_dir / "i18n_baseline.json"),
+                ("i18n_full.json", target_dir / "i18n_full.json"),
                 ("synthetic_plugin.json", target_dir / "synthetic_plugin.json"),
             ]
             for label, path in required_files:
@@ -237,25 +233,30 @@ def run_parity(
                 else:
                     print(f"PASS [{label}]: exact full match.")
             i18n_full_target = target_dir / "i18n_full.json"
-            if i18n_full_target.is_file():
+            if not i18n_full_target.is_file():
+                failures += 1
+                print(f"FAIL [i18n]: missing required full translation file {i18n_full_target}")
+            else:
+                repo_hash_diffs = diff_json(
+                    _load_json(BASELINE_DIR / "i18n_baseline.json"),
+                    record_i18n_strings(),
+                    path="i18n_baseline",
+                    max_diffs=max_diffs,
+                )
                 i_diffs = diff_json(
                     load_full_i18n_strings(),
                     _load_json(i18n_full_target),
                     path="i18n",
                     max_diffs=max_diffs,
                 )
-            else:
-                i_diffs = diff_json(
-                    _load_json(BASELINE_DIR / "i18n_baseline.json"),
-                    _load_json(target_dir / "i18n_baseline.json"),
-                    path="i18n",
-                    max_diffs=max_diffs,
-                )
-            if i_diffs:
-                failures += 1
-                _print_diffs("i18n", i_diffs)
-            else:
-                print("PASS [i18n]: exact full match.")
+                if repo_hash_diffs:
+                    failures += 1
+                    _print_diffs("i18n_baseline", repo_hash_diffs)
+                if i_diffs:
+                    failures += 1
+                    _print_diffs("i18n", i_diffs)
+                if not repo_hash_diffs and not i_diffs:
+                    print("PASS [i18n]: exact full key-by-key match against verified baseline language files.")
             p_diffs = compare_synthetic_plugin(SYNTHETIC_PLUGIN, target_dir / "synthetic_plugin.json")
             if p_diffs:
                 failures += 1
@@ -353,7 +354,7 @@ def run_parity(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run full-diff parity checks against LNReader 40443a6c baseline.")
     parser.add_argument("--self-check", action="store_true", help="Check freshly rebuilt fixture DB, settings consistency, and i18n strings.")
-    parser.add_argument("--target", help="Target directory containing fixture_queries.json, settings_baseline.json, i18n_baseline.json, and synthetic_plugin.json.")
+    parser.add_argument("--target", help="Target directory containing fixture_queries.json, settings_baseline.json, i18n_full.json, and synthetic_plugin.json.")
     parser.add_argument("--target-rows", help="Target JSONL with per-row results keyed by id ({id, actual}).")
     parser.add_argument("--play-cmd", help="Command executed once per recorded row; receives row JSON (without expected) on stdin and prints {id, actual}.")
     parser.add_argument("--part", help="Optional part name filter for row checks.")
