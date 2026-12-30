@@ -177,9 +177,29 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
             return {"columns": cols, "indexes": idxs}
 
         dat_02 = table_schema("Novel")
+        try:
+            conn.execute(
+                "INSERT INTO Novel (path, pluginId, name) VALUES ('synthetic/arabic-lantern', 'synthetic-fixture', 'Dup')"
+            )
+            dat_02["duplicate_insert_error"] = None
+        except sqlite3.IntegrityError as exc:
+            dat_02["duplicate_insert_error"] = str(exc)
+
         dat_03 = table_schema("Chapter")
         dat_04 = table_schema("Category")
+        try:
+            conn.execute("INSERT INTO Category (name, sort) VALUES ('Default', 99)")
+            dat_04["duplicate_insert_error"] = None
+        except sqlite3.IntegrityError as exc:
+            dat_04["duplicate_insert_error"] = str(exc)
+
         dat_05 = table_schema("NovelCategory")
+        dat_05["pinned_rows"] = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT novelId, categoryId, pinned FROM NovelCategory ORDER BY categoryId, pinned DESC, novelId"
+            ).fetchall()
+        ]
         dat_06 = table_schema("Repository")
 
         def novel_stats(nid: int) -> dict[str, Any]:
@@ -291,7 +311,26 @@ def main() -> int:
         ["node", str(MEASURE_DIR / "record_ts_rows.cjs"), str(ts_rows_path)],
         check=True,
     )
+    # Format with repo's oxfmt before hashing so manifest.json matches committed bytes.
+    subprocess.run(
+        ["pnpm", "exec", "oxfmt", "--write", str(ts_rows_path)],
+        cwd=str(REPO_ROOT),
+        check=False,
+    )
     ts_rows = json.loads(ts_rows_path.read_text(encoding="utf-8"))
+
+    # Merge any per-part recording files added by owning parts (blood/measure/parts/*.jsonl).
+    part_recordings: dict[str, Any] = {}
+    parts_dir = MEASURE_DIR / "parts"
+    if parts_dir.is_dir():
+        for pf in sorted(parts_dir.glob("*.jsonl")):
+            for line in pf.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                item = json.loads(line)
+                if "id" in item and "expected" in item:
+                    part_recordings[item["id"]] = item["expected"]
 
     queries_path = out_dir / "fixture_queries.json"
     queries_path.write_text(json.dumps(queries, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
@@ -306,6 +345,7 @@ def main() -> int:
     recorded_expected: dict[str, Any] = {
         **dat_checks,
         **ts_rows,
+        **part_recordings,
         "LIB-02": queries["visible_category_tabs"],
         "LIB-07": {
             "ar": queries["search_arabic"],

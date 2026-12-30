@@ -54,3 +54,4 @@ Only these:
 - `app/package.blood`: a capability a part adds to its own `package.blood` must be granted here too, one line each.
 - `package.lock`: run `blood pkg lock` after changing any `package.blood`.
 - `BLOOD-ISSUES.md`: add your own section at the end when you meet a problem in Blood itself. When two parts add one at the same time, keep both.
+- `measure/parts/<part>.jsonl`: per-part baseline recordings merged into `measure/baseline/rows.jsonl` by `measure/record_baseline.py`.

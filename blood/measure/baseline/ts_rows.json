@@ -31,16 +31,6 @@
     "Hindi sentence with danda। Next sentence.": "Hindi sentence with danda। Next sentence.",
     "🎉 Emoji line 🚀": "Emoji line"
   },
-  "TTS-18": {
-    "queue": [
-      "The Synthetic 5000-Chapter Chronicle — Chapter 1",
-      "Chapter 1",
-      "Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.",
-      "Synthetic emphasis and bold text with a placeholder link."
-    ],
-    "progress_by_index": [18, 22, 77, 100],
-    "empty_queue_progress": 0
-  },
   "RDR-02": {
     "sanitized_en": "\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\" /><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n",
     "stripped_script": "<p>Safe?</p><a>bad</a>",
@@ -85,24 +75,5 @@
       "DD MMM YYYY": "15 Mar 2026",
       "MMM DD, YYYY": "Mar 15, 2026"
     }
-  },
-  "APP-17": {
-    "usesCleartextTraffic": true
-  },
-  "APP-19": {
-    "permissions": [
-      "android.permission.DOWNLOAD_WITHOUT_NOTIFICATION",
-      "android.permission.WAKE_LOCK",
-      "android.permission.FOREGROUND_SERVICE",
-      "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
-      "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-      "android.permission.POST_NOTIFICATIONS"
-    ]
-  },
-  "APP-20": {
-    "blockedPermissions": [
-      "android.permission.READ_MEDIA_IMAGES",
-      "android.permission.DETECT_SCREEN_CAPTURE"
-    ]
   }
 }

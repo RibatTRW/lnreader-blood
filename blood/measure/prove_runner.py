@@ -45,7 +45,10 @@ with tempfile.TemporaryDirectory() as tmp:
     build_fixture(fix, write_all_html=False)
     db = fix / "lnreader.db"
 
-    ts_rows = json.loads(Path({str(BASELINE_DIR / "ts_rows.json")!r}).read_text(encoding="utf-8"))
+    ts_tmp = fix / "ts_rows_live.json"
+    import subprocess
+    subprocess.run(["node", str(Path({str(MEASURE_DIR / "record_ts_rows.cjs")!r})), str(ts_tmp)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ts_rows = json.loads(ts_tmp.read_text(encoding="utf-8"))
     if rid in ts_rows:
         actual = ts_rows[rid]
     elif rid == "LIB-12":

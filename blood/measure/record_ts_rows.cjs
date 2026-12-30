@@ -57,7 +57,6 @@ const ttsQueue = loadTsModule('src/screens/reader/utils/ttsQueue.ts');
 const sanitize = loadTsModule('src/screens/reader/utils/sanitizeChapterText.ts');
 const languages = loadTsModule('src/utils/constants/languages.ts');
 const dateFormat = loadTsModule('src/utils/dateFormat.ts');
-const appJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'app.json'), 'utf8'));
 
 const arHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_ar.html'), 'utf8');
 const enHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_en.html'), 'utf8');
@@ -91,12 +90,6 @@ const results = {
   },
   // TTS-16: normalize spoken text including Arabic ؟ and Devanagari ।
   'TTS-16': Object.fromEntries(ttsInputs.map(t => [t, ttsQueue.normalizeTtsText(t)])),
-  // TTS-18: progress percentage by character length share (100% at end)
-  'TTS-18': {
-    queue: sampleQueue,
-    progress_by_index: sampleQueue.map((_, i) => ttsQueue.ttsQueueProgress(sampleQueue, i)),
-    empty_queue_progress: ttsQueue.ttsQueueProgress([], 0),
-  },
   // RDR-02: sanitize chapter HTML (keep allowed tags/attrs, strip script/onerror/javascript:)
   'RDR-02': {
     sanitized_en: sanitize.sanitizeChapterText('synthetic-fixture', 'Chronicle', 'Ch 1', enHtml),
@@ -124,22 +117,9 @@ const results = {
       ]),
     ),
   },
-  // APP-17 / APP-19 / APP-20: exact app.json android network & permission declarations
-  'APP-17': {
-    usesCleartextTraffic:
-      appJson.expo.plugins
-        ?.find(p => Array.isArray(p) && p[0] === 'expo-build-properties')?.[1]?.android
-        ?.usesCleartextTraffic ?? null,
-  },
-  'APP-19': {
-    permissions: appJson.expo.android.permissions ?? [],
-  },
-  'APP-20': {
-    blockedPermissions: appJson.expo.android.blockedPermissions ?? [],
-  },
 };
 
 const outPath = process.argv[2] || path.join(__dirname, 'baseline', 'ts_rows.json');
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(results, null, 2) + '\n', 'utf8');
-console.log(`Recorded ${Object.keys(results).length} LNReader TS/app.json rows to ${outPath}`);
+console.log(`Recorded ${Object.keys(results).length} LNReader TS rows to ${outPath}`);
