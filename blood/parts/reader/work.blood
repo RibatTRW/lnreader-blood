@@ -142,6 +142,7 @@ fn text(a: Wanted) -> Told needs { bridge.Java, data.Sqlite, plugins.Js, std.sys
     Told { blank: raw.trim().is_empty(), html: chapter_text(words.Words.open(a.tag, ""), a.plugin, a.novel, a.chapter.name, raw) }
 }
 
+/// A chapter to look up. `path` is "" when only its ID is known, as for a row of the drawer.
 @derive(std.Json, Eq)
 pub struct Which { pub id: i64, pub novel: i64, pub path: str }
 
@@ -158,7 +159,7 @@ fn row(w: Which) -> One needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Cl
 }
 
 fn same_chapter(db: data.Db, w: Which) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
-    if data.chapters.by_id(db, w.id)? is .Some(c) && c.novel_id == w.novel && c.path == w.path { return .Some(c.clone()) }
+    if data.chapters.by_id(db, w.id)? is .Some(c) && c.novel_id == w.novel && (w.path.is_empty() || c.path == w.path) { return .Some(c.clone()) }
     if w.path.is_empty() { return .None }
     data.chapters.by_path(db, w.novel, w.path)?
 }

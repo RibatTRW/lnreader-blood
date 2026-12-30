@@ -201,3 +201,35 @@ test "reading time and incognito" {
         assert e.count_of("mark", "") == 0 && e.count_of("history", "") == 0
     }
 }
+
+/// Source: "every bar" works, so a tap on a chapter in the drawer opens that chapter. The tap's own request goes to
+/// a real library here, because the lookup is what failed: a row of the drawer knows its chapter by ID alone.
+test "a chapter picked in the drawer is the one the library gives" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.open_library(dir.path(), data.BuiltIn { default: "Default", local: "Local" })?
+        defer db.close()
+        assert library_picks(db)? == ["novel/3", "novel/3", "novel/2", "none", "none"]
+    }
+}
+
+fn library_picks(db: data.Db) -> Vec<str> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.Malformed, std.sys.IoError, std.json.Bad } {
+    let all = [data.chapters.Found { path: "novel/$i", name: "Chapter $i" } for i in 1..5]
+    let novel = data.novels.insert(db, "made-up", data.novels.Found { path: "novel", name: "One" }, all)? ?? 0
+    let other = data.novels.insert(db, "made-up", data.novels.Found { path: "other", name: "Two" }, [data.chapters.Found { path: "novel/1" }])? ?? 0
+    let .Some(c) = data.chapters.by_path(db, novel, "novel/3")? else { return [] }
+    let .Some(o) = data.chapters.by_path(db, other, "novel/1")? else { return [] }
+    let (third, elsewhere) = (c.id, o.id)
+    let d = desk(1)?
+    d.slow = "row"
+    d.r.on(mut d.s, .Pick(third))
+    d.work()
+    let picked = std.json.decode<Which>(member(parsed(d.held[0]), "arg").as_str() ?? "")?
+    picked.novel = novel
+    let out: Vec<str> = []
+    for w in [picked, Which { id: third, novel, path: "novel/3" }, Which { id: elsewhere, novel, path: "novel/2" }, Which { id: elsewhere, novel, path: "" }, Which { id: 999, novel, path: "" }] {
+        out.push(match same_chapter(db, w)? { .Some(c) => c.path.clone(), .None => "none" })
+    }
+    out
+}
