@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 const glyphs = createRequire(import.meta.url)(
   '@react-native-vector-icons/material-design-icons/glyphmaps/MaterialDesignIcons.json',
 );
-const used = new Set();
+// LNReader's native chapter list names this one by its code point.
+const used = new Set(['arrow-down-circle-outline']);
 for (const file of readdirSync('src', { recursive: true })) {
   if (!/\.tsx?$/.test(file) || file.includes('__tests__')) continue;
   const text = readFileSync(`src/${file}`, 'utf8');

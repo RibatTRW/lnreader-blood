@@ -139,6 +139,12 @@ pub fn parse_time(text: str) -> Option<i64> needs { Zone } {
     spelled(text)
 }
 
+/// The day a time falls on in the phone's zone, counted from the first of January 1970.
+pub fn day(ms: i64) -> i64 needs { Zone } { (ms + zone(ms)).div_floor(DAY) }
+
+/// The time at which a counted day has `hour` o'clock in the phone's zone.
+pub fn at_hour(day: i64, hour: i64) -> i64 needs { Zone } { from_local(day * DAY + hour * HOUR) }
+
 fn number_or(digits: str, other: i64) -> i64 { digits.parse_i64() ?? other }
 
 /// dayjs's own pattern: `2024-1-5 7:30`, `20240105`, `2024/01/05T07:30:00.5`. Always the phone's time.

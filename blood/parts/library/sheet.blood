@@ -1,0 +1,145 @@
+/// The library's sheet, with its filters, sort orders and ways to show the novels, and the dialogs of a
+/// selection.
+namespace library
+
+const SNAPS: [f32; 1] = [520.0]
+
+fn sheet_list(i: u64) -> ui.Id { over_id("sheet").child("at").child("face").child("pages").child("page$i").child("in").child("list") }
+
+/// The library's genres, and after them the chosen ones that no novel has any more, so that they can be let go.
+fn Pages.genre_rows(s: Pages) -> Vec<Genre> {
+    let out = s.shelf.genres.clone()
+    for of in [s.set.included_genres.clone(), s.set.excluded_genres.clone()] {
+        for key in of {
+            let known = false
+            for g in out { if g.key == key { known = true } }
+            if !known { out.push(Genre { key: key.clone(), label: key.clone() }) }
+        }
+    }
+    out
+}
+
+fn ticked(t: Option<data.library.Take>) -> kit.Tick { match t { .None => .Off, .Some(.Include) => .On, .Some(.Exclude) => .Excluded } }
+
+fn Settings.genre(s: Settings, key: str) -> Option<data.library.Take> { if s.included_genres.contains(key) { .Some(.Include) } else if s.excluded_genres.contains(key) { .Some(.Exclude) } else { .None } }
+
+/// The stored order after a press on the sort `i`: ascending first, then turned round.
+fn sorted_by(now: str, i: u64) -> str { let up = "${SORTS[i].1} ASC"; if now == up { "${SORTS[i].1} DESC" } else { up } }
+
+fn Pages.on_sheet(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
+    match msg {
+        .Sheet(m) => s.shelf.sheet.on(m, kit.sheet_stops(l, SNAPS))
+        .Side(m) => s.shelf.side.on(m, 3, std.num.min<f32>(l.w, 640.0))
+        .Take(i) => p.put(SETTINGS, [("filters", std.json.encode(cycled(s.set.takes(), i)))])
+        .Genre(key) => {
+            let to = next(s.set.genre(key))
+            let (yes, no) = (s.set.included_genres.clone(), s.set.excluded_genres.clone())
+            yes.retain(|g| g != key)
+            no.retain(|g| g != key)
+            if to is .Some(.Include) { yes.push(key.clone()) }
+            if to is .Some(.Exclude) { no.push(key.clone()) }
+            p.put(SETTINGS, [("includedGenres", std.json.encode(yes)), ("excludedGenres", std.json.encode(no))])
+        }
+        .Sort(i) => s.put(mut p, "sortOrder", std.json.encode(sorted_by(s.set.sort_order, i)))
+        .Show(field, on) => s.put(mut p, field, "$on")
+        .Mode(m) => s.put(mut p, "displayMode", "$m")
+        _ => {}
+    }
+}
+
+fn heading(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str) {
+    v.col(key, ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 8.0, specified: true } }) { mut v =>
+        l.text(mut v, "words", words, kit.PLAIN, l.t.p.on_surface_variant)
+        v.describe_heading()
+    }
+}
+
+fn Pages.draw_sheet(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    kit.sheet(l, mut v, "sheet", s.shelf.sheet, SNAPS, sheet_list(s.shelf.side.at), w.get(.Common_Filter), |m| .Sheet(m)) { mut v, high =>
+        let wide = std.num.min<f32>(l.w, 640.0)
+        let names = [w.get(.Common_Filter), w.get(.Common_Sort), w.get(.Common_Display)]
+        let at = kit.pager_at(l, mut v, "pages", s.shelf.side, wide)
+        kit.tabs(l, mut v, "tabs", names, s.shelf.side.at, at, wide, 0.0, |_x| .Side(.Go(s.shelf.side.at)), |i| .Side(.Go(i)), .Some(l.t.surface_container_low))
+        kit.pager(l, mut v, "pages", s.shelf.side, 3, wide, std.num.max<f32>(high - 49.0, 1.0), |m| .Side(m)) { mut v, i =>
+            v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+                match i {
+                    0 => s.draw_filters(l, mut v)
+                    1 => s.draw_sorts(l, mut v)
+                    _ => s.draw_display(l, mut v)
+                }
+                v.spacer("end", .Fill, .Fixed(l.edges.bottom))
+            }
+        }
+    }
+}
+
+fn Pages.draw_filters(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let takes = s.set.takes()
+    for i in 0..FILTERS.len() {
+        // The app-wide "downloaded only" holds the first one.
+        let held = i == 0 && s.set.downloaded_only_mode
+        kit.checkbox_row(l, mut v, "filter$i", s.w.get(FILTERS[i]), if held { .On } else { ticked(filter_at(takes, i)) }, .Take(i), "", !held)
+    }
+    let genres = s.genre_rows()
+    if genres.len() == 0 { return }
+    heading(l, mut v, "genres", s.w.get(.LibraryScreen_BottomSheet_Filters_Genres))
+    for g in genres { kit.checkbox_row(l, mut v, "genre ${g.key}", g.label, ticked(s.set.genre(g.key)), .Genre(g.key.clone())) }
+}
+
+fn Pages.draw_sorts(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let p = l.t.p
+    for i in 0..SORTS.len() {
+        let up = s.set.sort_order == "${SORTS[i].1} ASC"
+        let down = s.set.sort_order == "${SORTS[i].1} DESC"
+        let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 24.0, right: 16.0, top: 16.0, bottom: 16.0, specified: true } })
+        v.row_at("sort", i, ui.Box { align: .Center, style: press }) { mut v =>
+            v.on_click(.Sort(i))
+            v.describe_label(if up { "${s.w.get(SORTS[i].0)} ↑" } else if down { "${s.w.get(SORTS[i].0)} ↓" } else { s.w.get(SORTS[i].0) })
+            if up || down { l.selected(mut v, true) }
+            if up || down { l.icon(mut v, "arrow", if up { kit.icons.ARROW_UP } else { kit.icons.ARROW_DOWN }, 21.0, p.primary) } else { v.spacer("none", .Fixed(21.0), .Fixed(1.0)) }
+            v.spacer("gap", .Fixed(19.0), .Fixed(1.0))
+            l.text(mut v, "words", s.w.get(SORTS[i].0), kit.PLAIN, p.on_surface)
+            v.decorative()
+        }
+    }
+}
+
+const MODES: [(words.Text, i64); 4] = [(.LibraryScreen_BottomSheet_Display_Compact, COMPACT), (.LibraryScreen_BottomSheet_Display_Comfortable, COMFORTABLE), (.LibraryScreen_BottomSheet_Display_NoTitle, COVER_ONLY), (.LibraryScreen_BottomSheet_Display_List, LIST)]
+
+fn Pages.draw_display(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    let set = s.set
+    heading(l, mut v, "overlays", w.get(.LibraryScreen_BottomSheet_Display_Overlays))
+    let rows: [(words.Text, str, bool); 4] = [
+        (.LibraryScreen_BottomSheet_Display_DownloadBadges, "showDownloadBadges", set.show_download_badges)
+        (.LibraryScreen_BottomSheet_Display_UnreadBadges, "showUnreadBadges", set.show_unread_badges)
+        (.LibraryScreen_BottomSheet_Display_ShowNoOfItems, "showNumberOfNovels", set.show_number_of_novels)
+        (.LibraryScreen_BottomSheet_Display_ContinueReadingButton, "showContinueReadingButton", set.show_continue_reading_button)
+    ]
+    for r in rows { kit.checkbox_row(l, mut v, r.1, w.get(r.0), if r.2 { .On } else { .Off }, .Show(r.1.clone(), !r.2)) }
+    heading(l, mut v, "mode", w.get(.LibraryScreen_BottomSheet_Display_DisplayMode))
+    for m in MODES { kit.radio_row(l, mut v, "mode${m.1}", w.get(m.0), set.display_mode == m.1, .Mode(m.1)) }
+}
+
+/// The height of a `checkbox_row` with one line of words.
+fn tick_row(l: kit.Look) -> f32 { std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0) }
+
+/// The categories the selected novels are to be in.
+fn Pages.draw_sets(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    kit.dialog(l, mut v, "sets", w.get(.Categories_SetCategories), .Some(.Close), |mut v, room| {
+        if s.ticks.len() == 0 {
+            v.col("none", ui.Box { pad: kit.pad(24.0, 16.0) }) { mut v => l.text(mut v, "words", w.get(.Categories_SetModalEmptyMsg), kit.PLAIN, l.t.p.on_surface_variant) }
+            return
+        }
+        kit.dialog_list(l, mut v, "list", s.ticks.len().to_f32() * tick_row(l), std.num.min<f32>(room, l.h * 0.4)) { mut v =>
+            for i in 0..s.ticks.len() { kit.checkbox_row(l, mut v, "row$i", s.ticks[i].1, s.ticks[i].2, .Tick(i)) }
+        }
+    }) { mut v =>
+        kit.button(l, mut v, "edit", w.get(.Common_Edit), .Edit)
+        v.spacer("gap", .Fill, .Fixed(1.0))
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", w.get(.Common_Ok), .Yes)
+    }
+}

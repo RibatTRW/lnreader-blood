@@ -1,0 +1,146 @@
+/// What the screens change in the library. Each change runs in Blood on a thread of its own, one after
+/// the other, because marking a large library read takes longer than a frame.
+namespace library
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Do {
+    Read, Remove, Pin, SetCategories, Forget, ForgetNovel, ClearHistory
+    AddCategory, RenameCategory, DeleteCategory, OrderCategories
+    DeleteDownload, Queue
+}
+
+/// One change, sent to the thread as JSON and back with how it went.
+@derive(Eq, Show, std.Json)
+pub struct Job {
+    pub act: Do
+    /// Novels, or all categories in their new order for `OrderCategories`.
+    pub ids: Vec<i64> = []
+    /// The category, the chapter or the novel that `act` is about.
+    pub id: i64 = 0
+    pub on: bool = false
+    pub name: str = ""
+    pub categories: Vec<i64> = []
+    pub preferred: Option<i64> = .None
+    pub novel: i64 = 0
+    pub plugin: str = ""
+    /// For `Queue`: the task's type, payload, queue and first words. `on` lets it stand beside another of its type.
+    pub type: str = ""
+    pub payload: str = ""
+    pub queue: str = ""
+    pub detail: str = ""
+    /// Why it failed; empty when it did not.
+    pub why: str = ""
+    /// Another category has the name, so nothing was changed.
+    pub taken: bool = false
+}
+
+/// Carries `job` out and notes in it how that went. `files` is the app's own folder and `novels` the one
+/// with the downloaded chapters.
+pub fn work(mut job: Job, files: str, novels: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    job.why = try_work(mut job, files, novels) catch {
+        data.SqlError { code: _, why } => why
+        std.sys.IoError { kind, path } => "$kind at $path"
+        data.chapters.FilesStay { path, why } => "$path: $why"
+        data.categories.EmptyName {} => "A category needs a name."
+        std.os.Errno { .. } => "Android gave no random numbers."
+    }
+}
+
+fn try_work(mut job: Job, files: str, novels: str) -> str
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random }
+    fails { data.SqlError, std.sys.IoError, data.chapters.FilesStay, data.categories.EmptyName, std.os.Errno } {
+    if job.act is .Queue { queue(job, files)?; return "" }
+    let db = open(files)?
+    defer db.close()
+    match job.act {
+        .Read => data.chapters.mark_all_read(db, job.ids, job.on)?
+        .Remove => data.novels.remove(db, job.ids)?
+        .Pin => data.categories.pin(db, job.ids, job.id, job.on)?
+        .SetCategories => data.novels.set_categories(db, job.ids, job.categories, job.preferred)?
+        .Forget => data.history.remove(db, job.id)?
+        .ForgetNovel => data.history.clear(db, .Some(job.novel))?
+        .ClearHistory => data.history.clear(db, .None)?
+        .AddCategory => {
+            job.taken = data.categories.is_taken(db, job.name)?
+            if !job.taken { let _ = data.categories.create(db, job.name)? }
+        }
+        // LNReader finds a category's own name taken too, so saving it unchanged says so.
+        .RenameCategory => {
+            job.taken = data.categories.is_taken(db, job.name)?
+            if !job.taken { data.categories.rename(db, job.id, job.name)? }
+        }
+        .DeleteCategory => { let _ = data.categories.delete(db, job.id)? }
+        .OrderCategories => data.categories.reorder(db, job.ids)?
+        .DeleteDownload => data.chapters.delete_novel_downloads(db, novels, job.plugin, job.novel, [job.id])?
+        .Queue => {}
+    }
+    ""
+}
+
+/// Opens the library the app's first step created, so the names for a new one are never used.
+fn open(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    data.open_library(files, data.BuiltIn { default: "Default", local: "Local" })?
+}
+
+fn queue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { data.SqlError, std.sys.IoError, std.os.Errno } {
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    let db = data.tasks.open(files, now)?
+    defer db.close()
+    let t = data.tasks.Task {
+        id: std.enc.hex_str(std.sys.Random.bytes(16)?)
+        type: job.type.clone(), payload: job.payload.clone(), title: job.name.clone(), description: job.detail.clone(), queue_name: job.queue.clone()
+        created_at: now, updated_at: now
+    }
+    let _ = data.tasks.add(db, t, !job.on)?
+}
+
+/// Answers `library.name` calls from Java. `.None` means this part has no such operation.
+pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    if name != "work" { return .None }
+    let job = std.json.decode<Job>(arg.to_vec().to_str() ?? "") catch { std.json.Bad { .. } => return .None }
+    let folder = ""
+    if job.act is .DeleteDownload {
+        match try data.storage.folders() { .Ok(f) => folder = f.novels(), .Err(e) => job.why = e.why.clone() }
+    }
+    if job.why == "" {
+        match try bridge.ask("app.files_dir", "") { .Ok(files) => work(mut job, files, folder), .Err(e) => job.why = e.why.clone() }
+    }
+    .Some(std.bytes.of_str(std.json.encode(job)))
+}
+
+/// The payload and title LNReader gives its task for updating the library, or one category of it.
+fn update_job(w: words.Words, category: Option<(i64, str)>) -> Job {
+    let title = w.get(.Notifications_UPDATELIBRARY)
+    let of = Job { act: .Queue, type: "UPDATE_LIBRARY", queue: "lnreader-background-task:task:UPDATE_LIBRARY", detail: w.get(.Common_Preparing) }
+    match category {
+        .Some((id, name)) => Job { payload: "{\"name\":\"UPDATE_LIBRARY\",\"data\":{\"categoryId\":$id,\"categoryName\":${std.json.encode(name)}}}", name: "$title: $name", ..of }
+        .None => Job { payload: r#"{"name":"UPDATE_LIBRARY"}"#, name: title, ..of }
+    }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ToDownload { chapter_id: i64, chapter_name: str }
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Download { novel_name: str, novel_id: Option<i64>, plugin_id: Option<str>, chapters: Vec<ToDownload> }
+@derive(std.Json)
+struct DownloadTask { name: str, data: Download }
+
+fn download_job(w: words.Words, novel: i64, plugin: str, novel_name: str, chapter: i64, chapter_name: str) -> Job {
+    let t = DownloadTask { name: data.tasks.DOWNLOAD, data: Download { novel_name: novel_name.clone(), novel_id: .Some(novel), plugin_id: .Some(plugin.clone()), chapters: [ToDownload { chapter_id: chapter, chapter_name: chapter_name.clone() }] } }
+    Job { act: .Queue, type: data.tasks.DOWNLOAD, payload: std.json.encode(t), name: "${w.get(.Notifications_DOWNLOADCHAPTER)}: $novel_name", detail: chapter_name.clone(), queue: "lnreader-background-task:download:$plugin", on: true }
+}
+
+/// The chapters that wait for their download or are on it.
+fn downloading(files: str) -> Vec<i64> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = data.tasks.open(files, std.sys.Clock.wall().ns / 1_000_000)?
+    defer db.close()
+    let out: Vec<i64> = []
+    for t in data.tasks.active(db)? {
+        if t.type != data.tasks.DOWNLOAD { continue }
+        // A task that does not say what it downloads marks nothing.
+        if (try std.json.decode<DownloadTask>(t.payload)) is .Ok(d) { for c in d.data.chapters { out.push(c.chapter_id) } }
+    }
+    out
+}

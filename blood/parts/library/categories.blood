@@ -1,0 +1,99 @@
+/// The categories page: their order, their names and which there are.
+namespace library
+
+/// `hidden` is Default while LNReader leaves it out.
+struct Cats { all: Vec<data.categories.Filled> = [], hidden: Vec<i64> = [], order: kit.Reorder = kit.Reorder {}, loaded: bool = false }
+
+/// LNReader lists an empty Default only while the person has no category of their own.
+fn in_sight(move all: Vec<data.categories.Filled>) -> (Vec<data.categories.Filled>, Vec<i64>) {
+    let hidden: Vec<i64> = []
+    if all.len() > 2 { for c in all { if c.id == DEFAULT && c.novel_ids.len() == 0 { hidden.push(c.id) } } }
+    all.retain(|c| !hidden.contains(c.id))
+    (move all, move hidden)
+}
+
+fn Pages.cats_list(s: Pages) -> ui.Id { s.at.child("area").child("list") }
+
+/// A card and the space under it.
+fn card_row(l: kit.Look) -> f32 { std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 8.0) + 16.0 }
+
+fn Pages.on_cats(mut s: Pages, mut l: kit.Look, msg: Msg) {
+    match msg {
+        .Add => s.name(mut l, .None, "")
+        .Rename(i) => if i < s.cats.all.len() { s.name(mut l, .Some(i), s.cats.all[i].name.clone()) }
+        .Drop(i) => s.over = .Drop(i)
+        .Carry(c) => if s.cats.order.on(mut l, c, s.cats_list(), s.cats.all.len(), card_row(l)) is .Some((from, to)) {
+            kit.move_item(mut s.cats.all, from, to)
+            // Where LNReader leaves the hidden one out, two categories end up with the same place.
+            let ids = s.cats.hidden.clone()
+            for one in s.cats.all { ids.push(one.id) }
+            s.jobs.push(Job { act: .OrderCategories, ids: move ids })
+        }
+        _ => {}
+    }
+}
+
+fn Pages.name(mut s: Pages, mut l: kit.Look, which: Option<u64>, move words: str) {
+    s.over = .Name(which)
+    l.edit(name_id(), move words, .Text, .Done)
+    s.wants_keys = .Some(name_id())
+}
+
+/// The dialog stays until the category is stored, because its name may be taken.
+fn Pages.save_name(mut s: Pages, mut l: kit.Look) {
+    let name = l.typed(name_id()).trim().clone()
+    if name == "" { return }
+    match s.over {
+        .Name(.Some(i)) => if i < s.cats.all.len() { s.jobs.push(Job { act: .RenameCategory, id: s.cats.all[i].id, name: move name }) }
+        _ => s.jobs.push(Job { act: .AddCategory, name: move name })
+    }
+}
+
+fn Pages.draw_name(s: Pages, l: kit.Look, mut v: ui.View<Msg>, which: Option<u64>) {
+    let w = s.w
+    kit.dialog(l, mut v, "category", w.get(if which is .None { .Categories_AddCategories } else { .Categories_EditCategories }), .Some(.Close), |mut v, _room| kit.edge(mut v, |mut v| kit.outlined_field(l, mut v, name_id(), NAME_FIELD, w.get(.Common_Name)))) { mut v =>
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", w.get(if which is .None { .Common_Add } else { .Common_Ok }), .Yes, .Text, "", .None, .Hug, l.typed(name_id()).trim() != "")
+    }
+}
+
+fn Pages.draw_cats(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    let p = l.t.p
+    let wide = l.w - l.edges.left - l.edges.right
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, w.get(.Categories_Header), .Some(.Back), .Large) { mut _v => }
+        v.stack("area", ui.Box { h: .Fill }) { mut v =>
+            v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 16.0, bottom: 0.0, specified: true } }) { mut v =>
+                if s.cats.loaded && s.cats.all.len() == 0 { kit.empty_view(l, mut v, "empty", FACE, w.get(.Categories_EmptyMsg), []); return }
+                kit.reorder(l, mut v, "order", s.cats.order, s.cats.all.len(), wide, card_row(l)) { mut v, i, _carried =>
+                    let c = s.cats.all[i]
+                    let own = c.id > LOCAL
+                    v.col("place", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0, right: 16.0, bottom: 8.0, specified: true } }) { mut v =>
+                        let card = v.style(ui.Style { radius: 12.0, bg: .Some(p.secondary_container.ui()), pad: kit.pad(8.0, 4.0) })
+                        v.row("card", ui.Box { h: .Fill, align: .Center, style: card }) { mut v =>
+                            kit.handle(l, mut v, i, s.cats.all.len(), c.name, kit.icons.DRAG_HORIZONTAL_VARIANT, |m| .Carry(m))
+                            v.row("name", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 8.0, right: 8.0, specified: true } }) { mut v =>
+                                if own { v.on_click(.Rename(i)) }
+                                let taken = 32.0 + 16.0 + (if l.reader { 80.0 } else { 48.0 }) + 16.0 + 112.0 + if own { 0.0 } else { v.measure_text("System", l.font(BADGE)) + 24.0 }
+                                l.line(mut v, "words", c.name, kit.PLAIN, p.on_surface, wide - taken)
+                            }
+                            if !own {
+                                let round = v.style(ui.Style { corners: .Capsule, bg: .Some(p.tertiary_container.ui()), pad: kit.pad(8.0, 2.0) })
+                                v.row("system", ui.Box { w: .Hug, style: round }) { mut v => l.hug(mut v, "words", "System", BADGE, p.on_tertiary_container) }
+                            }
+                            // The two that come with the app keep their names and stay.
+                            let ink: Option<kit.Rgba> = if own { .None } else { .Some(p.outline.alpha(0.4)) }
+                            v.spacer("gap", .Fixed(16.0), .Fixed(1.0))
+                            kit.icon_button(l, mut v, "edit", kit.icons.PENCIL_OUTLINE, "${w.get(.Common_Edit)}, ${c.name}", .Rename(i), ink, 24.0, own)
+                            v.spacer("gap 2", .Fixed(16.0), .Fixed(1.0))
+                            kit.icon_button(l, mut v, "delete", kit.icons.DELETE_OUTLINE, "${w.get(.Common_Delete)}, ${c.name}", .Drop(i), ink, 24.0, own)
+                        }
+                    }
+                }
+                v.spacer("end", .Fill, .Fixed(270.0))
+            }
+            v.col("over", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: 16.0 + l.edges.right, bottom: 16.0 + l.edges.bottom, specified: true } }) { mut v => kit.fab(l, mut v, "add", kit.icons.PLUS, w.get(.Common_Add), "", .Add) }
+        }
+    }
+}

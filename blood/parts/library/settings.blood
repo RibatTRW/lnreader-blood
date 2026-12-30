@@ -1,0 +1,136 @@
+/// The library's own settings, as LNReader stores them, and the filters, sort orders and genres they name.
+namespace library
+
+const SETTINGS: str = "LIBRARY_SETTINGS"
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+struct Settings {
+    sort_order: str = "id DESC"
+    /// What versions of LNReader before `filters` stored: a piece of SQL.
+    filter: Option<str> = .None
+    filters: Option<data.library.Filters> = .None
+    included_genres: Vec<str> = []
+    excluded_genres: Vec<str> = []
+    show_download_badges: bool = true
+    show_unread_badges: bool = true
+    show_number_of_novels: bool = false
+    show_continue_reading_button: bool = false
+    display_mode: i64 = COMFORTABLE
+    novels_per_row: i64 = 3
+    incognito_mode: bool = false
+    downloaded_only_mode: bool = false
+    last_used_category_id: Option<i64> = .None
+    default_category_id: Option<i64> = .None
+    upcoming_include_category_ids: Vec<i64> = []
+    upcoming_exclude_category_ids: Vec<i64> = []
+}
+
+const COMPACT: i64 = 0
+const COMFORTABLE: i64 = 1
+const COVER_ONLY: i64 = 2
+const LIST: i64 = 3
+
+fn Settings.of(json: str) -> Settings { std.json.decode<Settings>(json) catch { std.json.Bad { .. } => Settings {} } }
+
+/// The filters that are on, whichever version of LNReader stored them.
+fn Settings.takes(s: Settings) -> data.library.Filters {
+    if s.filters is .Some(f) { return f }
+    let old = s.filter ?? ""
+    data.library.Filters {
+        downloaded: legacy(old, "chaptersDownloaded > 0")
+        unread: legacy(old, "lastReadAt IS NULL")
+        started: legacy(old, "lastReadAt IS NOT NULL")
+        completed: legacy(old, "status LIKE 'Completed'")
+        custom_update_frequency: legacy(old, "fetchInterval < 0")
+    }
+}
+
+fn legacy(filter: str, part: str) -> Option<data.library.Take> { if filter.contains(part) { .Some(.Include) } else { .None } }
+
+/// The sheet's filters in LNReader's order.
+const FILTERS: [words.Text; 5] = [.LibraryScreen_BottomSheet_Filters_Downloaded, .LibraryScreen_BottomSheet_Filters_Unread, .LibraryScreen_BottomSheet_Filters_Started, .LibraryScreen_BottomSheet_Filters_Completed, .LibraryScreen_BottomSheet_Filters_CustomUpdateFrequency]
+
+fn filter_at(f: data.library.Filters, i: u64) -> Option<data.library.Take> { match i { 0 => f.downloaded, 1 => f.unread, 2 => f.started, 3 => f.completed, _ => f.custom_update_frequency } }
+
+/// Off, then only those, then none of those, then off again.
+fn next(t: Option<data.library.Take>) -> Option<data.library.Take> { match t { .None => .Some(.Include), .Some(.Include) => .Some(.Exclude), .Some(.Exclude) => .None } }
+
+fn cycled(f: data.library.Filters, i: u64) -> data.library.Filters {
+    let to = next(filter_at(f, i))
+    match i {
+        0 => data.library.Filters { downloaded: to, ..f }
+        1 => data.library.Filters { unread: to, ..f }
+        2 => data.library.Filters { started: to, ..f }
+        3 => data.library.Filters { completed: to, ..f }
+        _ => data.library.Filters { custom_update_frequency: to, ..f }
+    }
+}
+
+/// The sheet's sort orders in LNReader's order, each with the column it stores.
+const SORTS: [(words.Text, str); 7] = [
+    (.LibraryScreen_BottomSheet_SortOrders_Alphabetically, "name")
+    (.LibraryScreen_BottomSheet_SortOrders_LastRead, "lastReadAt")
+    (.LibraryScreen_BottomSheet_SortOrders_LastUpdated, "lastUpdatedAt")
+    (.LibraryScreen_BottomSheet_SortOrders_Download, "chaptersDownloaded")
+    (.LibraryScreen_BottomSheet_SortOrders_TotalChapters, "totalChapters")
+    (.LibraryScreen_BottomSheet_SortOrders_Unread, "chaptersUnread")
+    (.LibraryScreen_BottomSheet_SortOrders_DateAdded, "id")
+]
+
+/// Spellings of one genre, such as "Sci-Fi" and "scifi", share a key: its letters, marks and digits.
+fn genre_key(genre: str) -> str {
+    let out = ""
+    let small = std.text.lower(genre)
+    for c in small.chars() { if std.text.is_alphanumeric(c) || std.text.mark_kind(c).is_some() { out.push_char(c) } }
+    out
+}
+
+fn genres_of(stored: Option<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for g in (stored ?? "").split(",") { let t = g.trim(); if t != "" { out.push(t.clone()) } }
+    out
+}
+
+/// A novel needs every included genre and none of the excluded ones.
+fn suits(stored: Option<str>, included: [str], excluded: [str]) -> bool {
+    if included.len() == 0 && excluded.len() == 0 { return true }
+    let keys: Vec<str> = []
+    for g in genres_of(stored) { keys.push(genre_key(g)) }
+    for g in included { if !keys.contains(g) { return false } }
+    for g in excluded { if keys.contains(g) { return false } }
+    true
+}
+
+/// A genre as the sheet lists it: what the settings store and its most common spelling.
+@derive(Eq, Show, std.Json)
+struct Genre { key: str, label: str }
+
+/// Every genre of these novels, not sorted yet. The first spelling wins a tie.
+fn all_genres(stored: [Option<str>]) -> Vec<Genre> {
+    let at: Map<str, u64> = Map.new<str, u64>()
+    let keys: Vec<str> = []
+    let spelled: Vec<Vec<(str, u64)>> = []
+    for one in stored {
+        for g in genres_of(one) {
+            let key = genre_key(g)
+            if key == "" { continue }
+            let i = at.lookup(key) ?? keys.len()
+            if i == keys.len() {
+                at.insert(key.clone(), i)
+                keys.push(key.clone())
+                spelled.push([])
+            }
+            let found = false
+            for j in 0..spelled[i].len() { if spelled[i][j].0 == g { spelled[i][j].1 += 1; found = true } }
+            if !found { spelled[i].push((g.clone(), 1)) }
+        }
+    }
+    let out: Vec<Genre> = []
+    for i in 0..keys.len() {
+        let best: u64 = 0
+        for j in 0..spelled[i].len() { if spelled[i][j].1 > spelled[i][best].1 { best = j } }
+        out.push(Genre { key: keys[i].clone(), label: spelled[i][best].0.clone() })
+    }
+    out
+}

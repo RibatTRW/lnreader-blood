@@ -68,6 +68,9 @@ pub fn Prefs.on(p: Prefs, key: str, field: str, absent: bool) -> bool {
     if said == "true" { true } else if said == "false" { false } else { absent }
 }
 
+/// A text inside a saved object, "" when the object lacks it.
+pub fn Prefs.field(p: Prefs, key: str, field: str) -> str { if (try std.json.decode<str>(part(p.object(key), field))) is .Ok(s) { s.clone() } else { "" } }
+
 /// The JSON text of one field, "" when there is none. Unreadable text has none, so LNReader's first value stands.
 fn part(json: str, field: str) -> str { field_of(json, field) ?? "" }
 

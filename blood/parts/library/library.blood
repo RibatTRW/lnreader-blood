@@ -1,5 +1,406 @@
-/// Library, categories, updates and history.
+/// The library, its categories, the updates, what is upcoming and the history: what these pages know and
+/// what a touch changes. Drawing is in the file of each page, and changes to the library are in `work`.
+///
+/// `main` calls `follow` when another page may be on top, `refresh` after every event and `on` for a
+/// message, and carries out what `jobs`, `goes` and `says` then hold.
 namespace library
 
-/// Answers `library.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+fn is_ours(page: str) -> bool { page == "library" || page == "updates" || page == "upcoming" || page == "history" || page == "categories" }
+
+@derive(Eq, Show)
+pub enum Msg {
+    /// The library: its search bar, tabs and novels.
+    Lead, Clear, Filter, All, More, Extra(u64)
+    Turn(kit.Swipe), Strip(f32), Shelf(u64), Tug(kit.Tug)
+    Tap(i64), Hold(i64), Continue(i64), Everywhere, Browse, Import, Retry, Resume
+    /// What a selection offers.
+    Sets, Pin, Mark(bool), Remove
+    /// The library's sheet.
+    Sheet(kit.Pulled), Side(kit.Swipe), Take(u64), Genre(str), Sort(u64), Show(str, bool), Mode(i64)
+    /// Dialogs and menus.
+    Close, Yes, Tick(u64), Edit
+    Novel(i64), Chapter(i64)
+    /// Updates.
+    Upcoming, Update, Fold(u64), Download(u64, u64), Downloaded(u64, u64, u64), Jump(f32)
+    /// Upcoming.
+    Back, Month(i64), Day(u64), Choose
+    /// History.
+    ClearAll, Forget(u64)
+    /// Categories.
+    Add, Rename(u64), Drop(u64), Carry(kit.Carry)
+}
+
+/// The dialog or menu over the page.
+@derive(Copy, Eq, Show)
+enum Over { None, Menu, Remove, Sets, Choose, Clear, Forget(u64), Name(Option<u64>), Drop(u64), File { group: u64, at: u64, row: u64 } }
+
+pub struct Pages {
+    w: words.Words
+    pub jobs: Vec<Job> = []
+    pub goes: Vec<kit.Go> = []
+    pub says: Vec<str> = []
+    /// A field that wants the keyboard as soon as it is drawn.
+    pub wants_keys: Option<ui.Id> = .None
+    /// When `refresh` wants to be called though nothing happens until then; 0 for never.
+    pub due_ns: u64 = 0
+    /// The page on top; "" for one that is not ours. `at` is the id of its outermost box.
+    page: str = ""
+    at: ui.Id = ui.key("")
+    set: Settings = Settings {}
+    /// The texts `set` and the dates were made from.
+    seen: str = ""
+    format: words.DateFormat = .Default
+    relative: bool = true
+    fab: bool = false
+    /// The version of the data that the page on top shows, its settings and its day.
+    had: str = ""
+    read_ns: u64 = 0
+    over: Over = .None
+    /// The rows of the dialog in `over` that has ticks: a category's id and name.
+    ticks: Vec<(i64, str, kit.Tick)> = []
+    /// `ticks` have still to be read for `Over.Sets`.
+    wants_sets: bool = false
+    shelf: Shelves = Shelves {}
+    news: News = News {}
+    soon: Soon = Soon {}
+    past: Past = Past {}
+    cats: Cats = Cats {}
+}
+
+pub fn Pages.open(move w: words.Words) -> Pages { Pages { w: move w } }
+
+/// The scope `main` draws the dialogs in, which stand over everything.
+pub const OVER: str = "library over"
+fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
+
+fn Pages.search(s: Pages) -> ui.Id { kit.search_id(s.at.child("search")) }
+
+/// The words of the page's search bar as they were left; a page without one has none.
+fn Pages.query(s: Pages) -> str { match s.page { "library" => s.shelf.query.clone(), "updates" => s.news.query.clone(), "history" => s.past.query.clone(), _ => "" } }
+
+fn Pages.set_query(mut s: Pages, move words: str) {
+    match s.page {
+        "library" => { s.shelf.query = move words; s.shelf.sift() }
+        "updates" => { s.news.query = move words; s.news.lay_out() }
+        "history" => { s.past.query = move words; s.past.lay_out() }
+        _ => {}
+    }
+}
+
+/// Tells which page is on top and the id of its box. Its search bar comes and goes with it.
+pub fn Pages.follow(mut s: Pages, mut l: kit.Look, page: str, at: ui.Id) {
+    if s.page == page && s.at == at || s.page == "" && !is_ours(page) { return }
+    if s.has_search() { l.unedit(s.search()) }
+    s.over = .None
+    s.shelf.sheet = kit.Sheet {}
+    s.page = if is_ours(page) { page.clone() } else { "" }
+    s.at = at
+    s.had = ""
+    if s.page == "" { s.due_ns = 0; return }
+    if s.has_search() { l.edit(s.search(), s.query(), .Text, .Search) }
+    match s.page {
+        "categories" => l.watch(s.at.child("area").child("list"))
+        "library" => l.watch(s.at.child("area"))
+        _ => l.watch(s.list())
+    }
+    // Upcoming opens from here, each time at the present month.
+    if s.page == "updates" { s.soon = Soon {} }
+}
+
+fn Pages.has_search(s: Pages) -> bool { s.page == "library" || s.page == "updates" || s.page == "history" }
+
+/// The scrolling column of Updates and History.
+fn Pages.list(s: Pages) -> ui.Id { if s.page == "updates" { s.at.child("area").child("pull").child("list") } else { s.at.child("list") } }
+
+/// Whether Back has something of ours to leave before the page itself.
+pub fn Pages.inner_back(s: Pages) -> bool { s.page != "" && (!(s.over is .None) || s.shelf.sheet.open || s.page == "library" && s.shelf.picked.len() > 0) }
+
+/// Back, for what `inner_back` tells of.
+pub fn Pages.left(mut s: Pages, mut l: kit.Look) {
+    if !(s.over is .None) { s.shut(mut l) } else if s.shelf.sheet.open { s.shelf.sheet = kit.Sheet {} } else { s.shelf.picked.clear() }
+}
+
+/// The tab of the page on top was pressed again.
+pub fn Pages.again(mut s: Pages, mut l: kit.Look) {
+    match s.page {
+        "library" => s.open_sheet(mut l)
+        "updates" => s.goes.push(.Open(kit.Page { name: "taskQueue" }))
+        "history" => if s.past.all.len() > 0 { s.open_novel(s.past.all[0].novel) }
+        _ => {}
+    }
+}
+
+fn Pages.open_novel(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "novel", arg: "$id" })) }
+fn Pages.open_chapter(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "chapter", arg: "$id" })) }
+
+fn Pages.open_sheet(mut s: Pages, mut l: kit.Look) {
+    s.shelf.sheet = kit.Sheet { open: true }
+    s.shelf.genres_due = true
+    for i in 0..3u64 { l.watch(sheet_list(i)) }
+}
+
+const NAME_FIELD: str = "name"
+/// The field of the dialog that names a category.
+fn name_id() -> ui.Id { over_id("category").child("viewport").child("face").child("body").child("edge").child("$NAME_FIELD box").child(NAME_FIELD) }
+
+fn Pages.shut(mut s: Pages, mut l: kit.Look) {
+    if s.over is .Name(_) { l.unedit(name_id()) }
+    s.over = .None
+    s.ticks.clear()
+    s.wants_sets = false
+}
+
+/// A key of the keyboard that ends a field was pressed.
+pub fn Pages.sent(mut s: Pages, mut l: kit.Look, id: ui.Id) { if s.over is .Name(_) && id == name_id() { s.save_name(mut l) } }
+
+fn Pages.put(s: Pages, mut p: kit.Prefs, field: str, json: str) { p.put(SETTINGS, [(field.clone(), json.clone())]) }
+
+pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
+    match msg {
+        .Clear => { l.retype(s.search(), ""); s.set_query("") }
+        .Close => s.shut(mut l)
+        .Back => s.goes.push(.Back)
+        .Retry => s.had = ""
+        .Novel(id) => s.open_novel(id)
+        .Chapter(id) => s.open_chapter(id)
+        .Edit => { s.shut(mut l); s.shelf.picked.clear(); s.goes.push(.Open(kit.Page { name: "categories" })) }
+        .Tick(i) => s.tick(i)
+        .Yes => s.agreed(mut l, mut p)
+        .Take(_) | .Genre(_) | .Sort(_) | .Show(_, _) | .Mode(_) | .Sheet(_) | .Side(_) => s.on_sheet(mut l, mut p, msg)
+        .Upcoming | .Update | .Fold(_) | .Download(_, _) | .Downloaded(_, _, _) | .Jump(_) => s.on_news(mut l, msg)
+        .Tug(_) => if s.page == "updates" { s.on_news(mut l, msg) } else { s.on_shelf(mut l, mut p, msg) }
+        .Month(_) | .Day(_) | .Choose => s.on_soon(mut l, msg)
+        .ClearAll => s.over = .Clear
+        .Forget(i) => { s.over = .Forget(i); s.past.reset = false }
+        .Add | .Rename(_) | .Drop(_) | .Carry(_) => s.on_cats(mut l, msg)
+        _ => s.on_shelf(mut l, mut p, msg)
+    }
+}
+
+fn Pages.tick(mut s: Pages, i: u64) {
+    if s.over is .Forget(_) { s.past.reset = !s.past.reset; return }
+    if i >= s.ticks.len() { return }
+    s.ticks[i].2 = match (s.over, s.ticks[i].2) {
+        (.Choose, .Off) => .On
+        (.Choose, .On) => .Excluded
+        (_, .Off) => .On
+        _ => .Off
+    }
+}
+
+/// The dialog's own button was pressed.
+fn Pages.agreed(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs) {
+    match s.over {
+        .Remove => s.jobs.push(Job { act: .Remove, ids: s.shelf.picked.clone() })
+        .Sets => {
+            let on: Vec<i64> = []
+            for t in s.ticks { if t.2 is .On { on.push(t.0) } }
+            s.jobs.push(Job { act: .SetCategories, ids: s.shelf.picked.clone(), categories: move on, preferred: s.set.default_category_id })
+        }
+        .Choose => {
+            let (yes, no): (Vec<i64>, Vec<i64>) = ([], [])
+            for t in s.ticks { match t.2 { .On => yes.push(t.0), .Excluded => no.push(t.0), _ => {} } }
+            p.put(SETTINGS, [("upcomingIncludeCategoryIds", std.json.encode(yes)), ("upcomingExcludeCategoryIds", std.json.encode(no))])
+        }
+        .Clear => s.jobs.push(Job { act: .ClearHistory })
+        .Forget(i) => if i < s.past.all.len() {
+            let e = s.past.all[i]
+            s.jobs.push(if s.past.reset { Job { act: .ForgetNovel, novel: e.novel } } else { Job { act: .Forget, id: e.id } })
+        }
+        .Name(_) => { s.save_name(mut l); return }
+        .Drop(i) => if i < s.cats.all.len() { s.jobs.push(Job { act: .DeleteCategory, id: s.cats.all[i].id }) }
+        .File { group, at, .. } => s.delete_file(group, at)
+        .None | .Menu => {}
+    }
+    s.shut(mut l)
+}
+
+/// Takes the answer of a job: what the person is told, and what waited for it to go well.
+pub fn Pages.done(mut s: Pages, mut l: kit.Look, answer: str) {
+    let job = std.json.decode<Job>(answer) catch { std.json.Bad { .. } => return }
+    // The page reads again even when the change failed: a drag may show an order that was never stored.
+    s.had = ""
+    if job.act is .Remove | .Read | .SetCategories | .Pin && job.why == "" { s.shelf.picked.clear() }
+    if job.why != "" { s.says.push(if job.act is .Queue { "${job.name}: ${job.why}" } else { job.why.clone() }); return }
+    match job.act {
+        .Pin => s.says.push(s.w.with(if job.on { .LibraryScreen_Pinned } else { .LibraryScreen_Unpinned }, [("count", "${job.ids.len()}"), ("category", job.name.clone())]))
+        .AddCategory | .RenameCategory => if job.taken { s.says.push(s.w.get(.Categories_DuplicateError)) } else if s.over is .Name(_) { s.shut(mut l) }
+        .Remove => s.says.push(s.w.get(.BrowseScreen_RemoveFromLibrary))
+        .ClearHistory => s.says.push(s.w.get(.HistoryScreen_Deleted))
+        .DeleteDownload => s.says.push(s.w.with(.Common_Deleted, [("name", job.name.clone())]))
+        _ => {}
+    }
+}
+
+/// How often the page on top looks whether its data changed, and how long it leaves between two readings
+/// while a restore or an update changes it all the time.
+const LOOK_NS: u64 = 500_000_000
+const REST_NS: u64 = 250_000_000
+const FRAME_NS: u64 = 8_000_000
+
+const TABLES: [str; 5] = ["Novel", "Category", "NovelCategory", "Chapter", "background_tasks"]
+
+/// Reads what the page on top shows when that, a setting it depends on or the day changed. True when the
+/// page has to be drawn again.
+pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str, now_ns: u64) -> bool
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } {
+    if s.page == "" { return false }
+    let anew = s.settle(p)
+    if s.has_search() {
+        let typed = l.typed(s.search())
+        if typed != s.query() { s.set_query(move typed); anew = true }
+    }
+    s.due_ns = now_ns + LOOK_NS
+    if s.glide(mut l, now_ns) { s.due_ns = now_ns + FRAME_NS; anew = true }
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    let want = "${data.version(TABLES)} ${s.w.format(now, "YYYY-MM-DD")} ${s.page} ${l.sp(100.0)}\n${s.seen}"
+    if want == s.had && !s.shelf.genres_due && !s.wants_sets { return anew }
+    if s.had != "" && now_ns < s.read_ns + REST_NS { s.due_ns = s.read_ns + REST_NS; return anew }
+    s.had = move want
+    s.read_ns = now_ns
+    s.shelf.size = l.sp(100.0)
+    let why = s.load(mut l, mut p, files, now) catch {
+        data.SqlError { code: _, why } => why
+        std.sys.IoError { kind, path } => "$kind at $path"
+    }
+    match s.page { "library" => { s.shelf.loaded = true; s.shelf.why = move why }, "updates" => { s.news.loaded = true; s.news.why = move why }, "history" => { s.past.loaded = true; s.past.why = move why }, _ => if why != "" { s.says.push(move why) } }
+    true
+}
+
+/// Takes the settings over when they changed, and tells whether they did.
+fn Pages.settle(mut s: Pages, p: kit.Prefs) -> bool {
+    let now = "${p.text(SETTINGS) ?? ""}\n${p.text(kit.APP) ?? ""}"
+    if now == s.seen { return false }
+    s.seen = move now
+    s.set = Settings.of(p.text(SETTINGS) ?? "")
+    s.fab = p.on(kit.APP, "useLibraryFAB", false)
+    s.relative = p.on(kit.APP, "relativeTimestamps", true)
+    s.format = words.DateFormat.from_setting(p.field(kit.APP, "dateFormat")) ?? .Default
+    true
+}
+
+fn Pages.load(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str, now: i64) -> str
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates }
+    fails { data.SqlError, std.sys.IoError } {
+    let db = open(files)?
+    defer db.close()
+    match s.page {
+        "library" => s.load_shelves(mut l, db)?
+        "updates" => {
+            s.news.busy = downloading(files)?
+            s.load_news(mut p, db, now)?
+        }
+        "upcoming" => s.load_soon(db, now)?
+        "history" => s.load_past(db, now)?
+        // A row on its way keeps the order the finger sees.
+        "categories" => if s.cats.order.from is .None {
+            let (all, hidden) = in_sight(data.categories.all(db)?)
+            s.cats.all = move all
+            s.cats.hidden = move hidden
+            s.cats.loaded = true
+        }
+        _ => {}
+    }
+    ""
+}
+
+/// The covers of the page on top, the most wanted first, for `Covers.show`.
+pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    match s.page {
+        "library" => s.shelf_covers(l, scale)
+        "updates" => s.news_covers(l, scale)
+        "upcoming" => s.soon_covers(l, scale)
+        "history" => s.past_covers(l, scale)
+        _ => []
+    }
+}
+
+fn shown(uri: str, w: f32, h: f32, scale: f32) -> kit.Shown { kit.Shown { uri: uri.clone(), w: (w * scale).to_u32(), h: (h * scale).to_u32() } }
+
+/// Where each of some rows begins, and where the last one ends.
+fn tops(heights: [f32]) -> Vec<f32> {
+    let out: Vec<f32> = [0.0]
+    for h in heights { out.push(out[out.len() - 1] + h) }
+    out
+}
+
+/// The rows, of those that begin at `tops`, that stand between `from` and `to`.
+fn between(tops: [f32], from: f32, to: f32) -> (u64, u64) {
+    let count = if tops.len() == 0 { 0 } else { tops.len() - 1 }
+    let first: u64 = 0
+    let high = count
+    while first < high {
+        let mid = (first + high) / 2
+        if tops[mid + 1] <= from { first = mid + 1 } else { high = mid }
+    }
+    let end = first
+    while end < count && tops[end] < to { end += 1 }
+    (first, end)
+}
+
+/// The part of the column `id` on the screen, and a screen's quarter around it.
+fn span(l: kit.Look, id: ui.Id) -> (f32, f32) {
+    let at = l.place(id)
+    let view = if at.view > 0.0 { at.view } else { l.h }
+    (at.y - l.h / 4.0, at.y + view + l.h / 4.0)
+}
+
+/// Draws a page if it is one of ours and tells whether it did.
+pub fn Pages.draw(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, page: str) -> bool {
+    match page {
+        "library" => s.draw_shelves(l, covers, mut v)
+        "updates" => s.draw_news(l, covers, mut v)
+        "upcoming" => s.draw_soon(l, covers, mut v)
+        "history" => s.draw_past(l, covers, mut v)
+        "categories" => s.draw_cats(l, mut v)
+        _ => return false
+    }
+    true
+}
+
+/// Draws what stands over the whole window: the selection's buttons, the sheet, the dialogs and menus.
+pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    if s.page == "" { return }
+    if s.page == "library" { s.draw_bar(l, mut v); s.draw_sheet(l, mut v) }
+    let w = s.w
+    let cancel = w.get(.Common_Cancel)
+    match s.over {
+        .None => {}
+        .Menu => if l.rect(s.at.child("search").child("bar").child("more")) is .Some(at) {
+            let rows: Vec<(str, Msg)> = []
+            for i in 0..EXTRAS.len() { rows.push((w.get(EXTRAS[i]), .Extra(i))) }
+            kit.menu(l, mut v, "menu", at, rows, .Close, false, .Some(l.t.surface2))
+        }
+        .File { row, .. } => if l.rect(s.file_button(row)) is .Some(at) { kit.menu(l, mut v, "menu", at, [(w.get(.Common_Delete), .Yes)], .Close) }
+        .Remove => kit.alert(l, mut v, "remove", w.get(.LibraryScreen_RemoveSelectedTitle), w.with(.LibraryScreen_RemoveSelectedMessage, [("count", "${s.shelf.picked.len()}")]), [(cancel, .Close), (w.get(.Common_Remove), .Yes)], .Some(.Close))
+        .Clear => kit.alert(l, mut v, "clear", w.get(.Common_Clear), w.get(.HistoryScreen_ClearHistorWarning), [(cancel, .Close), (w.get(.Common_Clear), .Yes)], .Some(.Close))
+        .Drop(i) => if i < s.cats.all.len() { kit.alert(l, mut v, "drop", w.get(.Categories_DeleteModal_Header), "${w.get(.Categories_DeleteModal_Desc)} \"${s.cats.all[i].name}\"?", [(cancel, .Close), (w.get(.Common_Delete), .Yes)], .Some(.Close)) }
+        .Forget(_) => s.draw_forget(l, mut v)
+        .Name(which) => s.draw_name(l, mut v, which)
+        .Sets => s.draw_sets(l, mut v)
+        .Choose => s.draw_choose(l, mut v)
+    }
+}
+
+/// A row's two lines of `words`: as many whole words as fit the first, and the rest on the second.
+fn two_lines<Msg>(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, width: f32) -> (str, str) {
+    let font = l.font(t)
+    if v.measure_text(words, font) <= width { return (words.clone(), "") }
+    let end: u64 = 0
+    let bytes = std.bytes.of_str(words)
+    for i in 1..bytes.len() {
+        if bytes[i] != ' ' { continue }
+        if v.measure_text(words[0..i], font) > width { break }
+        end = i
+    }
+    // A single word that is too long breaks where the line ends, as Android breaks it.
+    if end == 0 {
+        for i in 1..bytes.len() {
+            if bytes[i] & 0xC0 == 0x80 { continue }
+            if v.measure_text(words[0..i], font) > width { break }
+            end = i
+        }
+    }
+    if end == 0 { return (l.cut(mut v, words, t, width), "") }
+    (words[0..end].trim_end().clone(), l.cut(mut v, words[end..words.len()].trim_start().clone(), t, width))
+}
