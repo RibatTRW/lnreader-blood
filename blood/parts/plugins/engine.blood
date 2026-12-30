@@ -78,6 +78,11 @@ priv fn run_asking(id: str, flow: str, args: str, ask: |u64, u64| -> ()) -> str 
     ready()?
     let h = Js.open(raw(id), RUN_LIMIT_MS)
     defer Js.close(h)
+    turns(h, id, flow, args, |h| first_load(h, id), ask)?
+}
+
+/// Starts one flow in the engine `h` and turns it until the flow ends. `load` puts the plugin into a new engine.
+priv fn turns(h: u64, id: str, flow: str, args: str, load: |u64| -> bool, ask: |u64, u64| -> ()) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
     let call = Js.start(h, raw(flow), raw(args))
     while true {
         let took: u64 = 0
@@ -88,7 +93,7 @@ priv fn run_asking(id: str, flow: str, args: str, ask: |u64, u64| -> ()) -> str 
             if what == FAILED { fail Failed { why: if words == UNKNOWN { "$UNKNOWN: $id" } else { words } } }
             return words
         }
-        if what == ASKED { ask(h, took) } else if what == LOAD { Js.rest(h, if first_load(h, id) { 1 } else { 0 }) } else {
+        if what == ASKED { ask(h, took) } else if what == LOAD { Js.rest(h, if load(h) { 1 } else { 0 }) } else {
             fill(h, id)
             Js.run(h)
             keep(h)

@@ -4,6 +4,7 @@
 // the engine to that thread alone until `lnb_js_rest`. Answers to requests may be posted from any thread.
 #define _GNU_SOURCE
 #include <errno.h>
+#include <malloc.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -30,7 +31,8 @@ typedef struct { Item *first, *last; } List;
 typedef struct Call {
   struct Call *next;
   int64_t id;
-  bool ended, ok;
+  // `heard`: what the plugin stored before it ended is stored, so the waiting thread may go.
+  bool ended, heard, ok;
   Bytes text;
 } Call;
 
@@ -55,6 +57,8 @@ typedef struct Engine {
   // Milliseconds of running since a call last ended, and the most a call may take.
   int64_t spent, limit, turn_start;
   uint64_t store_seen;
+  // Bytes the engine has from malloc, and the most it ever had.
+  size_t held, most;
   Bytes agent, zone, language, said;
 } Engine;
 
@@ -67,10 +71,13 @@ typedef struct Note { struct Note *next; Bytes name, text; } Note;
 static Note *notes;
 
 enum { DONE = 1, FAILED = 2, ASKED = 3, LOAD = 4, RUN = 5 };
-// The largest recorded novel, 27 million characters over 21 pages, takes 107 MB; this only stops a runaway.
-enum { MEMORY_LIMIT_MB = 1536, IDLE_KEPT = 6 };
+enum { IDLE_KEPT = 6 };
+// The largest recorded novel, 27 million characters over 21 pages, takes 124 MB at its most; this only stops a runaway,
+// before Android ends the app for it.
+static const size_t MEMORY_LIMIT = (size_t)512 << 20;
 
 static const char too_long[] = "The plugin ran too long and was stopped.";
+static const char too_big[] = "The plugin used too much memory and was stopped.";
 // Matched by engine.blood, which adds the name: LNReader has the same words for a plugin that is missing or broken.
 static const char broken[] = "Unknown plugin";
 static const char silent[] = "The plugin stopped without an answer.";
@@ -254,6 +261,7 @@ static JSValue host_post(JSContext *c, JSValueConst self, int n, JSValueConst *v
   size_t len = 0;
   const uint8_t *at = n > 3 && !JS_IsUndefined(v[3]) ? JS_GetUint8Array(c, &len, v[3]) : NULL;
   if (JS_HasException(c)) return JS_EXCEPTION;
+  if (e->dead) return JS_UNDEFINED;
   Item *i = item(id, true);
   i->op = bytes_of(c, v[0]);
   i->head = bytes_of(c, v[2]);
@@ -273,7 +281,8 @@ static JSValue host_done(JSContext *c, JSValueConst self, int n, JSValueConst *v
   Bytes text = bytes_of(c, v[2]);
   pthread_mutex_lock(&e->lock);
   for (Call *k = e->calls; k; k = k->next) {
-    if (k->id != id || k->ended) continue;
+    // A plugin that catches the refusal that ended its engine has nothing more to say.
+    if (k->id != id || k->ended || e->dead) continue;
     k->ended = true;
     k->ok = JS_ToBool(c, v[1]);
     k->text = text;
@@ -321,6 +330,41 @@ static int interrupted(JSContext *c, void *opaque) {
   if (!e->dead && e->spent + now_ms() - e->turn_start > e->limit) e->dead = too_long;
   return e->dead != NULL;
 }
+
+// ---- memory ----
+
+// QuickJS's own limit is an error a plugin can catch and go on from, over and over; here the first refusal ends the
+// engine.
+static bool fits(Engine *e, size_t more) {
+  if (e->held + more <= MEMORY_LIMIT) return true;
+  if (!e->dead) e->dead = too_big;
+  return false;
+}
+static void *hold(Engine *e, void *at) {
+  if (at) e->held += malloc_usable_size(at);
+  if (e->held > e->most) e->most = e->held;
+  return at;
+}
+static void *js_get(void *o, size_t n) { return fits(o, n) ? hold(o, malloc(n)) : NULL; }
+static void *js_get_zeros(void *o, size_t count, size_t n) {
+  size_t all;
+  return !__builtin_mul_overflow(count, n, &all) && fits(o, all) ? hold(o, calloc(count, n)) : NULL;
+}
+static void js_put(void *o, void *at) {
+  ((Engine *)o)->held -= malloc_usable_size(at);
+  free(at);
+}
+static void *js_regrow(void *o, void *at, size_t n) {
+  Engine *e = o;
+  size_t had = malloc_usable_size(at);
+  if (n > had && !fits(e, n - had)) return NULL;
+  void *to = realloc(at, n);
+  if (!to) return NULL;
+  e->held -= had;
+  return hold(e, to);
+}
+static size_t js_size(const void *at) { return malloc_usable_size((void *)at); }
+static const JSMallocFunctions memory = {js_get_zeros, js_get, js_put, js_regrow, js_size};
 
 // ---- running ----
 
@@ -567,7 +611,8 @@ int32_t lnb_js_wait(uint64_t h, int64_t id, uint64_t *took) {
     while (*at && (*at)->id != id) at = &(*at)->next;
     Call *k = *at;
     const char *fail = NULL;
-    if (!k || k->ended) what = k && k->ok ? DONE : FAILED;
+    if (!k || k->heard) what = k && k->ok ? DONE : FAILED;
+    else if (k->ended || (e->dead && e->busy)) {}  // The thread that owns the engine still stores what it wrote.
     else if (e->dead) fail = e->dead;
     else if (e->asks.first) { *took = (uint64_t)pop(&e->asks); what = ASKED; break; }
     else if (!e->busy) {
@@ -602,10 +647,9 @@ int32_t lnb_js_begin(uint64_t h, const uint8_t *agent, size_t agent_len, const u
   e->agent = copy(agent, agent_len);
   e->zone = copy(zone, zone_len);
   e->language = copy(language, language_len);
-  e->rt = JS_NewRuntime();
+  e->rt = JS_NewRuntime2(&memory, e);
   e->cx = e->rt ? JS_NewContext(e->rt) : NULL;
   if (!e->cx) return 0;
-  JS_SetMemoryLimit(e->rt, (size_t)MEMORY_LIMIT_MB << 20);
   // Collecting starts when this much was added; pages make trees of many megabytes that stay alive.
   JS_SetGCThreshold(e->rt, 32 << 20);
   JS_SetInterruptHandler(e->rt, interrupted, e);
@@ -721,18 +765,15 @@ void lnb_js_rest(uint64_t h, int32_t loaded) {
   Engine *e = (Engine *)h;
   pthread_mutex_lock(&e->lock);
   if (!loaded && !e->dead) e->dead = broken;
+  for (Call *k = e->calls; k; k = k->next) k->heard = k->ended;
   e->ready = true;
   e->busy = false;
   pthread_cond_broadcast(&e->news);
   pthread_mutex_unlock(&e->lock);
 }
 
-// Bytes the engine holds, for tests and measuring.
-int64_t lnb_js_memory(uint64_t h) {
-  JSMemoryUsage m;
-  JS_ComputeMemoryUsage(((Engine *)h)->rt, &m);
-  return m.malloc_size;
-}
+// The most bytes the engine ever held, for measuring.
+int64_t lnb_js_memory(uint64_t h) { return ((Engine *)h)->most; }
 
 // ---- items ----
 

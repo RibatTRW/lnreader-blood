@@ -121,7 +121,8 @@ pub fn picture(id: str, url: str) -> str { if url.starts_with("http") { "plugin:
 /// The bytes of a picture, asked for as the plugin wants it. A plugin that is gone leaves the default agent.
 priv fn image(arg: str) -> Vec<u8> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed, network.Failed } {
     let cut = arg.find(" ") catch { std.NotFound { .. } => fail Failed { why: "no address" } }
-    let ask = match try about(arg[..cut]) {
+    let id = arg[..cut].clone()
+    let ask = match try about(id) {
         .Ok(a) => a.image.clone()
         .Err(_) => ImageRequest { headers: [network.Header { name: "User-Agent", value: network.user_agent()? }] }
     }

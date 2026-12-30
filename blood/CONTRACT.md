@@ -47,7 +47,7 @@
 `parts/plugins` runs plugin code in QuickJS on the thread that calls and waits for the answer, so call it from a `Native.start` thread. Its functions are in `answers.blood`: `popular`, `search`, `novel`, `novel_page`, `chapter`, `suggestions`, `resolve_url` and `about`.
 
 - `Failed.why` is the plugin's own message, which LNReader shows. An unknown plugin fails too, except in `resolve_url`, which answers the path.
-- Each plugin has an engine of its own, and calls to one plugin wait for each other only while its code runs, not while it waits for a site. A call that computes for 60 seconds is stopped, and the plugin starts afresh with the next call. LNReader has no such limit.
+- Each plugin has an engine of its own, and calls to one plugin wait for each other only while its code runs, not while it waits for a site. A call that computes for 60 seconds or takes the engine past 512 MB is stopped, and the plugin starts afresh with the next call. LNReader has no such limits.
 - `installed`, `install`, `update`, `uninstall`, `refresh` and `reload` are in `manager.blood`. Call `reload` after a restore: it drops installed plugins whose code did not come back and answers their IDs.
 - Show a plugin's cover through `picture(id, url)`, which gives `Covers` an address that loads with the headers, method and body the plugin wants.
 - The Browse tab is `plugins.Screens`. `parts/browse` draws its first page, Sources.
