@@ -52,6 +52,7 @@ public final class Calls {
             case "cover_pixels": return Covers.take(text);
             case "version": return text(version(app));
             case "test_build": return text(app.getPackageName().equals(Shell.PACKAGE) ? "0" : "1");
+            case "start": Startup.run(text); return new byte[0];
             case "share": share(app, text); return new byte[0];
             case "copy": copy(app, text); return new byte[0];
             case "restart": restart(app); return new byte[0];

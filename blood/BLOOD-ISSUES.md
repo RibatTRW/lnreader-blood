@@ -52,3 +52,31 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **What happened:** `std.sys.Clock.zone_offset` gives one number for a time. LNReader's engine Hermes uses the zone's present standard offset for every year and adds summer time to it, which needs the two apart.
 - **Reproduce:** `blood show --docs std.sys.Clock` lists no call for either.
 - **What we do:** `parts/words/c/zone.c` asks the C library for both.
+
+## A control cannot tell which part of a pan it is answering
+
+- **Blood:** 0.0.28
+- **What happened:** a finger's pan reaches `on_input` as wheel events. The host event says whether the pan began, ended, was cancelled or coasts, and how fast it was; the event a control gets says none of that. A swiped page needs all four.
+- **Reproduce:** log the event in an `on_input_masked` handler for `.Wheel` while panning, beside `ui.engine.wheel_phase` of the host event.
+- **What we do:** `app/main.blood` reads the phase and speed first and keeps them in `kit.Look.pan`, where controls look them up.
+
+## Dragging a control up or down scrolls the page instead
+
+- **Blood:** 0.0.28, `BloodView`
+- **What happened:** `on_drag` gets the touch down, then `BloodView` turns a vertical movement into scrolling and the drag ends. Only the app's host can keep the touch, by answering the touch down with `REQ_CAPTURE`; the control itself has no way to ask.
+- **Reproduce:** put a box with `on_drag` in a scrolling column and drag it up on Android.
+- **What we do:** a handle sets `Look.grab` when it takes the touch, and `app/main.blood` answers `REQ_CAPTURE`.
+
+## A slider's screen reader actions do nothing by themselves
+
+- **Blood:** 0.0.28, `BloodView`
+- **What happened:** a box described with `describe_range` and `slider` offers TalkBack a step up, a step down and a set value. They arrive as host events that nothing handles. The actions are offered for a slider that is off, too, unless it is also marked disabled.
+- **Reproduce:** describe a box with `describe_range`, turn TalkBack on and swipe up on it.
+- **What we do:** `app/main.blood` turns a set value into a touch at that place and a step into a press of a hidden button of the slider's.
+
+## An animation of no length does not end one under way
+
+- **Blood:** 0.0.28
+- **What happened:** giving `spring` a curve of duration 0 leaves a spring that is already moving to the same target running to its end. Only `Scene.prefer(.Instant)` stops it.
+- **Reproduce:** start `v.spring` towards 1 with a slow curve, then keep the target and pass duration 0.
+- **What we do:** `Look.follow` tells the scene which motion is wanted before every step.

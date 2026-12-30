@@ -1,0 +1,55 @@
+/// What has to be done before the first screen, in LNReader's order.
+///
+/// `main` calls `Shell.start` with the time and sends on the `Want.Start` it leaves; `Shell.started`
+/// takes the answers. The first screen is drawn once `Shell.starting` is over.
+namespace kit
+
+@derive(Copy, Eq, Show)
+pub enum Step { Data, Plugins, Tasks, Ready }
+
+/// The names Java knows the steps by. "library" and "refresh" run beside the first screen.
+fn Step.name(s: Step) -> view str { match s { .Data => "data", .Plugins => "plugins", .Tasks => "tasks", .Ready => "library" } }
+
+/// LNReader goes on without plugins or a task queue that take longer. The database has no limit there.
+const STEP_NS: u64 = 10_000_000_000
+/// No slow or stuck library keeps the splash longer than this.
+const SPLASH_NS: u64 = 2_500_000_000
+
+/// `since_ns` is when `step` began, 0 before the first one does.
+@derive(Copy, Show)
+pub struct Startup { pub step: Step = .Data, pub since_ns: u64 = 0 }
+
+/// Whether the first screen has to wait. An error screen never does.
+pub fn Shell.starting(s: Shell) -> bool { s.fault is .None && !(s.startup.step is .Ready) }
+
+/// Begins the first step, and leaves one that takes too long.
+pub fn Shell.start(mut s: Shell, now_ns: u64) {
+    if !s.starting() { return }
+    if s.startup.since_ns == 0 { s.enter(.Data, now_ns) } else if !(s.startup.step is .Data) && now_ns >= s.startup.since_ns + STEP_NS { s.next(now_ns) }
+}
+
+fn Shell.enter(mut s: Shell, step: Step, now_ns: u64) {
+    s.startup = Startup { step, since_ns: now_ns }
+    // Onboarding shows no library, so nothing is loaded for it.
+    if step is .Ready && !s.onboarded() { return }
+    s.loading = step is .Ready
+    s.wants.push(.Start(step.name().to_owned()))
+    if step is .Ready { s.wants.push(.Start("refresh")) }
+}
+
+fn Shell.next(mut s: Shell, now_ns: u64) { s.enter(match s.startup.step { .Data => .Plugins, .Plugins => .Tasks, _ => .Ready }, now_ns) }
+
+/// The answer to a `Want.Start`: `wrong` says why it failed, `updates` how many installed plugins have
+/// an update, for the two that know. One that comes after its time was up changes nothing.
+pub fn Shell.started(mut s: Shell, name: str, wrong: Option<str>, updates: Option<u64>, now_ns: u64) {
+    if updates is .Some(n) { s.plugin_updates = n }
+    if name == "library" { s.loading = false }
+    if !s.starting() || name != s.startup.step.name() { return }
+    if wrong is .Some(why) { s.fault = .Some(Fault { why: why.clone(), trace: name.clone() }) } else { s.next(now_ns) }
+}
+
+/// When the splash goes at the latest once the steps are done; 0 for at once.
+pub fn Shell.splash_until(s: Shell) -> u64 { if s.loading && s.fault is .None && s.onboarded() { s.startup.since_ns + SPLASH_NS } else { 0 } }
+
+/// When `start` or the splash has to be looked at again though nothing happens; 0 for never.
+pub fn Shell.start_due(s: Shell) -> u64 { if !s.starting() { s.splash_until() } else if s.startup.step is .Data { 0 } else { s.startup.since_ns + STEP_NS } }

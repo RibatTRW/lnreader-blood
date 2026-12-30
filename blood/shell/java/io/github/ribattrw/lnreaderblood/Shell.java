@@ -44,6 +44,8 @@ public final class Shell {
     public static final int COVER = 4;
     /** The window came to the front, so the wallpaper's colours may be others. */
     static final int FRONT = 5;
+    /** A step before the first screen ended. */
+    public static final int STARTED = 6;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;
@@ -60,6 +62,8 @@ public final class Shell {
     /** Both belong to the main thread. */
     private static boolean splashGone;
     private static Runnable afterSplash;
+    /** Blood is still at the steps before its first screen, which keep their own time limits. */
+    private static volatile boolean starting;
 
     private Shell() {}
 
@@ -142,7 +146,7 @@ public final class Shell {
             @Override public void run() {
                 if (view == drawn.get() || activity.isDestroyed()) return;
                 // Android gives a window in the background nothing to draw on, so its time does not count.
-                if (view.getWindowVisibility() != View.VISIBLE) {
+                if (starting || view.getWindowVisibility() != View.VISIBLE) {
                     main.postDelayed(this, DRAW_LIMIT_MS);
                     return;
                 }
@@ -184,6 +188,7 @@ public final class Shell {
         switch (name) {
             case "files_dir": return text(app.getFilesDir().getPath());
             case "drawn": drawn(); return new byte[0];
+            case "starting": starting = text.equals("1"); return new byte[0];
             case "dark": return text(isDark(app) ? "1" : "0");
             case "log": Log.i(TAG, text); return new byte[0];
             case "get": return get(text);

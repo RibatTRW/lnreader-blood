@@ -1,0 +1,44 @@
+package io.github.ribattrw.lnreaderblood.look;
+
+import android.app.Activity;
+import android.content.Context;
+import io.github.ribattrw.lnreaderblood.Shell;
+import java.nio.charset.StandardCharsets;
+import org.bloodlang.ui.BloodView;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The steps before the first screen: data, plugins, tasks, then library and refresh beside it.
+ * {@code kit} keeps their order and time limits. The part that owns a step starts it here on a thread
+ * of its own and answers with {@link #done}; until that part is built the step has nothing to do.
+ */
+final class Startup {
+    private Startup() {}
+
+    static void run(String step) throws JSONException {
+        String stub = stub(step);
+        if (stub == null) { done(step, null, -1); return; }
+        if (stub.equals("stall")) return;
+        if (stub.equals("fail")) { done(step, "The step \"" + step + "\" was made to fail.", -1); return; }
+        done(step, null, Integer.parseInt(stub));
+    }
+
+    /** {@code wrong} is null for a step that worked, {@code updates} -1 when it knows of no plugins. */
+    static void done(String step, String wrong, int updates) throws JSONException {
+        JSONObject news = new JSONObject().put("step", step).put("ok", wrong == null)
+                .put("why", wrong == null ? "" : wrong).put("updates", updates);
+        Shell.post(Shell.STARTED, news.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * What a test asked of a step when it opened the app, such as {@code --es start_plugins stall}:
+     * "stall", "fail", or a number of plugins with an update. A release build never listens.
+     */
+    private static String stub(String step) {
+        BloodView view = Shell.screen();
+        Context app = Shell.context();
+        if (app.getPackageName().equals(Shell.PACKAGE) || view == null) return null;
+        return ((Activity) view.getContext()).getIntent().getStringExtra("start_" + step);
+    }
+}

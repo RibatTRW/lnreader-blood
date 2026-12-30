@@ -30,7 +30,7 @@ pub enum Ask { None, EPaper, LeaveEPaper(i64), Accent }
 
 /// What `main` must do for the shell, since a message may not call out.
 @derive(Eq, Show)
-pub enum Want { Toast(str), ShareCrash(str), Restart }
+pub enum Want { Toast(str), ShareCrash(str), Restart, Start(str) }
 
 @derive(Eq, Show)
 pub enum Go {
@@ -84,8 +84,7 @@ pub struct Shell {
     pub wants: Vec<Want> = []
     /// The library still loads its first page, so the splash stays.
     pub loading: bool = false
-    /// When the app was ready to draw, for the splash's longest wait.
-    pub ready_ns: u64 = 0
+    pub startup: Startup = Startup {}
     /// Where `draw_over` is called.
     pub over: ui.Id = ui.key("root")
 }
@@ -94,12 +93,6 @@ pub fn Shell.onboarded(s: Shell) -> bool { s.prefs.flag("IS_ONBOARDED") }
 
 /// The page on top: a tab's own when nothing is open over it.
 pub fn Shell.top(s: Shell) -> Page { if s.pages.len() > 0 { s.pages[s.pages.len() - 1].clone() } else { Page { name: s.tab.page().to_owned() } } }
-
-/// No slow or stuck library keeps the splash longer than this.
-const SPLASH_NS: u64 = 2_500_000_000
-
-/// When the splash goes at the latest; 0 for at once.
-pub fn Shell.splash_until(s: Shell) -> u64 { if s.loading && s.onboarded() && s.fault is .None { s.ready_ns + SPLASH_NS } else { 0 } }
 
 /// Whether Back does something here. Android closes the app when not.
 pub fn Shell.goes_back(s: Shell) -> bool { !(s.ask is .None) || s.fault is .None && s.onboarded() && (s.pages.len() > 0 || !(s.tab is .Library)) }
@@ -167,7 +160,10 @@ pub fn Shell.on(mut s: Shell, msg: Go) {
             let now = if s.prefs.on(APP, key, absent) { "false" } else { "true" }
             s.prefs.put(APP, [(key.clone(), now)])
         }
-        .Onboarded => s.prefs.set("IS_ONBOARDED", .Flag(true))
+        .Onboarded => {
+            s.prefs.set("IS_ONBOARDED", .Flag(true))
+            s.wants.push(.Start("refresh"))
+        }
         .Share => {
             if s.fault is .Some(f) && !s.sharing {
                 s.sharing = true

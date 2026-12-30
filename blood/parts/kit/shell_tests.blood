@@ -141,14 +141,43 @@ test "a page keeps its place while another tab is open" {
     assert r.w.scroll_of(list) == 40.0
 }
 
-/// Checklist APP-01: the splash waits for the library, but never longer than two and a half seconds.
-test "the splash waits for a library that loads and goes without it after 2.5 seconds" {
-    let r = flow(true)
-    r.s.ready_ns = 1_000_000_000
-    assert r.s.splash_until() == 0
-    r.s.loading = true
-    assert r.s.splash_until() == 3_500_000_000
-    assert !flow(false).s.onboarded() && flow(false).s.splash_until() == 0
+/// Checklist APP-01 to APP-03 and APP-10: LNReader's order, ten seconds each for the plugins and the
+/// task queue, two and a half for the library, and new plugin listings once onboarding is over.
+test "a start that stalls goes on after its time, and the splash after the library's" {
+    let s = flow(true).s
+    s.start(1_000_000_000)
+    s.start(60_000_000_000)
+    assert s.wants == [.Start("data")] && s.starting()
+    s.started("data", .None, .None, 61_000_000_000)
+    s.start(70_999_999_999)
+    assert s.wants == [.Start("data"), .Start("plugins")]
+    s.start(71_000_000_000)
+    s.started("plugins", .Some("too late"), .None, 72_000_000_000)
+    assert s.fault is .None && s.wants[2] == .Start("tasks")
+    assert s.start_due() == 81_000_000_000
+    s.start(81_000_000_000)
+    assert !s.starting() && s.wants[3] == .Start("library") && s.wants[4] == .Start("refresh")
+    assert s.splash_until() == 83_500_000_000
+    s.started("library", .None, .None, 82_000_000_000)
+    assert s.splash_until() == 0
+    s.started("refresh", .None, .Some(3), 82_000_000_000)
+    assert s.plugin_updates == 3
+}
+
+/// Checklist APP-04 and APP-05.
+test "a step that fails shows the error, and a first launch waits for no library" {
+    let s = flow(true).s
+    s.start(1)
+    s.started("data", .Some("the database is damaged"), .None, 2)
+    assert !s.starting() && s.splash_until() == 0
+    if s.fault is .Some(f) { assert f.why == "the database is damaged" } else { assert false }
+    let first = flow(false).s
+    first.start(1)
+    for step in ["data", "plugins", "tasks"] { first.started(step, .None, .None, 2) }
+    assert !first.starting() && first.splash_until() == 0
+    assert first.wants == [.Start("data"), .Start("plugins"), .Start("tasks")]
+    first.on(.Onboarded)
+    assert first.wants[3] == .Start("refresh")
 }
 
 /// Checklist THM-05: before one is chosen, LNReader spells the accent as the theme's file does.

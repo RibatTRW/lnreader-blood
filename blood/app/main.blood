@@ -59,6 +59,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.shell.look
     let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
     v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
+        if s.shell.starting() { return }
         if s.shell.goes_back() { v.key(.Escape, ui.Mods {}, .Go(.Back)) }
         if s.shell.fault is .Some(f) {
             v.scope("fault", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => s.shell.broken(mut v, f) }
@@ -95,6 +96,7 @@ const DARK: i32 = 2
 const DONE: i32 = 3
 const COVER: i32 = 4
 const FRONT: i32 = 5
+const STARTED: i32 = 6
 
 pub struct Host {
     pub app: App
@@ -107,6 +109,7 @@ pub struct Host {
     /// What Java was last told, so that it hears only of changes.
     bars: Option<bool> = .None
     inked: Option<(kit.Rgba, f32)> = .None
+    starting: bool = false
     /// What TalkBack reads, as the last frame had it.
     reader: Vec<u8> = []
     /// TalkBack asked Blood to hold its tree back for now.
@@ -200,14 +203,14 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
         if !h.fonts {
             h.fonts = true
             let _ = ui.android.font(handle, kit.ICONS, "look_icons.ttf", 0, false)
-            h.app.shell.ready_ns = now_ns
         }
         if h.app.shell.system_calm != reduce {
             h.app.shell.system_calm = reduce
             h.changed()
         }
         h.take(handle, ev, text)
-        h.send(handle)
+        h.app.shell.start(now_ns)
+        h.send(handle, now_ns)
         if kind == ui.engine.EV_TICK { h.show(handle, now_ns) }
         h.reply(handle, ev)
     })
@@ -313,6 +316,10 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
     }
 }
 
+/// `Startup.java`'s answer about one step. `updates` is below 0 when the step says nothing about plugins.
+@derive(std.Json)
+struct Started { step: str, ok: bool, why: str, updates: i64 }
+
 /// What Java says of its own accord.
 fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java } {
     match ev.a {
@@ -323,6 +330,9 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
             h.app.shell.phone = look.phone()
         }
         FRONT => h.app.shell.phone = look.phone()
+        STARTED => if (try std.json.decode<Started>(text.to_vec().to_str() ?? "")) is .Ok(a) {
+            h.app.shell.started(a.step, if a.ok { .None } else { .Some(a.why.clone()) }, if a.updates < 0 { .None } else { .Some(a.updates.to_u64()) }, ev.t_ns)
+        }
         COVER => {
             let (shown, pixels) = look.take_cover(text) catch { bridge.Refused { why } => { let _ = bridge.ask("app.log", "a cover was lost: $why") ?? ""; return } }
             let raw = if pixels.len() == 0 || !h.app.covers.awaits(shown) { 0 } else { ui.WindowHost.image(handle, 0, pixels, shown.w.to_u64(), shown.h.to_u64()) }
@@ -334,7 +344,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
 }
 
 /// Carries out what the last message asked for.
-fn Host.send(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java } {
+fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java } {
     for op in std.mem.take(mut h.app.outbox) {
         if (try bridge.call(op, [])) is .Err(e) { h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
     }
@@ -347,6 +357,10 @@ fn Host.send(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java } {
         match w {
             .Toast(words) => h.toast(words)
             .Restart => { let _ = bridge.call("look.restart", []) ?? [] }
+            .Start(step) => if (try bridge.call("look.start", std.bytes.of_str(step))) is .Err(e) {
+                h.app.shell.started(step, .Some(e.why.clone()), .None, now_ns)
+                h.surface.inner.window.invalidate()
+            }
             .ShareCrash(report) => {
                 if (try bridge.call("look.share", std.bytes.of_str(report))) is .Err(_) {
                     let copied = (try bridge.call("look.copy", std.bytes.of_str(report))) is .Ok(_)
@@ -356,6 +370,12 @@ fn Host.send(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java } {
                 h.surface.inner.window.invalidate()
             }
         }
+    }
+    let starting = h.app.shell.starting()
+    if h.starting != starting {
+        h.starting = starting
+        let _ = bridge.call("app.starting", std.bytes.of_str(if starting { "1" } else { "0" })) ?? []
+        h.surface.inner.window.invalidate()
     }
     let dark = h.app.shell.look.t.dark
     if h.bars != .Some(dark) {
@@ -390,9 +410,8 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     h.surface.step(h.app, handle)
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader([]) }
     if h.editing() { let _ = h.surface.overlay(h.surface.inner.window.focused()) }
-    let drew = h.surface.inner.has_unshown()
     h.surface.show(handle)
-    if h.drawn || !drew && now_ns < h.app.shell.splash_until() || h.app.shell.splash_until() > now_ns { return }
+    if h.drawn || h.app.shell.starting() || h.app.shell.splash_until() > now_ns { return }
     h.drawn = true
     if (try bridge.call("app.drawn", [])) is .Err(e) { h.app.tests.told(Check { id: "drawn", ok: false, detail: "$e" }) }
 }
@@ -410,7 +429,7 @@ fn Host.reply(mut h: Host, handle: u64, ev: ui.engine.HostEvent) -> u32 needs { 
     if h.app.shell.goes_back() { flags = flags | ui.android.REQ_BACK }
     if ev.kind == ui.engine.EV_DOWN && h.app.shell.look.grab { flags = flags | ui.android.REQ_CAPTURE }
     let due = h.app.shell.look.wake_ns
-    if !h.drawn && h.app.shell.splash_until() > ev.t_ns { due = h.app.shell.splash_until() }
+    if !h.drawn && h.app.shell.start_due() > ev.t_ns { due = h.app.shell.start_due() }
     if due > ev.t_ns && flags & ui.android.REQ_WANTS_FRAME == 0 {
         let wait = (due - ev.t_ns).to_i64()
         let own = h.surface.next_wake_delay_ns()
