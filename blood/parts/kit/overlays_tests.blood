@@ -1,0 +1,117 @@
+namespace kit
+
+/// The task's words: "bottom sheets, dialogs, menus" and "back gestures".
+@derive(Copy, Eq) enum Did { Close, Yes, No, Under, Item(u64), Pulled(Pulled) }
+
+struct Stage { look: Look, scene: u64, open: bool = true, sheet: Sheet = Sheet { open: true }, did: Vec<Did> = [] }
+
+const SNAPS: [f32; 2] = [200.0, 400.0]
+
+impl ui.App<Did> for Stage {
+    fn draw(s: Stage, mut v: ui.View<Did>) {
+        let l = s.look
+        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+            v.col("under", ui.Box { h: .Fill }) { mut v => v.on_click(.Under) }
+            if !s.open { return }
+            if s.scene == 0 { dialog(l, mut v, "ask", "Delete it?", .Some(.Close), |mut v, _room| l.text(mut v, "why", "Gone for good", SUPPORT, l.t.p.on_surface)) { mut v => button(l, mut v, "ok", "Ok", .Yes) } }
+            if s.scene == 1 { alert(l, mut v, "ask", "Keep it?", "One or the other", [("No", .No), ("Yes", .Yes)]) }
+            if s.scene == 2 { menu(l, mut v, "menu", ui.Rect { x: 300.0, y: 20.0, w: 40.0, h: 40.0 }, [("Sort", .Item(0)), ("Filter", .Item(1))], .Close) }
+            if s.scene == 3 { sheet(l, mut v, "sheet", s.sheet, SNAPS, ui.NO_KEY, "Filter", |p| .Pulled(p)) { mut v, _h => v.col("inside", ui.Box { h: .Fixed(80.0) }) { mut v => v.on_click(.Yes) } } }
+        }
+    }
+    fn on(mut s: Stage, msg: Did, mut _cmds: ui.Cmds<Did>) {
+        s.did.push(msg)
+        match msg {
+            .Close | .Yes | .No | .Item(_) => if s.scene < 3 { s.open = false }
+            .Pulled(p) => s.sheet.on(p, sheet_stops(s.look, SNAPS))
+            .Under => {}
+        }
+    }
+}
+
+struct Set { s: Stage, w: ui.Scene<Did>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
+
+fn stage(scene: u64) -> Set {
+    let look = Look { t: theme(Choice {}, false, .None), w: 400.0, h: 600.0 }
+    let r = Set { s: Stage { look, scene }, w: ui.Scene.open<Did>(256, 400.0, 600.0), sh: ui.FakeShell {} }
+    r.wait(60)
+    r
+}
+
+fn Set.wait(mut r: Set, frames: u64) {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.w.input(mut r.s, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.s, mut r.sh, ui.OutlineText {})
+    }
+}
+
+fn Set.tap(mut r: Set, x: f32, y: f32) {
+    r.w.input(mut r.s, .Down { x, y })
+    r.w.input(mut r.s, .Up { x, y })
+    r.wait(1)
+}
+
+fn Set.back(mut r: Set) {
+    r.w.input(mut r.s, .Key { key: .Escape, mods: ui.Mods {} })
+    r.wait(1)
+}
+
+fn Set.pan(mut r: Set, phase: Phase, dy: f32, vy: f32 = 0.0) {
+    let (dx, dy) = r.s.look.pan.step(phase, 0.0, dy, 0.0, vy)
+    r.w.invalidate()
+    r.w.input(mut r.s, .Wheel { x: 200.0, y: 560.0, dx, dy, precise: true })
+    r.wait(1)
+}
+
+test "a dialog closes by Back and by a touch beside it, not by one on it" {
+    let r = stage(0)
+    r.tap(200.0, 300.0)
+    assert r.s.did.len() == 0
+    r.tap(200.0, 20.0)
+    assert r.s.did == [.Close]
+    let b = stage(0)
+    b.back()
+    assert b.s.did == [.Close]
+}
+
+test "an alert waits for one of its answers" {
+    let r = stage(1)
+    r.tap(200.0, 20.0)
+    r.back()
+    assert r.s.did.len() == 0
+    let yes = r.w.rect_of(ui.key("root").child("ask").child("viewport").child("face").child("actions").child("answers").child("answer1")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    r.tap(yes.x + 5.0, yes.y + 5.0)
+    assert r.s.did == [.Yes]
+}
+
+test "a menu near the edge stays on the screen and answers one touch" {
+    let r = stage(2)
+    let first = r.w.rect_of(ui.key("root").child("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert first.x + first.w == 384.0
+    assert first.y == 64.0
+    r.tap(first.x + 20.0, first.y + 80.0)
+    r.wait(60)
+    r.tap(200.0, 500.0)
+    assert r.s.did == [.Item(1), .Under]
+}
+
+test "a sheet follows the finger to its next height and a flick down closes it" {
+    let r = stage(3)
+    r.pan(.Held, 150.0)
+    r.pan(.Let, 0.0)
+    assert r.s.sheet.stop == 1
+    r.wait(120)
+    let face = r.w.rect_of(ui.key("root").child("sheet").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert std.f32.abs(face.h - 400.0) < 1.0
+    r.pan(.Held, -30.0)
+    r.pan(.Let, 0.0, -900.0)
+    assert r.s.sheet.stop == 0
+    r.wait(120)
+    r.pan(.Held, -30.0)
+    r.pan(.Let, 0.0, -900.0)
+    assert !r.s.sheet.open
+    r.wait(120)
+    r.tap(200.0, 560.0)
+    assert r.s.did[r.s.did.len() - 1] == .Under
+}

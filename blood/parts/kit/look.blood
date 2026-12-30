@@ -1,0 +1,210 @@
+/// What every screen draws with: the colours, the phone's text size and edges, and the finger's gesture.
+namespace kit
+
+/// Font slots. The first four are the phone's own font by weight; `main` binds the icon font to `ICONS`.
+pub const REGULAR: u8 = 0
+pub const MEDIUM: u8 = 1
+pub const SEMIBOLD: u8 = 2
+pub const BOLD: u8 = 3
+pub const ICONS: u8 = 16
+
+/// A text style: size and line height in sp, and letter spacing in dp. A line height of 0 is the font's own.
+@derive(Copy)
+pub struct Type { pub size: f32, pub line: f32 = 0.0, pub face: u8 = 0, pub spacing: f32 = 0.0 }
+
+pub const HEADLINE: Type = Type { size: 32.0, line: 40.0, face: 1 }
+pub const TITLE: Type = Type { size: 22.0, line: 28.0 }
+pub const DIALOG_TITLE: Type = Type { size: 24.0, line: 32.0, face: 2 }
+pub const BODY: Type = Type { size: 16.0, line: 24.0 }
+pub const SUPPORT: Type = Type { size: 14.0, line: 20.0 }
+/// What a Text without a style is in LNReader.
+pub const PLAIN: Type = Type { size: 14.0 }
+pub const SUBHEAD: Type = Type { size: 14.0, line: 20.0, spacing: 0.25 }
+pub const LABEL: Type = Type { size: 14.0, line: 20.0, face: 1, spacing: 0.1 }
+pub const SMALL: Type = Type { size: 12.0, line: 16.0, face: 1, spacing: 0.5 }
+pub const TINY: Type = Type { size: 11.0, line: 16.0, face: 1, spacing: 0.5 }
+
+@derive(Copy, Eq, Show)
+pub enum Axis { None, Across, Down }
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Rest, Held, Let, Coast }
+
+/// The finger's pan. A control reads it while it answers a wheel event, which carries no phase of its own.
+@derive(Copy, Show)
+pub struct Pan {
+    pub axis: Axis = .None
+    pub phase: Phase = .Rest
+    /// Speed of the content's offset in dp a second, known when the finger lifts.
+    pub vx: f32 = 0.0
+    pub vy: f32 = 0.0
+}
+
+/// Follows one scroll step and returns it with the other axis taken out: a pan that starts across stays
+/// across, as under Android's own gesture handling.
+pub fn Pan.step(mut p: Pan, phase: Phase, dx: f32, dy: f32, vx: f32, vy: f32) -> (f32, f32) {
+    let fresh = !(p.phase is .Held) && phase is .Held
+    if fresh || p.axis is .None {
+        p.axis = if dx == 0.0 && dy == 0.0 { .None } else if std.f32.abs(dx) > std.f32.abs(dy) { .Across } else { .Down }
+    }
+    p.phase = phase
+    p.vx = vx
+    p.vy = vy
+    match p.axis { .Across => (dx, 0.0), .Down => (0.0, dy), .None => (0.0, 0.0) }
+}
+
+/// Where a scrolling column is: how far down, how far it can go, and how tall its window is.
+@derive(Copy, Show)
+pub struct Place { pub y: f32 = 0.0, pub most: f32 = 0.0, pub view: f32 = 0.0 }
+
+/// Everything a draw reads that is not the app's own state. `main` keeps one up to date.
+pub struct Look {
+    pub t: Theme
+    /// Android's table from sp to dp; empty until the phone sends it.
+    pub curve: Vec<u8> = []
+    /// Status bar, cut-out, navigation bar and keyboard together.
+    pub edges: ui.Insets = ui.Insets.zero()
+    pub w: f32 = 360.0
+    pub h: f32 = 800.0
+    /// "Reduce app animations", or animations turned off in Android.
+    pub calm: bool = false
+    /// "Disable loading animations".
+    pub still: bool = false
+    pub pan: Pan = Pan {}
+    pub now_ns: u64 = 0
+    /// When `main` must draw again though nothing happens until then; 0 for never.
+    pub wake_ns: u64 = 0
+    priv places: Vec<Seen> = []
+    priv jumps: Vec<Jump> = []
+}
+
+@derive(Copy)
+priv struct Seen { id: ui.Id, place: Place = Place {}, rect: Option<ui.Rect> = .None, moved_ns: u64 = 0 }
+@derive(Copy)
+priv struct Jump { id: ui.Id, y: f32 }
+
+/// Keeps the place and rectangle of `id` known from the next frame on, until `forget`.
+pub fn Look.watch(mut l: Look, id: ui.Id) {
+    for i in 0..l.places.len() { if l.places[i].id == id { return } }
+    l.places.push(Seen { id })
+}
+
+pub fn Look.forget(mut l: Look, id: ui.Id) {
+    l.places.retain(|s| s.id != id)
+}
+
+pub fn Look.place(l: Look, id: ui.Id) -> Place {
+    for s in l.places { if s.id == id { return s.place } }
+    Place {}
+}
+
+pub fn Look.rect(l: Look, id: ui.Id) -> Option<ui.Rect> {
+    for s in l.places { if s.id == id { return s.rect } }
+    .None
+}
+
+/// How long after its last movement a scrolling column still counts as moving.
+const STIR_NS: u64 = 1_500_000_000
+
+/// Whether `id` scrolled in the last second and a half.
+pub fn Look.stirred(l: Look, id: ui.Id) -> bool {
+    for s in l.places { if s.id == id { return s.moved_ns > 0 && l.now_ns < s.moved_ns + STIR_NS } }
+    false
+}
+
+/// Moves the scrolling column `id` to `y` before the next frame.
+pub fn Look.jump(mut l: Look, id: ui.Id, y: f32) { l.jumps.push(Jump { id, y }) }
+
+/// Carries jumps into the scene and places out of it. Call it before every step.
+pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
+    for j in l.jumps {
+        if w.scroll_range_of(j.id) is .Some(range) {
+            if w.eph.scroll_by(j.id, j.y - w.scroll_of(j.id), range.most, now_ns) { w.invalidate() }
+        }
+    }
+    l.jumps.clear()
+    let moved = l.wake_ns > 0 && now_ns >= l.wake_ns
+    l.now_ns = now_ns
+    l.wake_ns = 0
+    for i in 0..l.places.len() {
+        let id = l.places[i].id
+        let place = match w.scroll_range_of(id) {
+            .Some(r) => Place { y: w.scroll_of(id), most: r.most, view: r.height }
+            .None => Place {}
+        }
+        let rect = w.rect_of(id)
+        let was = l.places[i]
+        if was.place.y != place.y || was.place.most != place.most || was.place.view != place.view || was.rect != rect { moved = true }
+        if was.place.y != place.y && was.place.view > 0.0 { l.places[i].moved_ns = std.num.max<u64>(now_ns, 1) }
+        let due = l.places[i].moved_ns + STIR_NS
+        if l.places[i].moved_ns > 0 && now_ns < due && (l.wake_ns == 0 || due < l.wake_ns) { l.wake_ns = due }
+        l.places[i].place = place
+        l.places[i].rect = rect
+    }
+    if moved { w.invalidate() }
+}
+
+/// The room inside a dialog, as wide as Paper lets it be.
+pub fn Look.dialog_width(l: Look) -> f32 {
+    std.num.min<f32>(560.0, std.num.max<f32>(280.0, l.w - l.edges.left - l.edges.right - 48.0)) - 48.0
+}
+
+pub fn Look.sp(l: Look, size: f32) -> f32 { ui.android.scaled_size(l.curve.view_of(), size) }
+
+pub fn Look.font(l: Look, t: Type) -> ui.Font {
+    ui.Font { line_height: if t.line > 0.0 { l.sp(t.line) } else { 0.0 }, letter_spacing: t.spacing, ..ui.Font.sized(l.sp(t.size), t.face) }
+}
+
+/// Text in `t` and `color`, wrapped to the width it gets.
+pub fn Look.text<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba) {
+    let s = v.style(ui.Style { color: .Some(color.ui()), font: l.font(t) })
+    v.text_box(key, words, .Fill, .Hug, s)
+}
+
+/// Text as wide as its words.
+pub fn Look.hug<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba) {
+    let s = v.style(ui.Style { color: .Some(color.ui()), font: l.font(t) })
+    v.text(key, words, s)
+}
+
+pub fn Look.centered<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba) {
+    let s = v.style(ui.Style { color: .Some(color.ui()), font: l.font(t), text_align: .Some(.Center) })
+    v.text_box(key, words, .Fill, .Hug, s)
+}
+
+/// One line of `words` no wider than `width`, ended with "…" where it is cut.
+pub fn Look.line<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba, width: f32) {
+    let fits = l.cut(mut v, words, t, width)
+    l.hug(mut v, key, fits, t, color)
+}
+
+/// `words`, or as many of them as fit `width` with "…" after them.
+pub fn Look.cut<Msg>(l: Look, mut v: ui.View<Msg>, words: str, t: Type, width: f32) -> str {
+    let font = l.font(t)
+    if v.measure_text(words, font) <= width { return words.clone() }
+    let ends: Vec<u64> = [0]
+    let bytes = std.bytes.of_str(words)
+    for i in 1..bytes.len() { if bytes[i] & 0xC0 != 0x80 { ends.push(i) } }
+    let lo: u64 = 0
+    let hi = ends.len() - 1
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2
+        if v.measure_text("${words[0..ends[mid]]}…", font) <= width { lo = mid } else { hi = mid - 1 }
+    }
+    "${words[0..ends[lo]].trim_end()}…"
+}
+
+/// One glyph of `kit.icons` in a square `size` dp wide. It has no words of its own for a screen reader.
+pub fn Look.icon<Msg>(_l: Look, mut v: ui.View<Msg>, key: str, glyph: str, size: f32, color: Rgba) {
+    let s = v.style(ui.Style { color: .Some(color.ui()), font: ui.Font { line_height: size, ..ui.Font.sized(size, ICONS) }, text_align: .Some(.Center), skip_text_measure: true })
+    v.text_box(key, glyph, .Fixed(size), .Fixed(size), s)
+    v.decorative()
+}
+
+/// How a control answers a finger: LNReader's ripple colour over its own.
+pub fn Look.pressed(l: Look, base: Option<Rgba>) -> ui.Color {
+    match base {
+        .Some(c) => c.mix(Rgba { a: 255, ..l.t.ripple }, l.t.ripple.a.to_f64() / 255.0).ui()
+        .None => l.t.ripple.ui()
+    }
+}

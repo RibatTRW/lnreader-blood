@@ -1,0 +1,160 @@
+namespace kit
+
+/// The task's words: "swipeable pages, ... drag to reorder, fast scroll, pull to refresh". Each test
+/// plays a finger through Blood's own router and looks at where things end up.
+@derive(Copy, Eq) enum Hit { Swipe(Swipe), Across(f32), Tug(Tug), Carry(Carry), Fast(f32), Tap(u64) }
+
+struct Desk {
+    look: Look
+    pager: Pager = Pager {}
+    x: f32 = 0.0
+    pull: Pull = Pull {}
+    refreshed: u64 = 0
+    order: Reorder = Reorder {}
+    items: Vec<u64> = [0, 1, 2, 3, 4]
+    taps: Vec<u64> = []
+    scene: u64 = 0
+}
+
+fn list_id() -> ui.Id { ui.key("root").child("list") }
+
+impl ui.App<Hit> for Desk {
+    fn draw(s: Desk, mut v: ui.View<Hit>) {
+        v.col("root", ui.Box { h: .Fill }) { mut v =>
+            match s.scene {
+                0 => pager(s.look, mut v, "pages", s.pager, 3, 400.0, 600.0, |x| .Swipe(x)) { mut v, i =>
+                    v.col("tap", ui.Box { h: .Fixed(100.0) }) { mut v => v.on_click(.Tap(i)) }
+                    if i == 0 { across(s.look, mut v, "chips", s.x, 900.0, 400.0, 50.0, |x| .Across(x)) { mut v => v.col("wide", ui.Box { h: .Fill }) { mut _v => } } }
+                    v.scroll("down", ui.Box { h: .Fill }) { mut v => v.spacer("long", .Fill, .Fixed(2000.0)) }
+                }
+                1 => pull(s.look, mut v, "pull", s.pull, list_id(), false, |x| .Tug(x)) { mut v => v.spacer("none", .Fill, .Fixed(10.0)) }
+                2 => reorder(s.look, mut v, "rows", s.order, s.items.len(), 400.0, 60.0) { mut v, i, _carried =>
+                    v.row("row", ui.Box { h: .Fill }) { mut v =>
+                        handle(s.look, mut v, i, "Move", kit.icons.DRAG_HORIZONTAL_VARIANT, |x| .Carry(x))
+                        v.col("name${s.items[i]}", ui.Box { h: .Fill }) { mut v => v.on_click(.Tap(s.items[i])) }
+                    }
+                }
+                _ => v.stack("over", ui.Box { h: .Fill }) { mut v =>
+                    v.scroll("list", ui.Box { h: .Fill }) { mut v => v.spacer("long", .Fill, .Fixed(6000.0)) }
+                    fast_scroll(s.look, mut v, "fast", ui.key("root").child("over").child("list"), 0.0, 600.0, |x| .Fast(x))
+                }
+            }
+        }
+    }
+    fn on(mut s: Desk, msg: Hit, mut _cmds: ui.Cmds<Hit>) {
+        match msg {
+            .Swipe(x) => s.pager.on(x, 3, 400.0)
+            .Across(x) => s.x = x
+            .Tug(x) => if s.pull.on(x) { s.refreshed += 1 }
+            .Carry(c) => if s.order.on(mut s.look, c, list_id(), s.items.len(), 60.0) is .Some((from, to)) { move_item(mut s.items, from, to) }
+            .Fast(y) => s.look.jump(ui.key("root").child("over").child("list"), y)
+            .Tap(i) => s.taps.push(i)
+        }
+    }
+}
+
+struct Rig { s: Desk, w: ui.Scene<Hit>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
+
+fn rig(scene: u64) -> Rig {
+    let look = Look { t: theme(Choice {}, false, .None) }
+    let r = Rig { s: Desk { look, scene }, w: ui.Scene.open<Hit>(256, 400.0, 600.0), sh: ui.FakeShell {} }
+    r.wait(1)
+    r
+}
+
+fn Rig.wait(mut r: Rig, frames: u64) {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.w.input(mut r.s, .Tick { now_ns: r.t })
+        r.s.look.follow(mut r.w, r.t)
+        let _ = r.w.step(r.s, mut r.sh, ui.OutlineText {})
+    }
+}
+
+/// One pan event as `main` hands it over.
+fn Rig.pan(mut r: Rig, phase: Phase, y: f32, dx: f32, dy: f32, vx: f32 = 0.0, vy: f32 = 0.0) {
+    let (x_step, y_step) = r.s.look.pan.step(phase, dx, dy, vx, vy)
+    r.w.invalidate()
+    r.w.input(mut r.s, .Wheel { x: 200.0, y, dx: x_step, dy: y_step, precise: true })
+    r.wait(1)
+}
+
+test "a swipe across turns the page and one down does not" {
+    let r = rig(0)
+    r.pan(.Held, 400.0, 30.0, 4.0)
+    r.pan(.Held, 400.0, 190.0, 10.0)
+    assert r.s.pager.dx == 220.0
+    r.pan(.Let, 400.0, 0.0, 0.0)
+    assert r.s.pager.at == 1
+    r.wait(120)
+    r.pan(.Held, 400.0, 3.0, 30.0)
+    r.pan(.Held, 400.0, 250.0, 30.0)
+    r.pan(.Let, 400.0, 0.0, 0.0)
+    assert r.s.pager.at == 1
+}
+
+test "a flick turns the page from a short way, and the ends hold" {
+    let r = rig(0)
+    r.pan(.Held, 400.0, 30.0, 0.0)
+    r.pan(.Let, 400.0, 0.0, 0.0, 900.0)
+    assert r.s.pager.at == 1
+    r.wait(120)
+    r.pan(.Held, 400.0, -390.0, 0.0)
+    r.pan(.Let, 400.0, 0.0, 0.0)
+    assert r.s.pager.at == 0
+    r.pan(.Held, 400.0, -390.0, 0.0)
+    assert r.s.pager.dx == 0.0
+}
+
+test "a row of chips inside a page scrolls itself, not the page" {
+    let r = rig(0)
+    r.pan(.Held, 120.0, 700.0, 0.0)
+    assert r.s.x == 500.0
+    assert r.s.pager.dx == 0.0
+}
+
+test "pulling down past the mark refreshes once, and a short pull does not" {
+    let r = rig(1)
+    r.pan(.Held, 300.0, 0.0, -100.0)
+    r.pan(.Let, 300.0, 0.0, 0.0)
+    assert r.s.refreshed == 0
+    r.pan(.Held, 300.0, 0.0, -140.0)
+    r.pan(.Let, 300.0, 0.0, 0.0)
+    assert r.s.refreshed == 1
+}
+
+test "a handle carries its row to where the finger lets go" {
+    let r = rig(2)
+    r.w.input(mut r.s, .Down { x: 20.0, y: 30.0 })
+    r.w.input(mut r.s, .Move { x: 22.0, y: 90.0 })
+    r.wait(1)
+    r.w.input(mut r.s, .Move { x: 22.0, y: 160.0 })
+    r.wait(1)
+    r.w.input(mut r.s, .Up { x: 22.0, y: 160.0 })
+    r.wait(1)
+    assert r.s.items == [1, 2, 0, 3, 4]
+    r.w.input(mut r.s, .Down { x: 200.0, y: 150.0 })
+    r.w.input(mut r.s, .Up { x: 200.0, y: 150.0 })
+    assert r.s.taps == [0]
+}
+
+test "the fast scrollbar shows while the list moves, follows the finger and goes away" {
+    let r = rig(3)
+    let list = ui.key("root").child("over").child("list")
+    let thumb = ui.key("root").child("over").child("fast").child("thumb")
+    r.s.look.watch(list)
+    r.wait(2)
+    assert r.w.rect_of(thumb) is .None
+    r.pan(.Held, 300.0, 0.0, 200.0)
+    r.wait(40)
+    assert r.w.rect_of(thumb) is .Some(_)
+    let at = r.w.rect_of(thumb) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    r.w.input(mut r.s, .Down { x: 385.0, y: at.y + 24.0 })
+    r.w.input(mut r.s, .Move { x: 385.0, y: at.y + 24.0 + 276.0 })
+    r.wait(1)
+    let want = (at.y + 276.0) / 552.0 * 5400.0
+    assert std.f32.abs(r.w.scroll_of(list) - want) < 1.0
+    r.w.input(mut r.s, .Up { x: 385.0, y: at.y + 300.0 })
+    r.wait(200)
+    assert r.w.rect_of(thumb) is .None
+}
