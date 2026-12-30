@@ -38,10 +38,11 @@ ANSWERS = [
     [{"label": '["tag","ro"]', "value": "5"}],
     "https://flows.example.com/true/n/1",
     {
-        "id": "flows", "name": "Flows", "site": "https://flows.example.com/", "version": "1.2.0",
+        "id": "flows", "name": "Flows", "site": "https://flows.example.com/", "version": "1.2.0", "lang": "Arabic",
         "filters": '{"sort":{"type":"Picker","value":"old"}}', "settings": '{"hide":{"type":"Switch","value":false}}',
         "webStorage": True, "pages": True, "suggestions": True,
         "image": {"method": "POST", "headers": [{"name": "Referer", "value": "r"}, {"name": "User-Agent"}], "body": "b"},
+        "request": {"method": "POST", "headers": {"Referer": "r"}, "body": "b"},
     },
 ]
 CHAPTER, ADDRESS = 4, 6
@@ -146,6 +147,9 @@ def flows_differ(told: dict) -> list[str]:
     got = [bare(t if n in (CHAPTER, ADDRESS) else json.loads(t)) for n, t in enumerate(said)]
     agent = got[-1]["image"]["headers"][-1].pop("value", "")
     wrong = [] if agent.startswith("Mozilla/5.0") else [f"the picture's user agent is {agent!r}"]
+    got[-1]["request"] = json.loads(got[-1]["request"])
+    if got[-1]["request"]["headers"].pop("User-Agent", "") != agent:
+        wrong.append("the picture's request names another user agent")
     if len(got) != len(ANSWERS):
         wrong.append(f"{len(got)} answers")
     return wrong + [f"wanted {w!r}\n   got {g!r}" for w, g in zip(ANSWERS, got) if w != g]
