@@ -58,14 +58,14 @@ const ROW: f32 = 56.0
 /// Two heights, as the chapter list's own sheet has.
 const HEIGHTS: [f32; 2] = [280.0, 520.0]
 
-/// Where `Gallery.draw` is called: the scope "play" in the stack "root".
-fn gallery_id() -> ui.Id { ui.key("root").child("play").child("gallery") }
+/// Where `Gallery.draw` is called: the scope "play" on the first page over the tabs.
+fn gallery_id() -> ui.Id { ui.key("root").child("page1").child("in").child("play").child("gallery") }
 fn page_id(i: u64) -> ui.Id { gallery_id().child("pages").child("page$i").child("in") }
 fn search_at() -> ui.Id { gallery_id().child("search") }
 fn rows_id() -> ui.Id { page_id(2).child("pull").child("rows") }
 fn covers_id() -> ui.Id { page_id(3).child("area").child("covers") }
 fn anchor_id() -> ui.Id { page_id(4).child("menu") }
-fn sheet_id() -> ui.Id { ui.key("root").child("play over").child("sheet").child("at").child("face").child("list") }
+fn sheet_id() -> ui.Id { ui.key("root").child("page1").child("in").child("play over").child("sheet").child("at").child("face").child("list") }
 
 pub fn Gallery.new() -> Gallery { Gallery {} }
 
@@ -172,7 +172,7 @@ fn Gallery.buttons(g: Gallery, l: Look, mut v: ui.View<Play>) {
             icon_button(l, mut v, "off", kit.icons.DOTS_VERTICAL, "Off", .Told(""), .None, 24.0, false)
         }
         fab(l, mut v, "fab", kit.icons.PLAY, "Resume", "Resume", .Told("Resume"))
-        across(l, mut v, "chips", g.chips_x, 720.0, l.w - 32.0, 48.0, |x| .ChipsX(x)) { mut v =>
+        across(l, mut v, "chips", g.chips_x, 860.0, l.w - 32.0, 48.0, |x| .ChipsX(x)) { mut v =>
             v.row("in", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
                 for i in 0..8u64 { chip(l, mut v, "chip$i", "Genre ${i + 1}", g.chips.contains(i), .Chip(i)) }
             }

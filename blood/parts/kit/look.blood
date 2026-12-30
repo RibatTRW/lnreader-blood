@@ -81,6 +81,9 @@ pub struct Look {
     /// This press took hold of something that moves up and down, so the column under it must not scroll.
     pub grab: bool = false
     pub now_ns: u64 = 0
+    /// When the motion last asked for with `begin` was first drawn.
+    begun_ns: u64 = 0
+    priv begins: bool = false
     /// When `main` must draw again though nothing happens until then; 0 for never.
     pub wake_ns: u64 = 0
     priv places: Vec<Seen> = []
@@ -126,6 +129,9 @@ pub fn Look.stirred(l: Look, id: ui.Id) -> bool {
 /// Moves the scrolling column `id` to `y` before the next frame.
 pub fn Look.jump(mut l: Look, id: ui.Id, y: f32) { l.grab = true; l.jumps.push(Jump { id, y }) }
 
+/// Starts a motion with the next frame. An event cannot: the last frame may be long ago.
+fn Look.begin(mut l: Look) { l.begins = true }
+
 /// Carries jumps into the scene and places out of it. Call it before every step.
 pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
     for j in l.jumps {
@@ -138,6 +144,7 @@ pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
     w.prefer(if l.calm { .Instant } else { .Full })
     let moved = l.wake_ns > 0 && now_ns >= l.wake_ns
     l.now_ns = now_ns
+    if std.mem.take(mut l.begins) { l.begun_ns = now_ns }
     l.wake_ns = 0
     for i in 0..l.places.len() {
         let id = l.places[i].id

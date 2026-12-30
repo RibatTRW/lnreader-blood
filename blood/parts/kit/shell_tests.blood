@@ -35,6 +35,20 @@ fn Flow.say(mut r: Flow, msg: Go) {
     r.wait(30)
 }
 
+/// Says it, draws the first frame and the one `ms` later.
+fn Flow.go(mut r: Flow, msg: Go, ms: u64) {
+    r.s.on(msg)
+    r.w.invalidate()
+    r.wait(1)
+    r.t += (ms - 16) * 1_000_000
+    r.wait(1)
+}
+
+/// Whether the page `name` stands `x` from the left edge.
+fn Flow.left(r: Flow, name: str, depth: u64, x: f32) -> bool {
+    match r.w.rect_of(page(name, depth)) { .Some(at) => std.f32.abs(at.x - x) < 0.5, .None => false }
+}
+
 /// Touches the middle of a control, as a finger would: something over it takes the touch.
 fn Flow.tap(mut r: Flow, id: ui.Id) needs { std.test.Asserts } {
     let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
@@ -55,7 +69,7 @@ const ANSWERS: ui.Id = ROOT.child("over").child("e-paper").child("viewport").chi
 fn tab(i: u64) -> ui.Id { ROOT.child("shell").child("frame").child("tabs").child("tab").index(i) }
 /// What is on a tab's page; a page over the tabs has the screen to itself.
 fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("shell").child("frame").child("tab $tab").child(name) }
-fn page(name: str) -> ui.Id { ROOT.child("shell").child(name) }
+fn page(name: str, depth: u64 = 1) -> ui.Id { ROOT.child("page$depth").child("in").child("shell").child(name) }
 
 /// Checklist APP-05 and ONB-05: the welcome page comes once, and e-paper brings its settings there unasked.
 test "onboarding picks a theme, applies e-paper at once, asks before it goes and ends with Complete" {
@@ -82,7 +96,7 @@ test "a hidden tab leaves the bar and Back returns to the library before it clos
     r.tap(tab(4))
     assert r.s.top().name == "settings"
     r.tap(page("settings").child("list").child("appearance"))
-    r.tap(page("appearance").child("list").child("showUpdatesTab"))
+    r.tap(page("appearance", 2).child("list").child("showUpdatesTab"))
     r.back()
     r.back()
     assert r.s.top().name == "more"
@@ -90,6 +104,27 @@ test "a hidden tab leaves the bar and Back returns to the library before it clos
     r.back()
     assert r.s.top().name == "library"
     assert !r.s.goes_back()
+}
+
+/// Checklist APP-11: how LNReader's settings pages come and go. Android's curve is 0.4 of the way at a sixth
+/// of its 450 ms, and a page moves by a tenth of the width.
+test "a page over another slides in and out, unless animations are off or it opens from a tab" {
+    let r = flow(true)
+    r.go(.Open(Page { name: "settings" }), 75)
+    assert r.left("settings", 1, 0.0)
+    r.wait(30)
+    r.go(.Open(Page { name: "appearance" }), 75)
+    assert r.left("appearance", 2, 24.0) && r.left("settings", 1, -16.0)
+    r.wait(30)
+    assert r.left("appearance", 2, 0.0) && r.w.rect_of(page("settings")) is .None
+    r.go(.Back, 75)
+    assert r.left("appearance", 2, 16.0) && r.left("settings", 1, -24.0)
+    r.wait(30)
+    assert r.left("settings", 1, 0.0) && r.w.rect_of(page("appearance", 2)) is .None
+    r.s.prefs.put(APP, [("reduceAppAnimations", "true")])
+    r.s.settle()
+    r.go(.Open(Page { name: "appearance" }), 75)
+    assert r.left("appearance", 2, 0.0) && r.w.rect_of(page("settings")) is .None
 }
 
 /// Checklist THM-06 and THM-08, on the settings page.
