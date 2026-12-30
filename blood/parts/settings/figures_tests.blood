@@ -1,0 +1,29 @@
+namespace settings.figures
+
+fn novel(id: i64, plugin: str, move status: Option<str>) -> data.stats.Described {
+    data.stats.Described { novel: data.Brief { id, plugin_id: plugin.clone(), name: "Novel $id", path: "/$id", cover: .None }, genres: .None, status }
+}
+
+fn told(all: [Share]) -> str { std.text.join(["${s.key} ${s.novels}" for s in all], ", ") }
+
+/// Source: STAT-03 and STAT-10, counted as `StatsScreen.tsx` and `PluginsTab.tsx` of LNReader 40443a6c do.
+test "novels are counted by status and by source" {
+    let all = [novel(1, "royalroad", .Some("Ongoing")), novel(2, "boxnovel", .Some(" Completed ")), novel(3, "boxnovel", .None), novel(4, "local", .Some("Completed")), novel(5, "boxnovel", .Some("  "))]
+    assert told(statuses(all)) == "Ongoing [1], Completed [2, 4], Unknown [3, 5]"
+    assert told(ranked(statuses(all))) == "Completed [2, 4], Unknown [3, 5], Ongoing [1]"
+    assert told(sources(all)) == "boxnovel [2, 3, 5], royalroad [1], local [4]"
+}
+
+/// Source: STAT-02; 21 read and 12 downloaded of 5040 are the counts recorded in `measure/baseline/rows.jsonl`.
+test "shares are whole percents" {
+    assert percent(21, 5040) == 0 && percent(12, 5040) == 0
+    assert percent(1, 8) == 13 && percent(1, 3) == 33 && percent(2, 3) == 67
+    assert percent(0, 0) == 0 && percent(9, 5) == 100
+}
+
+/// Source: STAT-11; the units follow `formatTimeSpent` in LNReader's `StatsScreen/utils.tsx`.
+test "reading time shows its two largest units" {
+    let w = words.Words.open("en", "")
+    let said = [spent(w, ms) for ms in [0i64, 999, 1000, 60_000, 3_780_000, 3_600_000, 3_605_000, 86_400_000, 183_600_000]]
+    assert said == ["0 seconds", "0 seconds", "1 second", "1 minute", "1 hour 3 minutes", "1 hour", "1 hour", "1 day", "2 days 3 hours"]
+}

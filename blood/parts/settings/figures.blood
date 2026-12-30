@@ -1,0 +1,56 @@
+/// The numbers of the statistics page, in the order LNReader shows them.
+namespace settings.figures
+
+/// Novels that share something, such as a status or a source.
+@derive(Eq, Show)
+pub struct Share { pub key: str, pub novels: Vec<i64> }
+
+fn gather(all: [(str, i64)]) -> Vec<Share> {
+    let out: Vec<Share> = []
+    let at = Map.new<str, u64>()
+    for (key, id) in all {
+        if at.lookup(key) is .Some(i) { out[i].novels.push(id); continue }
+        at.insert(key.clone(), out.len())
+        out.push(Share { key: key.clone(), novels: [id] })
+    }
+    out
+}
+
+/// Library novels by publication status, in the order the statuses first appear. A chart takes its colours in
+/// this order; its legend stands in the order of `ranked`.
+pub fn statuses(novels: [data.stats.Described]) -> Vec<Share> {
+    let all: Vec<(str, i64)> = []
+    for n in novels {
+        let said = std.text.trim_matches(n.status ?? "", data.SPACE)
+        all.push((if said.is_empty() { "Unknown" } else { said }, n.novel.id))
+    }
+    gather(all)
+}
+
+/// Library novels by the plugin they came from, most first.
+pub fn sources(novels: [data.stats.Described]) -> Vec<Share> { ranked(gather([(n.novel.plugin_id.clone(), n.novel.id) for n in novels])) }
+
+pub fn ranked(move all: Vec<Share>) -> Vec<Share> {
+    all.sort_by(|a, b| b.novels.len().cmp(a.novels.len()))
+    all
+}
+
+/// `part` of `whole` in whole percent, rounded as JavaScript does and never over 100.
+pub fn percent(part: i64, whole: i64) -> i64 {
+    if whole <= 0 { return 0 }
+    std.num.min<i64>((part * 200 + whole) / (whole * 2), 100)
+}
+
+/// Reading time in its two largest units; the second is left out at 0.
+pub fn spent(w: words.Words, ms: i64) -> str {
+    let s = std.num.max<i64>(ms, 0) / 1000
+    if s >= 86400 { return two(w, .Time_Days, s / 86400, .Time_Hours, s / 3600 % 24) }
+    if s >= 3600 { return two(w, .Time_Hours, s / 3600, .Time_Minutes, s / 60 % 60) }
+    if s >= 60 { return two(w, .Time_Minutes, s / 60, .Time_Seconds, s % 60) }
+    w.count(.Time_Seconds, s, [])
+}
+
+fn two(w: words.Words, large: words.Counted, n: i64, small: words.Counted, rest: i64) -> str {
+    let first = w.count(large, n, [])
+    if rest == 0 { first } else { "$first ${w.count(small, rest, [])}" }
+}
