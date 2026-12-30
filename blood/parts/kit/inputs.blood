@@ -17,7 +17,7 @@ pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, m
     v.row(key, ui.Box { w: .Hug, h: .Fixed(at_least(32.0, l.sp(20.0) + 12.0)), gap: 8.0, align: .Center, style: s }) { mut v =>
         v.on_click(move msg)
         v.describe_label(words)
-        v.describe_switch(on)
+        l.switched(mut v, on)
         if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, ink) }
         l.hug(mut v, "words", words, LABEL, ink)
         v.decorative()
@@ -53,7 +53,7 @@ pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u
             v.row_at("choice", i, ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: .Center, pad: pad(4.0, 0.0), style: s }) { mut v =>
                 v.on_click(pick(i))
                 v.describe_label(names[i])
-                v.describe_radio(on)
+                l.picked(mut v, on)
                 if on { l.icon(mut v, "check", kit.icons.CHECK, 18.0, ink) }
                 l.hug(mut v, "words", names[i], Type { size: 14.0, face: MEDIUM, spacing: 0.1 }, ink)
                 v.decorative()
@@ -79,7 +79,7 @@ pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [s
                         v.row_at("tab", i, ui.Box { w: .Fixed(widths[i]), h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
                             v.on_click(pick(i))
                             v.describe_label(names[i])
-                            v.describe(ui.SELECTABLE | (if i == on { ui.SELECTED } else { 0u8 }), "")
+                            l.selected(mut v, i == on)
                             l.line(mut v, "words", names[i], LABEL, if i == on { p.primary } else { p.on_surface_variant }, widths[i] - 16.0)
                             v.decorative()
                         }
@@ -237,7 +237,9 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         }
         v.describe_label(name)
         // In percent, as Android's own slider reads out; `main` turns a set value into a touch there.
-        v.describe_range(at * 100.0, 0.0, 100.0, enabled, true)
+        let percent = std.f32.round(at * 100.0)
+        v.describe_range(percent, 0.0, 100.0, enabled, true)
+        if l.says.len() > 0 { v.describe(0, "${percent.to_u32()}%") }
         // Blood offers a screen reader the slider's actions unless it is marked disabled.
         dim(mut v, enabled)
         let before = at_least(room * at - 6.0, 0.0)

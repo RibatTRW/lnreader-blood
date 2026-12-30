@@ -37,7 +37,7 @@ pub fn theme_card<Msg>(l: Look, mut v: ui.View<Msg>, key: str, t: Theme, move ms
     v.col(key, ui.Box { w: .Fixed(card_width(l, mut v, t)), align: .Center }) { mut v =>
         v.on_click(move msg)
         v.describe_label(t.name())
-        v.describe_radio(on)
+        l.picked(mut v, on)
         let edge = v.style(ui.Style { radius: 16.0, border_w: 3.6, border: .Some(if on { p.primary.ui() } else { now.background.ui() }), bg: .Some(p.background.ui()), clip_children: true, pad: ui.Insets.all(3.6) })
         v.stack("card", ui.Box { w: .Fixed(CARD_W), h: .Fixed(CARD_H), style: edge }) { mut v =>
             v.decorative()
@@ -136,7 +136,7 @@ pub fn bottom_bar<Msg>(l: Look, mut v: ui.View<Msg>, key: str, stops: [Stop], on
             v.col_at("tab", i, ui.Box { h: .Fill, align: .Center, pad: pad(4.0, 0.0) }) { mut v =>
                 v.on_click(pick(i))
                 v.describe_label(if stop.badge == "" { stop.name } else { "${stop.name}, ${stop.badge}" })
-                v.describe(ui.SELECTABLE | (if here { ui.SELECTED } else { 0u8 }), "")
+                l.selected(mut v, here)
                 v.stack("icon", ui.Box { w: .Fixed(64.0), h: .Fixed(36.0) }) { mut v =>
                     v.decorative()
                     let wide = 32.0 + 32.0 * within(t, 0.0, 1.0)

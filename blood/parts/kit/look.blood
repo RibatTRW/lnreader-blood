@@ -76,6 +76,8 @@ pub struct Look {
     pub still: bool = false
     /// TalkBack or another screen reader is on.
     pub reader: bool = false
+    /// Android's own words for `Said`, in the phone's language; none below Android 11.
+    pub says: Vec<str> = []
     pub pan: Pan = Pan {}
     pub fields: Vec<Field> = []
     /// This press took hold of something that moves up and down, so the column under it must not scroll.
@@ -115,6 +117,34 @@ pub fn Look.place(l: Look, id: ui.Id) -> Place {
 pub fn Look.rect(l: Look, id: ui.Id) -> Option<ui.Rect> {
     for s in l.places { if s.id == id { return s.rect } }
     .None
+}
+
+/// The states a screen reader is told in words, in the order `look.states` answers them.
+@derive(Copy)
+pub enum Said { On, Off, Checked, Unchecked, Selected }
+
+/// Gives the control just described its state in words too. Blood tells a screen reader of a change only
+/// when these words change, never when a flag or a range does. Below Android 11 it does not even then, and
+/// would read the words beside the flag's own.
+fn Look.say<Msg>(l: Look, mut v: ui.View<Msg>, s: Said) {
+    let i: u64 = match s { .On => 0, .Off => 1, .Checked => 2, .Unchecked => 3, .Selected => 4 }
+    if i < l.says.len() { v.describe(0, l.says[i]) }
+}
+
+fn Look.switched<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
+    v.describe_switch(on)
+    l.say(mut v, if on { .On } else { .Off })
+}
+
+fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
+    v.describe_radio(on)
+    l.say(mut v, if on { .Checked } else { .Unchecked })
+}
+
+/// For one of several pages, the one in sight being `here`.
+fn Look.selected<Msg>(l: Look, mut v: ui.View<Msg>, here: bool) {
+    v.describe(ui.SELECTABLE | (if here { ui.SELECTED } else { 0u8 }), "")
+    if here { l.say(mut v, .Selected) }
 }
 
 /// How long after its last movement a scrolling column still counts as moving.

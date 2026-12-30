@@ -145,7 +145,7 @@ pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail:
     v.row(key, ui.Box { min_h: if detail == "" { 56.0 } else { 72.0 }, gap: 16.0, align: .Center, style: s }) { mut v =>
         if live && move msg is .Some(m) { v.on_click(move m) }
         match end {
-            .Switch(on) => { v.describe_label(title); v.describe_switch(on) }
+            .Switch(on) => { v.describe_label(title); l.switched(mut v, on) }
             _ => v.describe_label(if detail == "" { title } else { "$title, $detail" })
         }
         dim(mut v, enabled)
@@ -207,8 +207,12 @@ pub fn checkbox_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, sta
     }
     let ink = if !enabled { p.on_surface_disabled } else if state is .Off { p.on_surface_variant } else { p.primary }
     let g = open_pick(l, mut v, key, move msg, enabled)
-    v.describe_label(if state is .Excluded { tr_excluded(words) } else { words })
-    if state is .Some { v.describe(0, "mixed") } else { v.describe_switch(!(state is .Off)) }
+    v.describe_label(words)
+    match state {
+        .Some => v.describe(0, "mixed")
+        .Excluded => { v.describe_switch(true); v.describe(0, "excluded") }
+        _ => l.switched(mut v, state is .On)
+    }
     pick_words(l, mut v, words, detail, glyph, ink, enabled)
     v.end(move g)
 }
@@ -218,7 +222,7 @@ pub fn radio_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bo
     let p = l.t.p
     let g = open_pick(l, mut v, key, move msg, true)
     v.describe_label(words)
-    v.describe_radio(on)
+    l.picked(mut v, on)
     pick_words(l, mut v, words, "", if on { kit.icons.RADIOBOX_MARKED } else { kit.icons.RADIOBOX_BLANK }, if on { p.primary } else { p.on_surface_variant }, true)
     v.end(move g)
 }

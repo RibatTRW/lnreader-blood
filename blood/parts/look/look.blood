@@ -29,6 +29,9 @@ pub fn phone() -> Option<kit.Phone> needs { bridge.Java } {
     kit.Phone.read(match try bridge.call("look.phone", []) { .Ok(raw) => .Some(raw), .Err(_) => .None })
 }
 
+/// Android's words for `kit.Said`, or none.
+pub fn states() -> Vec<str> needs { bridge.Java } { std.json.decode<Vec<str>>(bridge.ask("look.states", "") ?? "[]") ?? [] }
+
 /// The logo in one colour, `size` pixels wide and high.
 pub fn logo(ink: kit.Rgba, size: u32) -> Vec<u8> needs { bridge.Java } fails { bridge.Refused } {
     let arg: Vec<u8> = [ink.r, ink.g, ink.b, ink.a]

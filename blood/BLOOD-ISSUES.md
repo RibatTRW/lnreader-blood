@@ -74,6 +74,13 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Reproduce:** describe a box with `describe_range`, turn TalkBack on and swipe up on it.
 - **What we do:** `app/main.blood` turns a set value into a touch at that place and a step into a press of a hidden button of the slider's.
 
+## A screen reader is not told when a switch, a choice or a slider changes
+
+- **Blood:** 0.0.28, `BloodAccessibility`
+- **What happened:** the control in focus reports a change only when its value text changes. A new checked or selected flag, or a new position in a range, sends no such event, so TalkBack stays silent after a double tap that worked. Android's own switch speaks its new state. Below Android 11 a changed value text is not reported either.
+- **Reproduce:** describe a box with `describe_switch`, turn TalkBack on, focus the box and double-tap it.
+- **What we do:** `kit` gives each state a value text too, in Android's own words. Below Android 11 the controls still say their state when they are reached, but not when it changes.
+
 ## An animation of no length does not end one under way
 
 - **Blood:** 0.0.28

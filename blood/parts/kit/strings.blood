@@ -100,6 +100,3 @@ pub fn tr(key: str) -> str {
     }
     found.clone()
 }
-
-/// "`name`, excluded", as a screen reader says it.
-pub fn tr_excluded(name: str) -> str { "$name, excluded" }

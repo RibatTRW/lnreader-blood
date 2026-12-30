@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -28,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.Map;
 import org.bloodlang.ui.BloodView;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -44,6 +46,7 @@ public final class Calls {
             case "saved": return text(saved(app));
             case "save": save(app, text); return new byte[0];
             case "phone": return Build.VERSION.SDK_INT >= 31 ? phone(app) : new byte[0];
+            case "states": return text(states().toString());
             case "bars": bars(text.equals("dark")); return new byte[0];
             case "toast": MAIN.post(() -> Toast.makeText(app, text, Toast.LENGTH_SHORT).show()); return new byte[0];
             case "logo": return logo(app, arg);
@@ -104,6 +107,22 @@ public final class Calls {
         ByteBuffer out = ByteBuffer.allocate(PHONE.length * 4);
         for (int id : PHONE) out.putInt(Integer.rotateLeft(app.getColor(id), 8)); // ARGB to RGBA
         return out.array();
+    }
+
+    /**
+     * Words for a control's state, in the order of {@code kit.Said}. Android has them in every language, but its SDK
+     * gives them no constants. All or none, so that no control is read half in one way and half in the other.
+     */
+    private static JSONArray states() {
+        JSONArray out = new JSONArray();
+        if (Build.VERSION.SDK_INT < 30) return out;
+        Resources own = Resources.getSystem();
+        for (String name : new String[] {"capital_on", "capital_off", "checked", "not_checked", "selected"}) {
+            int id = own.getIdentifier(name, "string", "android");
+            if (id == 0) return new JSONArray();
+            out.put(own.getString(id));
+        }
+        return out;
     }
 
     /** Light icons over a dark app, in both bars, once the splash no longer lies under them. */

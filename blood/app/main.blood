@@ -115,6 +115,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
             system_dark
             version: bridge.ask("look.version", "") ?? ""
         }
+        shell.look.says = look.states()
         match try look.saved() {
             .Ok(p) => shell.prefs = p
             .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })

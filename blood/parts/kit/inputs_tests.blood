@@ -2,7 +2,7 @@ namespace kit
 
 @derive(Copy, Eq, Show) enum In { Pick(u64), Tab(u64), Slide(f32), Set(f32, bool), Clear, Lead, Chip, Press }
 
-struct Form { look: Look, wide: f32 = 360.0, off: bool = false, tabs: Vec<str>, x: f32 = 0.0, did: Vec<In> = [] }
+struct Form { look: Look, wide: f32 = 360.0, off: bool = false, on: bool = true, size: f32 = 5.0, tabs: Vec<str>, x: f32 = 0.0, did: Vec<In> = [] }
 
 fn bar_id() -> ui.Id { ui.key("root").child("search") }
 
@@ -11,15 +11,16 @@ impl ui.App<In> for Form {
         let l = s.look
         v.col("root", ui.Box { h: .Fill }) { mut v =>
             search_bar(l, mut v, "search", search_id(bar_id()), "Search", kit.icons.MAGNIFY, "Search", .Lead, .Clear) { mut _v => }
-            segments(l, mut v, "modes", ["System", "Light", "Dark"], 1, |i| .Pick(i))
-            tabs(l, mut v, "tabs", s.tabs, 0, 0.0, s.wide, s.x, |x| .Slide(x), |i| .Tab(i))
-            slider(l, mut v, "size", "Size", 5.0, 0.0, 10.0, 1.0, 204.0, |to, done| .Set(to, done), !s.off)
-            chip(l, mut v, "chip", "Ongoing", true, .Chip)
+            segments(l, mut v, "modes", ["System", "Light", "Dark"], if s.on { 1 } else { 0 }, |i| .Pick(i))
+            tabs(l, mut v, "tabs", s.tabs, if s.on { 0 } else { 1 }, 0.0, s.wide, s.x, |x| .Slide(x), |i| .Tab(i))
+            slider(l, mut v, "size", "Size", s.size, 0.0, 10.0, 1.0, 204.0, |to, done| .Set(to, done), !s.off)
+            chip(l, mut v, "chip", "Ongoing", s.on, .Chip)
             icon_button(l, mut v, "icon", kit.icons.CHEVRON_LEFT, "Previous", .Press, .None, 24.0, !s.off)
             button(l, mut v, "button", "Save", .Press, .Text, "", .None, .Hug, !s.off)
-            list_row(l, mut v, "row", "Pure black", "", .Some(.Press), "", .Switch(true), !s.off)
-            checkbox_row(l, mut v, "tick", "Ongoing", .On, .Press, "", !s.off)
+            list_row(l, mut v, "row", "Pure black", "", .Some(.Press), "", .Switch(s.on), !s.off)
+            checkbox_row(l, mut v, "tick", "Ongoing", if s.on { .On } else { .Excluded }, .Press, "", !s.off)
             checkbox_row(l, mut v, "some", "Completed", .Some, .Press, "", !s.off)
+            radio_row(l, mut v, "radio", "Title", s.on, .Press)
         }
     }
     fn on(mut s: Form, msg: In, mut _cmds: ui.Cmds<In>) {
@@ -59,6 +60,21 @@ fn Paper.marked(d: Paper, flag: u8) -> Vec<str> {
     for k in ["size", "chip", "icon", "button", "row", "tick", "some"] {
         if d.w.a11y.node(ui.key("root").child(k)) is .Some(n) && n.flags & flag != 0 { out.push(k.clone()) }
     }
+    out
+}
+
+/// The words for the state of `id` that a screen reader is given.
+fn Paper.words(d: Paper, id: ui.Id) -> str {
+    let .Some(n) = d.w.a11y.node(id) else { return "no such control" }
+    let from = n.value_at.to_u64()
+    d.w.a11y.curr.name_bytes()[from..from + n.value_len.to_u64()].to_vec().to_str() ?? ""
+}
+
+fn Paper.heard(d: Paper) -> Vec<str> {
+    let root = ui.key("root")
+    let tab = root.child("tabs").child("tabs").child("row").child("in").child("in").child("names").child("tab").index(0)
+    let out: Vec<str> = []
+    for id in [root.child("size"), root.child("chip"), root.child("row"), root.child("tick"), root.child("radio"), root.child("modes").child("choice").index(1), tab] { out.push(d.words(id)) }
     out
 }
 
@@ -132,6 +148,21 @@ test "a screen reader hears which controls are off" {
     assert d.marked(ui.DISABLED) == ["size", "icon", "button", "row", "tick", "some"]
     // Being off does not take a tick away.
     assert d.marked(ui.CHECKED) == ["chip", "row", "tick"]
+}
+
+/// "TalkBack says nothing after a switch, choice or slider changes", and it read a third of a slider as 33.333336. Android
+/// speaks a change only when the control's words for its state differ, so each state must have its own.
+test "a screen reader is told a control's new state in words" {
+    let d = paper(["Updates", "Installed"])
+    d.s.look.says = ["ON", "OFF", "checked", "not checked", "selected"]
+    d.w.invalidate()
+    d.wait()
+    assert d.heard() == ["50%", "ON", "ON", "ON", "checked", "checked", "selected"]
+    d.s.on = false
+    d.s.size = 20.0 / 3.0
+    d.w.invalidate()
+    d.wait()
+    assert d.heard() == ["67%", "OFF", "OFF", "excluded", "not checked", "not checked", ""]
 }
 
 /// Three equal tabs on a screen 1240 pixels wide at density 3 add up to more than it in f32.

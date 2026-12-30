@@ -478,7 +478,7 @@ fn Shell.choice_row(s: Shell, mut v: ui.View<Go>, key: str, title: str, detail: 
     v.row(key, ui.Box { align: .Center, gap: 12.0, style: press }) { mut v =>
         v.on_click(move msg)
         v.describe_label(if detail == "" { title } else { "$title, $detail" })
-        v.describe_switch(on)
+        l.switched(mut v, on)
         v.col("words", ui.Box {}) { mut v =>
             v.decorative()
             l.text(mut v, "title", title, Type { size: 16.0 }, l.t.p.on_surface)
