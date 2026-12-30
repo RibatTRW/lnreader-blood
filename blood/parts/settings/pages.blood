@@ -1,0 +1,422 @@
+/// Settings, More, About, genre groups and statistics: what they hold, and what a touch changes.
+///
+/// `Pages.on` changes state and saved settings and never calls out. What needs the library, the network
+/// or Android goes into `wants`, for `run` in `work.blood`.
+namespace settings
+
+/// LNReader's object of library settings; `kit.APP` is the other one written here.
+pub const LIBRARY: str = "LIBRARY_SETTINGS"
+const TAXONOMY: str = "GENRE_TAXONOMY"
+
+/// The dialog over a page. A number is a repository's id or a genre group's place.
+@derive(Copy, Eq, Show)
+pub enum Ask {
+    None, Inactivity, LockDelay, Cooldown, Language, Dates, Mode, Grid, Badges, Order, DefaultCategory, ChapterOrder
+    Interval, Included, Smart, Cached, Updates, Read, Dns, Agent
+    AddRepository, EditRepository(i64), DeleteRepository(i64), DisableRepository(i64)
+    NewGroup, EditGroup(u64), DeleteGroup(u64)
+}
+
+@derive(Eq, Show)
+pub enum Msg {
+    Go(kit.Go)
+    Ask(Ask)
+    Close
+    /// Turns a yes or no of an object over, given what it is without being saved.
+    Flip(str, str, bool)
+    /// Turns over a yes or no saved under a key of its own.
+    Turn(str, bool)
+    /// Writes the JSON text of one field and leaves the dialog open.
+    Put(str, str, str)
+    /// The same, and closes it.
+    Pick(str, str, str)
+    Speak(str)
+    /// The category new novels go to, or none to be asked each time.
+    Category(Option<i64>)
+    Order(str)
+    Tick(u64)
+    Save
+    Reset
+    Lock
+    Do(Want)
+    AddChild(Option<str>)
+    DropChild(u64)
+    Page(kit.Swipe)
+    /// Opens or closes a genre or source of the statistics.
+    Expand(str)
+    /// Takes a piece of a chart out, or puts it back.
+    Slice(str, str)
+    Along(str, f32)
+    All(str)
+    ByCategory
+}
+
+/// What only `run` can do.
+@derive(Eq, Show)
+pub enum Want {
+    Load(str)
+    /// Asks the phone's owner for their fingerprint, face or code before the lock changes to this.
+    Lock(bool)
+    ShareLogs
+    ClearCookies
+    ClearUpdates
+    /// `clear_cached` or `delete_read`, on a thread of its own.
+    Clean(str)
+    Browse(str)
+    Copy(str)
+    /// Copies and says so.
+    CopyTold(str)
+    Dns(u64)
+    Agent(str)
+    SiteChecks(bool)
+    AddRepository(str)
+    EditRepository(i64, str)
+    DeleteRepository(i64)
+    EnableRepository(i64, bool)
+}
+
+/// `clear` and `tell` as `plugins.Renewal` has them.
+@derive(Copy, Eq, Show)
+pub struct Renew { pub clear: bool = false, pub tell: bool = false }
+
+pub struct Pages {
+    pub ask: Ask = .None
+    /// Which page of the pile is on top, for the ids of what is drawn in it.
+    depth: u64 = 0
+    /// The ticks of an open dialog, saved only with its button.
+    ticks: Vec<kit.Tick> = []
+    pub wants: Vec<Want> = []
+    /// The fields of the open dialog.
+    fields: Vec<ui.Id> = []
+    categories: Vec<(i64, str)> = []
+    repositories: Vec<data.Repository> = []
+    /// The repositories changed, and the Browse tab is to hear them again.
+    pub renew: Option<Renew> = .None
+    /// The date formats with today written in each, as they are saved.
+    dates: Vec<(str, str)> = []
+    today: str = ""
+    dns: u64 = 0
+    agent: str = ""
+    sharing: bool = false
+    /// Tasks still to do, for More.
+    waiting: u64 = 0
+    /// "Custom build 2.1.5" and the like.
+    version: str = ""
+    /// The library's genres, for the genre groups page.
+    genres: Vec<str> = []
+    figures: Figures = Figures {}
+    pager: kit.Pager = kit.Pager {}
+    open: Vec<str> = []
+    /// The rows whose every novel is shown.
+    whole: Vec<str> = []
+    slices: Vec<(str, str)> = []
+    along: Vec<(str, f32)> = []
+    by_category: bool = false
+}
+
+/// Whether `name` is one of the pages here.
+pub fn owns(name: str) -> bool {
+    match name {
+        "more" | "settings" | "general settings" | "appearance" | "library settings" | "repositories" | "advanced" | "taxonomy" | "statistics" | "about" => true
+        _ => false
+    }
+}
+
+/// Called when the page on top changes, before the first frame that shows it.
+pub fn Pages.opened(mut s: Pages, mut sh: kit.Shell, was: str, now: str) {
+    s.shut(mut sh)
+    if was == "statistics" && now != "taxonomy" && now != "novel" { s.leave(mut sh.look) }
+    s.depth = sh.pages.len()
+    if now == "repositories" && sh.top().arg != "" { s.wants.push(.AddRepository(sh.top().arg)) }
+    if owns(now) { s.wants.push(.Load(now.clone())) }
+}
+
+/// Whether a dialog is open, which Back closes before the page.
+pub fn Pages.covered(s: Pages) -> bool { !(s.ask is .None) }
+
+/// Where `draw_over` draws the dialog `ask` of the page on top, for `Look.edit`.
+fn field(sh: kit.Shell, ask: str, key: str, within: str = "") -> ui.Id {
+    let edge = ui.key("root").child("page${sh.pages.len()}").child("in").child("settings over").child(ask).child("viewport").child("face").child("body").child("edge")
+    (if within == "" { edge } else { edge.child(within).child("area") }).child("$key box").child(key)
+}
+
+fn cooldown_id(sh: kit.Shell) -> ui.Id { field(sh, "cooldown", "seconds") }
+fn agent_id(sh: kit.Shell) -> ui.Id { field(sh, "agent", "agent") }
+fn repository_id(sh: kit.Shell) -> ui.Id { field(sh, "repository", "url") }
+fn group_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "parent") }
+fn child_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "child", "add") }
+
+fn Pages.write(mut s: Pages, mut sh: kit.Shell, id: ui.Id, move words: str, keyboard: ui.android.Keyboard = .Text) {
+    sh.look.edit(id, move words, keyboard, .Done)
+    s.fields.push(id)
+}
+
+fn Pages.shut(mut s: Pages, mut sh: kit.Shell) {
+    for id in s.fields { sh.look.unedit(id) }
+    s.fields.clear()
+    s.ticks.clear()
+    s.ask = .None
+}
+
+fn Pages.show(mut s: Pages, mut sh: kit.Shell, ask: Ask) {
+    s.shut(mut sh)
+    s.ask = ask
+    match ask {
+        .Cooldown => s.write(mut sh, cooldown_id(sh), draft(whole(sh.prefs, kit.APP, "chapterDownloadCooldownMs", 1000)), .Number)
+        .Agent => {
+            sh.look.edit(agent_id(sh), s.agent.clone(), .Message, .Newline, 12.0, 120.0)
+            s.fields.push(agent_id(sh))
+        }
+        .AddRepository => s.write(mut sh, repository_id(sh), "", .Link)
+        .EditRepository(id) => {
+            let url = ""
+            for r in s.repositories { if r.id == id { url = r.url.clone() } }
+            s.write(mut sh, repository_id(sh), move url, .Link)
+        }
+        .NewGroup => s.write(mut sh, group_id(sh), "")
+        .EditGroup(i) => {
+            let all = groups(sh.prefs)
+            if i >= all.len() { s.ask = .None; return }
+            s.write(mut sh, group_id(sh), all[i].parent.clone())
+            s.write(mut sh, child_id(sh), "")
+        }
+        .Included => {
+            let (yes, no) = (ids(sh.prefs, "globalUpdateIncludeCategoryIds"), ids(sh.prefs, "globalUpdateExcludeCategoryIds"))
+            for c in s.updated() { s.ticks.push(if yes.contains(c.0) { .On } else if no.contains(c.0) { .Excluded } else { .Off }) }
+        }
+        .Smart => for f in SMART { s.ticks.push(if sh.prefs.on(kit.APP, f.0, false) { .On } else { .Off }) }
+        _ => {}
+    }
+}
+
+/// The categories a library update can take or leave: all but the one for novels from files.
+fn Pages.updated(s: Pages) -> Vec<(i64, str)> { [(id, name.clone()) for (id, name) in s.categories if id != 2] }
+
+/// Why a novel may be left out of an update, in LNReader's order.
+const SMART: [(str, words.Text); 4] = [
+    ("smartUpdateSkipWithUnread", .GeneralSettingsScreen_SmartUpdateSkipWithUnread)
+    ("smartUpdateSkipUnstarted", .GeneralSettingsScreen_SmartUpdateSkipUnstarted)
+    ("smartUpdateSkipCompleted", .GeneralSettingsScreen_SmartUpdateSkipCompleted)
+    ("smartUpdateSkipNotDue", .GeneralSettingsScreen_SmartUpdateSkipNotDue)
+]
+
+pub fn Pages.on(mut s: Pages, mut sh: kit.Shell, move m: Msg) {
+    match m {
+        // `main` moves between pages itself.
+        .Go(_) => {}
+        .Ask(ask) => s.show(mut sh, ask)
+        .Close => s.shut(mut sh)
+        .Flip(object, key, absent) => {
+            let on = !sh.prefs.on(object, key, absent)
+            sh.prefs.put(object, [(key.clone(), json(on))])
+            if key == "siteCheckPrompt" { s.wants.push(.SiteChecks(on)) }
+            sh.settle()
+        }
+        .Turn(key, absent) => sh.prefs.set(key, .Flag(!turned(sh.prefs, key, absent)))
+        .Put(object, key, value) => sh.prefs.put(object, [(key.clone(), value.clone())])
+        .Pick(object, key, value) => {
+            sh.prefs.put(object, [(key.clone(), value.clone())])
+            if key == "dateFormat" { s.wants.push(.Load("appearance")) }
+            s.shut(mut sh)
+        }
+        .Speak(tag) => {
+            sh.prefs.set("APP_LOCALE", .Text(tag.clone()))
+            s.shut(mut sh)
+        }
+        .Category(id) => {
+            // The first category is what a novel gets without a choice, so LNReader keeps no id for it.
+            let kept = match id { .Some(n) if n != 1 => "$n", _ => "" }
+            sh.prefs.put(LIBRARY, [("defaultCategoryId", kept), ("promptForCategoryOnAdd", json(id is .None))])
+            s.shut(mut sh)
+        }
+        .Order(key) => {
+            let now = text(sh.prefs, LIBRARY, "sortOrder", "id DESC")
+            sh.prefs.put(LIBRARY, [("sortOrder", quoted(if now == "$key ASC" { "$key DESC" } else { "$key ASC" }))])
+        }
+        .Tick(i) => if i < s.ticks.len() {
+            s.ticks[i] = match s.ticks[i] { .Off => .On, .On if s.ask is .Included => .Excluded, _ => .Off }
+        }
+        .Save => s.save(mut sh)
+        .Reset => match s.ask {
+            .Cooldown => { sh.prefs.put(kit.APP, [("chapterDownloadCooldownMs", "1000")]); s.shut(mut sh) }
+            .Agent => { sh.prefs.remove("USER_AGENT"); s.wants.push(.Agent("")); s.shut(mut sh) }
+            _ => {}
+        }
+        .Lock => s.wants.push(.Lock(!sh.prefs.on(kit.APP, "appLockEnabled", false)))
+        .Do(want) => {
+            if want is .ShareLogs { if s.sharing { return }; s.sharing = true }
+            if want is .Dns(id) { s.dns = id }
+            s.wants.push(want.clone())
+            s.shut(mut sh)
+        }
+        .AddChild(name) => s.add_child(mut sh, name)
+        .DropChild(at) => if s.ask is .EditGroup(i) {
+            let all = groups(sh.prefs)
+            if i < all.len() { all[i].children = [all[i].children[n].clone() for n in 0..all[i].children.len() if n != at] }
+            keep(mut sh.prefs, all)
+        }
+        .Page(swipe) => s.pager.on(swipe, 3, sh.look.w)
+        .Expand(name) => s.expand(mut sh.look, name)
+        .Slice(chart, key) => {
+            let was = s.sliced(chart) == key
+            s.slices.retain(|c| c.0 != chart)
+            if !was { s.slices.push((chart.clone(), key.clone())) }
+        }
+        .Along(name, x) => {
+            for i in 0..s.along.len() { if s.along[i].0 == name { s.along[i].1 = x; return } }
+            s.along.push((name.clone(), x))
+        }
+        .All(name) => s.whole.push(name.clone())
+        .ByCategory => s.by_category = !s.by_category
+    }
+}
+
+/// What the button of the open dialog does.
+fn Pages.save(mut s: Pages, mut sh: kit.Shell) {
+    match s.ask {
+        .Cooldown => if spoken(sh.look.typed(cooldown_id(sh))) is .Some(ms) { sh.prefs.put(kit.APP, [("chapterDownloadCooldownMs", "$ms")]) }
+        .Included => {
+            let (yes, no): (Vec<i64>, Vec<i64>) = ([], [])
+            let all = s.updated()
+            for i in 0..std.num.min<u64>(all.len(), s.ticks.len()) {
+                match s.ticks[i] { .On => yes.push(all[i].0), .Excluded => no.push(all[i].0), _ => {} }
+            }
+            sh.prefs.put(LIBRARY, [("globalUpdateIncludeCategoryIds", std.json.encode(yes)), ("globalUpdateExcludeCategoryIds", std.json.encode(no))])
+        }
+        .Smart => {
+            let all: Vec<(str, str)> = []
+            for i in 0..std.num.min<u64>(SMART.len(), s.ticks.len()) { all.push((SMART[i].0.clone(), json(s.ticks[i] is .On))) }
+            sh.prefs.put(kit.APP, all)
+        }
+        .Agent => {
+            let agent = trimmed(sh.look.typed(agent_id(sh)))
+            sh.prefs.set("USER_AGENT", .Text(agent.clone()))
+            s.wants.push(.Agent(agent))
+        }
+        .AddRepository => s.wants.push(.AddRepository(sh.look.typed(repository_id(sh))))
+        .EditRepository(id) => s.wants.push(.EditRepository(id, sh.look.typed(repository_id(sh))))
+        .NewGroup => {
+            let all = groups(sh.prefs)
+            let name = trimmed(sh.look.typed(group_id(sh)))
+            // As in LNReader, a name that is empty or taken leaves the dialog as it is.
+            if name.is_empty() || named(all, name) is .Some(_) { return }
+            all.push(genres.Group { parent: name, children: [] })
+            keep(mut sh.prefs, all)
+            // The new group stays open for its genres.
+            s.show(mut sh, .EditGroup(all.len() - 1))
+            return
+        }
+        .EditGroup(i) => {
+            let all = groups(sh.prefs)
+            let name = trimmed(sh.look.typed(group_id(sh)))
+            let taken = named(all, name)
+            if name.is_empty() || i >= all.len() || taken is .Some(at) && at != i { return }
+            all[i].parent = name
+            keep(mut sh.prefs, all)
+        }
+        .DeleteGroup(i) => {
+            let all = groups(sh.prefs)
+            keep(mut sh.prefs, [all[n].clone() for n in 0..all.len() if n != i])
+        }
+        _ => {}
+    }
+    s.shut(mut sh)
+}
+
+/// The keyboard's own Done key.
+pub fn Pages.sent(mut s: Pages, mut sh: kit.Shell, id: ui.Id) {
+    if s.ask is .EditGroup(_) && id == child_id(sh) { s.add_child(mut sh, .None) } else if s.fields.contains(id) { s.save(mut sh) }
+}
+
+/// The seconds take digits and one point, as LNReader's field does.
+pub fn Pages.typed(s: Pages, mut sh: kit.Shell, id: ui.Id) {
+    if !(s.ask is .Cooldown) || id != cooldown_id(sh) { return }
+    let said = sh.look.typed(id)
+    let clean = seconds_only(said)
+    if clean != said { sh.look.retype(id, clean) }
+}
+
+fn Pages.add_child(mut s: Pages, mut sh: kit.Shell, given: Option<str>) {
+    if s.ask is .EditGroup(i) {
+        let name = trimmed(given ?? sh.look.typed(child_id(sh)))
+        let all = groups(sh.prefs)
+        if name.is_empty() || i >= all.len() { return }
+        for c in all[i].children { if genres.key(c) == genres.key(name) { return } }
+        all[i].children.push(name)
+        keep(mut sh.prefs, all)
+        sh.look.retype(child_id(sh), "")
+    }
+}
+
+fn trimmed(s: str) -> str { std.text.trim_matches(s, data.SPACE) }
+
+/// The group whose name reads as `name` does, whatever its case and marks.
+fn named(all: [genres.Group], name: str) -> Option<u64> {
+    for i in 0..all.len() { if genres.key(all[i].parent) == genres.key(name) { return .Some(i) } }
+    .None
+}
+
+/// The person's genre groups, or LNReader's until they change one.
+fn groups(p: kit.Prefs) -> Vec<genres.Group> {
+    if p.text(TAXONOMY) is .Some(said) && (try std.json.decode<Vec<genres.Group>>(said)) is .Ok(all) { return all.clone() }
+    genres.defaults()
+}
+
+fn keep(mut p: kit.Prefs, all: Vec<genres.Group>) { p.set(TAXONOMY, .Text(std.json.encode(all))) }
+
+fn json(on: bool) -> str { if on { "true" } else { "false" } }
+fn quoted(s: str) -> str { std.json.encode(s) }
+
+/// The whole number in a field of a saved object.
+fn whole(p: kit.Prefs, object: str, key: str, absent: i64) -> i64 {
+    let said = p.json(object, key)
+    match try std.num.parse_f64(said) { .Ok(n) => std.f64.round(n).to_i64(), .Err(_) => absent }
+}
+
+fn text(p: kit.Prefs, object: str, key: str, absent: str) -> str {
+    std.json.decode<str>(p.json(object, key)) catch { std.json.Bad { .. } => absent.clone() }
+}
+
+fn ids(p: kit.Prefs, key: str) -> Vec<i64> {
+    std.json.decode<Vec<i64>>(p.json(LIBRARY, key)) catch { std.json.Bad { .. } => return [] }
+}
+
+fn has(all: [i64], id: i64) -> bool {
+    for one in all { if one == id { return true } }
+    false
+}
+
+fn turned(p: kit.Prefs, key: str, absent: bool) -> bool { if p.get(key) is .Some(.Flag(on)) { on } else { absent } }
+
+/// Milliseconds as JavaScript writes their seconds: "1", "0.5", "1.25".
+fn in_seconds(ms: i64) -> str {
+    let part = "${ms % 1000 + 1000}"[1..4].clone()
+    while part.ends_with("0") { part = part[0..part.len() - 1].clone() }
+    if part.is_empty() { "${ms / 1000}" } else { "${ms / 1000}.$part" }
+}
+
+/// The seconds as LNReader puts them into its field: whole, or with two places.
+fn draft(ms: i64) -> str {
+    if ms % 1000 == 0 { return "${ms / 1000}" }
+    let hundredths = (ms + 5) / 10
+    "${hundredths / 100}.${"${hundredths % 100 + 100}"[1..3]}"
+}
+
+fn seconds_only(said: str) -> str {
+    let out: Vec<u8> = []
+    let point = false
+    for b in std.bytes.of_str(said) {
+        if b == '.' { if point { continue }; point = true } else if b < '0' || b > '9' { continue }
+        out.push(b)
+    }
+    out.to_str() ?? ""
+}
+
+/// The milliseconds of typed seconds; none for an empty field or a lone point.
+fn spoken(said: str) -> Option<i64> {
+    let clean = seconds_only(said)
+    if clean.is_empty() || clean == "." { return .None }
+    // Blood wants a digit on either side of the point, JavaScript does not.
+    let read = std.num.parse_f64(if clean.contains(".") { "0${clean}0" } else { clean }) catch { std.Malformed { .. } => return .None }
+    if std.f64.is_finite(read) { .Some(std.f64.round(read * 1000.0).to_i64()) } else { .None }
+}

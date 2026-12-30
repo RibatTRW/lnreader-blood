@@ -35,7 +35,7 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
 }
 
 /// The first look at the app's language fixes it for the Android process, even if the saved choice changes.
-fn app_words() -> words.Words needs { bridge.Java, std.sys.Fs } {
+fn app_words() -> words.Words needs { bridge.Java, data.Sqlite, std.sys.Fs } {
     let active = bridge.ask("app.start_language", "") ?? ""
     if !active.is_empty() { return words.Words.open(active, "") }
     let picked = words.open(saved_language())

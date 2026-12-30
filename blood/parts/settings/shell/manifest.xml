@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+  <application>
+    <!-- Android 9 and 10 answer the phone's lock to an activity only. -->
+    <activity
+        android:name="io.github.ribattrw.lnreaderblood.settings.UnlockActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+    <provider
+        android:name="io.github.ribattrw.lnreaderblood.settings.ReportFile"
+        android:authorities="${applicationId}.crash-logs"
+        android:exported="false"
+        android:grantUriPermissions="true"/>
+  </application>
+</manifest>

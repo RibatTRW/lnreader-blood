@@ -2,7 +2,7 @@
 namespace plugins
 
 @derive(Copy, Eq, Show, std.Json)
-pub enum Kind { List, Refresh, Install, Update, Uninstall, Website, Details, Set }
+pub enum Kind { List, Refresh, Renew, Install, Update, Uninstall, Website, Details, Set }
 
 @derive(std.Json, Eq, Show)
 pub struct Job { pub kind: Kind, pub item: PluginItem, pub key: str = "", pub value: str = "" }
@@ -38,11 +38,15 @@ priv fn work(arg: [u8]) -> News needs { Js, bridge.Java, data.Sqlite, std.sys.Fs
     done(j) catch { e => News { kind: j.kind, item: j.item.clone(), error: .Some(e.why.clone()) } }
 }
 
+/// The `key` of a `.Renew` that also takes the mark of an update from plugins that have none any more.
+const CLEAR: str = "clear"
+
 priv fn done(j: Job) -> News needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
     let n = News { kind: j.kind, item: j.item.clone() }
     match j.kind {
         .List => n.lists = .Some(lists()?)
         .Refresh => n.failed = refresh(false)?
+        .Renew => n.failed = refresh(j.key == CLEAR)?
         .Install => n.runs = install(j.item)?
         .Update => match update(j.item)? { .Some(v) => n.version = v.clone(), .None => n.runs = false }
         .Uninstall => uninstall(j.item.id)?

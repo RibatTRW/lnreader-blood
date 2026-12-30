@@ -100,6 +100,11 @@ pub fn remove(db: data.Db, key: str, store: Store = .App) needs { data.Sqlite, s
     change(db, [(key.clone(), Option<Setting>.None)], store)?
 }
 
+/// Forgets everything `store` holds.
+pub fn clear(db: data.Db, store: Store) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.exec("DELETE FROM Setting WHERE store = ?", [.Text(store.name())])?
+}
+
 /// Every key that starts with `start`, with its value, in order of the keys.
 pub fn all(db: data.Db, start: str = "", store: Store = .App) -> Vec<(str, Setting)> needs { data.Sqlite } fails { data.SqlError } {
     db.query("SELECT key, value FROM Setting WHERE store = ? AND substr(key, 1, length(?2)) = ?2 ORDER BY key", [.Text(store.name()), data.text(start)]) { r => (r.text(0), setting(r)) }?

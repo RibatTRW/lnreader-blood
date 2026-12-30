@@ -190,3 +190,19 @@ test "a screen reader names the icon on a plugin's page" {
     let from = n.label_at.to_u64()
     assert (r.w.a11y.curr.name_bytes()[from..from + n.label_len.to_u64()].to_vec().to_str() ?? "") == "Alpha plugin icon"
 }
+
+/// SET-50, SET-52 and SET-55: LNReader hears the repositories again after a change, and tells of one it could not
+/// reach, but not after a deletion.
+test "changed repositories are heard one renewal at a time, and a deletion says nothing" {
+    let r = hand([], [])
+    let failing = News { kind: .Renew, item: nobody(), failed: 1 }
+    r.d.screens.renew(Renewal {})
+    r.d.screens.renew(Renewal { clear: true, tell: true })
+    r.d.screens.renew(Renewal { tell: true })
+    assert r.jobs() == "Renew "
+    r.hear(failing)
+    assert r.d.screens.said.is_empty()
+    assert r.jobs() == "Renew  clear="
+    r.hear(failing)
+    assert std.mem.take(mut r.d.screens.said).len() == 1 && r.jobs() == ""
+}

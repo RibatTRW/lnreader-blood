@@ -1,0 +1,247 @@
+/// Checklist rows SET-01 to SET-61, off the phone: what a touch saves, against LNReader 40443a6c's `useSettings.ts`
+/// and its settings screens. "Every setting keeps lnreader's default, stored key and effect."
+namespace settings
+
+struct Desk { sh: kit.Shell, p: Pages = Pages {} }
+struct Flow { d: Desk, w: ui.Scene<Msg>, sh: ui.FakeShell = ui.FakeShell {}, t: u64 = 1_000_000_000 }
+
+impl ui.App<Msg> for Desk {
+    fn draw(s: Desk, mut v: ui.View<Msg>) {
+        s.sh.draw(mut v, |g| .Go(g.clone()), |mut v, page| {
+            if !owns(page.name) { return false }
+            v.scope("settings", |move m: Msg| -> Msg { move m }) { mut v => s.p.draw(s.sh, kit.Covers.new(), mut v, page.name) }
+            v.scope("settings over", |move m: Msg| -> Msg { move m }) { mut v => s.p.draw_over(s.sh, mut v) }
+            true
+        }, |mut _v| {})
+    }
+    fn on(mut s: Desk, msg: Msg, mut _cmds: ui.Cmds<Msg>) { s.take(msg) }
+}
+
+fn Desk.take(mut s: Desk, msg: Msg) {
+    if msg is .Go(g) {
+        let was = s.sh.top().name
+        s.sh.on(g.clone())
+        let now = s.sh.top().name
+        if was != now { s.p.opened(mut s.sh, was, now) }
+    } else { s.p.on(mut s.sh, msg.clone()) }
+}
+
+/// The page `name`, on a screen tall enough for all of its rows.
+fn flow(name: str, saved: [(str, kit.Kept)] = []) -> Flow {
+    let sh = kit.Shell { look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
+    sh.look.w = 400.0
+    sh.look.h = 3000.0
+    sh.startup.step = .Ready
+    sh.prefs = kit.Prefs.of(saved)
+    sh.prefs.set("IS_ONBOARDED", .Flag(true))
+    sh.settle()
+    let d = Desk { sh }
+    d.p.categories = [(1, "Default"), (2, "Local"), (3, "Reading"), (4, "Later")]
+    let r = Flow { d, w: ui.Scene.open<Msg>(8192, 400.0, 3000.0) }
+    r.wait(2)
+    r.say(.Go(if name == "more" { .Tab(.More) } else { .Open(kit.Page { name: name.clone() }) }))
+    r
+}
+
+fn Flow.wait(mut r: Flow, frames: u64) {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.sh.look.follow(mut r.w, r.t)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+    }
+}
+
+fn Flow.say(mut r: Flow, msg: Msg) {
+    r.d.take(msg)
+    r.w.invalidate()
+    r.wait(30)
+}
+
+/// Touches the middle of a control, as a finger would: something over it takes the touch.
+fn Flow.tap(mut r: Flow, id: ui.Id) needs { std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert "at $id: ${at.w > 0.0}" == "at $id: true"
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(30)
+}
+
+fn Flow.write(mut r: Flow, id: ui.Id, words: str) {
+    r.d.sh.look.retype(id, words.clone())
+    r.d.p.typed(mut r.d.sh, id)
+    r.w.invalidate()
+    r.wait(2)
+}
+
+/// The JSON of one saved field.
+fn Flow.has(r: Flow, object: str, key: str) -> str { r.d.sh.prefs.json(object, key) }
+
+/// Each genre group with its genres.
+fn Flow.groups(r: Flow) -> Vec<str> { ["${g.parent}: ${std.text.join(g.children, "/")}" for g in groups(r.d.sh.prefs)] }
+
+fn inside() -> ui.Id { ui.key("root").child("page1").child("in") }
+fn row(page: str, key: str) -> ui.Id { inside().child("settings").child(page).child("list").child(key) }
+fn face(ask: str) -> ui.Id { inside().child("settings over").child(ask).child("viewport").child("face") }
+fn choice(ask: str, i: u64) -> ui.Id { face(ask).child("body").child("rows area").child("rows").child("choice$i") }
+fn tick(ask: str, i: u64) -> ui.Id { face(ask).child("body").child("rows area").child("rows").child("tick$i") }
+fn button(ask: str, i: u64) -> ui.Id { face(ask).child("actions").child("button$i") }
+
+/// Every plain switch: its page, its key, whether it is an app or a library setting, and LNReader's first value.
+const SWITCHES: [(str, str, bool, bool); 15] = [
+    ("general settings", "timeTrackingEnabled", true, true)
+    ("general settings", "secureScreen", true, false)
+    ("general settings", "disableHapticFeedback", true, false)
+    ("general settings", "reduceAppAnimations", true, false)
+    ("general settings", "disableLoadingAnimations", true, false)
+    ("appearance", "relativeTimestamps", true, true)
+    ("appearance", "hideBackdrop", true, false)
+    ("appearance", "useFabForContinueReading", true, false)
+    ("library settings", "showContinueReadingButton", false, false)
+    ("library settings", "updateLibraryOnLaunch", true, false)
+    ("library settings", "useLibraryFAB", true, false)
+    ("library settings", "refreshNovelMetadata", true, false)
+    ("library settings", "downloadNewChapters", true, false)
+    ("advanced", "siteCheckPrompt", true, true)
+    ("more", "incognitoMode", false, false)
+]
+
+test "each switch starts as in LNReader and saves the other value under its key" {
+    for (page, key, app, first) in SWITCHES {
+        let r = flow(page)
+        r.tap(if page == "more" { ui.key("root").child("frame").child("tab more").child("settings").child("more").child(key) } else { row(page, key) })
+        assert "$key ${r.has(if app { kit.APP } else { LIBRARY }, key)}" == "$key ${!first}"
+    }
+}
+
+/// LNReader's `useAppSettings`: settings saved before time tracking existed count as on.
+test "time tracking is on for settings saved without it" {
+    let r = flow("general settings", [(kit.APP, .Text("{\"showHistoryTab\":true}"))])
+    r.tap(row("general settings", "timeTrackingEnabled"))
+    assert r.has(kit.APP, "timeTrackingEnabled") == "false"
+}
+
+/// SET-04, SET-20, SET-21 and SET-32: the first, a middle and the last choice of each list.
+test "the lists save LNReader's numbers" {
+    let all: Vec<(str, str, str, str, str, u64, str)> = [
+        ("general settings", "inactivityTimeoutMs", "inactivity", kit.APP, "inactivityTimeoutMs", 0, "")
+        ("general settings", "inactivityTimeoutMs", "inactivity", kit.APP, "inactivityTimeoutMs", 1, "60000")
+        ("general settings", "inactivityTimeoutMs", "inactivity", kit.APP, "inactivityTimeoutMs", 6, "1800000")
+        ("library settings", "displayMode", "mode", LIBRARY, "displayMode", 0, "0")
+        ("library settings", "displayMode", "mode", LIBRARY, "displayMode", 3, "3")
+        ("library settings", "novelsPerRow", "grid", LIBRARY, "novelsPerRow", 0, "1")
+        ("library settings", "novelsPerRow", "grid", LIBRARY, "novelsPerRow", 4, "5")
+        ("library settings", "automaticLibraryUpdateIntervalHours", "interval", kit.APP, "automaticLibraryUpdateIntervalHours", 1, "12")
+        ("library settings", "automaticLibraryUpdateIntervalHours", "interval", kit.APP, "automaticLibraryUpdateIntervalHours", 5, "168")
+    ]
+    for (page, key, ask, object, field, at, want) in all {
+        let r = flow(page)
+        r.tap(row(page, key))
+        r.tap(choice(ask, at))
+        assert "$key $at ${r.has(object, field)}" == "$key $at $want"
+    }
+}
+
+/// SET-06: the row comes with the lock, and -1 stands for "only at a new start".
+test "the lock's delay saves LNReader's milliseconds" {
+    let r = flow("general settings", [(kit.APP, .Text("{\"appLockEnabled\":true}"))])
+    r.tap(row("general settings", "appLockDelayMs"))
+    r.tap(choice("lock delay", 1))
+    assert r.has(kit.APP, "appLockDelayMs") == "60000"
+    r.tap(choice("lock delay", 7))
+    assert r.has(kit.APP, "appLockDelayMs") == "-1"
+    assert flow("general settings").w.rect_of(row("general settings", "appLockDelayMs")) is .None
+}
+
+/// SET-08, with what LNReader's `DownloadCooldownModal` makes of the same keys.
+test "the pause between downloads takes seconds and saves milliseconds" {
+    for (typed, saved) in [("2", "2000"), ("0.5", "500"), (".25", "250"), ("1.2.3", "1230"), ("1,5s", "15000"), ("", "1000"), (".", "1000")] {
+        let r = flow("general settings")
+        r.tap(row("general settings", "chapterDownloadCooldownMs"))
+        r.write(cooldown_id(r.d.sh), typed)
+        r.tap(button("cooldown", 1))
+        assert "$typed: ${whole(r.d.sh.prefs, kit.APP, "chapterDownloadCooldownMs", 1000)}" == "$typed: $saved"
+    }
+}
+
+/// SET-26: the second touch of an order turns it around.
+test "an order of the library turns around when it is picked again" {
+    let r = flow("library settings")
+    r.tap(row("library settings", "sortOrder"))
+    for want in ["\"name ASC\"", "\"name DESC\"", "\"name ASC\""] {
+        r.tap(face("order").child("body").child("rows area").child("rows").child("name"))
+        assert r.has(LIBRARY, "sortOrder") == want
+    }
+}
+
+/// SET-28: asking and a chosen category exclude one another, and Default needs no number.
+test "a default category ends the question for each new novel" {
+    let r = flow("library settings")
+    for (at, id, asks) in [(2u64, "3", "false"), (1u64, "", "false"), (0u64, "", "true")] {
+        r.tap(row("library settings", "defaultCategoryId"))
+        r.tap(choice("category", at))
+        assert "${r.has(LIBRARY, "defaultCategoryId")} ${r.has(LIBRARY, "promptForCategoryOnAdd")}" == "$id $asks"
+    }
+}
+
+/// SET-33: each touch goes from left alone to taken to left out, and nothing is saved before Ok.
+test "categories are taken into updates, left out, or left alone" {
+    let r = flow("library settings")
+    r.tap(row("library settings", "globalUpdateCategories"))
+    r.tap(tick("included", 0))
+    r.tap(tick("included", 1))
+    r.tap(tick("included", 1))
+    assert r.has(LIBRARY, "globalUpdateIncludeCategoryIds") == ""
+    r.tap(button("included", 1))
+    assert "${r.has(LIBRARY, "globalUpdateIncludeCategoryIds")} ${r.has(LIBRARY, "globalUpdateExcludeCategoryIds")}" == "[1] [3]"
+}
+
+/// SET-34 to SET-37.
+test "the reasons to skip a novel are saved together with Ok" {
+    let r = flow("library settings")
+    r.tap(row("library settings", "smartUpdate"))
+    r.tap(tick("smart", 0))
+    r.tap(tick("smart", 3))
+    r.tap(button("smart", 1))
+    let got = [r.has(kit.APP, k) for k in ["smartUpdateSkipWithUnread", "smartUpdateSkipUnstarted", "smartUpdateSkipCompleted", "smartUpdateSkipNotDue"]]
+    assert got == ["true", "false", "false", "true"]
+}
+
+/// SET-12: LNReader saves the tag alone, and removes the choice for the phone's own language.
+test "the language is saved by its tag" {
+    let r = flow("appearance")
+    r.tap(row("appearance", "language"))
+    r.tap(choice("language", 1))
+    assert r.d.sh.prefs.text("APP_LOCALE") == .Some("af")
+}
+
+/// SET-57 to SET-61: LNReader's `SettingsTaxonomyScreen` compares names without case and marks.
+test "genre groups are added, renamed, filled and deleted" {
+    let r = flow("taxonomy", [(TAXONOMY, .Text("[{\"parent\":\"Mood\",\"children\":[\"Dark\"]}]"))])
+    r.say(.Ask(.NewGroup))
+    r.write(group_id(r.d.sh), " mood ")
+    r.tap(button("group", 1))
+    assert r.groups() == ["Mood: Dark"]
+    r.write(group_id(r.d.sh), "World")
+    r.tap(button("group", 1))
+    r.write(child_id(r.d.sh), "Magic")
+    r.d.p.sent(mut r.d.sh, child_id(r.d.sh))
+    r.write(child_id(r.d.sh), "MAGIC")
+    r.d.p.sent(mut r.d.sh, child_id(r.d.sh))
+    assert r.groups() == ["Mood: Dark", "World: Magic"]
+    r.say(.DropChild(0))
+    r.write(group_id(r.d.sh), "Setting")
+    r.tap(button("group", 2))
+    assert r.groups() == ["Mood: Dark", "Setting: "]
+    r.say(.Ask(.DeleteGroup(0)))
+    r.tap(face("confirm").child("actions").child("yes"))
+    assert r.groups() == ["Setting: "]
+}
+
+/// SET-50: LNReader's `isValidUrl` takes any text with an address of a `plugins.min.json`.
+test "a repository's address is one of a plugins.min.json" {
+    let good = "https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json"
+    assert lists_plugins(good)
+    assert lists_plugins("see $good")
+    for wrong in ["raw.githubusercontent.com/plugins.min.json", "https://example.org/plugins.json", ""] { assert !lists_plugins(wrong) }
+}
