@@ -273,7 +273,7 @@ fn Host.pan(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) -> ui.engine.HostE
         .Changed => .Held
         .Stationary => .Held
         .Ended => .Let
-        .Cancelled => .Let
+        .Cancelled => .Stop
         _ => match after { .Began => .Coast, .Changed => .Coast, _ => .Rest }
     }
     let was = h.app.shell.look.pan
@@ -281,7 +281,7 @@ fn Host.pan(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) -> ui.engine.HostE
     let (x, y) = h.app.shell.look.pan.step(phase, 0.0 - ev.a.to_f32(), 0.0 - ev.b.to_f32(), vx / h.scale, vy / h.scale)
     let now = h.app.shell.look.pan
     // The handlers in the scene hold the pan they were drawn with.
-    if was.axis != now.axis || was.phase != now.phase || phase is .Let { h.surface.inner.window.invalidate() }
+    if was.axis != now.axis || was.phase != now.phase || phase is .Let || phase is .Stop { h.surface.inner.window.invalidate() }
     ui.engine.HostEvent { a: if x == 0.0 { 0 } else { ev.a }, b: if y == 0.0 { 0 } else { ev.b }, ..ev }
 }
 
@@ -290,8 +290,9 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
     let id = ui.engine.a11y_event_id(ev)
     let words = text.to_vec().to_str() ?? ""
     match ev.mods {
-        ui.android.SCROLL_FORWARD => { let _ = h.surface.scroll_page(ev) }
-        ui.android.SCROLL_BACKWARD => { let _ = h.surface.scroll_page(ev) }
+        ui.android.SCROLL_FORWARD | ui.android.SCROLL_BACKWARD => {
+            if !h.surface.scroll_page(ev) { h.surface.inner.window.input(mut h.app, .Activate { id: kit.step_id(id, ev.mods == ui.android.SCROLL_FORWARD) }) }
+        }
         ui.android.SET_TEXT => {
             h.app.shell.look.retype(id, move words)
             h.surface.inner.window.invalidate()
@@ -324,7 +325,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         FRONT => h.app.shell.phone = look.phone()
         COVER => {
             let (shown, pixels) = look.take_cover(text) catch { bridge.Refused { why } => { let _ = bridge.ask("app.log", "a cover was lost: $why") ?? ""; return } }
-            let raw = if pixels.len() == 0 { 0 } else { ui.WindowHost.image(handle, 0, pixels, shown.w.to_u64(), shown.h.to_u64()) }
+            let raw = if pixels.len() == 0 || !h.app.covers.awaits(shown) { 0 } else { ui.WindowHost.image(handle, 0, pixels, shown.w.to_u64(), shown.h.to_u64()) }
             h.app.covers.loaded(shown, ui.ImageId { raw: raw.to_u32() }, ev.t_ns)
         }
         _ => return

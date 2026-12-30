@@ -26,11 +26,7 @@ pub fn save(mut p: kit.Prefs) needs { bridge.Java } fails { bridge.Refused } {
 
 /// The wallpaper's colours, or none below Android 12.
 pub fn phone() -> Option<kit.Phone> needs { bridge.Java } {
-    let raw = bridge.call("look.phone", []) catch { _ => return .None }
-    if raw.len() != kit.OWN * 8 { return .None }
-    let own: Vec<kit.Rgba> = []
-    for i in 0..kit.OWN * 2 { own.push(kit.Rgba { r: raw[i * 4], g: raw[i * 4 + 1], b: raw[i * 4 + 2], a: raw[i * 4 + 3] }) }
-    kit.Phone.of(own)
+    kit.Phone.read(match try bridge.call("look.phone", []) { .Ok(raw) => .Some(raw), .Err(_) => .None })
 }
 
 /// The logo in one colour, `size` pixels wide and high.

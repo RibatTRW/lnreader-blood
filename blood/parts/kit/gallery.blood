@@ -252,7 +252,7 @@ pub fn Gallery.draw_over(g: Gallery, l: Look, mut v: ui.View<Play>) {
     }
     match g.shows {
         .Nothing => {}
-        .Dialog => dialog(l, mut v, "ask", "Delete downloads", .Some(.Open(.Nothing)), |mut v, _room| l.text(mut v, "words", "All downloaded chapters of this novel will be removed from the phone.", SUPPORT, l.t.p.on_surface_variant)) { mut v =>
+        .Dialog => dialog(l, mut v, "ask", "Delete downloads", .Some(.Open(.Nothing)), |mut v, _room| edge(mut v, |mut v| l.text(mut v, "words", "All downloaded chapters of this novel will be removed from the phone.", SUPPORT, l.t.p.on_surface_variant))) { mut v =>
             button(l, mut v, "no", tr("common.cancel"), .Open(.Nothing))
             button(l, mut v, "yes", tr("common.ok"), .Open(.Nothing))
         }

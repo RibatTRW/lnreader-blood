@@ -67,6 +67,7 @@ pub fn pager<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pager
     v.on_input_masked(WHEEL, |move e| {
         if !(pan.axis is .Across) || pan.phase is .Coast { return .Pass }
         if pan.phase is .Let { return .Send(send(.Lift(pan.vx))) }
+        if pan.phase is .Stop { return .Send(send(.Go(p.at))) }
         match e.kind { .Wheel { dx, .. } => .Send(send(.Move(dx))), _ => .Pass }
     })
 }
@@ -98,7 +99,7 @@ pub fn across<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32,
 pub struct Pull { pub dy: f32 = 0.0, pub held: bool = false }
 
 @derive(Copy, Eq, Show)
-pub enum Tug { Move(f32), Lift }
+pub enum Tug { Move(f32), Lift, Stop }
 
 /// The circle follows at half the finger's speed and refreshes from here on.
 const PULL_FAR: f32 = 64.0
@@ -117,6 +118,7 @@ pub fn Pull.on(mut p: Pull, t: Tug) -> bool {
             p.held = false
             far
         }
+        .Stop => { p = Pull {}; false }
     }
 }
 
@@ -132,7 +134,7 @@ pub fn pull<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pull, 
     let top = l.place(id).y <= 0.0
     v.on_input_masked(WHEEL, |move e| {
         if !(pan.axis is .Down) { return .Pass }
-        if pan.phase is .Let { return if p.held { .Send(send(.Lift)) } else { .Pass } }
+        if pan.phase is .Let || pan.phase is .Stop { return if p.held { .Send(send(if pan.phase is .Let { .Lift } else { .Stop })) } else { .Pass } }
         if !(pan.phase is .Held) { return .Pass }
         match e.kind {
             .Wheel { dy, .. } => if (top && dy < 0.0) || p.dy > 0.0 { .Send(send(.Move(dy))) } else { .Pass }

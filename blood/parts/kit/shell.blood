@@ -156,13 +156,13 @@ pub fn Shell.on(mut s: Shell, msg: Go) {
             s.ask = .None
         }
         .Accent => {
-            let now = accent(s.prefs.text("CUSTOM_ACCENT_COLOR") ?? "") ?? s.look.t.p.primary
-            s.look.edit(s.accent_field(), now.hex(), .Text, .Done)
+            s.look.edit(s.accent_field(), s.accent_words(), .Text, .Done)
             s.wrong = false
             s.ask = .Accent
         }
         .Picked(p) => s.picked(p)
-        .Slide(x) => s.cards_x = x
+        // Only the row moves; working the colours out again for every step of a finger is what `settle` would do.
+        .Slide(x) => { s.cards_x = x; return }
         .Flip(key, absent) => {
             let now = if s.prefs.on(APP, key, absent) { "false" } else { "true" }
             s.prefs.put(APP, [(key.clone(), now)])
@@ -193,6 +193,13 @@ fn Shell.choose(mut s: Shell, id: i64) {
 }
 
 fn Shell.accent_field(s: Shell) -> ui.Id { color_id(s.over.child("accent")) }
+
+/// The accent as LNReader writes it: the chosen code, or the theme's own colour the way its theme file spells it.
+fn Shell.accent_words(s: Shell) -> str {
+    if accent(s.prefs.text("CUSTOM_ACCENT_COLOR") ?? "") is .Some(c) { return c.hex() }
+    let c = s.look.t.p.primary
+    match s.look.t.id { 106 | 108 | 109 => c.hex(), _ => "rgb(${c.r}, ${c.g}, ${c.b})" }
+}
 
 fn Shell.picked(mut s: Shell, p: Picked) {
     match p {
@@ -306,7 +313,7 @@ fn Shell.appearance(s: Shell, mut v: ui.View<Go>) {
             if l.t.dark { list_row(l, mut v, "black", tr("appearanceScreen.pureBlackDarkMode"), "", .Some(.Black), "", .Switch(s.prefs.flag("AMOLED_BLACK"))) }
             if takes_accent(l.t.id) {
                 let now = accent(s.prefs.text("CUSTOM_ACCENT_COLOR") ?? "") ?? l.t.p.primary
-                list_row(l, mut v, "accent", tr("appearanceScreen.customThemeColor"), now.hex(), .Some(.Accent), "", .Swatch(now))
+                list_row(l, mut v, "accent", tr("appearanceScreen.customThemeColor"), s.accent_words().upper(), .Some(.Accent), "", .Swatch(now))
             }
             subheader(l, mut v, "bar", tr("appearanceScreen.navbar"))
             for (key, words) in [("showUpdatesTab", "appearanceScreen.showUpdatesInTheNav"), ("showHistoryTab", "appearanceScreen.showHistoryInTheNav"), ("showLabelsInNav", "appearanceScreen.alwaysShowNavLabels")] {

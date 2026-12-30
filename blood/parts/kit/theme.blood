@@ -80,7 +80,7 @@ pub fn Mode.name(m: Mode) -> view str { match m { .System => "system", .Light =>
 /// Anything but `system` and `dark` is light, as in LNReader.
 pub fn Mode.of(name: str) -> Mode { if name == "system" { .System } else if name == "dark" { .Dark } else { .Light } }
 
-/// The colours Android 12 and later take from the wallpaper, in the order `Calls.palette` sends them.
+/// The colours Android 12 and later take from the wallpaper, in the order `palette` in `parts/look` sends them.
 @derive(Copy, Eq)
 pub struct Phone { pub light: Palette, pub dark: Palette }
 
@@ -213,6 +213,16 @@ pub const OWN: u64 = 23
 pub fn Phone.of(own: [Rgba]) -> Option<Phone> {
     if own.len() != 2 * OWN { return .None }
     .Some(Phone { light: filled(own[0..OWN], own[0], false), dark: filled(own[OWN..2 * OWN], own[0], true) })
+}
+
+/// What the phone answered about its colours: nothing at all below Android 12, where there is no dynamic
+/// theme. A failed or unreadable answer still has one, in LNReader's blue.
+pub fn Phone.read(raw: Option<Vec<u8>>) -> Option<Phone> {
+    let bytes = raw ?? [0]
+    if bytes.len() == 0 { return .None }
+    let own: Vec<Rgba> = []
+    for i in 0..bytes.len() / 4 { own.push(Rgba { r: bytes[i * 4], g: bytes[i * 4 + 1], b: bytes[i * 4 + 2], a: bytes[i * 4 + 3] }) }
+    .Some(Phone.of(own) ?? Phone.fallback())
 }
 
 /// The phone's colours where it has none of its own: LNReader's blue.

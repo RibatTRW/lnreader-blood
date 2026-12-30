@@ -28,7 +28,7 @@ fn first(key: str) -> view str {
     "{}"
 }
 
-/// Reads what `Calls.saved` sends: every key with its value written by `Kept.write`.
+/// Reads what `saved` in `parts/look` sends: every key with its value written by `Kept.write`.
 pub fn Prefs.read(text: str) -> Prefs fails { std.json.Bad } {
     let p = Prefs {}
     let c = std.json.Cursor.new(std.bytes.of_str(text))
@@ -93,7 +93,7 @@ pub fn Prefs.on(p: Prefs, key: str, field: str, absent: bool) -> bool {
     if said == "true" { true } else if said == "false" { false } else { absent }
 }
 
-/// The JSON text of one field, "" when there is none.
+/// The JSON text of one field, "" when there is none. Unreadable text has none, so LNReader's first value stands.
 fn part(json: str, field: str) -> str { field_of(json, field) catch { _ => "" } }
 
 fn field_of(json: str, field: str) -> str fails { std.json.Bad } {
@@ -105,6 +105,7 @@ fn field_of(json: str, field: str) -> str fails { std.json.Bad } {
 
 /// Writes JSON texts into fields of a saved object and leaves its other fields alone; "" removes one.
 pub fn Prefs.put(mut p: Prefs, key: str, fields: [(str, str)]) {
+    // `object` answers only readable JSON, so this never drops a change.
     let joined = merged(p.object(key), fields) catch { _ => return }
     p.set(key, .Text(move joined))
 }

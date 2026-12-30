@@ -30,8 +30,8 @@ test "a reader colour changed under e-paper stays" {
     assert p.text(READER_LOOK).is_some() && (p.text(READER_LOOK) ?? "").starts_with(r##"{"theme":"#FFFFFF","textColor":"#333333","##)
 }
 
-/// The settings must read back as they were stored.
-test "settings come back from the phone's store as they were" {
+/// The settings must read back as they were written; the phone's own store is checked on a phone.
+test "settings read back what they wrote" {
     let p = Prefs {}
     p.set("CUSTOM_ACCENT_COLOR", .Text("#ef5350"))
     p.choose(-1, false)

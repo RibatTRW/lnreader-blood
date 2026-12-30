@@ -16,11 +16,14 @@ const AGAIN_NS: u64 = 30_000_000_000
 
 enum State { Loading, Ready(ui.ImageId), Failed }
 
-struct Cover { shown: Shown, state: State, used: u64 }
+/// `seen` is when a page last listed it, `since` when it last changed state.
+struct Cover { shown: Shown, state: State, seen: u64, since: u64 }
 
-fn Cover.bytes(c: Cover) -> u64 { if c.state is .Failed { 0 } else { c.shown.w.to_u64() * c.shown.h.to_u64() * 4 } }
+fn Shown.bytes(s: Shown) -> u64 { s.w.to_u64() * s.h.to_u64() * 4 }
+/// A load under way counts in full: its picture has to fit when it comes.
+fn Cover.bytes(c: Cover) -> u64 { if c.state is .Failed { 0 } else { c.shown.bytes() } }
 
-/// Loads for Java and pictures for the host to let go, both for `main` to send on.
+/// Loads for Java and pictures for the host to let go, both for `main` to send on, the letting go first.
 pub struct Covers {
     priv kept: Vec<Cover> = []
     pub asks: Vec<Shown> = []
@@ -37,28 +40,25 @@ pub fn no_cover(uri: str) -> bool {
 
 /// Tells which covers are on the screen, first the most wanted.
 pub fn Covers.show(mut c: Covers, shown: [Shown], now_ns: u64) {
+    c.kept.retain(|k| !(k.state is .Failed) || now_ns < k.since + AGAIN_NS)
     // When a whole screen of covers is over the budget, each gets its share, so none is dropped in sight.
     let all: u64 = 0
-    for s in shown { all += s.w.to_u64() * s.h.to_u64() * 4 }
+    for s in shown { all += s.bytes() }
     let share = if all > BUDGET { std.f64.sqrt(BUDGET.to_f64() / all.to_f64()) } else { 1.0 }
-    let busy: u64 = 0
-    for k in c.kept { if k.state is .Loading { busy += 1 } }
+    let missing: Vec<Shown> = []
     for s in shown {
         if no_cover(s.uri) { continue }
         let want = Shown { uri: s.uri.clone(), w: shrink(s.w, share), h: shrink(s.h, share) }
-        if c.find(want) is .Some(i) {
-            let again = c.kept[i].state is .Failed && now_ns >= c.kept[i].used + AGAIN_NS
-            if again { let _ = try c.kept.remove(i) } else {
-                if !(c.kept[i].state is .Failed) { c.kept[i].used = now_ns }
-                continue
-            }
-        }
-        if busy >= AT_ONCE_MOST { continue }
+        if c.find(want) is .Some(i) { c.kept[i].seen = now_ns } else { missing.push(move want) }
+    }
+    let busy: u64 = 0
+    for k in c.kept { if k.state is .Loading { busy += 1 } }
+    for want in missing {
+        if busy >= AT_ONCE_MOST || !c.make_room(want.bytes(), shown, now_ns) { return }
         busy += 1
         c.asks.push(want.clone())
-        c.kept.push(Cover { shown: move want, state: .Loading, used: now_ns })
+        c.kept.push(Cover { shown: want.clone(), state: .Loading, seen: now_ns, since: now_ns })
     }
-    c.fit(now_ns)
 }
 
 fn shrink(px: u32, share: f64) -> u32 { std.num.max<u32>((px.to_f64() * share).to_u32(), 1) }
@@ -68,36 +68,44 @@ fn Covers.find(c: Covers, s: Shown) -> Option<u64> {
     .None
 }
 
-/// Lets the longest unseen covers go until the rest fit. What was shown at `now_ns` stays.
-fn Covers.fit(mut c: Covers, now_ns: u64) {
+/// Lets the longest unseen covers go until `need` more bytes fit, and tells whether they do. What is in
+/// sight stays; another size of it, which stands in for the right one, goes last.
+fn Covers.make_room(mut c: Covers, need: u64, shown: [Shown], now_ns: u64) -> bool {
     loop {
         let held: u64 = 0
-        let oldest: Option<u64> = .None
+        let first: Option<(bool, u64, u64)> = .None
         for i in 0..c.kept.len() {
             held += c.kept[i].bytes()
-            if c.kept[i].used >= now_ns || !(c.kept[i].state is .Ready(_)) { continue }
-            if oldest is .None || c.kept[i].used < c.kept[oldest ?? 0].used { oldest = .Some(i) }
+            if c.kept[i].seen >= now_ns || !(c.kept[i].state is .Ready(_)) { continue }
+            let stands_in = false
+            for s in shown { if s.uri == c.kept[i].shown.uri { stands_in = true } }
+            let sooner = match first { .Some((late, seen, _)) => if late != stands_in { late } else { c.kept[i].seen < seen }, .None => true }
+            if sooner { first = .Some((stands_in, c.kept[i].seen, i)) }
         }
-        if held <= BUDGET { return }
-        if oldest is .None { return }
-        let i = oldest ?? 0
-        if c.kept[i].state is .Ready(id) { c.gone.push(id) }
-        let _ = try c.kept.remove(i)
+        if held + need <= BUDGET { return true }
+        if first is .Some((_, _, i)) {
+            if c.kept[i].state is .Ready(id) { c.gone.push(id) }
+            let _ = try c.kept.remove(i)
+        } else { return false }
     }
 }
+
+/// Whether the picture of this load is still wanted; the host takes no other.
+pub fn Covers.awaits(c: Covers, s: Shown) -> bool { if c.find(s) is .Some(i) { c.kept[i].state is .Loading } else { false } }
 
 /// Java's answer to one of `asks`: the host's picture, or none when it could not be loaded.
 pub fn Covers.loaded(mut c: Covers, s: Shown, id: ui.ImageId, now_ns: u64) {
     if c.find(s) is .Some(i) {
         c.kept[i].state = if id.is_none() { .Failed } else { .Ready(id) }
-        c.kept[i].used = now_ns
-        c.fit(now_ns)
+        c.kept[i].since = now_ns
     } else if !id.is_none() { c.gone.push(id) }
 }
 
+/// Whether nothing of `uri` is here or on its way.
 pub fn Covers.failed(c: Covers, uri: str) -> bool {
-    for k in c.kept { if k.shown.uri == uri { return k.state is .Failed } }
-    false
+    let failed = false
+    for k in c.kept { if k.shown.uri == uri { if k.state is .Failed { failed = true } else { return false } } }
+    failed
 }
 
 /// The largest picture there is of `uri`; one of another size serves until the right one is here.

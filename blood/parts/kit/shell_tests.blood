@@ -120,7 +120,9 @@ test "the accent picker refuses a wrong code and keeps a right one until another
     r.s.look.retype(r.s.accent_field(), "#abc")
     r.s.sent(r.s.accent_field())
     assert r.s.ask is .None && r.s.prefs.text("CUSTOM_ACCENT_COLOR") == .Some("#AABBCC")
-    assert r.s.look.t.p == from_seed(Rgba { r: 170, g: 187, b: 204, a: 255 }, false)
+    // What material-color-utilities 0.3.0, the library LNReader calls, answers for #AABBCC in light.
+    let p = r.s.look.t.p
+    assert p.primary.hex() == "#006495" && p.surface.hex() == "#FCFCFF" && p.secondary_container.hex() == "#D4E4F6"
     r.say(.Theme(103))
     assert r.s.prefs.text("CUSTOM_ACCENT_COLOR") is .None
 }
@@ -137,4 +139,24 @@ test "a page keeps its place while another tab is open" {
     r.say(.Tab(.Library))
     r.say(.Tab(.More))
     assert r.w.scroll_of(list) == 40.0
+}
+
+/// Checklist APP-01: the splash waits for the library, but never longer than two and a half seconds.
+test "the splash waits for a library that loads and goes without it after 2.5 seconds" {
+    let r = flow(true)
+    r.s.ready_ns = 1_000_000_000
+    assert r.s.splash_until() == 0
+    r.s.loading = true
+    assert r.s.splash_until() == 3_500_000_000
+    assert !flow(false).s.onboarded() && flow(false).s.splash_until() == 0
+}
+
+/// Checklist THM-05: before one is chosen, LNReader spells the accent as the theme's file does.
+test "the accent is written as LNReader writes it" {
+    let r = flow(true)
+    assert r.s.accent_words() == "rgb(0, 87, 206)"
+    r.say(.Theme(106))
+    assert r.s.accent_words() == "#66577E"
+    r.s.prefs.set("CUSTOM_ACCENT_COLOR", .Text("#abc"))
+    assert r.s.accent_words() == "#AABBCC"
 }

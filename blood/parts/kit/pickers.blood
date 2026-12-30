@@ -85,15 +85,15 @@ const ACCENTS: [u32; 20] = [
 pub enum Picked { Color(Rgba), Save, Reset, Close }
 
 /// The field of a colour picker drawn with the id `at`, for `Look.edit`.
-pub fn color_id(at: ui.Id) -> ui.Id { at.child("viewport").child("face").child("color box").child("color") }
+pub fn color_id(at: ui.Id) -> ui.Id { at.child("viewport").child("face").child("body").child("edge").child("color box").child("color") }
 
 /// LNReader's colour dialog. `accents` offers its twenty colours over the field for a code.
 pub fn color_picker<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, title: str, id: ui.Id, accents: bool, wrong: bool, send: |Picked| -> Msg) {
     let (close, reset, save) = (send(.Close), send(.Reset), send(.Save))
     dialog(l, mut v, key, title, .Some(move close), |mut v, room| {
         if accents {
-            // Five rows of 48 and 4 above and below them; the field needs 100 of the room.
-            dialog_list(l, mut v, "colors", 248.0, at_least(room - 100.0, 96.0)) { mut v =>
+            // Five rows of 48 and 4 above and below them; the field and what is wrong need the rest.
+            dialog_list(l, mut v, "colors", 248.0, at_least(room - 96.0 - l.sp(19.0), 96.0)) { mut v =>
                 v.col("rows", ui.Box { pad: pad(20.0, 4.0) }) { mut v =>
                     for r in 0..5u64 {
                         v.row_at("row", r, ui.Box { h: .Fixed(48.0), gap: 8.0, pad: pad(4.0, 4.0) }) { mut v =>
@@ -110,7 +110,7 @@ pub fn color_picker<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>,
                 }
             }
         }
-        outlined_field(l, mut v, id, "color", tr("colorPicker.hint"), if wrong { tr("colorPicker.wrong") } else { "" })
+        edge(mut v) { mut v => outlined_field(l, mut v, id, "color", tr("colorPicker.hint"), if wrong { tr("colorPicker.wrong") } else { "" }) }
     }) { mut v =>
         button(l, mut v, "reset", tr("common.reset"), reset.clone())
         button(l, mut v, "save", tr("common.save"), save.clone())

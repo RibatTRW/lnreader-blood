@@ -3,7 +3,7 @@ namespace kit
 /// The task's words: "bottom sheets, dialogs, menus" and "back gestures".
 @derive(Copy, Eq) enum Did { Close, Yes, No, Under, Item(u64), Pulled(Pulled) }
 
-struct Stage { look: Look, scene: u64, open: bool = true, sheet: Sheet = Sheet { open: true }, did: Vec<Did> = [] }
+struct Stage { look: Look, detail: str = "One or the other", scene: u64, open: bool = true, sheet: Sheet = Sheet { open: true }, did: Vec<Did> = [] }
 
 const SNAPS: [f32; 2] = [200.0, 400.0]
 
@@ -14,7 +14,7 @@ impl ui.App<Did> for Stage {
             v.col("under", ui.Box { h: .Fill }) { mut v => v.on_click(.Under) }
             if !s.open { return }
             if s.scene == 0 { dialog(l, mut v, "ask", "Delete it?", .Some(.Close), |mut v, _room| l.text(mut v, "why", "Gone for good", SUPPORT, l.t.p.on_surface)) { mut v => button(l, mut v, "ok", "Ok", .Yes) } }
-            if s.scene == 1 { alert(l, mut v, "ask", "Keep it?", "One or the other", [("No", .No), ("Yes", .Yes)]) }
+            if s.scene == 1 { alert(l, mut v, "ask", "Keep it?", s.detail, [("No", .No), ("Yes", .Yes)]) }
             if s.scene == 2 { menu(l, mut v, "menu", ui.Rect { x: 300.0, y: 20.0, w: 40.0, h: 40.0 }, [("Sort", .Item(0)), ("Filter", .Item(1))], .Close) }
             if s.scene == 3 { sheet(l, mut v, "sheet", s.sheet, SNAPS, ui.NO_KEY, "Filter", |p| .Pulled(p)) { mut v, _h => v.col("inside", ui.Box { h: .Fixed(80.0) }) { mut v => v.on_click(.Yes) } } }
         }
@@ -85,6 +85,22 @@ test "an alert waits for one of its answers" {
     assert r.s.did == [.Yes]
 }
 
+/// 1:1 parity: Android's own alert keeps its
+/// buttons in sight at any text size and scrolls the words.
+test "a long alert in a low window scrolls its words and keeps its answers in sight" {
+    let r = stage(1)
+    r.s.detail = std.text.repeat("Your reader and app settings go back to what they were. ", 20)
+    r.s.look.h = 260.0
+    r.w.invalidate()
+    r.w.input(mut r.s, .Resize { width: 400.0, height: 260.0 })
+    r.wait(60)
+    let face = ui.key("root").child("ask").child("viewport").child("face")
+    let yes = r.w.rect_of(face.child("actions").child("answers").child("answer1")) ?? ui.Rect { x: 0.0, y: 999.0, w: 0.0, h: 0.0 }
+    let all = r.w.rect_of(face) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert yes.y + yes.h <= all.y + all.h - 23.0 && all.y + all.h <= 260.0
+    if r.w.scroll_range_of(face.child("body")) is .Some(room) { assert room.most > 100.0 } else { assert false }
+}
+
 test "a menu near the edge stays on the screen and answers one touch" {
     let r = stage(2)
     let first = r.w.rect_of(ui.key("root").child("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
@@ -104,6 +120,9 @@ test "a sheet follows the finger to its next height and a flick down closes it" 
     r.wait(120)
     let face = r.w.rect_of(ui.key("root").child("sheet").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     assert std.f32.abs(face.h - 400.0) < 1.0
+    r.pan(.Held, -350.0)
+    r.pan(.Stop, 0.0)
+    assert r.s.sheet.stop == 1 && r.s.sheet.dy == 0.0
     r.pan(.Held, -30.0)
     r.pan(.Let, 0.0, -900.0)
     assert r.s.sheet.stop == 0

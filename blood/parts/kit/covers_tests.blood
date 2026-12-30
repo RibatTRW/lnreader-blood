@@ -44,6 +44,43 @@ test "a screen of large covers is loaded smaller, all of it" {
     assert c.gone.len() == 0
 }
 
+/// A picture stays in sight while a larger one of it fails, as when the phone is turned.
+test "a cover that failed in one size is drawn in the size there is" {
+    let c = Covers {}
+    c.show([want(1)], 1)
+    c.loaded(want(1), ui.ImageId { raw: 7 }, 2)
+    c.show([want(1, 480, 720)], 3)
+    c.loaded(want(1, 480, 720), ui.ImageId.none(), 4)
+    assert !c.failed(want(1).uri) && c.of(want(1).uri).raw == 7
+    let other = Covers {}
+    other.show([want(1)], 1)
+    other.loaded(want(1), ui.ImageId.none(), 2)
+    other.show([want(1, 480, 720)], 3)
+    other.loaded(want(1, 480, 720), ui.ImageId { raw: 8 }, 4)
+    assert !other.failed(want(1).uri) && other.of(want(1).uri).raw == 8
+}
+
+/// The 16 MiB again, for a finger that outruns the network: loads answered late, long after their covers left.
+test "loads that end late neither push out what is in sight nor go over the budget" {
+    let c = Covers {}
+    c.show([want(1000), want(1001), want(1002)], 1)
+    let late = std.mem.take(mut c.asks)
+    let next: u32 = 1
+    let seen: Vec<Shown> = []
+    for i in 0..15u64 { seen.push(want(i)) }
+    for f in 2..12u64 {
+        c.show(seen.view_of(), f)
+        for a in std.mem.take(mut c.asks) { c.loaded(a, ui.ImageId { raw: next }, f); next += 1 }
+        c.gone.clear()
+    }
+    for a in late { c.loaded(a, ui.ImageId { raw: 900 }, 12) }
+    assert c.held() <= 13 << 20
+    c.show(seen.view_of(), 13)
+    for a in std.mem.take(mut c.asks) { c.loaded(a, ui.ImageId { raw: 901 }, 13) }
+    for s in seen { assert !c.of(s.uri).is_none() }
+    assert c.held() <= 13 << 20
+}
+
 /// LNReader shows its placeholder for a cover that fails; one bad moment without a network must not last.
 test "a cover that failed is asked for again later, not every frame" {
     let c = Covers {}
@@ -54,4 +91,7 @@ test "a cover that failed is asked for again later, not every frame" {
     assert c.failed(want(1).uri) && c.asks.len() == 0
     c.show([want(1)], 31_000_000_000)
     assert c.asks.len() == 1
+    c.loaded(want(1), ui.ImageId.none(), 31_000_000_001)
+    c.show([], 62_000_000_000)
+    assert c.kept.len() == 0
 }

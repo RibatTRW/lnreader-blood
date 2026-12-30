@@ -59,3 +59,20 @@ test "every theme has LNReader's colours" {
         assert compare(std.sys.Fs.read_text("parts/kit/reference/themes.txt")?) == 202
     }
 }
+
+// Checklist THM-03: LNReader offers Dynamic wherever Android has it, in its own blue when the colours
+// cannot be read, and not at all below Android 12.
+test "Dynamic stays when the phone's colours cannot be read and is absent where Android has none" {
+    let old = kit.Phone.read(.Some([]))
+    assert old is .None
+    assert kit.themes(false, old).len() == 10
+    assert kit.theme(kit.Choice { id: .Some(-1), accent: .Some("#ff0000") }, false, old).id == 100
+    for raw in [Option<Vec<u8>>.None, .Some([1, 2, 3])] {
+        let blue = kit.Phone.read(raw)
+        assert kit.themes(false, blue).len() == 11
+        let t = kit.theme(kit.Choice { id: .Some(-1), accent: .Some("#ff0000") }, false, blue)
+        assert t.id == -1
+        // The tone 40 of #0057CE, from material-color-utilities 0.3.0.
+        assert t.p.primary.hex() == "#0057CE"
+    }
+}

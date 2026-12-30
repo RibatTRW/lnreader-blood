@@ -28,8 +28,9 @@ pub const TINY: Type = Type { size: 11.0, line: 16.0, face: 1, spacing: 0.5 }
 @derive(Copy, Eq, Show)
 pub enum Axis { None, Across, Down }
 
+/// `Stop` is a pan Android took away, which must leave everything as it was before.
 @derive(Copy, Eq, Show)
-pub enum Phase { Rest, Held, Let, Coast }
+pub enum Phase { Rest, Held, Let, Stop, Coast }
 
 /// The finger's pan. A control reads it while it answers a wheel event, which carries no phase of its own.
 @derive(Copy, Show)
@@ -133,6 +134,8 @@ pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
         }
     }
     l.jumps.clear()
+    // A curve of no length still leaves a spring that is under way running; this ends those too.
+    w.prefer(if l.calm { .Instant } else { .Full })
     let moved = l.wake_ns > 0 && now_ns >= l.wake_ns
     l.now_ns = now_ns
     l.wake_ns = 0

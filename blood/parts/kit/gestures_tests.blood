@@ -123,6 +123,33 @@ test "pulling down past the mark refreshes once, and a short pull does not" {
     assert r.s.refreshed == 1
 }
 
+/// Android takes a touch away when a call comes in or its own back swipe begins; nothing may come of it.
+test "a pan Android takes away turns no page and refreshes nothing" {
+    let r = rig(0)
+    r.pan(.Held, 400.0, 30.0, 0.0)
+    r.pan(.Held, 400.0, 260.0, 0.0)
+    r.pan(.Stop, 400.0, 0.0, 0.0)
+    assert r.s.pager.at == 0 && r.s.pager.dx == 0.0 && !r.s.pager.held
+    let p = rig(1)
+    p.pan(.Held, 300.0, 0.0, -180.0)
+    p.pan(.Stop, 300.0, 0.0, 0.0)
+    assert p.s.refreshed == 0 && p.s.pull.dy == 0.0 && !p.s.pull.held
+}
+
+/// Checklist APP-11: "Reduce app animations" also ends what is moving when it is switched on.
+test "a page on its way is there at once when animations are reduced" {
+    let r = rig(0)
+    r.pan(.Held, 400.0, 260.0, 0.0)
+    r.pan(.Let, 400.0, 0.0, 0.0)
+    r.wait(2)
+    let page = ui.key("root").child("pages").child("page1").child("in").child("tap")
+    assert (r.w.rect_of(page) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }).x > 10.0
+    r.s.look.calm = true
+    r.w.invalidate()
+    r.wait(2)
+    assert (r.w.rect_of(page) ?? ui.Rect { x: 99.0, y: 0.0, w: 0.0, h: 0.0 }).x == 0.0
+}
+
 test "a handle carries its row to where the finger lets go" {
     let r = rig(2)
     r.w.input(mut r.s, .Down { x: 20.0, y: 30.0 })
@@ -152,8 +179,8 @@ test "the fast scrollbar shows while the list moves, follows the finger and goes
     r.w.input(mut r.s, .Down { x: 385.0, y: at.y + 24.0 })
     r.w.input(mut r.s, .Move { x: 385.0, y: at.y + 24.0 + 276.0 })
     r.wait(1)
-    let want = (at.y + 276.0) / 552.0 * 5400.0
-    assert std.f32.abs(r.w.scroll_of(list) - want) < 1.0
+    // Half of the thumb's 552 dp of room is half of the list's 5400, on top of the 200 it had scrolled.
+    assert std.f32.abs(r.w.scroll_of(list) - 2900.0) < 1.0
     r.w.input(mut r.s, .Up { x: 385.0, y: at.y + 300.0 })
     r.wait(200)
     assert r.w.rect_of(thumb) is .None

@@ -57,6 +57,9 @@ pub fn button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg:
     }
 }
 
+/// How high `button` is.
+fn button_height(l: Look) -> f32 { l.sp(LABEL.line) + 20.0 }
+
 /// The floating button; with `words` it is Paper's extended one.
 pub fn fab<Msg>(l: Look, mut v: ui.View<Msg>, key: str, icon: str, words: str, name: str, move msg: Msg) {
     let p = l.t.p
