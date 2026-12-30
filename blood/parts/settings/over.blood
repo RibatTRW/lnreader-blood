@@ -31,8 +31,8 @@ pub fn Pages.draw_over(s: Pages, sh: kit.Shell, mut v: ui.View<Msg>) {
         .Cooldown => kit.dialog(l, mut v, "cooldown", w.get(.GeneralSettingsScreen_ChapterDownloadCooldown), .Some(.Close), |mut v, _room| {
             told(l, mut v, w.get(.GeneralSettingsScreen_ChapterDownloadCooldownDesc))
             kit.edge(mut v) { mut v =>
-                kit.box_field(l, mut v, cooldown_id(sh), "seconds", w.get(.GeneralSettingsScreen_ChapterDownloadCooldownPlaceholder))
-                v.spacer("gap", .Fill, .Fixed(8.0))
+                kit.box_field(l, mut v, cooldown_id(sh), "seconds", w.get(.GeneralSettingsScreen_ChapterDownloadCooldownPlaceholder), false, 40.0, 0.0, true)
+                v.spacer("gap", .Fill, .Fixed(28.0))
                 l.text(mut v, "warning", w.get(.GeneralSettingsScreen_ChapterDownloadCooldownWarning), kit.Type { size: 12.0 }, l.t.p.error)
             }
         }, |mut v| buttons(l, mut v, [(w.get(.Common_Reset), .Reset), (w.get(.Common_Ok), .Save)]))
@@ -123,6 +123,9 @@ fn height(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, wide: f32) 
     (if long <= 1.0 { 1.0 } else { std.f32.ceil(long * 1.1) }) * l.font(t).line_height
 }
 
+/// Whether LNReader puts this dialog's rows into a `Dialog.ScrollArea`, between two lines.
+fn lined(key: str) -> bool { match key { "language" | "category" | "interval" | "included" | "dns" => true, _ => false } }
+
 /// A dialog around rows `high` in all, no higher than `most`; without buttons it has no room for them either.
 fn listed(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, high: f32, all: [(str, Msg)], most: f32, rows: |mut ui.View<Msg>| -> ()) {
     kit.dialog(l, mut v, key, title, .Some(.Close), |mut v, room| {
@@ -131,7 +134,7 @@ fn listed(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, h
             told(l, mut v, detail)
             left -= height(l, mut v, detail, kit.SUPPORT, l.dialog_width()) + 16.0
         }
-        kit.dialog_list(l, mut v, "rows", high, std.num.max<f32>(std.num.min<f32>(left, most), 96.0)) { mut v => rows(mut v) }
+        kit.dialog_list(l, mut v, "rows", high, std.num.max<f32>(std.num.min<f32>(left, most), 96.0), |mut v| rows(mut v), lined(key))
     }, |mut v| buttons(l, mut v, all), if all.len() == 0 { -1.0 } else { 0.0 })
 }
 
@@ -149,7 +152,26 @@ fn choices(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, 
 
 fn ticks(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, all: [(str, kit.Tick, Msg)], under: [(str, Msg)]) {
     let high = rows_high(l, mut v, [t.0.clone() for t in all])
-    listed(l, mut v, key, title, detail, high, under, 10_000.0) { mut v => for i in 0..all.len() { kit.checkbox_row(l, mut v, "tick$i", all[i].0, all[i].1, all[i].2.clone()) } }
+    listed(l, mut v, key, title, detail, high, under, 10_000.0) { mut v =>
+        for i in 0..all.len() {
+            if key == "included" { category_row(l, mut v, "tick$i", all[i].0, all[i].1, all[i].2.clone()) } else { kit.checkbox_row(l, mut v, "tick$i", all[i].0, all[i].1, all[i].2.clone()) }
+        }
+    }
+}
+
+/// A category to update, to leave out or to leave alone. LNReader draws these larger than its other tick boxes.
+fn category_row(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, state: kit.Tick, move msg: Msg) {
+    let p = l.t.p
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 12.0) })
+    v.row(key, ui.Box { min_h: kit.TOUCH, gap: 16.0, align: .Center, style: press }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(words)
+        v.describe_switch(!(state is .Off))
+        if state is .Excluded { v.describe(0, "excluded") }
+        let glyph = match state { .Off => kit.icons.CHECKBOX_BLANK_OUTLINE, .Excluded => kit.icons.CLOSE_BOX, _ => kit.icons.CHECKBOX_MARKED }
+        l.icon(mut v, "box", glyph, 24.0, if state is .Off { p.on_surface_variant } else { p.primary })
+        v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", words, kit.Type { size: 16.0 }, p.on_surface); v.decorative() }
+    }
 }
 
 const ORDER_ROW: f32 = 51.0

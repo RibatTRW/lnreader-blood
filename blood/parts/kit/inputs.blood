@@ -229,10 +229,10 @@ fn slider_part(l: Look, r: ui.Rect, x: f32) -> f32 {
 }
 
 /// Paper's outlined field alone. Its last `room` dp are free for a button of the caller's.
-pub fn box_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, high: f32 = TOUCH, room: f32 = 0.0) {
+pub fn box_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, high: f32 = TOUCH, room: f32 = 0.0, bare: bool = false) {
     let p = l.t.p
-    let s = v.style(ui.Style { radius: 4.0, bg: .Some(p.background.ui()), border_w: if wrong { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else { p.outline.ui() }), pad: ui.Insets { right: room, specified: true } })
-    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, name, 16.0, high) }
+    let s = v.style(ui.Style { radius: if bare { 8.0 } else { 4.0 }, bg: if bare { .None } else { .Some(p.background.ui()) }, border_w: if wrong { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else { p.outline.ui() }), pad: ui.Insets { right: room, specified: true } })
+    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, name, if bare { 12.0 } else { 16.0 }, high) }
 }
 
 /// What to press for a screen reader's step on the slider `id`.

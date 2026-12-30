@@ -81,13 +81,14 @@ pub fn alert<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: s
 /// Keeps what `body` draws in a dialog in line with its title.
 pub fn edge<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) { v.col("edge", ui.Box { pad: pad(24.0, 0.0) }) { mut v => body(mut v) } }
 
-/// A list inside a dialog, edge to edge with lines above and below. `content` is its full height.
-pub fn dialog_list<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, content: f32, room: f32, body: |mut ui.View<Msg>| -> ()) {
+/// A list inside a dialog, edge to edge. `content` is its full height; `lined` draws a line above and below it, as
+/// around LNReader's `Dialog.ScrollArea`.
+pub fn dialog_list<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, content: f32, room: f32, body: |mut ui.View<Msg>| -> (), lined: bool = true) {
     let high = std.num.min<f32>(content, at_least(room - 2.0, 0.0))
     v.col("$key area", ui.Box {}) { mut v =>
-        divider(l, mut v, "above")
+        if lined { divider(l, mut v, "above") }
         v.scroll(key, ui.Box { h: .Fixed(high) }) { mut v => body(mut v) }
-        divider(l, mut v, "below")
+        if lined { divider(l, mut v, "below") }
     }
 }
 
