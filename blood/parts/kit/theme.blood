@@ -80,7 +80,7 @@ pub fn Mode.name(m: Mode) -> view str { match m { .System => "system", .Light =>
 /// Anything but `system` and `dark` is light, as in LNReader.
 pub fn Mode.of(name: str) -> Mode { if name == "system" { .System } else if name == "dark" { .Dark } else { .Light } }
 
-/// The colours Android 12 and later take from the wallpaper, in the order `palette` in `parts/look` sends them.
+/// The colours Android 12 and later take from the wallpaper, in the order of `PHONE` in the `Calls.java` of `parts/look`.
 @derive(Copy, Eq)
 pub struct Phone { pub light: Palette, pub dark: Palette }
 

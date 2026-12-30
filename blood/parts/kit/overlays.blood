@@ -81,7 +81,7 @@ pub fn edge<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) { v.col("e
 
 /// A list inside a dialog, edge to edge with lines above and below. `content` is its full height.
 pub fn dialog_list<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, content: f32, room: f32, body: |mut ui.View<Msg>| -> ()) {
-    let high = std.num.min<f32>(content, room)
+    let high = std.num.min<f32>(content, at_least(room - 2.0, 0.0))
     v.col("$key area", ui.Box {}) { mut v =>
         divider(l, mut v, "above")
         v.scroll(key, ui.Box { h: .Fixed(high) }) { mut v => body(mut v) }
@@ -182,6 +182,20 @@ pub fn Sheet.on(mut s: Sheet, p: Pulled, stops: [f32]) {
     }
 }
 
+/// Lets a finger on what is being drawn move the sheet: one that holds it already, or starts to pull it `up` or `down`.
+fn pull_sheet<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, s: Sheet, send: |Pulled| -> Msg, up: bool = false, down: bool = false) {
+    let pan = l.pan
+    v.on_input_masked(WHEEL, |move e| {
+        if !(pan.axis is .Down) { return .Pass }
+        match (e.kind, pan.phase) {
+            (.Wheel { dy, .. }, .Held) => if s.held || (dy > 0.0 && up) || (dy < 0.0 && down) { .Send(send(.Move(dy))) } else { .Pass }
+            (_, .Let) => if s.held { .Send(send(.Lift(pan.vy))) } else { .Pass }
+            (_, .Stop) => if s.held { .Send(send(.Stop)) } else { .Pass }
+            _ => .Pass
+        }
+    })
+}
+
 /// Draws the sheet and, over its top edge, nothing: LNReader's has no grabber. `scroll` is the column
 /// inside that takes over once the sheet is at its highest; `body` gets the height it may fill.
 pub fn sheet<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, s: Sheet, snaps: [f32], scroll: ui.Id, name: str, send: |Pulled| -> Msg, body: |mut ui.View<Msg>, f32| -> ()) {
@@ -201,18 +215,10 @@ pub fn sheet<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: s
             v.key(.Escape, ui.Mods {}, send(.Shut))
             body(mut v, at_least(high - l.edges.bottom, 0.0))
         }
-        let pan = l.pan
         let at_top = l.place(scroll).y <= 0.0
-        v.on_input_masked(WHEEL, |move e| {
-            if !(pan.axis is .Down) { return .Pass }
-            if pan.phase is .Let { return if s.held { .Send(send(.Lift(pan.vy))) } else { .Pass } }
-            if pan.phase is .Stop { return if s.held { .Send(send(.Stop)) } else { .Pass } }
-            if !(pan.phase is .Held) { return .Pass }
-            match e.kind {
-                .Wheel { dy, .. } => if s.held || (dy < 0.0 && at_top) || (dy > 0.0 && high < full - 0.5) { .Send(send(.Move(dy))) } else { .Pass }
-                _ => .Pass
-            }
-        })
+        pull_sheet(l, mut v, s, send, high < full - 0.5, at_top)
     }
+    // Android reports a pan where the finger first touched, and the sheet soon slides from under that place.
+    pull_sheet(l, mut v, s, send)
     v.end(move g)
 }

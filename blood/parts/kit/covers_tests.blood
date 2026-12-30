@@ -81,6 +81,18 @@ test "loads that end late neither push out what is in sight nor go over the budg
     assert c.held() <= 13 << 20
 }
 
+/// Review: Updates lists a novel's cover once for each day it had chapters.
+test "a cover listed twice on one screen is loaded once and shown" {
+    let c = Covers {}
+    for f in 1..3u64 {
+        c.show([want(1), want(2), want(1)], f)
+        for a in std.mem.take(mut c.asks) { c.loaded(a, ui.ImageId { raw: 1 }, f) }
+    }
+    assert c.held() == 2 * 360 * 540 * 4
+    c.show([want(3), want(1), want(3)], 3)
+    assert c.asks.len() == 1
+}
+
 /// LNReader shows its placeholder for a cover that fails; one bad moment without a network must not last.
 test "a cover that failed is asked for again later, not every frame" {
     let c = Covers {}

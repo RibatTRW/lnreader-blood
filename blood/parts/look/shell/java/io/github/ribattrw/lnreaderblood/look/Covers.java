@@ -35,6 +35,8 @@ final class Covers {
     private static final String TAG = "LNReaderBlood";
     /** A cover larger than this is no cover. */
     private static final int BODY_LIMIT = 20 << 20;
+    /** As many as the image client of LNReader follows. */
+    private static final int HOPS = 20;
     private static final long CACHE_LIMIT = 100L << 20;
 
     private static final ExecutorService WORK = Executors.newFixedThreadPool(4);
@@ -142,19 +144,34 @@ final class Covers {
             kept.setLastModified(System.currentTimeMillis());
             try (InputStream in = new FileInputStream(kept)) { return readAll(in); }
         }
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        byte[] body;
-        try {
-            c.setConnectTimeout(15_000);
-            c.setReadTimeout(15_000);
-            int status = c.getResponseCode();
-            if (status != 200) throw new IOException("status " + status);
-            try (InputStream in = c.getInputStream()) { body = readAll(in); }
-        } finally {
-            c.disconnect();
-        }
+        byte[] body = fetch(url);
         keep(kept, body);
         return body;
+    }
+
+    /** Goes where it is sent itself: HttpURLConnection stops where http turns into https or back. */
+    private static byte[] fetch(String url) throws IOException {
+        URL at = new URL(url);
+        for (int hop = 0; hop <= HOPS; hop++) {
+            if (!at.getProtocol().equals("http") && !at.getProtocol().equals("https")) throw new IOException("sent out of the web");
+            HttpURLConnection c = (HttpURLConnection) at.openConnection();
+            try {
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(15_000);
+                c.setReadTimeout(15_000);
+                int status = c.getResponseCode();
+                if (status == 200) {
+                    try (InputStream in = c.getInputStream()) { return readAll(in); }
+                }
+                String next = c.getHeaderField("Location");
+                boolean sent = status == 300 || status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+                if (!sent || next == null) throw new IOException("status " + status);
+                at = new URL(at, next);
+            } finally {
+                c.disconnect();
+            }
+        }
+        throw new IOException("sent on more than " + HOPS + " times");
     }
 
     private static File folder() {

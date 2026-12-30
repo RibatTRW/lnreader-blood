@@ -57,10 +57,10 @@ fn Set.back(mut r: Set) {
     r.wait(1)
 }
 
-fn Set.pan(mut r: Set, phase: Phase, dy: f32, vy: f32 = 0.0) {
+fn Set.pan(mut r: Set, phase: Phase, dy: f32, vy: f32 = 0.0, y: f32 = 560.0) {
     let (dx, dy) = r.s.look.pan.step(phase, 0.0, dy, 0.0, vy)
     r.w.invalidate()
-    r.w.input(mut r.s, .Wheel { x: 200.0, y: 560.0, dx, dy, precise: true })
+    r.w.input(mut r.s, .Wheel { x: 200.0, y, dx, dy, precise: true })
     r.wait(1)
 }
 
@@ -110,6 +110,19 @@ test "a menu near the edge stays on the screen and answers one touch" {
     r.wait(60)
     r.tap(200.0, 500.0)
     assert r.s.did == [.Item(1), .Under]
+}
+
+/// Android names the place of the first touch for the whole pan; the sheet once stopped where it slid from under it.
+test "a sheet dragged down past where the finger took it still follows and closes" {
+    let r = stage(3)
+    r.pan(.Held, -40.0, 0.0, 410.0)
+    r.pan(.Held, -120.0, 0.0, 410.0)
+    assert r.s.sheet.dy == -160.0
+    r.pan(.Let, 0.0, 0.0, 410.0)
+    assert !r.s.sheet.open
+    let beside = stage(3)
+    beside.pan(.Held, -40.0, 0.0, 100.0)
+    assert !beside.s.sheet.held
 }
 
 test "a sheet follows the finger to its next height and a flick down closes it" {

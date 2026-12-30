@@ -49,7 +49,7 @@ pub fn Covers.show(mut c: Covers, shown: [Shown], now_ns: u64) {
     for s in shown {
         if no_cover(s.uri) { continue }
         let want = Shown { uri: s.uri.clone(), w: shrink(s.w, share), h: shrink(s.h, share) }
-        if c.find(want) is .Some(i) { c.kept[i].seen = now_ns } else { missing.push(move want) }
+        if c.find(want) is .Some(i) { c.kept[i].seen = now_ns } else if !missing.contains(want) { missing.push(move want) }
     }
     let busy: u64 = 0
     for k in c.kept { if k.state is .Loading { busy += 1 } }
