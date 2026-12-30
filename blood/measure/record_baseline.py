@@ -382,23 +382,42 @@ def main() -> int:
                     reason = f"screen flow to be recorded from original LNReader by part={row['part']} on emulator before building"
                 else:
                     src = row.get("source", "")
-                    if src.startswith("modules/"):
-                        need = "native Kotlin/C++ module test harness"
-                    elif src.startswith("assets/reader/"):
-                        need = "reader WebView JS execution environment"
-                    elif src.startswith("src/database/") or "Queries.ts" in src:
-                        need = "op-sqlite Jest db harness (src/database/queries/__tests__/setup.ts)"
-                    elif src.startswith("src/plugins/") or "plugin" in src.lower():
-                        need = "QuickJS / plugin archive / HTTP fixture"
-                    elif src.startswith("src/api/"):
-                        need = "mocked cloud API / HTTP server fixture"
-                    elif src.startswith("src/services/backup/") or src.startswith("src/services/epub/"):
-                        need = "archive/file-system fixture on emulator or Node mock"
-                    elif src.startswith("src/screens/") or src.startswith("src/components/"):
-                        need = "React Native component/hook harness or emulator screen"
+                    explicit_reasons = {
+                        "LOC-01": "covered by run_parity.py key-by-key comparison of all 35 language files against hash-checked i18n_baseline.json (not duplicated in rows.jsonl)",
+                        "BG-47": "requires stubbed plugin fetch harness to verify no network fetch runs for a local novel",
+                        "BG-48": "requires stubbed fetched chapter list fixture applied via LibraryUpdateQueries",
+                        "BG-49": "requires stubbed plugin metadata fetch fixture with setting toggled on/off",
+                        "BG-52": "requires stubbed paged plugin fetch fixture to verify page request count",
+                        "DAT-01": "requires pre-migration legacy DB fixture opened via db.ts initialization",
+                        "DAT-11": "requires empty and blank-name DB initialization fixtures via populate.ts",
+                        "DAT-12": "requires per-version historical DB fixtures upgraded through db.ts migrations",
+                        "DAT-13": "requires interrupted-state DB fixtures repaired by db.ts repair step",
+                        "DAT-14": "requires stale-snapshot DB fixtures repaired by db.ts",
+                        "DAT-15": "requires legacy history DB fixtures migrated by db.ts",
+                        "DAT-16": "requires concurrent foreground and background write-queue contention harness",
+                        "DAT-17": "requires multi-preference add-novel flow fixture through NovelQueries.ts",
+                        "DL-10": "requires local-novel filesystem fixture to verify downloaded files remain after delete",
+                    }
+                    if rid in explicit_reasons:
+                        reason = f"{explicit_reasons[rid]}; owned by part={row['part']}"
                     else:
-                        need = f"{row['part']}-level runtime fixture"
-                    reason = f"same-input row not yet recorded without screens ({need}); owned by part={row['part']}"
+                        if src.startswith("modules/"):
+                            need = "native Kotlin/C++ module test harness"
+                        elif src.startswith("assets/reader/"):
+                            need = "reader WebView JS execution environment"
+                        elif src.startswith("src/database/") or "Queries.ts" in src:
+                            need = "dedicated DB/fetch/filesystem fixture beyond the single read-only synthetic library"
+                        elif src.startswith("src/plugins/") or "plugin" in src.lower():
+                            need = "QuickJS / plugin archive / HTTP fixture"
+                        elif src.startswith("src/api/"):
+                            need = "mocked cloud API / HTTP server fixture"
+                        elif src.startswith("src/services/backup/") or src.startswith("src/services/epub/"):
+                            need = "archive/file-system fixture on emulator or Node mock"
+                        elif src.startswith("src/screens/") or src.startswith("src/components/"):
+                            need = "React Native component/hook harness or emulator screen"
+                        else:
+                            need = f"{row['part']}-level runtime fixture"
+                        reason = f"same-input row not yet recorded without screens ({need}); owned by part={row['part']}"
             by_status[status] += 1
             record: dict[str, Any] = {
                 "id": rid,

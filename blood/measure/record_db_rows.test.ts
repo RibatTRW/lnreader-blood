@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import * as babel from '@babel/core';
 import { open } from '@op-engineering/op-sqlite';
 import { drizzle } from 'drizzle-orm/op-sqlite';
 import { schema } from '@database/schema';
@@ -88,33 +89,57 @@ function openFixtureDb(srcDbPath: string) {
   };
 }
 
-// Mirrors useLibrary.ts:58-82 toExtendedCategories rule directly on real getCategoriesFromDb() output.
+// Load the REAL top-level `toExtendedCategories` directly from useLibrary.ts in memory
+// (zero edits to src/). When mode === 'break_lib02', flip its `if (cat.id !== 1)` guard
+// to `if (true)` in memory so the deliberate break executes against LNReader's real code.
+function loadRealToExtendedCategories(
+  breakGuard: boolean,
+): (rows: any[]) => any[] {
+  const filePath = path.resolve(
+    __dirname,
+    '../../src/screens/library/hooks/useLibrary.ts',
+  );
+  let src = fs.readFileSync(filePath, 'utf8');
+  if (breakGuard) {
+    const target = 'if (cat.id !== 1) {';
+    if (!src.includes(target)) {
+      throw new Error('Could not find LIB-02 guard in useLibrary.ts');
+    }
+    src = src.replace(target, 'if (true) {');
+  }
+  src += '\nexport { toExtendedCategories as __toExtendedCategories };\n';
+  const transformed = babel.transformSync(src, {
+    filename: filePath,
+    babelrc: false,
+    configFile: false,
+    presets: [
+      [
+        '@babel/preset-env',
+        { targets: { node: 'current' }, modules: 'commonjs' },
+      ],
+      '@babel/preset-typescript',
+    ],
+  });
+  if (!transformed?.code) {
+    throw new Error('Failed to transform useLibrary.ts');
+  }
+  const mod = { exports: {} as any };
+  const stubRequire = () => ({});
+  const fn = new Function('exports', 'require', 'module', transformed.code);
+  fn(mod.exports, stubRequire, mod);
+  return mod.exports.__toExtendedCategories;
+}
+
 function visibleCategoryTabs(
   rows: Awaited<ReturnType<typeof getCategoriesFromDb>>,
+  toExtendedCategoriesFn: (rows: any[]) => any[],
 ) {
-  const categories = rows.map((c, i) => ({
+  return toExtendedCategoriesFn(rows).map((c: any) => ({
     id: c.id,
     name: c.name,
-    sort: c.sort ?? i,
-    novelIds: (c.novelIds ?? '').split(',').map(Number),
-    pinnedNovelIds: (c.pinnedNovelIds ?? '')
-      .split(',')
-      .filter(Boolean)
-      .map(Number),
+    novel_count:
+      c.novelIds.length > 0 && c.novelIds[0] !== 0 ? c.novelIds.length : 0,
   }));
-  return categories
-    .filter(cat => {
-      if (cat.id !== 1) return true;
-      const hasCustomCategories = categories.length > 2;
-      const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
-      return !hasCustomCategories || hasNovels;
-    })
-    .map(c => ({
-      id: c.id,
-      name: c.name,
-      novel_count:
-        c.novelIds.length > 0 && c.novelIds[0] !== 0 ? c.novelIds.length : 0,
-    }));
 }
 
 // Mirrors LibraryScreen.tsx:277-284 search filter on real getLibraryNovelsFromDb() output.
@@ -145,23 +170,21 @@ test('record LNReader DB query baseline rows from fixture DB', async () => {
 
   const db = openFixtureDb(fixtureDb);
   try {
-    // 1. LIB-02: empty and non-empty Default category tabs
+    // 1. LIB-02: empty and non-empty Default category tabs using REAL useLibrary.ts:toExtendedCategories
+    const toExtendedCategoriesFn = loadRealToExtendedCategories(
+      mode === 'break_lib02',
+    );
     const emptyRows = await getCategoriesFromDb();
-    let emptyVisible = visibleCategoryTabs(emptyRows);
-    if (mode === 'break_lib02') {
-      // Omit empty-Default hiding rule
-      emptyVisible = emptyRows.map(c => ({
-        id: c.id,
-        name: c.name,
-        novel_count: (c.novelIds ?? '').split(',').filter(Boolean).length,
-      }));
-    }
+    const emptyVisible = visibleCategoryTabs(emptyRows, toExtendedCategoriesFn);
     db.sqlite.executeSync('SAVEPOINT lib02_non_empty');
     db.sqlite.executeSync(
       'INSERT OR IGNORE INTO NovelCategory (novelId, categoryId, pinned) VALUES (1, 1, 0)',
     );
     const nonEmptyRows = await getCategoriesFromDb();
-    const nonEmptyVisible = visibleCategoryTabs(nonEmptyRows);
+    const nonEmptyVisible = visibleCategoryTabs(
+      nonEmptyRows,
+      toExtendedCategoriesFn,
+    );
     db.sqlite.executeSync('ROLLBACK TO SAVEPOINT lib02_non_empty');
     db.sqlite.executeSync('RELEASE SAVEPOINT lib02_non_empty');
 
