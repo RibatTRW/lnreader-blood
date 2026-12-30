@@ -27,15 +27,15 @@
     "same-input": 224
   },
   "by_status": {
-    "recorded": 34,
-    "unrecorded": 719
+    "recorded": 39,
+    "unrecorded": 714
   },
   "files_sha256": {
     "fixture_queries.json": "c8f79aee511baef8f421d35d9ae7d40dc4ebb38dfdce62c85ada202f8e35c22e",
     "i18n_baseline.json": "3ad68c06b0155421cf48f91441098cc3ed6b5d358fa50e2ea365c847835584ec",
-    "rows.jsonl": "33034f544316a586ac376d08daad6fa490db89ac6758ba9aac9321c1fe888934",
+    "rows.jsonl": "e37c19cc83634388447665c5bf9e1bf64d619d8b451749b938ad776d26d04950",
     "settings_baseline.json": "f7c4f6a8b45ecff42b148323f920bd07b9e3275d88804c3ee01ce66c59cc6e4c",
-    "ts_rows.json": "f8869d1cdf6f1828bdf335dbd47e51bb4c42a21fae61b1e44a19d5cbd6a7fa5f"
+    "ts_rows.json": "2b7e2eb4f0033ee89f4b07122d5db3dde706986b9246449190a6e89517fbe251"
   },
   "fixture_manifest": {
     "counts": {

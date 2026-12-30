@@ -50,7 +50,8 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["node", str(Path({str(MEASURE_DIR / "record_ts_rows.cjs")!r})), str(ts_tmp)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ts_rows = json.loads(ts_tmp.read_text(encoding="utf-8"))
     if rid in ts_rows:
-        actual = ts_rows[rid]
+        assert "inputs" in row, f"play-cmd missing inputs for TS row {{rid}}!"
+        actual = ts_rows[rid]["expected"]
     elif rid == "LIB-12":
         conn = sqlite3.connect(str(db))
         conn.row_factory = sqlite3.Row

@@ -377,7 +377,9 @@ def main() -> int:
         cwd=str(REPO_ROOT),
         check=False,
     )
-    ts_rows = json.loads(ts_rows_path.read_text(encoding="utf-8"))
+    ts_rows_raw = json.loads(ts_rows_path.read_text(encoding="utf-8"))
+    ts_rows = {rid: val["expected"] for rid, val in ts_rows_raw.items()}
+    ts_inputs = {rid: val["inputs"] for rid, val in ts_rows_raw.items()}
 
     queries_path = out_dir / "fixture_queries.json"
     queries_path.write_text(json.dumps(queries, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
@@ -464,6 +466,8 @@ def main() -> int:
             }
             if expected is not None:
                 record["expected"] = expected
+            if rid in ts_inputs:
+                record["inputs"] = ts_inputs[rid]
             if reason is not None:
                 record["reason"] = reason
             if recorded_by is not None:

@@ -60,14 +60,29 @@ function loadTsModule(relPath) {
     if (id === '@plugins/types' || id.endsWith('/plugins/types')) {
       return loadTsModule('src/plugins/types/index.ts');
     }
-    // Pure helpers inside modules that also import native/Expo packages not run here:
+    if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
+      return loadTsModule('src/utils/compareVersion.ts');
+    }
+    if (id === '@utils/parseChapterNumber' || id.endsWith('/utils/parseChapterNumber')) {
+      return loadTsModule('src/utils/parseChapterNumber.ts');
+    }
+    // Pure helpers inside modules that also import native/Expo/DB packages not run here:
     if (
       id === 'expo-file-system' ||
       id === 'expo-file-system/legacy' ||
       id === '@modules/native-file' ||
       id.endsWith('/modules/native-file') ||
       id === '@plugins/helpers/fetch' ||
-      id.endsWith('/plugins/helpers/fetch')
+      id.endsWith('/plugins/helpers/fetch') ||
+      id === '@database/types' ||
+      id === '@database/db' ||
+      id === '@database/queries/NovelQueries' ||
+      id === '@database/queries/ChapterQueries' ||
+      id === '@database/queryStrings/triggers' ||
+      id === '@services/plugin/fetch' ||
+      id.includes('/database/') ||
+      id.includes('/store-helper/contracts') ||
+      id.endsWith('/plugin/fetch')
     ) {
       return {};
     }
@@ -92,6 +107,9 @@ const sanitize = loadTsModule('src/screens/reader/utils/sanitizeChapterText.ts')
 const languages = loadTsModule('src/utils/constants/languages.ts');
 const dateFormat = loadTsModule('src/utils/dateFormat.ts');
 const parseChapterNumberMod = loadTsModule('src/utils/parseChapterNumber.ts');
+const pluginSelectors = loadTsModule('src/hooks/persisted/pluginSelectors.ts');
+const migrateNovel = loadTsModule('src/services/migrate/migrateNovel.ts');
+const readerShell = loadTsModule('src/screens/reader/utils/readerShell.ts');
 
 const arHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_ar.html'), 'utf8');
 const enHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_en.html'), 'utf8');
@@ -125,260 +143,524 @@ const weeklyChapters = [
 ];
 const weeklyEst = releaseSchedule.estimateSchedule(weeklyChapters, today);
 
-const results = {
-  // NOV-17: genres split on commas, trimmed, normalized key
-  'NOV-17': {
-    parsed_multi: genres.parseGenres(' Fantasy , Sci-Fi , , Adventure '),
-    parsed_empty: genres.parseGenres(''),
-    parsed_non_string: genres.parseGenres(null),
-    genre_keys: {
-      'Sci-Fi': genres.getGenreKey('Sci-Fi'),
-      scifi: genres.getGenreKey('scifi'),
-      'Slice of Life': genres.getGenreKey('Slice of Life'),
-    },
-  },
-  // NOV-12: sniff image extension from magic bytes
-  'NOV-12': {
-    png: saveImage.sniffImageExtension(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
-    jpg: saveImage.sniffImageExtension(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
-    gif: saveImage.sniffImageExtension(Buffer.from('GIF89a')),
-    webp: saveImage.sniffImageExtension(Buffer.from('RIFF\x00\x00\x00\x00WEBP')),
-    avif: saveImage.sniffImageExtension(Buffer.from('\x00\x00\x00\x18ftypavif')),
-    bmp: saveImage.sniffImageExtension(Buffer.from('BM\x00\x00')),
-    svg: saveImage.sniffImageExtension(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')),
-    unknown: saveImage.sniffImageExtension(new Uint8Array([0x01, 0x02, 0x03])) ?? null,
-  },
-  // DAT-18: parseChapterNumber rules
-  'DAT-18': {
-    basic: parseChapterNumberMod.parseChapterNumber('My Novel', 'Chapter 42'),
-    decimal: parseChapterNumberMod.parseChapterNumber('My Novel', 'Ch. 12.5 Title'),
-    alpha: parseChapterNumberMod.parseChapterNumber('My Novel', 'Chapter 7a'),
-    extra: parseChapterNumberMod.parseChapterNumber('My Novel', 'Chapter 5 extra'),
-    omake: parseChapterNumberMod.parseChapterNumber('My Novel', 'Chapter 5 omake'),
-    special: parseChapterNumberMod.parseChapterNumber('My Novel', 'Chapter 5 special'),
-    volume_stripped: parseChapterNumberMod.parseChapterNumber('My Novel', 'Vol. 3 Chapter 19'),
-    explicit_override: parseChapterNumberMod.parseChapterNumber('My Novel', 'Prologue', 0),
-    no_number: parseChapterNumberMod.parseChapterNumber('My Novel', 'Prologue'),
-  },
-  // LIB-18: library genre filtering and aggregation
-  'LIB-18': {
-    built_genres: libGenres.buildLibraryGenres([
-      { genres: 'Fantasy, Sci-Fi' },
-      { genres: 'scifi, Drama' },
-      { genres: null },
-    ]),
-    filtered_include_exclude: libGenres.filterNovelsByGenres(
-      [
-        { id: 1, genres: 'Fantasy, Adventure' },
-        { id: 2, genres: 'Fantasy, Drama' },
-        { id: 3, genres: 'Sci-Fi, Adventure' },
-      ],
-      { included: ['fantasy'], excluded: ['drama'] },
-    ),
-  },
-  // LIB-50: pinnedFirst preserves relative order (non-id-ordered input) and getPinTargets
-  'LIB-50': {
-    pinned_first: pinned.pinnedFirst(
-      [{ id: 4 }, { id: 2 }, { id: 3 }, { id: 1 }],
-      new Set([1, 2]),
-    ),
-    pin_targets_mixed: pinned.getPinTargets([1, 2, 99], [1, 2, 3], [1]),
-    pin_targets_all_pinned: pinned.getPinTargets([1, 3], [1, 2, 3], [1, 3]),
-  },
-  // BRW-04: buildSourceEntries search filtering
-  'BRW-04': {
-    matched: browseEntries.buildSourceEntries({
-      installedPlugins: samplePlugins,
-      pinnedPluginIds: [],
-      searchText: 'alpha',
-      showAniList: true,
-      showMyAnimeList: true,
-    }),
-    no_match: browseEntries.buildSourceEntries({
-      installedPlugins: samplePlugins,
-      pinnedPluginIds: [],
-      searchText: 'nonexistent-source',
-      showAniList: true,
-      showMyAnimeList: true,
-    }),
-  },
-  // BRW-06: buildSourceEntries language-then-name ordering
-  'BRW-06': browseEntries.buildSourceEntries({
-    installedPlugins: [
-      { id: 'z-en', name: 'Zebra', lang: 'English', version: '1.0.0', site: 'https://z.invalid', hasUpdate: false },
-      { id: 'a-fr', name: 'Alpha FR', lang: 'Français', version: '1.0.0', site: 'https://af.invalid', hasUpdate: false },
-      { id: 'a-en', name: 'Alpha EN', lang: 'English', version: '1.0.0', site: 'https://ae.invalid', hasUpdate: false },
-      { id: 'b-ar', name: 'Beta AR', lang: 'العربية', version: '1.0.0', site: 'https://ba.invalid', hasUpdate: false },
-    ],
-    lastUsedPluginId: 'z-en',
-    pinnedPluginIds: ['a-en'],
-    searchText: '',
+const nov12Inputs = {
+  png: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  jpg: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+  gif: Buffer.from('GIF89a'),
+  webp: Buffer.from('RIFF\x00\x00\x00\x00WEBP'),
+  avif: Buffer.from('\x00\x00\x00\x18ftypavif'),
+  bmp: Buffer.from('BM\x00\x00'),
+  svg: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+  unknown: new Uint8Array([0x01, 0x02, 0x03]),
+};
+
+const nov17Inputs = {
+  parsed_multi: ' Fantasy , Sci-Fi , , Adventure ',
+  parsed_empty: '',
+  parsed_non_string: null,
+  genre_keys: ['Sci-Fi', 'scifi', 'Slice of Life'],
+};
+
+const dat18Inputs = {
+  basic: { novelName: 'My Novel', chapterName: 'Chapter 42' },
+  decimal: { novelName: 'My Novel', chapterName: 'Ch. 12.5 Title' },
+  alpha: { novelName: 'My Novel', chapterName: 'Chapter 7a' },
+  extra: { novelName: 'My Novel', chapterName: 'Chapter 5 extra' },
+  omake: { novelName: 'My Novel', chapterName: 'Chapter 5 omake' },
+  special: { novelName: 'My Novel', chapterName: 'Chapter 5 special' },
+  volume_stripped: { novelName: 'My Novel', chapterName: 'Vol. 3 Chapter 19' },
+  explicit_override: { novelName: 'My Novel', chapterName: 'Prologue', explicit: 0 },
+  no_number: { novelName: 'My Novel', chapterName: 'Prologue' },
+};
+
+const lib18Inputs = {
+  built_genres: [
+    { genres: 'Fantasy, Sci-Fi' },
+    { genres: 'scifi, Drama' },
+    { genres: null },
+  ],
+  novels: [
+    { id: 1, genres: 'Fantasy, Adventure' },
+    { id: 2, genres: 'Fantasy, Drama' },
+    { id: 3, genres: 'Sci-Fi, Adventure' },
+  ],
+  filter: { included: ['fantasy'], excluded: ['drama'] },
+};
+
+const lib50Inputs = {
+  novels: [{ id: 4 }, { id: 2 }, { id: 3 }, { id: 1 }],
+  pinned_ids: [1, 2],
+  pin_targets_mixed: { selected: [1, 2, 99], visible: [1, 2, 3], pinned: [1] },
+  pin_targets_all_pinned: { selected: [1, 3], visible: [1, 2, 3], pinned: [1, 3] },
+};
+
+const brw04Inputs = {
+  matched: {
+    installedPlugins: samplePlugins,
+    pinnedPluginIds: [],
+    searchText: 'alpha',
     showAniList: true,
     showMyAnimeList: true,
-  }),
-  // PLG-01: buildPluginEntries grouping (updates, installed, available)
-  'PLG-01': browseEntries.buildPluginEntries({
-    availablePlugins,
+  },
+  no_match: {
     installedPlugins: samplePlugins,
-    searchText: '',
-  }),
-  // BG-53: estimateSchedule across weekly, sparse/few-chapter, and hiatus histories
+    pinnedPluginIds: [],
+    searchText: 'nonexistent-source',
+    showAniList: true,
+    showMyAnimeList: true,
+  },
+};
+
+const brw06Inputs = {
+  installedPlugins: [
+    { id: 'z-en', name: 'Zebra', lang: 'English', version: '1.0.0', site: 'https://z.invalid', hasUpdate: false },
+    { id: 'a-fr', name: 'Alpha FR', lang: 'Français', version: '1.0.0', site: 'https://af.invalid', hasUpdate: false },
+    { id: 'a-en', name: 'Alpha EN', lang: 'English', version: '1.0.0', site: 'https://ae.invalid', hasUpdate: false },
+    { id: 'b-ar', name: 'Beta AR', lang: 'العربية', version: '1.0.0', site: 'https://ba.invalid', hasUpdate: false },
+  ],
+  lastUsedPluginId: 'z-en',
+  pinnedPluginIds: ['a-en'],
+  searchText: '',
+  showAniList: true,
+  showMyAnimeList: true,
+};
+
+const brw07Inputs = {
+  installedPlugins: samplePlugins,
+  languagesFilter: ['English'],
+};
+
+const plg01Inputs = {
+  availablePlugins,
+  installedPlugins: samplePlugins,
+  searchText: '',
+};
+
+const plg02Inputs = {
+  availablePlugins: [
+    ...availablePlugins,
+    { id: 'alpha-en', name: 'Alpha English', lang: 'English', version: '2.0.0', site: 'https://alpha.invalid' },
+    { id: 'new-en', name: 'New English', lang: 'English', version: '1.0.0', site: 'https://new.invalid' },
+  ],
+  installedPlugins: samplePlugins,
+  languagesFilter: ['English'],
+};
+
+const plg13Inputs = {
+  installedPlugins: [
+    { id: 'up-me', name: 'Update Me', lang: 'English', version: '1.2.0', site: 'https://u.invalid', hasUpdate: false },
+    { id: 'same-me', name: 'Same', lang: 'English', version: '2.0.0', site: 'https://s.invalid', hasUpdate: false },
+    { id: 'stale-me', name: 'Stale Flag', lang: 'English', version: '2.0.0', site: 'https://st.invalid', hasUpdate: true },
+  ],
+  availablePlugins: [
+    { id: 'up-me', name: 'Update Me', lang: 'English', version: '1.10.0', site: 'https://u.invalid', iconUrl: 'https://u.invalid/icon.png', url: 'https://u.invalid/plugin.js' },
+    { id: 'same-me', name: 'Same', lang: 'English', version: '2.0.0', site: 'https://s.invalid' },
+  ],
+  clearUnavailableUpdates: true,
+};
+
+const mig11Inputs = {
+  fromNovelName: 'Chronicle',
+  fromChapters: [
+    { name: 'Prologue', chapterNumber: 0 },
+    { name: 'Chapter 1', chapterNumber: null },
+    { name: 'Chapter 2.5 Bonus', chapterNumber: null },
+    { name: 'Author Note', chapterNumber: null },
+    { name: 'Chapter 4', chapterNumber: 4 },
+  ],
+  toNovelName: 'Chronicle Remake',
+  toChapters: [
+    { name: 'Ch 0', chapterNumber: 0 },
+    { name: 'Ch. 1', chapterNumber: null },
+    { name: 'Ch 3', chapterNumber: 3 },
+    { name: 'Ch 2.5', chapterNumber: 2.5 },
+    { name: 'Final Note', chapterNumber: null },
+    { name: 'Vol 1 Ch 4', chapterNumber: null },
+  ],
+};
+
+const bg53Inputs = {
+  today: '2026-03-15',
+  weekly: weeklyChapters,
+  sparse_few_chapters: [{ releaseTime: '2026-03-10' }, { releaseTime: '2026-03-01' }],
+  hiatus_gap: [
+    { releaseTime: '2026-03-14' },
+    { releaseTime: '2026-03-07' },
+    { releaseTime: '2026-02-28' },
+    { releaseTime: '2025-12-01' },
+    { releaseTime: '2025-11-24' },
+  ],
+};
+
+const bg54Inputs = {
+  weekdays: {
+    recent: ['2026-03-13', '2026-03-11', '2026-03-09', '2026-03-06', '2026-03-04', '2026-03-02'],
+    all: ['2026-03-13', '2026-03-11', '2026-03-09', '2026-03-06', '2026-03-04', '2026-03-02'],
+    median: 2,
+  },
+  monthly: {
+    recent: ['2026-03-15', '2026-02-15', '2026-01-15', '2025-12-15'],
+    all: ['2026-03-15', '2026-02-15', '2026-01-15', '2025-12-15'],
+    median: 30,
+  },
+  twice_monthly: {
+    recent: ['2026-03-15', '2026-03-01', '2026-02-15', '2026-02-01'],
+    all: ['2026-03-15', '2026-03-01', '2026-02-15', '2026-02-01'],
+    median: 15,
+  },
+  batches: {
+    recent: ['2026-03-12', '2026-03-11', '2026-03-10', '2026-02-26', '2026-02-25', '2026-02-24'],
+    all: [
+      '2026-03-12', '2026-03-11', '2026-03-10',
+      '2026-02-26', '2026-02-25', '2026-02-24',
+      '2026-02-12', '2026-02-11', '2026-02-10',
+    ],
+    median: 1,
+  },
+};
+
+const bg55Inputs = {
+  today: '2026-03-15',
+  silent_60_days_chapters: [
+    { releaseTime: '2026-01-14' },
+    { releaseTime: '2026-01-07' },
+    { releaseTime: '2025-12-31' },
+    { releaseTime: '2025-12-24' },
+  ],
+  fixed_interval_days: 7,
+  fixed_last_release: '2026-01-14',
+};
+
+const bak02Inputs = {
+  no_library_selection: {
+    library: false,
+    settings: true,
+    plugins: false,
+    downloadedFiles: true,
+  },
+  empty_selection: {
+    library: false,
+    settings: false,
+    plugins: false,
+    downloadedFiles: false,
+  },
+};
+
+const rds38Inputs = {
+  css: 'body{color:red;margin:0}',
+  js: 'const x=1+2;console.log("hi")',
+};
+
+const rds42Inputs = {
+  css_snippets: [
+    { name: 'a', code: 'p { color: red; }', lang: 'css', active: true },
+    { name: 'b', code: 'p { color: blue; }', lang: 'css', active: false },
+  ],
+  js_snippets: [
+    { name: 'active-js', code: 'window.test = 1;', lang: 'js', active: true },
+    { name: 'off-js', code: 'window.off = 2;', lang: 'js', active: false },
+  ],
+};
+
+const rds43Inputs = {
+  value: { title: 'End </script><script>alert(1)</script>', body: '<p>Hello</p>' },
+};
+
+const rds48Inputs = {
+  modified: {
+    html: '<p>Hello foo 123 ؟ ।</p>',
+    literals: ['foo '],
+    regexes: { '/\\d+/g': '#' },
+  },
+  invalid_regex_flags_safe: {
+    html: 'keep me',
+    literals: [],
+    regexes: { '/keep/z': 'gone' },
+  },
+};
+
+const rdr02Inputs = {
+  pluginId: 'synthetic-fixture',
+  novelName: 'Chronicle',
+  chapterName: 'Ch 1',
+  en_html_file: 'fixture_pages/chapter_en.html',
+  stripped_script_html: '<p onclick="evil()">Safe?</p><script>alert(1)</script><a href="javascript:alert(2)">bad</a>',
+  empty_html: '',
+};
+
+const loc07Inputs = {
+  date_iso: '2026-03-15T12:00:00.000Z',
+  now_iso: '2026-03-15T12:00:00.000Z',
+  relative: false,
+  invalid_date: 'not-a-date',
+  invalid_format: 'YYYY-MM-DD',
+};
+
+const results = {
+  'NOV-17': {
+    inputs: nov17Inputs,
+    expected: {
+      parsed_multi: genres.parseGenres(nov17Inputs.parsed_multi),
+      parsed_empty: genres.parseGenres(nov17Inputs.parsed_empty),
+      parsed_non_string: genres.parseGenres(nov17Inputs.parsed_non_string),
+      genre_keys: Object.fromEntries(nov17Inputs.genre_keys.map(k => [k, genres.getGenreKey(k)])),
+    },
+  },
+  'NOV-12': {
+    inputs: Object.fromEntries(
+      Object.entries(nov12Inputs).map(([k, v]) => [k, Buffer.from(v).toString('hex')]),
+    ),
+    expected: Object.fromEntries(
+      Object.entries(nov12Inputs).map(([k, v]) => [k, saveImage.sniffImageExtension(v) ?? null]),
+    ),
+  },
+  'DAT-18': {
+    inputs: dat18Inputs,
+    expected: Object.fromEntries(
+      Object.entries(dat18Inputs).map(([k, v]) => [
+        k,
+        'explicit' in v
+          ? parseChapterNumberMod.parseChapterNumber(v.novelName, v.chapterName, v.explicit)
+          : parseChapterNumberMod.parseChapterNumber(v.novelName, v.chapterName),
+      ]),
+    ),
+  },
+  'LIB-18': {
+    inputs: lib18Inputs,
+    expected: {
+      built_genres: libGenres.buildLibraryGenres(lib18Inputs.built_genres),
+      filtered_include_exclude: libGenres.filterNovelsByGenres(
+        lib18Inputs.novels,
+        lib18Inputs.filter,
+      ),
+    },
+  },
+  'LIB-50': {
+    inputs: lib50Inputs,
+    expected: {
+      pinned_first: pinned.pinnedFirst(lib50Inputs.novels, new Set(lib50Inputs.pinned_ids)),
+      pin_targets_mixed: pinned.getPinTargets(
+        lib50Inputs.pin_targets_mixed.selected,
+        lib50Inputs.pin_targets_mixed.visible,
+        lib50Inputs.pin_targets_mixed.pinned,
+      ),
+      pin_targets_all_pinned: pinned.getPinTargets(
+        lib50Inputs.pin_targets_all_pinned.selected,
+        lib50Inputs.pin_targets_all_pinned.visible,
+        lib50Inputs.pin_targets_all_pinned.pinned,
+      ),
+    },
+  },
+  'BRW-04': {
+    inputs: brw04Inputs,
+    expected: {
+      matched: browseEntries.buildSourceEntries(brw04Inputs.matched),
+      no_match: browseEntries.buildSourceEntries(brw04Inputs.no_match),
+    },
+  },
+  'BRW-06': {
+    inputs: brw06Inputs,
+    expected: browseEntries.buildSourceEntries(brw06Inputs),
+  },
+  'BRW-07': {
+    inputs: brw07Inputs,
+    expected: pluginSelectors.filterInstalledPlugins(
+      brw07Inputs.installedPlugins,
+      brw07Inputs.languagesFilter,
+    ),
+  },
+  'PLG-01': {
+    inputs: plg01Inputs,
+    expected: browseEntries.buildPluginEntries(plg01Inputs),
+  },
+  'PLG-02': {
+    inputs: plg02Inputs,
+    expected: pluginSelectors.filterAvailablePlugins(
+      plg02Inputs.availablePlugins,
+      plg02Inputs.installedPlugins,
+      plg02Inputs.languagesFilter,
+    ),
+  },
+  'PLG-13': {
+    inputs: plg13Inputs,
+    expected: pluginSelectors.reconcileInstalledPluginUpdates(
+      plg13Inputs.installedPlugins,
+      plg13Inputs.availablePlugins,
+      plg13Inputs.clearUnavailableUpdates,
+    ),
+  },
+  'MIG-11': {
+    inputs: mig11Inputs,
+    expected: migrateNovel.matchChapters(
+      mig11Inputs.fromNovelName,
+      mig11Inputs.fromChapters,
+      mig11Inputs.toNovelName,
+      mig11Inputs.toChapters,
+    ),
+  },
   'BG-53': {
-    weekly_estimate: weeklyEst,
-    sparse_few_chapters: releaseSchedule.estimateSchedule(
-      [{ releaseTime: '2026-03-10' }, { releaseTime: '2026-03-01' }],
-      today,
-    ),
-    hiatus_gap: releaseSchedule.estimateSchedule(
-      [
-        { releaseTime: '2026-03-14' },
-        { releaseTime: '2026-03-07' },
-        { releaseTime: '2026-02-28' },
-        { releaseTime: '2025-12-01' },
-        { releaseTime: '2025-11-24' },
-      ],
-      today,
-    ),
+    inputs: bg53Inputs,
+    expected: {
+      weekly_estimate: weeklyEst,
+      sparse_few_chapters: releaseSchedule.estimateSchedule(bg53Inputs.sparse_few_chapters, today),
+      hiatus_gap: releaseSchedule.estimateSchedule(bg53Inputs.hiatus_gap, today),
+    },
   },
-  // BG-54: detectPattern on weekday, monthly, twice-monthly, and batch histories
   'BG-54': {
-    weekdays: releaseSchedule.detectPattern(
-      ['2026-03-13', '2026-03-11', '2026-03-09', '2026-03-06', '2026-03-04', '2026-03-02'].map(releaseSchedule.parseDay),
-      ['2026-03-13', '2026-03-11', '2026-03-09', '2026-03-06', '2026-03-04', '2026-03-02'].map(releaseSchedule.parseDay),
-      2,
-    ),
-    monthly: releaseSchedule.detectPattern(
-      ['2026-03-15', '2026-02-15', '2026-01-15', '2025-12-15'].map(releaseSchedule.parseDay),
-      ['2026-03-15', '2026-02-15', '2026-01-15', '2025-12-15'].map(releaseSchedule.parseDay),
-      30,
-    ),
-    twice_monthly: releaseSchedule.detectPattern(
-      ['2026-03-15', '2026-03-01', '2026-02-15', '2026-02-01'].map(releaseSchedule.parseDay),
-      ['2026-03-15', '2026-03-01', '2026-02-15', '2026-02-01'].map(releaseSchedule.parseDay),
-      15,
-    ),
-    batches: releaseSchedule.detectPattern(
-      ['2026-03-12', '2026-03-11', '2026-03-10', '2026-02-26', '2026-02-25', '2026-02-24'].map(releaseSchedule.parseDay),
-      [
-        '2026-03-12', '2026-03-11', '2026-03-10',
-        '2026-02-26', '2026-02-25', '2026-02-24',
-        '2026-02-12', '2026-02-11', '2026-02-10',
-      ].map(releaseSchedule.parseDay),
-      1,
+    inputs: bg54Inputs,
+    expected: Object.fromEntries(
+      Object.entries(bg54Inputs).map(([k, v]) => [
+        k,
+        releaseSchedule.detectPattern(
+          v.recent.map(releaseSchedule.parseDay),
+          v.all.map(releaseSchedule.parseDay),
+          v.median,
+        ),
+      ]),
     ),
   },
-  // BG-55: nextCheck backoff after a long silence
   'BG-55': {
-    silent_60_days_next_check: releaseSchedule.formatDay(
-      releaseSchedule.nextCheck(
-        releaseSchedule.estimateSchedule(
-          [
-            { releaseTime: '2026-01-14' },
-            { releaseTime: '2026-01-07' },
-            { releaseTime: '2025-12-31' },
-            { releaseTime: '2025-12-24' },
-          ],
+    inputs: bg55Inputs,
+    expected: {
+      silent_60_days_next_check: releaseSchedule.formatDay(
+        releaseSchedule.nextCheck(
+          releaseSchedule.estimateSchedule(bg55Inputs.silent_60_days_chapters, today),
           today,
         ),
-        today,
       ),
-    ),
-    fixed_never_backs_off: releaseSchedule.formatDay(
-      releaseSchedule.nextCheck(
-        releaseSchedule.fixedSchedule(7, releaseSchedule.parseDay('2026-01-14')),
-        today,
+      fixed_never_backs_off: releaseSchedule.formatDay(
+        releaseSchedule.nextCheck(
+          releaseSchedule.fixedSchedule(
+            bg55Inputs.fixed_interval_days,
+            releaseSchedule.parseDay(bg55Inputs.fixed_last_release),
+          ),
+          today,
+        ),
       ),
-    ),
+    },
   },
-  // BAK-02: resolveBackupOptions / hasSelected / areAllSelected
   'BAK-02': {
-    defaults: backupOptions.DEFAULT_BACKUP_OPTIONS,
-    no_library_clears_downloads: backupOptions.resolveBackupOptions({
-      library: false,
-      settings: true,
-      plugins: false,
-      downloadedFiles: true,
-    }),
-    has_any_false: backupOptions.hasSelectedBackupOption({
-      library: false,
-      settings: false,
-      plugins: false,
-      downloadedFiles: false,
-    }),
-    all_selected_true: backupOptions.areAllBackupOptionsSelected(backupOptions.DEFAULT_BACKUP_OPTIONS),
+    inputs: bak02Inputs,
+    expected: {
+      defaults: backupOptions.DEFAULT_BACKUP_OPTIONS,
+      no_library_clears_downloads: backupOptions.resolveBackupOptions(bak02Inputs.no_library_selection),
+      has_any_false: backupOptions.hasSelectedBackupOption(bak02Inputs.empty_selection),
+      all_selected_true: backupOptions.areAllBackupOptionsSelected(backupOptions.DEFAULT_BACKUP_OPTIONS),
+    },
   },
-  // RDS-38: formatSnippet (prettier standalone CSS and JS)
   'RDS-38': {
-    css: formatSnippetMod.formatSnippet('body{color:red;margin:0}', 'css'),
-    js: formatSnippetMod.formatSnippet('const x=1+2;console.log("hi")', 'js'),
+    inputs: rds38Inputs,
+    expected: {
+      css: formatSnippetMod.formatSnippet(rds38Inputs.css, 'css'),
+      js: formatSnippetMod.formatSnippet(rds38Inputs.js, 'js'),
+    },
   },
-  // RDS-42: composeCSS and composeJS
   'RDS-42': {
-    css: customCode.composeCSS([
-      { name: 'a', code: 'p { color: red; }', lang: 'css', active: true },
-      { name: 'b', code: 'p { color: blue; }', lang: 'css', active: false },
-    ]),
-    js: customCode.composeJS([
-      { name: 'active-js', code: 'window.test = 1;', lang: 'js', active: true },
-      { name: 'off-js', code: 'window.off = 2;', lang: 'js', active: false },
-    ]),
+    inputs: rds42Inputs,
+    expected: {
+      css: customCode.composeCSS(rds42Inputs.css_snippets),
+      js: customCode.composeJS(rds42Inputs.js_snippets),
+    },
   },
-  // RDS-48: applyTextModifications (literal + regex + invalid flags)
+  'RDS-43': {
+    inputs: rds43Inputs,
+    expected: {
+      serialized: readerShell.serializeForScript(rds43Inputs.value),
+    },
+  },
   'RDS-48': {
-    modified: customCode.applyTextModifications(
-      '<p>Hello foo 123 ؟ ।</p>',
-      ['foo '],
-      { '/\\d+/g': '#' },
-    ),
-    invalid_regex_flags_safe: customCode.applyTextModifications(
-      'keep me',
-      [],
-      { '/keep/z': 'gone' },
-    ),
+    inputs: rds48Inputs,
+    expected: {
+      modified: customCode.applyTextModifications(
+        rds48Inputs.modified.html,
+        rds48Inputs.modified.literals,
+        rds48Inputs.modified.regexes,
+      ),
+      invalid_regex_flags_safe: customCode.applyTextModifications(
+        rds48Inputs.invalid_regex_flags_safe.html,
+        rds48Inputs.invalid_regex_flags_safe.literals,
+        rds48Inputs.invalid_regex_flags_safe.regexes,
+      ),
+    },
   },
-  // TTS-15: split chapter HTML into readable paragraphs
   'TTS-15': {
-    en_queue: sampleQueue,
-    ar_queue: ttsQueue.buildTtsQueueFromHtml(arHtml),
+    inputs: {
+      en_html_file: 'fixture_pages/chapter_en.html',
+      ar_html_file: 'fixture_pages/chapter_ar.html',
+    },
+    expected: {
+      en_queue: sampleQueue,
+      ar_queue: ttsQueue.buildTtsQueueFromHtml(arHtml),
+    },
   },
-  // TTS-16: normalize spoken text including Arabic ؟ and Devanagari ।
-  'TTS-16': Object.fromEntries(ttsInputs.map(t => [t, ttsQueue.normalizeTtsText(t)])),
-  // RDR-02: sanitize chapter HTML (keep allowed tags/attrs, strip script/onerror/javascript:)
+  'TTS-16': {
+    inputs: { texts: ttsInputs },
+    expected: Object.fromEntries(ttsInputs.map(t => [t, ttsQueue.normalizeTtsText(t)])),
+  },
   'RDR-02': {
-    sanitized_en: sanitize.sanitizeChapterText('synthetic-fixture', 'Chronicle', 'Ch 1', enHtml),
-    stripped_script: sanitize.sanitizeChapterText(
-      'synthetic-fixture',
-      'Chronicle',
-      'Ch 1',
-      '<p onclick="evil()">Safe?</p><script>alert(1)</script><a href="javascript:alert(2)">bad</a>',
-    ),
-    empty_fallback: sanitize.sanitizeChapterText('synthetic-fixture', 'Chronicle', 'Ch 1', ''),
+    inputs: rdr02Inputs,
+    expected: {
+      sanitized_en: sanitize.sanitizeChapterText(
+        rdr02Inputs.pluginId,
+        rdr02Inputs.novelName,
+        rdr02Inputs.chapterName,
+        enHtml,
+      ),
+      stripped_script: sanitize.sanitizeChapterText(
+        rdr02Inputs.pluginId,
+        rdr02Inputs.novelName,
+        rdr02Inputs.chapterName,
+        rdr02Inputs.stripped_script_html,
+      ),
+      empty_fallback: sanitize.sanitizeChapterText(
+        rdr02Inputs.pluginId,
+        rdr02Inputs.novelName,
+        rdr02Inputs.chapterName,
+        rdr02Inputs.empty_html,
+      ),
+    },
   },
-  // LOC-07: formatDate outputs using chosen format or locale short format (non-relative)
   'LOC-07': {
-    formatted_fixed_date: Object.fromEntries(
-      dateFormat.DATE_FORMATS.map(fmt => [
-        fmt,
-        dateFormat.formatDate('2026-03-15T12:00:00.000Z', fmt, false, '2026-03-15T12:00:00.000Z'),
-      ]),
-    ),
-    invalid_date_passthrough: dateFormat.formatDate('not-a-date', 'YYYY-MM-DD', false),
+    inputs: loc07Inputs,
+    expected: {
+      formatted_fixed_date: Object.fromEntries(
+        dateFormat.DATE_FORMATS.map(fmt => [
+          fmt,
+          dateFormat.formatDate(loc07Inputs.date_iso, fmt, loc07Inputs.relative, loc07Inputs.now_iso),
+        ]),
+      ),
+      invalid_date_passthrough: dateFormat.formatDate(
+        loc07Inputs.invalid_date,
+        loc07Inputs.invalid_format,
+        loc07Inputs.relative,
+      ),
+    },
   },
-  // LOC-09: source language codes map to native language names
   'LOC-09': {
-    mapping: languages.languagesMapping,
-    multi_display: languages.getLocaleLanguageName('Multi'),
-    en_display: languages.getLocaleLanguageName('English'),
+    inputs: {
+      sample_names: ['Multi', 'English'],
+    },
+    expected: {
+      mapping: languages.languagesMapping,
+      multi_display: languages.getLocaleLanguageName('Multi'),
+      en_display: languages.getLocaleLanguageName('English'),
+    },
   },
-  // SET-13: available date format options
   'SET-13': {
-    formats: dateFormat.DATE_FORMATS,
-    formatted_fixed_date: Object.fromEntries(
-      dateFormat.DATE_FORMATS.map(fmt => [
-        fmt,
-        dateFormat.formatDate('2026-03-15T12:00:00.000Z', fmt, false, '2026-03-15T12:00:00.000Z'),
-      ]),
-    ),
+    inputs: {
+      date_iso: loc07Inputs.date_iso,
+      now_iso: loc07Inputs.now_iso,
+      relative: loc07Inputs.relative,
+    },
+    expected: {
+      formats: dateFormat.DATE_FORMATS,
+      formatted_fixed_date: Object.fromEntries(
+        dateFormat.DATE_FORMATS.map(fmt => [
+          fmt,
+          dateFormat.formatDate(loc07Inputs.date_iso, fmt, loc07Inputs.relative, loc07Inputs.now_iso),
+        ]),
+      ),
+    },
   },
 };
 

@@ -1,91 +1,524 @@
 {
   "NOV-17": {
-    "parsed_multi": ["Fantasy", "Sci-Fi", "Adventure"],
-    "parsed_empty": [],
-    "parsed_non_string": [],
-    "genre_keys": {
-      "Sci-Fi": "scifi",
-      "scifi": "scifi",
-      "Slice of Life": "sliceoflife"
+    "inputs": {
+      "parsed_multi": " Fantasy , Sci-Fi , , Adventure ",
+      "parsed_empty": "",
+      "parsed_non_string": null,
+      "genre_keys": ["Sci-Fi", "scifi", "Slice of Life"]
+    },
+    "expected": {
+      "parsed_multi": ["Fantasy", "Sci-Fi", "Adventure"],
+      "parsed_empty": [],
+      "parsed_non_string": [],
+      "genre_keys": {
+        "Sci-Fi": "scifi",
+        "scifi": "scifi",
+        "Slice of Life": "sliceoflife"
+      }
     }
   },
   "NOV-12": {
-    "png": "png",
-    "jpg": "jpg",
-    "gif": "gif",
-    "webp": "webp",
-    "avif": "avif",
-    "bmp": "bmp",
-    "svg": "svg",
-    "unknown": null
+    "inputs": {
+      "png": "89504e470d0a1a0a",
+      "jpg": "ffd8ffe0",
+      "gif": "474946383961",
+      "webp": "524946460000000057454250",
+      "avif": "000000186674797061766966",
+      "bmp": "424d0000",
+      "svg": "3c73766720786d6c6e733d22687474703a2f2f7777772e77332e6f72672f323030302f737667223e3c2f7376673e",
+      "unknown": "010203"
+    },
+    "expected": {
+      "png": "png",
+      "jpg": "jpg",
+      "gif": "gif",
+      "webp": "webp",
+      "avif": "avif",
+      "bmp": "bmp",
+      "svg": "svg",
+      "unknown": null
+    }
   },
   "DAT-18": {
-    "basic": 42,
-    "decimal": 12.5,
-    "alpha": 7,
-    "extra": 5.99,
-    "omake": 5.98,
-    "special": 5.97,
-    "volume_stripped": 19,
-    "explicit_override": 0,
-    "no_number": -1
+    "inputs": {
+      "basic": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 42"
+      },
+      "decimal": {
+        "novelName": "My Novel",
+        "chapterName": "Ch. 12.5 Title"
+      },
+      "alpha": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 7a"
+      },
+      "extra": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 5 extra"
+      },
+      "omake": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 5 omake"
+      },
+      "special": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 5 special"
+      },
+      "volume_stripped": {
+        "novelName": "My Novel",
+        "chapterName": "Vol. 3 Chapter 19"
+      },
+      "explicit_override": {
+        "novelName": "My Novel",
+        "chapterName": "Prologue",
+        "explicit": 0
+      },
+      "no_number": {
+        "novelName": "My Novel",
+        "chapterName": "Prologue"
+      }
+    },
+    "expected": {
+      "basic": 42,
+      "decimal": 12.5,
+      "alpha": 7,
+      "extra": 5.99,
+      "omake": 5.98,
+      "special": 5.97,
+      "volume_stripped": 19,
+      "explicit_override": 0,
+      "no_number": -1
+    }
   },
   "LIB-18": {
-    "built_genres": [
-      {
-        "name": "drama",
-        "label": "Drama"
-      },
-      {
-        "name": "fantasy",
-        "label": "Fantasy"
-      },
-      {
-        "name": "scifi",
-        "label": "Sci-Fi"
+    "inputs": {
+      "built_genres": [
+        {
+          "genres": "Fantasy, Sci-Fi"
+        },
+        {
+          "genres": "scifi, Drama"
+        },
+        {
+          "genres": null
+        }
+      ],
+      "novels": [
+        {
+          "id": 1,
+          "genres": "Fantasy, Adventure"
+        },
+        {
+          "id": 2,
+          "genres": "Fantasy, Drama"
+        },
+        {
+          "id": 3,
+          "genres": "Sci-Fi, Adventure"
+        }
+      ],
+      "filter": {
+        "included": ["fantasy"],
+        "excluded": ["drama"]
       }
-    ],
-    "filtered_include_exclude": [
-      {
-        "id": 1,
-        "genres": "Fantasy, Adventure"
-      }
-    ]
+    },
+    "expected": {
+      "built_genres": [
+        {
+          "name": "drama",
+          "label": "Drama"
+        },
+        {
+          "name": "fantasy",
+          "label": "Fantasy"
+        },
+        {
+          "name": "scifi",
+          "label": "Sci-Fi"
+        }
+      ],
+      "filtered_include_exclude": [
+        {
+          "id": 1,
+          "genres": "Fantasy, Adventure"
+        }
+      ]
+    }
   },
   "LIB-50": {
-    "pinned_first": [
-      {
-        "id": 2
+    "inputs": {
+      "novels": [
+        {
+          "id": 4
+        },
+        {
+          "id": 2
+        },
+        {
+          "id": 3
+        },
+        {
+          "id": 1
+        }
+      ],
+      "pinned_ids": [1, 2],
+      "pin_targets_mixed": {
+        "selected": [1, 2, 99],
+        "visible": [1, 2, 3],
+        "pinned": [1]
       },
-      {
-        "id": 1
-      },
-      {
-        "id": 4
-      },
-      {
-        "id": 3
+      "pin_targets_all_pinned": {
+        "selected": [1, 3],
+        "visible": [1, 2, 3],
+        "pinned": [1, 3]
       }
-    ],
-    "pin_targets_mixed": {
-      "targets": [1, 2],
-      "allPinned": false
     },
-    "pin_targets_all_pinned": {
-      "targets": [1, 3],
-      "allPinned": true
+    "expected": {
+      "pinned_first": [
+        {
+          "id": 2
+        },
+        {
+          "id": 1
+        },
+        {
+          "id": 4
+        },
+        {
+          "id": 3
+        }
+      ],
+      "pin_targets_mixed": {
+        "targets": [1, 2],
+        "allPinned": false
+      },
+      "pin_targets_all_pinned": {
+        "targets": [1, 3],
+        "allPinned": true
+      }
     }
   },
   "BRW-04": {
-    "matched": [
+    "inputs": {
+      "matched": {
+        "installedPlugins": [
+          {
+            "id": "zeta-en",
+            "name": "Zeta English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://zeta.invalid",
+            "hasUpdate": false
+          },
+          {
+            "id": "alpha-en",
+            "name": "Alpha English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://alpha.invalid",
+            "hasUpdate": true
+          },
+          {
+            "id": "ar-src",
+            "name": "Arabic Source",
+            "lang": "العربية",
+            "version": "1.0.0",
+            "site": "https://ar.invalid",
+            "hasUpdate": false
+          }
+        ],
+        "pinnedPluginIds": [],
+        "searchText": "alpha",
+        "showAniList": true,
+        "showMyAnimeList": true
+      },
+      "no_match": {
+        "installedPlugins": [
+          {
+            "id": "zeta-en",
+            "name": "Zeta English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://zeta.invalid",
+            "hasUpdate": false
+          },
+          {
+            "id": "alpha-en",
+            "name": "Alpha English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://alpha.invalid",
+            "hasUpdate": true
+          },
+          {
+            "id": "ar-src",
+            "name": "Arabic Source",
+            "lang": "العربية",
+            "version": "1.0.0",
+            "site": "https://ar.invalid",
+            "hasUpdate": false
+          }
+        ],
+        "pinnedPluginIds": [],
+        "searchText": "nonexistent-source",
+        "showAniList": true,
+        "showMyAnimeList": true
+      }
+    },
+    "expected": {
+      "matched": [
+        {
+          "key": "search-results-header",
+          "type": "header",
+          "title": "Search results"
+        },
+        {
+          "isPinned": false,
+          "key": "search-alpha-en",
+          "plugin": {
+            "id": "alpha-en",
+            "name": "Alpha English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://alpha.invalid",
+            "hasUpdate": true
+          },
+          "type": "source"
+        }
+      ],
+      "no_match": []
+    }
+  },
+  "BRW-06": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "z-en",
+          "name": "Zebra",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://z.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "a-fr",
+          "name": "Alpha FR",
+          "lang": "Français",
+          "version": "1.0.0",
+          "site": "https://af.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "a-en",
+          "name": "Alpha EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://ae.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "b-ar",
+          "name": "Beta AR",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ba.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "lastUsedPluginId": "z-en",
+      "pinnedPluginIds": ["a-en"],
+      "searchText": "",
+      "showAniList": true,
+      "showMyAnimeList": true
+    },
+    "expected": [
       {
-        "key": "search-results-header",
+        "key": "discover-header",
         "type": "header",
-        "title": "Search results"
+        "title": "Discover"
+      },
+      {
+        "key": "discover-anilist",
+        "tracker": "AniList",
+        "type": "discover"
+      },
+      {
+        "key": "discover-mal",
+        "tracker": "MyAnimeList",
+        "type": "discover"
+      },
+      {
+        "key": "last-used-header",
+        "type": "header",
+        "title": "Last used"
       },
       {
         "isPinned": false,
-        "key": "search-alpha-en",
+        "key": "last-used-z-en",
+        "plugin": {
+          "id": "z-en",
+          "name": "Zebra",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://z.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "pinned-header",
+        "type": "header",
+        "title": "Pinned"
+      },
+      {
+        "isPinned": true,
+        "key": "pinned-a-en",
+        "plugin": {
+          "id": "a-en",
+          "name": "Alpha EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://ae.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-Français",
+        "type": "header",
+        "title": "Français"
+      },
+      {
+        "isPinned": false,
+        "key": "source-a-fr",
+        "plugin": {
+          "id": "a-fr",
+          "name": "Alpha FR",
+          "lang": "Français",
+          "version": "1.0.0",
+          "site": "https://af.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-العربية",
+        "type": "header",
+        "title": "العربية"
+      },
+      {
+        "isPinned": false,
+        "key": "source-b-ar",
+        "plugin": {
+          "id": "b-ar",
+          "name": "Beta AR",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ba.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      }
+    ]
+  },
+  "BRW-07": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "languagesFilter": ["English"]
+    },
+    "expected": [
+      {
+        "id": "zeta-en",
+        "name": "Zeta English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://zeta.invalid",
+        "hasUpdate": false
+      },
+      {
+        "id": "alpha-en",
+        "name": "Alpha English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://alpha.invalid",
+        "hasUpdate": true
+      }
+    ]
+  },
+  "PLG-01": {
+    "inputs": {
+      "availablePlugins": [
+        {
+          "id": "beta-ja",
+          "name": "Beta Japanese",
+          "lang": "日本語",
+          "version": "1.0.0",
+          "site": "https://beta.invalid"
+        }
+      ],
+      "installedPlugins": [
+        {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "searchText": ""
+    },
+    "expected": [
+      {
+        "action": "updateAll",
+        "key": "updates-header",
+        "title": "Updates pending",
+        "type": "header"
+      },
+      {
+        "key": "update-alpha-en",
         "plugin": {
           "id": "alpha-en",
           "name": "Alpha English",
@@ -94,335 +527,716 @@
           "site": "https://alpha.invalid",
           "hasUpdate": true
         },
-        "type": "source"
+        "status": "update",
+        "type": "plugin"
+      },
+      {
+        "key": "installed-plugins-header",
+        "title": "Installed",
+        "type": "header"
+      },
+      {
+        "key": "installed-ar-src",
+        "plugin": {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        },
+        "status": "installed",
+        "type": "plugin"
+      },
+      {
+        "key": "installed-zeta-en",
+        "plugin": {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        "status": "installed",
+        "type": "plugin"
+      },
+      {
+        "key": "available-language-日本語",
+        "title": "日本語",
+        "type": "header"
+      },
+      {
+        "key": "available-beta-ja",
+        "plugin": {
+          "id": "beta-ja",
+          "name": "Beta Japanese",
+          "lang": "日本語",
+          "version": "1.0.0",
+          "site": "https://beta.invalid"
+        },
+        "status": "available",
+        "type": "plugin"
       }
-    ],
-    "no_match": []
+    ]
   },
-  "BRW-06": [
-    {
-      "key": "discover-header",
-      "type": "header",
-      "title": "Discover"
+  "PLG-02": {
+    "inputs": {
+      "availablePlugins": [
+        {
+          "id": "beta-ja",
+          "name": "Beta Japanese",
+          "lang": "日本語",
+          "version": "1.0.0",
+          "site": "https://beta.invalid"
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://alpha.invalid"
+        },
+        {
+          "id": "new-en",
+          "name": "New English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://new.invalid"
+        }
+      ],
+      "installedPlugins": [
+        {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "languagesFilter": ["English"]
     },
-    {
-      "key": "discover-anilist",
-      "tracker": "AniList",
-      "type": "discover"
-    },
-    {
-      "key": "discover-mal",
-      "tracker": "MyAnimeList",
-      "type": "discover"
-    },
-    {
-      "key": "last-used-header",
-      "type": "header",
-      "title": "Last used"
-    },
-    {
-      "isPinned": false,
-      "key": "last-used-z-en",
-      "plugin": {
-        "id": "z-en",
-        "name": "Zebra",
+    "expected": [
+      {
+        "id": "new-en",
+        "name": "New English",
         "lang": "English",
         "version": "1.0.0",
-        "site": "https://z.invalid",
-        "hasUpdate": false
-      },
-      "type": "source"
+        "site": "https://new.invalid"
+      }
+    ]
+  },
+  "PLG-13": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "up-me",
+          "name": "Update Me",
+          "lang": "English",
+          "version": "1.2.0",
+          "site": "https://u.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "same-me",
+          "name": "Same",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://s.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "stale-me",
+          "name": "Stale Flag",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://st.invalid",
+          "hasUpdate": true
+        }
+      ],
+      "availablePlugins": [
+        {
+          "id": "up-me",
+          "name": "Update Me",
+          "lang": "English",
+          "version": "1.10.0",
+          "site": "https://u.invalid",
+          "iconUrl": "https://u.invalid/icon.png",
+          "url": "https://u.invalid/plugin.js"
+        },
+        {
+          "id": "same-me",
+          "name": "Same",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://s.invalid"
+        }
+      ],
+      "clearUnavailableUpdates": true
     },
-    {
-      "key": "pinned-header",
-      "type": "header",
-      "title": "Pinned"
-    },
-    {
-      "isPinned": true,
-      "key": "pinned-a-en",
-      "plugin": {
-        "id": "a-en",
-        "name": "Alpha EN",
+    "expected": [
+      {
+        "id": "up-me",
+        "name": "Update Me",
         "lang": "English",
-        "version": "1.0.0",
-        "site": "https://ae.invalid",
-        "hasUpdate": false
+        "version": "1.2.0",
+        "site": "https://u.invalid",
+        "hasUpdate": true,
+        "iconUrl": "https://u.invalid/icon.png",
+        "url": "https://u.invalid/plugin.js"
       },
-      "type": "source"
-    },
-    {
-      "key": "language-Français",
-      "type": "header",
-      "title": "Français"
-    },
-    {
-      "isPinned": false,
-      "key": "source-a-fr",
-      "plugin": {
-        "id": "a-fr",
-        "name": "Alpha FR",
-        "lang": "Français",
-        "version": "1.0.0",
-        "site": "https://af.invalid",
-        "hasUpdate": false
-      },
-      "type": "source"
-    },
-    {
-      "key": "language-العربية",
-      "type": "header",
-      "title": "العربية"
-    },
-    {
-      "isPinned": false,
-      "key": "source-b-ar",
-      "plugin": {
-        "id": "b-ar",
-        "name": "Beta AR",
-        "lang": "العربية",
-        "version": "1.0.0",
-        "site": "https://ba.invalid",
-        "hasUpdate": false
-      },
-      "type": "source"
-    }
-  ],
-  "PLG-01": [
-    {
-      "action": "updateAll",
-      "key": "updates-header",
-      "title": "Updates pending",
-      "type": "header"
-    },
-    {
-      "key": "update-alpha-en",
-      "plugin": {
-        "id": "alpha-en",
-        "name": "Alpha English",
+      {
+        "id": "same-me",
+        "name": "Same",
         "lang": "English",
-        "version": "1.0.0",
-        "site": "https://alpha.invalid",
-        "hasUpdate": true
-      },
-      "status": "update",
-      "type": "plugin"
-    },
-    {
-      "key": "installed-plugins-header",
-      "title": "Installed",
-      "type": "header"
-    },
-    {
-      "key": "installed-ar-src",
-      "plugin": {
-        "id": "ar-src",
-        "name": "Arabic Source",
-        "lang": "العربية",
-        "version": "1.0.0",
-        "site": "https://ar.invalid",
+        "version": "2.0.0",
+        "site": "https://s.invalid",
         "hasUpdate": false
       },
-      "status": "installed",
-      "type": "plugin"
-    },
-    {
-      "key": "installed-zeta-en",
-      "plugin": {
-        "id": "zeta-en",
-        "name": "Zeta English",
+      {
+        "id": "stale-me",
+        "name": "Stale Flag",
         "lang": "English",
-        "version": "1.0.0",
-        "site": "https://zeta.invalid",
+        "version": "2.0.0",
+        "site": "https://st.invalid",
         "hasUpdate": false
-      },
-      "status": "installed",
-      "type": "plugin"
+      }
+    ]
+  },
+  "MIG-11": {
+    "inputs": {
+      "fromNovelName": "Chronicle",
+      "fromChapters": [
+        {
+          "name": "Prologue",
+          "chapterNumber": 0
+        },
+        {
+          "name": "Chapter 1",
+          "chapterNumber": null
+        },
+        {
+          "name": "Chapter 2.5 Bonus",
+          "chapterNumber": null
+        },
+        {
+          "name": "Author Note",
+          "chapterNumber": null
+        },
+        {
+          "name": "Chapter 4",
+          "chapterNumber": 4
+        }
+      ],
+      "toNovelName": "Chronicle Remake",
+      "toChapters": [
+        {
+          "name": "Ch 0",
+          "chapterNumber": 0
+        },
+        {
+          "name": "Ch. 1",
+          "chapterNumber": null
+        },
+        {
+          "name": "Ch 3",
+          "chapterNumber": 3
+        },
+        {
+          "name": "Ch 2.5",
+          "chapterNumber": 2.5
+        },
+        {
+          "name": "Final Note",
+          "chapterNumber": null
+        },
+        {
+          "name": "Vol 1 Ch 4",
+          "chapterNumber": null
+        }
+      ]
     },
-    {
-      "key": "available-language-日本語",
-      "title": "日本語",
-      "type": "header"
-    },
-    {
-      "key": "available-beta-ja",
-      "plugin": {
-        "id": "beta-ja",
-        "name": "Beta Japanese",
-        "lang": "日本語",
-        "version": "1.0.0",
-        "site": "https://beta.invalid"
+    "expected": [
+      {
+        "from": {
+          "name": "Prologue",
+          "chapterNumber": 0
+        },
+        "to": {
+          "name": "Ch 0",
+          "chapterNumber": 0
+        }
       },
-      "status": "available",
-      "type": "plugin"
-    }
-  ],
+      {
+        "from": {
+          "name": "Chapter 1",
+          "chapterNumber": null
+        },
+        "to": {
+          "name": "Ch. 1",
+          "chapterNumber": null
+        }
+      },
+      {
+        "from": {
+          "name": "Chapter 2.5 Bonus",
+          "chapterNumber": null
+        },
+        "to": {
+          "name": "Ch 2.5",
+          "chapterNumber": 2.5
+        }
+      },
+      {
+        "from": {
+          "name": "Chapter 4",
+          "chapterNumber": 4
+        },
+        "to": {
+          "name": "Vol 1 Ch 4",
+          "chapterNumber": null
+        }
+      }
+    ]
+  },
   "BG-53": {
-    "weekly_estimate": {
-      "interval": 7,
-      "lastRelease": 20526,
-      "pattern": {
-        "kind": "everyDays",
-        "days": 7,
-        "onSchedule": 20526
-      },
-      "lateness": 0,
-      "backsOff": true,
-      "pastBreaks": []
+    "inputs": {
+      "today": "2026-03-15",
+      "weekly": [
+        {
+          "releaseTime": "2026-03-14"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-02-28"
+        },
+        {
+          "releaseTime": "2026-02-21"
+        },
+        {
+          "releaseTime": "2026-02-14"
+        }
+      ],
+      "sparse_few_chapters": [
+        {
+          "releaseTime": "2026-03-10"
+        },
+        {
+          "releaseTime": "2026-03-01"
+        }
+      ],
+      "hiatus_gap": [
+        {
+          "releaseTime": "2026-03-14"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-02-28"
+        },
+        {
+          "releaseTime": "2025-12-01"
+        },
+        {
+          "releaseTime": "2025-11-24"
+        }
+      ]
     },
-    "sparse_few_chapters": {
-      "interval": 7,
-      "lastRelease": 20522,
-      "pattern": {
-        "kind": "everyDays",
-        "days": 7,
-        "onSchedule": 20522
+    "expected": {
+      "weekly_estimate": {
+        "interval": 7,
+        "lastRelease": 20526,
+        "pattern": {
+          "kind": "everyDays",
+          "days": 7,
+          "onSchedule": 20526
+        },
+        "lateness": 0,
+        "backsOff": true,
+        "pastBreaks": []
       },
-      "lateness": 0,
-      "backsOff": true,
-      "pastBreaks": []
-    },
-    "hiatus_gap": {
-      "interval": 7,
-      "lastRelease": 20526,
-      "pattern": {
-        "kind": "everyDays",
-        "days": 7,
-        "onSchedule": 20526
+      "sparse_few_chapters": {
+        "interval": 7,
+        "lastRelease": 20522,
+        "pattern": {
+          "kind": "everyDays",
+          "days": 7,
+          "onSchedule": 20522
+        },
+        "lateness": 0,
+        "backsOff": true,
+        "pastBreaks": []
       },
-      "lateness": 0,
-      "backsOff": true,
-      "pastBreaks": [89]
+      "hiatus_gap": {
+        "interval": 7,
+        "lastRelease": 20526,
+        "pattern": {
+          "kind": "everyDays",
+          "days": 7,
+          "onSchedule": 20526
+        },
+        "lateness": 0,
+        "backsOff": true,
+        "pastBreaks": [89]
+      }
     }
   },
   "BG-54": {
-    "weekdays": {
-      "kind": "weekdays",
-      "days": [1, 3, 5]
+    "inputs": {
+      "weekdays": {
+        "recent": [
+          "2026-03-13",
+          "2026-03-11",
+          "2026-03-09",
+          "2026-03-06",
+          "2026-03-04",
+          "2026-03-02"
+        ],
+        "all": [
+          "2026-03-13",
+          "2026-03-11",
+          "2026-03-09",
+          "2026-03-06",
+          "2026-03-04",
+          "2026-03-02"
+        ],
+        "median": 2
+      },
+      "monthly": {
+        "recent": ["2026-03-15", "2026-02-15", "2026-01-15", "2025-12-15"],
+        "all": ["2026-03-15", "2026-02-15", "2026-01-15", "2025-12-15"],
+        "median": 30
+      },
+      "twice_monthly": {
+        "recent": ["2026-03-15", "2026-03-01", "2026-02-15", "2026-02-01"],
+        "all": ["2026-03-15", "2026-03-01", "2026-02-15", "2026-02-01"],
+        "median": 15
+      },
+      "batches": {
+        "recent": [
+          "2026-03-12",
+          "2026-03-11",
+          "2026-03-10",
+          "2026-02-26",
+          "2026-02-25",
+          "2026-02-24"
+        ],
+        "all": [
+          "2026-03-12",
+          "2026-03-11",
+          "2026-03-10",
+          "2026-02-26",
+          "2026-02-25",
+          "2026-02-24",
+          "2026-02-12",
+          "2026-02-11",
+          "2026-02-10"
+        ],
+        "median": 1
+      }
     },
-    "monthly": {
-      "kind": "daysOfMonth",
-      "days": [15]
-    },
-    "twice_monthly": {
-      "kind": "daysOfMonth",
-      "days": [1, 15]
-    },
-    "batches": {
-      "kind": "batches",
-      "every": 14,
-      "onSchedule": 20522,
-      "length": 3
+    "expected": {
+      "weekdays": {
+        "kind": "weekdays",
+        "days": [1, 3, 5]
+      },
+      "monthly": {
+        "kind": "daysOfMonth",
+        "days": [15]
+      },
+      "twice_monthly": {
+        "kind": "daysOfMonth",
+        "days": [1, 15]
+      },
+      "batches": {
+        "kind": "batches",
+        "every": 14,
+        "onSchedule": 20522,
+        "length": 3
+      }
     }
   },
   "BG-55": {
-    "silent_60_days_next_check": "2026-04-08",
-    "fixed_never_backs_off": "2026-03-18"
+    "inputs": {
+      "today": "2026-03-15",
+      "silent_60_days_chapters": [
+        {
+          "releaseTime": "2026-01-14"
+        },
+        {
+          "releaseTime": "2026-01-07"
+        },
+        {
+          "releaseTime": "2025-12-31"
+        },
+        {
+          "releaseTime": "2025-12-24"
+        }
+      ],
+      "fixed_interval_days": 7,
+      "fixed_last_release": "2026-01-14"
+    },
+    "expected": {
+      "silent_60_days_next_check": "2026-04-08",
+      "fixed_never_backs_off": "2026-03-18"
+    }
   },
   "BAK-02": {
-    "defaults": {
-      "library": true,
-      "settings": true,
-      "plugins": true,
-      "downloadedFiles": true
+    "inputs": {
+      "no_library_selection": {
+        "library": false,
+        "settings": true,
+        "plugins": false,
+        "downloadedFiles": true
+      },
+      "empty_selection": {
+        "library": false,
+        "settings": false,
+        "plugins": false,
+        "downloadedFiles": false
+      }
     },
-    "no_library_clears_downloads": {
-      "library": false,
-      "settings": true,
-      "plugins": false,
-      "downloadedFiles": false
-    },
-    "has_any_false": false,
-    "all_selected_true": true
+    "expected": {
+      "defaults": {
+        "library": true,
+        "settings": true,
+        "plugins": true,
+        "downloadedFiles": true
+      },
+      "no_library_clears_downloads": {
+        "library": false,
+        "settings": true,
+        "plugins": false,
+        "downloadedFiles": false
+      },
+      "has_any_false": false,
+      "all_selected_true": true
+    }
   },
   "RDS-38": {
-    "css": "body {\n  color: red;\n  margin: 0;\n}",
-    "js": "const x = 1 + 2;\nconsole.log('hi');"
+    "inputs": {
+      "css": "body{color:red;margin:0}",
+      "js": "const x=1+2;console.log(\"hi\")"
+    },
+    "expected": {
+      "css": "body {\n  color: red;\n  margin: 0;\n}",
+      "js": "const x = 1 + 2;\nconsole.log('hi');"
+    }
   },
   "RDS-42": {
-    "css": "p { color: red; }",
-    "js": "\n        try {\n          window.test = 1;\n        } catch (error) {\n          alert(`Error executing \"active-js\":\n` + error);\n        }\n        "
+    "inputs": {
+      "css_snippets": [
+        {
+          "name": "a",
+          "code": "p { color: red; }",
+          "lang": "css",
+          "active": true
+        },
+        {
+          "name": "b",
+          "code": "p { color: blue; }",
+          "lang": "css",
+          "active": false
+        }
+      ],
+      "js_snippets": [
+        {
+          "name": "active-js",
+          "code": "window.test = 1;",
+          "lang": "js",
+          "active": true
+        },
+        {
+          "name": "off-js",
+          "code": "window.off = 2;",
+          "lang": "js",
+          "active": false
+        }
+      ]
+    },
+    "expected": {
+      "css": "p { color: red; }",
+      "js": "\n        try {\n          window.test = 1;\n        } catch (error) {\n          alert(`Error executing \"active-js\":\n` + error);\n        }\n        "
+    }
+  },
+  "RDS-43": {
+    "inputs": {
+      "value": {
+        "title": "End </script><script>alert(1)</script>",
+        "body": "<p>Hello</p>"
+      }
+    },
+    "expected": {
+      "serialized": "{\"title\":\"End \\u003c/script>\\u003cscript>alert(1)\\u003c/script>\",\"body\":\"\\u003cp>Hello\\u003c/p>\"}"
+    }
   },
   "RDS-48": {
-    "modified": "<p>Hello # ؟ ।</p>",
-    "invalid_regex_flags_safe": "keep me"
+    "inputs": {
+      "modified": {
+        "html": "<p>Hello foo 123 ؟ ।</p>",
+        "literals": ["foo "],
+        "regexes": {
+          "/\\d+/g": "#"
+        }
+      },
+      "invalid_regex_flags_safe": {
+        "html": "keep me",
+        "literals": [],
+        "regexes": {
+          "/keep/z": "gone"
+        }
+      }
+    },
+    "expected": {
+      "modified": "<p>Hello # ؟ ।</p>",
+      "invalid_regex_flags_safe": "keep me"
+    }
   },
   "TTS-15": {
-    "en_queue": [
-      "The Synthetic 5000-Chapter Chronicle — Chapter 1",
-      "Chapter 1",
-      "Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.",
-      "Synthetic emphasis and bold text with a placeholder link."
-    ],
-    "ar_queue": [
-      "حكاية الفانوس البعيد؟ — الفصل 1",
-      "الفصل 1",
-      "هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟ وهل يحافظ المحرك على الاتجاه الصحيح؟",
-      "سطر ثانٍ لاختبار المسافات بين الأسطر والأقواس 123."
-    ]
+    "inputs": {
+      "en_html_file": "fixture_pages/chapter_en.html",
+      "ar_html_file": "fixture_pages/chapter_ar.html"
+    },
+    "expected": {
+      "en_queue": [
+        "The Synthetic 5000-Chapter Chronicle — Chapter 1",
+        "Chapter 1",
+        "Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.",
+        "Synthetic emphasis and bold text with a placeholder link."
+      ],
+      "ar_queue": [
+        "حكاية الفانوس البعيد؟ — الفصل 1",
+        "الفصل 1",
+        "هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟ وهل يحافظ المحرك على الاتجاه الصحيح؟",
+        "سطر ثانٍ لاختبار المسافات بين الأسطر والأقواس 123."
+      ]
+    }
   },
   "TTS-16": {
-    "Hello...   world!!": "Hello… world! !",
-    "“Quoted line” [note] (paren) *italic*": "Quoted line” note paren italic",
-    "---": "",
-    "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟": "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟",
-    "Hindi sentence with danda। Next sentence.": "Hindi sentence with danda। Next sentence.",
-    "🎉 Emoji line 🚀": "Emoji line"
+    "inputs": {
+      "texts": [
+        "Hello...   world!!",
+        "“Quoted line” [note] (paren) *italic*",
+        "---",
+        "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟",
+        "Hindi sentence with danda। Next sentence.",
+        "🎉 Emoji line 🚀"
+      ]
+    },
+    "expected": {
+      "Hello...   world!!": "Hello… world! !",
+      "“Quoted line” [note] (paren) *italic*": "Quoted line” note paren italic",
+      "---": "",
+      "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟": "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟",
+      "Hindi sentence with danda। Next sentence.": "Hindi sentence with danda। Next sentence.",
+      "🎉 Emoji line 🚀": "Emoji line"
+    }
   },
   "RDR-02": {
-    "sanitized_en": "\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\" /><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n",
-    "stripped_script": "<p>Safe?</p><a>bad</a>",
-    "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
+    "inputs": {
+      "pluginId": "synthetic-fixture",
+      "novelName": "Chronicle",
+      "chapterName": "Ch 1",
+      "en_html_file": "fixture_pages/chapter_en.html",
+      "stripped_script_html": "<p onclick=\"evil()\">Safe?</p><script>alert(1)</script><a href=\"javascript:alert(2)\">bad</a>",
+      "empty_html": ""
+    },
+    "expected": {
+      "sanitized_en": "\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\" /><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n",
+      "stripped_script": "<p>Safe?</p><a>bad</a>",
+      "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
+    }
   },
   "LOC-07": {
-    "formatted_fixed_date": {
-      "default": "3/15/26",
-      "MM/DD/YY": "03/15/26",
-      "DD/MM/YY": "15/03/26",
-      "YYYY-MM-DD": "2026-03-15",
-      "DD MMM YYYY": "15 Mar 2026",
-      "MMM DD, YYYY": "Mar 15, 2026"
+    "inputs": {
+      "date_iso": "2026-03-15T12:00:00.000Z",
+      "now_iso": "2026-03-15T12:00:00.000Z",
+      "relative": false,
+      "invalid_date": "not-a-date",
+      "invalid_format": "YYYY-MM-DD"
     },
-    "invalid_date_passthrough": "not-a-date"
+    "expected": {
+      "formatted_fixed_date": {
+        "default": "3/15/26",
+        "MM/DD/YY": "03/15/26",
+        "DD/MM/YY": "15/03/26",
+        "YYYY-MM-DD": "2026-03-15",
+        "DD MMM YYYY": "15 Mar 2026",
+        "MMM DD, YYYY": "Mar 15, 2026"
+      },
+      "invalid_date_passthrough": "not-a-date"
+    }
   },
   "LOC-09": {
-    "mapping": {
-      "id": "Bahasa Indonesia",
-      "en": "English",
-      "es": "Español",
-      "fr": "Français",
-      "pl": "Polski",
-      "pt": "Português",
-      "vi": "Tiếng Việt",
-      "tr": "Türkçe",
-      "ru": "Русский",
-      "uk": "Українська",
-      "ab": "‎العربية",
-      "th": "ไทย",
-      "zh": "中文, 汉语, 漢語",
-      "ja": "日本語",
-      "ko": "조선말, 한국어",
-      "multi": "Multi"
+    "inputs": {
+      "sample_names": ["Multi", "English"]
     },
-    "multi_display": "Multi",
-    "en_display": "English"
+    "expected": {
+      "mapping": {
+        "id": "Bahasa Indonesia",
+        "en": "English",
+        "es": "Español",
+        "fr": "Français",
+        "pl": "Polski",
+        "pt": "Português",
+        "vi": "Tiếng Việt",
+        "tr": "Türkçe",
+        "ru": "Русский",
+        "uk": "Українська",
+        "ab": "‎العربية",
+        "th": "ไทย",
+        "zh": "中文, 汉语, 漢語",
+        "ja": "日本語",
+        "ko": "조선말, 한국어",
+        "multi": "Multi"
+      },
+      "multi_display": "Multi",
+      "en_display": "English"
+    }
   },
   "SET-13": {
-    "formats": [
-      "default",
-      "MM/DD/YY",
-      "DD/MM/YY",
-      "YYYY-MM-DD",
-      "DD MMM YYYY",
-      "MMM DD, YYYY"
-    ],
-    "formatted_fixed_date": {
-      "default": "3/15/26",
-      "MM/DD/YY": "03/15/26",
-      "DD/MM/YY": "15/03/26",
-      "YYYY-MM-DD": "2026-03-15",
-      "DD MMM YYYY": "15 Mar 2026",
-      "MMM DD, YYYY": "Mar 15, 2026"
+    "inputs": {
+      "date_iso": "2026-03-15T12:00:00.000Z",
+      "now_iso": "2026-03-15T12:00:00.000Z",
+      "relative": false
+    },
+    "expected": {
+      "formats": [
+        "default",
+        "MM/DD/YY",
+        "DD/MM/YY",
+        "YYYY-MM-DD",
+        "DD MMM YYYY",
+        "MMM DD, YYYY"
+      ],
+      "formatted_fixed_date": {
+        "default": "3/15/26",
+        "MM/DD/YY": "03/15/26",
+        "DD/MM/YY": "15/03/26",
+        "YYYY-MM-DD": "2026-03-15",
+        "DD MMM YYYY": "15 Mar 2026",
+        "MMM DD, YYYY": "Mar 15, 2026"
+      }
     }
   }
 }
