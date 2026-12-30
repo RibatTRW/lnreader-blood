@@ -8,8 +8,14 @@ const HOUR: i64 = 3_600_000
 const DAY: i64 = 86_400_000
 /// JavaScript's furthest date on either side of 1970.
 const FURTHEST: i64 = 8_640_000_000_000_000
-/// The furthest time a `Timestamp` holds, in milliseconds, rounded down: the year 2262.
-const FURTHEST_STAMP: i64 = 9_223_372_036_000
+/// The last time Hermes asks the system about as it is: 2038 begins 18 days earlier.
+const LAST_ASKED: i64 = 2_147_483_647_000
+
+/// The phone's time zone as Hermes sees it. Everything is in seconds.
+pub shareable extern service Zone {
+    fn standard() -> i64 = "words_standard_offset"
+    fn summer(at: i64) -> i64 = "words_summer_offset"
+}
 
 struct Moment {
     ms: i64
@@ -27,28 +33,27 @@ struct Moment {
     offset: i64
 }
 
-fn new_year(year: i32) -> i64 { std.time.days_from_civil(std.time.Date { year, month: 1, day: 1 }) }
-
-/// A time too far off for the system, moved to a present year with the same calendar. Any 28 years hold all 14.
-fn nearer(ms: i64) -> i64 {
-    let year = std.time.civil_from_days(ms.div_floor(DAY)).year
-    let first = new_year(year)
-    for other in 2012..2040i32 {
-        let moved = first - new_year(other)
-        if moved % 7 == 0 && std.time.is_leap(other) == std.time.is_leap(year) { return ms - moved * DAY }
-    }
-    ms
+/// For summer time Hermes swaps a year outside 1970 to 2037 for one inside with the same calendar.
+/// It counts a leap year from 2 January, except on 1 January itself, so a leap year gets the stand-in
+/// that starts a weekday later.
+fn asked(ms: i64) -> i64 {
+    let seconds = ms / SECOND
+    if ms >= 0 && ms <= LAST_ASKED { return seconds }
+    let day = seconds.div_floor(DAY / SECOND)
+    let year = std.time.civil_from_days(day).year
+    if year >= 1970 && year <= 2037 { return seconds }
+    let leap = std.time.is_leap(year)
+    let start = std.time.days_from_civil(std.time.Date { year, month: 1, day: 1 })
+    let first = if leap && day != start { start + 1 } else { start }
+    let weekday = first + 4 - (first + 4).div_floor(7) * 7
+    let same = 2006 + ((if leap { 6 } else { 0 }) + weekday * 12 % 28) % 28
+    seconds + (std.time.days_from_civil(std.time.Date { year: same.to_i32(), month: 1, day: 1 }) - first) * (DAY / SECOND)
 }
 
 /// Milliseconds between the phone's clock and UTC at a time.
-fn zone(ms: i64) -> i64 needs { std.sys.Clock } {
-    let near = if ms.abs() <= FURTHEST_STAMP { ms } else { nearer(ms) }
-    // A phone whose zone cannot be read shows UTC, as Android itself does.
-    let seconds = std.sys.Clock.zone_offset(std.time.Timestamp { ns: near * 1_000_000 }) catch { std.sys.IoError { .. } => 0 }
-    seconds * SECOND
-}
+fn zone(ms: i64) -> i64 needs { Zone } { (Zone.standard() + Zone.summer(asked(ms))) * SECOND }
 
-fn at(ms: i64) -> Moment needs { std.sys.Clock } {
+fn at(ms: i64) -> Moment needs { Zone } {
     let shift = zone(ms)
     let local = ms + shift
     let days = local.div_floor(DAY)
@@ -78,19 +83,15 @@ fn joined(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, 
 fn valid(ms: i64) -> Option<i64> { if ms < -FURTHEST || ms > FURTHEST { .None } else { .Some(ms) } }
 
 /// The time at which the phone's clock shows `local`. A time the clock skips counts from before the skip,
-/// and of one it shows twice the first is meant.
-fn from_local(local: i64) -> i64 needs { std.sys.Clock } {
-    let before = zone(local - DAY)
-    let after = zone(local + DAY)
-    if before == after { return local - before }
-    if zone(local - before) == before { return local - before }
-    if zone(local - after) == after { return local - after }
-    local - before
+/// and of one it shows twice the first is meant, because Hermes looks for summer time an hour early.
+fn from_local(local: i64) -> i64 needs { Zone } {
+    let near = local - Zone.standard() * SECOND
+    near - Zone.summer(asked(near - HOUR)) * SECOND
 }
 
 fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
 
-/// Reads a text from its start. `at` always stands on a character, since only ASCII is stepped over.
+/// Reads a text from its start. Every step covers a whole character, so `at` never lands inside one.
 struct Reader { text: str, at: u64 = 0 }
 
 fn Reader.peek(r: Reader) -> u8 { if r.at < r.text.len() { r.text.byte(r.at) } else { 0 } }
@@ -130,7 +131,7 @@ fn Reader.skip_spaces(mut r: Reader) -> bool {
 }
 
 /// A date as a source wrote it, or `.None` when LNReader cannot read it either.
-pub fn parse_time(text: str) -> Option<i64> needs { std.sys.Clock } {
+pub fn parse_time(text: str) -> Option<i64> needs { Zone } {
     if !text.ends_with("Z") && !text.ends_with("z") {
         if plain(text) is .Some(local) { return valid(from_local(local?)) }
     }
@@ -166,7 +167,7 @@ fn plain(text: str) -> Option<Option<i64>> {
     ))
 }
 
-fn iso(text: str) -> Option<i64> needs { std.sys.Clock } {
+fn iso(text: str) -> Option<i64> needs { Zone } {
     let r = Reader { text: text.clone() }
     let minus = !r.take('+') && r.take('-')
     let year = r.number()? * if minus { -1 } else { 1 }
@@ -241,7 +242,7 @@ fn Reader.month(mut r: Reader) -> Option<i64> {
 }
 
 /// Hermes's other shape: `Mon Jul 15 2019 14:33:22 GMT-0700 (PDT)` or `Mon, 15 Jul 2019 14:33:22 GMT`.
-fn spelled(text: str) -> Option<i64> needs { std.sys.Clock } {
+fn spelled(text: str) -> Option<i64> needs { Zone } {
     let known = false
     for name in WEEKDAYS { if text.starts_with(name) { known = true } }
     if !known { return .None }

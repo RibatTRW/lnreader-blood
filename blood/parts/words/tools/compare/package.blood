@@ -1,5 +1,9 @@
 Package {
     name: "words"
     entry: "words.main"
-    caps: [.Clock, .Stdio]
+    caps: [.Stdio]
+    ffi: Ffi {
+        symbols: ["words_*"]
+        common: Link { c_sources: ["c/zone.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"] }
+    }
 }

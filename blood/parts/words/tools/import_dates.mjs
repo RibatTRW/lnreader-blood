@@ -44,8 +44,9 @@ const monthRule = name => {
   );
   const pattern = file.match(/MONTHS_IN_FORMAT = (.*);/)?.[1];
   if (!pattern) return '.Never';
-  if (!RULES[pattern])
+  if (!RULES[pattern]) {
     throw new Error(`${name} has a new rule for month names: ${pattern}`);
+  }
   return RULES[pattern];
 };
 
@@ -71,8 +72,9 @@ const meridiems = locale => {
   const runs = [];
   for (const at of upTo(24 * 60)) {
     const word = locale.meridiem(Math.floor(at / 60), at % 60, false);
-    if (word !== locale.meridiem(Math.floor(at / 60), at % 60, true))
+    if (word !== locale.meridiem(Math.floor(at / 60), at % 60, true)) {
       throw new Error('two cases');
+    }
     if (runs.at(-1)?.[1] !== word) runs.push([at, word]);
   }
   return runs;
@@ -108,8 +110,9 @@ const relative = (locale, [unit, most], future) => {
           );
     const form =
       typeof wrap === 'function' ? wrap(said) : wrap.replace('%s', said);
-    if (form.includes('|'))
+    if (form.includes('|')) {
       throw new Error(`${form} holds the mark between forms`);
+    }
     if (!forms.includes(form)) forms.push(form);
     return forms.indexOf(form);
   });
@@ -127,8 +130,9 @@ for (const name of names) {
   const locale = dayjs.Ls[name];
   const at = (day, format) => day.locale(name).format(format);
   const runs = meridiems(locale);
-  if (runs.length > 7)
+  if (runs.length > 7) {
     throw new Error(`${name} splits the day in ${runs.length}`);
+  }
   const padded = [...runs, ...Array(7).fill([24 * 60, ''])].slice(0, 7);
   out.push(
     '    DateWords {',

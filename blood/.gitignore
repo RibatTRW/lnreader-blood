@@ -6,3 +6,5 @@
 /parts/words/strings.blood
 # The repository ignores *.lock; this one pins every Blood package.
 !/package.lock
+# compare_phone.py imports the importer beside it.
+__pycache__/

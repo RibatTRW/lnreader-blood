@@ -76,7 +76,7 @@ HERMES=<program> node parts/words/tools/compare.mjs
 python3 parts/words/tools/compare_phone.py <adb serial> <LNReader APK>   # the short dates, which Android writes
 ```
 
-The first also runs for every pull request. One difference is kept on purpose. LNReader's engine uses a time zone's present rules for past years, so some of its older times are off, usually by an hour. The port uses the rules of that year.
+The first also runs for every pull request. It asks in nine time zones, because LNReader's engine uses a zone's present offset for past years too, and the port has to be off by the same hour.
 
 ## Read next
 

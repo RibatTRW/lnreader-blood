@@ -61,8 +61,9 @@ def quoted(text):
     if text is None:
         return ".None"
     out = json.dumps(text, ensure_ascii=False).replace("$", "$$")
-    # Only \n, \t, \r, \\ and \" mean the same in Blood; JSON writes other control characters as \uXXXX.
-    out = re.sub(r"\\u([0-9a-f]{4})", lambda m: "\\u{%s}" % m[1], out.replace("\\b", "\\u0008").replace("\\f", "\\u000c"))
+    # Blood shares JSON's \\ \" \n \r \t only. Whole escapes are matched, so a written backslash stays one.
+    names = {"b": "0008", "f": "000c"}
+    out = re.sub(r"\\(?:u([0-9a-f]{4})|(.))", lambda m: "\\u{%s}" % (m[1] or names[m[2]]) if m[1] or m[2] in names else m[0], out)
     return f".Some({out})"
 
 

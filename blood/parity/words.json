@@ -29,7 +29,7 @@
     "proof": "same-input",
     "check": "Request a missing key in each locale.",
     "status": "passed",
-    "evidence": "The same run counts every key a locale file lacks, which both answer in English. With the port's English fallback taken out, 10,600 texts differ."
+    "evidence": "The same run counts every key a locale file lacks, which both answer in English. With the port's English fallback taken out, 14,787 answers differ."
   },
   {
     "id": "LOC-04",
@@ -61,7 +61,7 @@
     "proof": "same-input",
     "check": "Format fixed dates relative to a fixed now in each locale.",
     "status": "passed",
-    "evidence": "The same run writes fixed times around a fixed now in every locale: 182,304 answers such as `3 hours ago` in UTC and 648 in each of five other time zones, and days such as `Yesterday` among the 13,608 dates of each zone. 0 differ."
+    "evidence": "The same run writes fixed times around a fixed now in every locale: 182,304 answers such as `3 hours ago` in UTC and 648 in each of eight other time zones, and days such as `Yesterday` among the 13,608 dates of each zone. 0 differ."
   },
   {
     "id": "LOC-07",
@@ -72,7 +72,7 @@
     "proof": "same-input",
     "check": "Format dates with all six formats and compare.",
     "status": "passed",
-    "evidence": "The same run formats dates in all six formats, in every locale and six time zones, 0 differ. The default format is written by Android: `compare_phone.py` compares it with LNReader's own class on an emulator, 54 languages, 0 differ. Kept on purpose: LNReader's engine uses a zone's present rules for past years, so some of its older times are off; the port uses that year's rules."
+    "evidence": "The same run formats dates in all six formats, in every locale and nine time zones, and reads written dates from 1890 to 2100, 0 differ. LNReader's own code answers inside its engine Hermes, so times in zones that changed their offset, such as Istanbul's and Almaty's, are compared as a phone shows them. The default format is written by Android: `compare_phone.py` compares it with LNReader's own class on an emulator, 54 languages, 0 differ."
   },
   {
     "id": "LOC-08",

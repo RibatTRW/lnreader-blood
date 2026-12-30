@@ -16,8 +16,8 @@ pub struct Words {
 /// `saved` is the setting `APP_LOCALE`, empty when the person never chose. `device` is the phone's first language.
 pub fn Words.open(saved: str, device: str) -> Words {
     let tag = if saved.len() > 0 { saved.clone() } else if device.len() > 0 { device.clone() } else { ENGLISH }
-    // Case counts, and only two and three part tags are shortened, because i18n-js does so:
-    // a phone set to `zh-Hans-CN` or `nb-NO` reads English.
+    // i18n-js tries the tag, a three part tag's first two parts, and the first part, and case counts.
+    // A phone set to `zh-Hans-CN` or `nb-NO` reads English, because no file is named `zh-Hans`, `zh` or `nb`.
     let parts = tag.split("-")
     let wanted: Vec<str> = [tag.clone()]
     if parts.len() == 3 { wanted.push("${parts[0]}-${parts[1]}") }

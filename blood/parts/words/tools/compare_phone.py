@@ -17,6 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from import_strings import languages
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 RECEIVER = "io.github.ribattrw.lnreaderblood.CheckReceiver"
@@ -34,10 +36,7 @@ def main():
 
     checks = (ROOT / "blood/app/checks.blood").read_text()
     times = re.search(r"const SHORT_DATES: .* = \[(.*)\]", checks).group(1).replace("_", "").replace(" ", "")
-    source = (ROOT / "src/i18n/translations.ts").read_text()
-    files = re.findall(r"^import (\w+) from '\./languages/", source, re.M)
-    names = {"ptBr": "pt-BR", "zhCn": "zh-CN", "zhTw": "zh-TW"}
-    tags = [names.get(f, f) for f in files] + OTHERS
+    tags = [tag for tag, _ in languages(ROOT / "src/i18n")] + OTHERS
 
     with tempfile.TemporaryDirectory() as work:
         versions = dict(re.findall(r"^(\w+)=(\S+)", (ROOT / "blood/versions.env").read_text(), re.M))

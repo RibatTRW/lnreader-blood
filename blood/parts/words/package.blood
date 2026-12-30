@@ -5,4 +5,8 @@ Package {
         Dep { name: "bridge", allow_ffi: true },
         Dep { name: "data", caps: [.Clock, .Fs, .Random], allow_ffi: true },
     ]
+    ffi: Ffi {
+        symbols: ["words_*"]
+        common: Link { c_sources: ["c/zone.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"] }
+    }
 }

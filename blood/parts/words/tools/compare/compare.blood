@@ -25,7 +25,7 @@ fn pairs(q: [str]) -> Vec<(str, str)> { [(q[i * 2].clone(), q[i * 2 + 1].clone()
 fn number(s: str) -> i64 fails { Unanswerable } { s.parse_i64() catch { _ => fail Unanswerable { why: "$s is no number" } } }
 
 /// `q` is an operation, the saved and the phone's language, and the values.
-fn answer(q: [str]) -> str needs { std.sys.Clock, ShortDates } fails { Unanswerable } {
+fn answer(q: [str]) -> str needs { Zone, ShortDates } fails { Unanswerable } {
     let w = Words.open(q[1], q[2])
     match q[0] {
         "get" => w.with(text_named(q[3])?, pairs(q[4..q.len()]))
@@ -47,10 +47,10 @@ fn answer(q: [str]) -> str needs { std.sys.Clock, ShortDates } fails { Unanswera
 }
 
 /// Each line in is one question, a JSON list of texts; each line out is its answer in JSON.
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Clock } fails { Unanswerable, std.sys.IoError, std.Malformed, std.json.Bad } {
+pub fn main() -> u8 needs { std.sys.Stdio } fails { Unanswerable, std.sys.IoError, std.Malformed, std.json.Bad } {
     let asked = std.sys.Stdio.read_all_bytes(1 << 30)?
     let answers = std.text.Builder.new()
-    provide { NoAndroid } {
+    provide { NoAndroid, Zone } {
         for line in asked.to_str()?.split("\n") {
             answers.push_line(std.json.encode(answer(std.json.decode<Vec<str>>(line)?)?))
         }

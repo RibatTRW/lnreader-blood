@@ -111,7 +111,7 @@ pub fn load(vm: u64, _reserved: u64) -> i32 needs { Bridge, bridge.Java } {
 
 @export("blood_android_open")
 pub fn open(_snapshot: [u8]) -> u64 {
-    provide { bridge.Java, std.sys.SystemFs, std.sys.Clock.Live, words.Android } {
+    provide { bridge.Java, std.sys.SystemFs, std.sys.Clock.Live, words.Android, words.Zone } {
         let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
         let running = (bridge.ask("app.checking", "") ?? "0") == "1"
         let w = words.open(saved_language())
@@ -124,7 +124,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
     }
 }
 
-fn days(w: words.Words, now: i64) -> str needs { std.sys.Clock, words.ShortDates } {
+fn days(w: words.Words, now: i64) -> str needs { words.Zone, words.ShortDates } {
     let days: Vec<str> = [
         w.date_at(now, .Default, true, now), w.date_at(now - 86_400_000, .Default, true, now)
         w.date_at(now, .Default, false, now), w.from_now(now - 10_800_000, now), w.count(.Time_Days, 2, [])

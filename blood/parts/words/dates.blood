@@ -74,7 +74,7 @@ pub shareable service ShortDates { fn write(tag: str, ms: i64) -> str fails { No
 
 /// A date a source wrote, in the person's format, or in words when it is within a week of `now`. Text that
 /// is no date comes back as it is.
-pub fn Words.date(w: Words, text: str, format: DateFormat, relative: bool, now: i64) -> str needs { std.sys.Clock, ShortDates } {
+pub fn Words.date(w: Words, text: str, format: DateFormat, relative: bool, now: i64) -> str needs { Zone, ShortDates } {
     match parse_time(text) {
         .Some(ms) => w.date_at(ms, format, relative, now)
         .None => text.clone()
@@ -82,7 +82,7 @@ pub fn Words.date(w: Words, text: str, format: DateFormat, relative: bool, now: 
 }
 
 /// `date` for a time in milliseconds since 1970.
-pub fn Words.date_at(w: Words, ms: i64, format: DateFormat, relative: bool, now: i64) -> str needs { std.sys.Clock, ShortDates } {
+pub fn Words.date_at(w: Words, ms: i64, format: DateFormat, relative: bool, now: i64) -> str needs { Zone, ShortDates } {
     let when = at(ms)
     if relative {
         let days = days_between(day_start(when), day_start(at(now))).trunc()
@@ -94,14 +94,14 @@ pub fn Words.date_at(w: Words, ms: i64, format: DateFormat, relative: bool, now:
 }
 
 /// A format's line in the settings, with `now` as its example.
-pub fn Words.date_format_label(w: Words, format: DateFormat, now: i64) -> str needs { std.sys.Clock, ShortDates } {
+pub fn Words.date_format_label(w: Words, format: DateFormat, now: i64) -> str needs { Zone, ShortDates } {
     let sample = w.date_at(now, format, false, now)
     if format == .Default { return w.with(.AppearanceScreen_DateFormatDefault, [("date", sample)]) }
     "${DATE_FORMAT_NAMES[format.index()]} ($sample)"
 }
 
 /// `ms` in a dayjs format, such as `LT` or `MMMM YYYY`.
-pub fn Words.format(w: Words, ms: i64, format: str) -> str needs { std.sys.Clock } { w.write(at(ms), format) }
+pub fn Words.format(w: Words, ms: i64, format: str) -> str needs { Zone } { w.write(at(ms), format) }
 
 /// The day the language's week starts with; 0 is Sunday.
 pub fn Words.week_start(w: Words) -> u64 { DATE_WORDS[w.dates].week_start }
@@ -109,7 +109,7 @@ pub fn Words.week_start(w: Words) -> u64 { DATE_WORDS[w.dates].week_start }
 /// The short name of a month, from 0, as it stands alone.
 pub fn Words.month_short(w: Words, month: u64) -> str { DATE_WORDS[w.dates].months_short[month].clone() }
 
-fn day_start(m: Moment) -> Moment needs { std.sys.Clock } {
+fn day_start(m: Moment) -> Moment needs { Zone } {
     at(from_local(((m.ms + zone(m.ms)).div_floor(DAY)) * DAY))
 }
 
@@ -119,7 +119,7 @@ fn days_between(a: Moment, b: Moment) -> f64 {
 }
 
 /// Yesterday, today, or a weekday.
-fn Words.calendar(w: Words, when: Moment, now: Moment) -> str needs { std.sys.Clock } {
+fn Words.calendar(w: Words, when: Moment, now: Moment) -> str needs { Zone } {
     let days = days_between(when, day_start(now))
     w.write(when, if days < -6.0 { "LL" }
         else if days < -1.0 { w.get(.Date_Calendar_LastWeek) }
@@ -287,7 +287,7 @@ fn Words.write(w: Words, m: Moment, short: str) -> str {
 }
 
 /// The same time of day `n` months on, in the month's last day when it is shorter.
-fn months_on(m: Moment, n: i64) -> i64 needs { std.sys.Clock } {
+fn months_on(m: Moment, n: i64) -> i64 needs { Zone } {
     let months = m.year * 12 + m.month + n
     let year = months.div_floor(12)
     let month = months - year * 12
@@ -297,7 +297,7 @@ fn months_on(m: Moment, n: i64) -> i64 needs { std.sys.Clock } {
 }
 
 /// Months from `b` to `a`, with the part of a month as a fraction.
-fn months_between(a: Moment, b: Moment) -> f64 needs { std.sys.Clock } {
+fn months_between(a: Moment, b: Moment) -> f64 needs { Zone } {
     if a.day < b.day { return -months_between(b, a) }
     let whole = (b.year - a.year) * 12 + b.month - a.month
     let anchor = months_on(a, whole)
@@ -310,7 +310,7 @@ fn months_between(a: Moment, b: Moment) -> f64 needs { std.sys.Clock } {
 fn rounded(x: f64) -> i64 { (x.abs() + 0.5).floor().to_i64() }
 
 /// How long before or after `now` a time is: `3 hours ago`.
-pub fn Words.from_now(w: Words, ms: i64, now: i64) -> str needs { std.sys.Clock } {
+pub fn Words.from_now(w: Words, ms: i64, now: i64) -> str needs { Zone } {
     let gap = ms - now
     let when = at(ms)
     let today = at(now)

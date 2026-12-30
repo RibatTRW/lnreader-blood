@@ -139,7 +139,7 @@ fn save_language(root: str, tag: str) -> str needs { std.sys.Fs } fails { std.sy
 }
 
 /// Some days in the short form of a language, for `parts/words/tools/compare_phone.py`.
-fn short_dates(tag: str) -> str needs { bridge.Java, std.sys.Clock } {
+fn short_dates(tag: str) -> str needs { bridge.Java, words.Zone } {
     provide { words.Android } {
         let w = words.Words.open(tag, "")
         std.text.join([w.date_at(ms, .Default, false, 0) for ms in SHORT_DATES], " | ")
@@ -150,7 +150,7 @@ fn short_dates(tag: str) -> str needs { bridge.Java, std.sys.Clock } {
 const SHORT_DATES: [i64; 6] = [1_704_412_800_000, 1_735_689_599_000, 1_735_689_600_000, 951_782_400_000, -86_400_000, 4_102_444_800_000]
 
 fn run_check(name: str, arg: str) -> str
-    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock }
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone }
     fails { bridge.Refused, data.SqlError, std.sys.IoError, std.Malformed, Wrong, Unknown } {
     let root = bridge.ask("app.files_dir", "")?
     match name {
@@ -172,7 +172,7 @@ fn run_check(name: str, arg: str) -> str
 pub struct Unknown {}
 
 /// Answers `app.name` calls from Java. Each answer is one `Check` in JSON.
-pub fn check(name: str, arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+pub fn check(name: str, arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } {
     let ok = true
     let detail = run_check(name, std.text.from_utf8_slice(arg) ?? "") catch {
         Unknown { .. } => return .None
