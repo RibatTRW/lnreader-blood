@@ -99,7 +99,12 @@ function loadTsModule(relPath, opts = {}) {
   return mod.exports;
 }
 
+const dayjsLib = require('dayjs');
+
 function loadLocaleModules(locale) {
+  // Reset the shared dayjs singleton before each locale so locales without
+  // dayjs data (af, as, or) do not inherit the previous locale's weekday names.
+  dayjsLib.locale('en');
   const cache = new Map();
   const opts = { cache, locale };
   return {
@@ -107,7 +112,13 @@ function loadLocaleModules(locale) {
     dateFormat: loadTsModule('src/utils/dateFormat.ts', opts),
     translateEnum: loadTsModule('src/utils/translateEnum.ts', opts),
     pluginsTypes: loadTsModule('src/plugins/types/index.ts', opts),
+    translations: loadTsModule('src/i18n/translations.ts', opts),
   };
+}
+
+function getAllRegisteredLocales() {
+  const mods = loadLocaleModules('en');
+  return Object.keys(mods.translations.i18n.translations).sort();
 }
 
 const genres = loadTsModule('src/screens/novel/utils/genres.ts');
@@ -122,7 +133,6 @@ const saveImage = loadTsModule('src/utils/saveImage.ts');
 const ttsQueue = loadTsModule('src/screens/reader/utils/ttsQueue.ts');
 const sanitize = loadTsModule('src/screens/reader/utils/sanitizeChapterText.ts');
 const languages = loadTsModule('src/utils/constants/languages.ts');
-const dateFormat = loadTsModule('src/utils/dateFormat.ts');
 const parseChapterNumberMod = loadTsModule('src/utils/parseChapterNumber.ts');
 const pluginSelectors = loadTsModule('src/hooks/persisted/pluginSelectors.ts');
 const migrateNovel = loadTsModule('src/services/migrate/migrateNovel.ts');
@@ -417,7 +427,7 @@ const loc07Inputs = {
   invalid_format: 'YYYY-MM-DD',
 };
 
-const i18nLocales = ['en', 'fr', 'ar', 'ja', 'zh-CN'];
+const i18nLocales = getAllRegisteredLocales();
 const bak23Inputs = {
   locale: 'en',
   cases: {
@@ -722,22 +732,25 @@ const results = {
       }),
     ),
   },
-  'LOC-07': {
-    inputs: loc07Inputs,
-    expected: {
-      formatted_fixed_date: Object.fromEntries(
-        dateFormat.DATE_FORMATS.map(fmt => [
-          fmt,
-          dateFormat.formatDate(loc07Inputs.date_iso, fmt, loc07Inputs.relative, loc07Inputs.now_iso),
-        ]),
-      ),
-      invalid_date_passthrough: dateFormat.formatDate(
-        loc07Inputs.invalid_date,
-        loc07Inputs.invalid_format,
-        loc07Inputs.relative,
-      ),
-    },
-  },
+  'LOC-07': (() => {
+    const enMods = loadLocaleModules('en');
+    return {
+      inputs: loc07Inputs,
+      expected: {
+        formatted_fixed_date: Object.fromEntries(
+          enMods.dateFormat.DATE_FORMATS.map(fmt => [
+            fmt,
+            enMods.dateFormat.formatDate(loc07Inputs.date_iso, fmt, loc07Inputs.relative, loc07Inputs.now_iso),
+          ]),
+        ),
+        invalid_date_passthrough: enMods.dateFormat.formatDate(
+          loc07Inputs.invalid_date,
+          loc07Inputs.invalid_format,
+          loc07Inputs.relative,
+        ),
+      },
+    };
+  })(),
   'LOC-08': {
     inputs: loc08Inputs,
     expected: Object.fromEntries(
@@ -762,22 +775,25 @@ const results = {
       en_display: languages.getLocaleLanguageName('English'),
     },
   },
-  'SET-13': {
-    inputs: {
-      date_iso: loc07Inputs.date_iso,
-      now_iso: loc07Inputs.now_iso,
-      relative: loc07Inputs.relative,
-    },
-    expected: {
-      formats: dateFormat.DATE_FORMATS,
-      formatted_fixed_date: Object.fromEntries(
-        dateFormat.DATE_FORMATS.map(fmt => [
-          fmt,
-          dateFormat.formatDate(loc07Inputs.date_iso, fmt, loc07Inputs.relative, loc07Inputs.now_iso),
-        ]),
-      ),
-    },
-  },
+  'SET-13': (() => {
+    const enMods = loadLocaleModules('en');
+    return {
+      inputs: {
+        date_iso: loc07Inputs.date_iso,
+        now_iso: loc07Inputs.now_iso,
+        relative: loc07Inputs.relative,
+      },
+      expected: {
+        formats: enMods.dateFormat.DATE_FORMATS,
+        formatted_fixed_date: Object.fromEntries(
+          enMods.dateFormat.DATE_FORMATS.map(fmt => [
+            fmt,
+            enMods.dateFormat.formatDate(loc07Inputs.date_iso, fmt, loc07Inputs.relative, loc07Inputs.now_iso),
+          ]),
+        ),
+      },
+    };
+  })(),
 };
 
 const outPath = process.argv[2] || path.join(__dirname, 'baseline', 'ts_rows.json');

@@ -1423,7 +1423,43 @@
   },
   "LOC-06": {
     "inputs": {
-      "locales": ["en", "fr", "ar", "ja", "zh-CN"],
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
       "now_iso": "2026-03-15T12:00:00.000Z",
       "dates": {
         "today": "2026-03-15T09:00:00.000Z",
@@ -1437,20 +1473,12 @@
       "relative": true
     },
     "expected": {
-      "en": {
+      "af": {
         "today": "Today",
         "yesterday": "Yesterday",
         "tomorrow": "Tomorrow",
         "three_days_ago": "Last Thursday",
         "three_days_ahead": "Wednesday",
-        "two_weeks_ago": "2026-03-01"
-      },
-      "fr": {
-        "today": "Aujourd'hui",
-        "yesterday": "Hier",
-        "tomorrow": "Demain",
-        "three_days_ago": "Derniers jeudi",
-        "three_days_ahead": "mercredi",
         "two_weeks_ago": "2026-03-01"
       },
       "ar": {
@@ -1461,6 +1489,126 @@
         "three_days_ahead": "الأربعاء",
         "two_weeks_ago": "2026-03-01"
       },
+      "as": {
+        "today": "আজি",
+        "yesterday": "কালিৰ",
+        "tomorrow": "কাইলৈ",
+        "three_days_ago": "শেষ Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ca": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Dijous",
+        "three_days_ahead": "Dimecres",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "cs": {
+        "today": "Dnes",
+        "yesterday": "Včera",
+        "tomorrow": "Zítra",
+        "three_days_ago": "poslední čtvrtek",
+        "three_days_ahead": "středa",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "da": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last torsdag",
+        "three_days_ahead": "onsdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "de": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Donnerstag",
+        "three_days_ahead": "Mittwoch",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "el": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Πέμπτη",
+        "three_days_ahead": "Τετάρτη",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "en": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "es": {
+        "today": "Hoy",
+        "yesterday": "Ayer",
+        "tomorrow": "Mañana",
+        "three_days_ago": "El jueves pasado",
+        "three_days_ahead": "miércoles",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "fi": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last torstai",
+        "three_days_ahead": "keskiviikko",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "fr": {
+        "today": "Aujourd'hui",
+        "yesterday": "Hier",
+        "tomorrow": "Demain",
+        "three_days_ago": "Derniers jeudi",
+        "three_days_ahead": "mercredi",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "he": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last חמישי",
+        "three_days_ahead": "רביעי",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "hi": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last गुरूवार",
+        "three_days_ahead": "बुधवार",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "hu": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last csütörtök",
+        "three_days_ahead": "szerda",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "id": {
+        "today": "Hari ini",
+        "yesterday": "Kemarin",
+        "tomorrow": "Besok",
+        "three_days_ago": "Minggu lalu Kamis",
+        "three_days_ahead": "Rabu",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "it": {
+        "today": "Oggi",
+        "yesterday": "Ieri",
+        "tomorrow": "Domani",
+        "three_days_ago": "Ultimi giovedì",
+        "three_days_ahead": "mercoledì",
+        "two_weeks_ago": "2026-03-01"
+      },
       "ja": {
         "today": "今日",
         "yesterday": "昨日",
@@ -1469,11 +1617,139 @@
         "three_days_ahead": "水曜日",
         "two_weeks_ago": "2026-03-01"
       },
+      "ko": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last 목요일",
+        "three_days_ahead": "수요일",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "nl": {
+        "today": "Today",
+        "yesterday": "Gisteren",
+        "tomorrow": "Morgen",
+        "three_days_ago": "Last donderdag",
+        "three_days_ahead": "woensdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "no": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last torsdag",
+        "three_days_ahead": "onsdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "or": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "pl": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last czwartek",
+        "three_days_ahead": "środa",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "pt": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last quinta-feira",
+        "three_days_ahead": "quarta-feira",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "pt-BR": {
+        "today": "Hoje",
+        "yesterday": "Ontem",
+        "tomorrow": "Amanhã",
+        "three_days_ago": "Último quinta-feira",
+        "three_days_ahead": "quarta-feira",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ro": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Joi",
+        "three_days_ahead": "Miercuri",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ru": {
+        "today": "Сегодня",
+        "yesterday": "Вчера",
+        "tomorrow": "Завтра",
+        "three_days_ago": "В прошлый четверг",
+        "three_days_ahead": "среда",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "sq": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last E Enjte",
+        "three_days_ahead": "E Mërkurë",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "sr": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Četvrtak",
+        "three_days_ahead": "Sreda",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "sv": {
+        "today": "Idag",
+        "yesterday": "Igår",
+        "tomorrow": "Imorgon",
+        "three_days_ago": "Senast torsdag",
+        "three_days_ahead": "onsdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "tr": {
+        "today": "Bugün",
+        "yesterday": "Dün",
+        "tomorrow": "Yarın",
+        "three_days_ago": "Geçen Perşembe",
+        "three_days_ahead": "Çarşamba",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "uk": {
+        "today": "Сьогодні",
+        "yesterday": "Вчора",
+        "tomorrow": "Завтра",
+        "three_days_ago": "У минулий четвер",
+        "three_days_ahead": "середа",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "vi": {
+        "today": "Hôm nay",
+        "yesterday": "Hôm qua",
+        "tomorrow": "Ngày mai",
+        "three_days_ago": "Gần nhất thứ năm",
+        "three_days_ahead": "thứ tư",
+        "two_weeks_ago": "2026-03-01"
+      },
       "zh-CN": {
         "today": "今天",
         "yesterday": "昨天",
         "tomorrow": "明天",
         "three_days_ago": "最近 星期四",
+        "three_days_ahead": "星期三",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "zh-TW": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "tomorrow": "明日",
+        "three_days_ago": "上次 星期四",
         "three_days_ahead": "星期三",
         "two_weeks_ago": "2026-03-01"
       }
@@ -1493,15 +1769,51 @@
         "MM/DD/YY": "03/15/26",
         "DD/MM/YY": "15/03/26",
         "YYYY-MM-DD": "2026-03-15",
-        "DD MMM YYYY": "15 3月 2026",
-        "MMM DD, YYYY": "3月 15, 2026"
+        "DD MMM YYYY": "15 Mar 2026",
+        "MMM DD, YYYY": "Mar 15, 2026"
       },
       "invalid_date_passthrough": "not-a-date"
     }
   },
   "LOC-08": {
     "inputs": {
-      "locales": ["en", "fr", "ar", "ja", "zh-CN"],
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
       "statuses": [
         "Unknown",
         "Ongoing",
@@ -1515,7 +1827,117 @@
       ]
     },
     "expected": {
+      "af": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ar": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "as": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ca": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "cs": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "da": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "de": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "el": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
       "en": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "es": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "fi": {
         "Unknown": "Unknown",
         "Ongoing": "Ongoing",
         "Completed": "Completed",
@@ -1537,7 +1959,51 @@
         "STUB": "STUB",
         "Inactive": "Inactive"
       },
-      "ar": {
+      "he": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "hi": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "hu": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "id": {
+        "Unknown": "Tidak diketahui",
+        "Ongoing": "Berjalan",
+        "Completed": "Selesai",
+        "Licensed": "Berlisensi",
+        "Publishing Finished": "Selesai Terbit",
+        "Cancelled": "Dibatalkan",
+        "On Hiatus": "Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Tidak aktif"
+      },
+      "it": {
         "Unknown": "Unknown",
         "Ongoing": "Ongoing",
         "Completed": "Completed",
@@ -1559,6 +2025,171 @@
         "STUB": "一部のみ公開",
         "Inactive": "停止中"
       },
+      "ko": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "nl": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "no": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "or": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "pl": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "pt": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "pt-BR": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ro": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ru": {
+        "Unknown": "Неизвестно",
+        "Ongoing": "Выпускается",
+        "Completed": "Завершено",
+        "Licensed": "Лицензировано",
+        "Publishing Finished": "Публикация завершена",
+        "Cancelled": "Отменено",
+        "On Hiatus": "Приостановлено",
+        "STUB": "STUB",
+        "Inactive": "Неактивна"
+      },
+      "sq": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "sr": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "sv": {
+        "Unknown": "Okänd",
+        "Ongoing": "Pågående",
+        "Completed": "Slutförd",
+        "Licensed": "Licensierad",
+        "Publishing Finished": "Publicering slutförd",
+        "Cancelled": "Avbruten",
+        "On Hiatus": "På uppehåll",
+        "STUB": "STUB",
+        "Inactive": "Inaktiv"
+      },
+      "tr": {
+        "Unknown": "Bilinmiyor",
+        "Ongoing": "Devam ediyor",
+        "Completed": "Tamamlandı",
+        "Licensed": "Lisanslı",
+        "Publishing Finished": "Yayınlama Bitti",
+        "Cancelled": "İptal edildi",
+        "On Hiatus": "Ara verdi",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "uk": {
+        "Unknown": "Невідомо",
+        "Ongoing": "Триває",
+        "Completed": "Завершено",
+        "Licensed": "Ліцензовано",
+        "Publishing Finished": "Публікацію завершено",
+        "Cancelled": "Скасовано",
+        "On Hiatus": "На паузі",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "vi": {
+        "Unknown": "Không rõ",
+        "Ongoing": "Đang tiến hành",
+        "Completed": "Đã hoàn thành",
+        "Licensed": "Đã có bản quyền",
+        "Publishing Finished": "Đã xuất bản xong",
+        "Cancelled": "Đã dừng",
+        "On Hiatus": "Tạm dừng",
+        "STUB": "STUB",
+        "Inactive": "Không hoạt động"
+      },
       "zh-CN": {
         "Unknown": "未知",
         "Ongoing": "连载",
@@ -1567,6 +2198,17 @@
         "Publishing Finished": "出版完成",
         "Cancelled": "取消",
         "On Hiatus": "停更",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "zh-TW": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
         "STUB": "STUB",
         "Inactive": "Inactive"
       }
@@ -1619,8 +2261,8 @@
         "MM/DD/YY": "03/15/26",
         "DD/MM/YY": "15/03/26",
         "YYYY-MM-DD": "2026-03-15",
-        "DD MMM YYYY": "15 3月 2026",
-        "MMM DD, YYYY": "3月 15, 2026"
+        "DD MMM YYYY": "15 Mar 2026",
+        "MMM DD, YYYY": "Mar 15, 2026"
       }
     }
   }
