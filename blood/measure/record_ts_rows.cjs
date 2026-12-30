@@ -37,9 +37,6 @@ function loadTsModule(relPath, opts = {}) {
     if (id === 'expo-localization') {
       return { getLocales: () => [{ languageTag: opts.locale || 'en' }] };
     }
-    if (id === '@plugins/pluginManager' || id.endsWith('/plugins/pluginManager')) {
-      return { INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS' };
-    }
     if (
       id === '@database/queries/NovelQueries' ||
       id.endsWith('/database/queries/NovelQueries')
@@ -81,7 +78,7 @@ function loadTsModule(relPath, opts = {}) {
     if (id === '@utils/constants/languages' || id.endsWith('/constants/languages')) {
       return loadTsModule('src/utils/constants/languages.ts', opts);
     }
-    if (id === '@plugins/types' || id.endsWith('/plugins/types')) {
+    if (id === '@plugins/types' || id.endsWith('/plugins/types') || (id === '../types' && fullPath.includes('/plugins/'))) {
       return loadTsModule('src/plugins/types/index.ts', opts);
     }
     if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
@@ -89,6 +86,69 @@ function loadTsModule(relPath, opts = {}) {
     }
     if (id === '@utils/parseChapterNumber' || id.endsWith('/utils/parseChapterNumber')) {
       return loadTsModule('src/utils/parseChapterNumber.ts', opts);
+    }
+    if (id === '@plugins/helpers/isAbsoluteUrl' || id.endsWith('/plugins/helpers/isAbsoluteUrl')) {
+      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
+    }
+    if (id === '@plugins/helpers/pluginError' || id.endsWith('/plugins/helpers/pluginError') || id === './pluginError') {
+      return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
+    }
+    if (id === '@screens/GenreStatsScreen/taxonomy' || id.endsWith('/GenreStatsScreen/taxonomy') || id === './taxonomy') {
+      return loadTsModule('src/screens/GenreStatsScreen/taxonomy.ts', opts);
+    }
+    if (id === '@utils/Storages' || id.endsWith('/utils/Storages')) {
+      return { PLUGIN_STORAGE: 'file:///plugins' };
+    }
+    if (id === '@hooks/persisted/useSettings' || id.endsWith('/persisted/useSettings')) {
+      return {
+        APP_LOCK_ON_LAUNCH_ONLY: -1,
+        getSiteCheckPromptEnabled: () =>
+          opts.siteCheckPromptEnabled !== undefined ? opts.siteCheckPromptEnabled : true,
+      };
+    }
+    if (id === '@hooks/persisted' || id.endsWith('/hooks/persisted')) {
+      return { useTheme: () => ({}) };
+    }
+    if (id === '@utils/deviceAuth' || id.endsWith('/utils/deviceAuth')) {
+      return {};
+    }
+    if (id === '@components' || id.endsWith('/src/components') || id === './..' || id === '..') {
+      return {};
+    }
+    if (id === 'react-native') {
+      return {
+        AppState: { currentState: opts.appState || 'active', addEventListener: () => ({ remove: () => {} }) },
+        Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove: () => {} }) },
+        BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+        Image: {},
+        Modal: {},
+        StyleSheet: { create: s => s },
+        Text: {},
+        View: {},
+      };
+    }
+    if (id === 'react-native-mmkv' && opts.mmkvStore) {
+      return {
+        createMMKV: () => opts.mmkvStore,
+        useMMKVObject: () => [undefined, () => {}],
+        useMMKVBoolean: () => [undefined, () => {}],
+        useMMKVNumber: () => [undefined, () => {}],
+        useMMKVString: () => [undefined, () => {}],
+      };
+    }
+    if (id === '@modules/nitro-chapter-list' || id.endsWith('/nitro-chapter-list')) {
+      return {};
+    }
+    if (id === '@modules/nitro-epub' || id.endsWith('/nitro-epub')) {
+      return { epub: {} };
+    }
+    if (id === '@plugins/pluginManager' || id.endsWith('/plugins/pluginManager')) {
+      return {
+        INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS',
+        LOCAL_PLUGIN_ID: 'local',
+        getPlugin: pluginId => (opts.pluginsMap ? opts.pluginsMap[pluginId] : undefined),
+        reloadInstalledPlugins: async () => [],
+      };
     }
     // Pure helpers inside modules that also import native/Expo/DB packages not run here:
     if (
@@ -109,6 +169,22 @@ function loadTsModule(relPath, opts = {}) {
       id.endsWith('/plugin/fetch')
     ) {
       return {};
+    }
+    if (id === '@theme/dynamic' || id.endsWith('/theme/dynamic') || id === './dynamic') {
+      return {
+        DYNAMIC_THEME_ID: -1,
+        isDynamicThemeAvailable: false,
+        getSystemDynamicTheme: () => ({}),
+        toDynamicThemeColors: () => ({}),
+      };
+    }
+    if (id.startsWith('./') && fullPath.includes('/src/theme/')) {
+      const rel = path.relative(REPO_ROOT, path.resolve(path.dirname(fullPath), id));
+      for (const candidate of [rel + '.ts', rel + '/index.ts']) {
+        if (fs.existsSync(path.join(REPO_ROOT, candidate))) {
+          return loadTsModule(candidate, opts);
+        }
+      }
     }
     return require(id);
   };
@@ -987,6 +1063,613 @@ const results = {
 };
 
 const outPath = process.argv[2] || path.join(__dirname, 'baseline', 'ts_rows.json');
-fs.mkdirSync(path.dirname(outPath), { recursive: true });
-fs.writeFileSync(outPath, JSON.stringify(results, null, 2) + '\n', 'utf8');
-console.log(`Recorded ${Object.keys(results).length} LNReader TS rows to ${outPath}`);
+
+function loadModuleWithExport(relPath, exportNames, opts = {}) {
+  const fullPath = path.join(REPO_ROOT, relPath);
+  const src =
+    fs.readFileSync(fullPath, 'utf8') +
+    '\n' +
+    exportNames.map(n => `export const __lnb_${n} = ${n};`).join('\n');
+  const { code } = babel.transformSync(src, {
+    filename: fullPath,
+    presets: [
+      ['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }],
+      '@babel/preset-typescript',
+    ],
+  });
+  const mod = { exports: {} };
+  const customRequire = id => {
+    if (id === 'react-native-device-info' && opts.deviceInfo) {
+      return opts.deviceInfo;
+    }
+    if (id === 'react-native') {
+      return {
+        AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+        Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove: () => {} }) },
+      };
+    }
+    if (id === 'react-native-mmkv') {
+      return {
+        createMMKV: () => ({}),
+        useMMKVBoolean: () => [undefined, () => {}],
+        useMMKVNumber: () => [undefined, () => {}],
+        useMMKVString: () => [undefined, () => {}],
+      };
+    }
+    if (id === 'react-native-paper') {
+      return { overlay: (_e, c) => c };
+    }
+    if (id === '@pchmn/expo-material3-theme') {
+      return { createMaterial3Theme: () => ({}) };
+    }
+    if (id === '@theme/md3' || id.endsWith('/theme/md3')) {
+      return loadTsModule('src/theme/md3/index.ts', opts);
+    }
+    if (id === '@theme/custom' || id.endsWith('/theme/custom')) {
+      return loadTsModule('src/theme/custom.ts', opts);
+    }
+    if (id === '@theme/dynamic' || id.endsWith('/theme/dynamic')) {
+      return {
+        DYNAMIC_THEME_ID: -1,
+        isDynamicThemeAvailable: false,
+        getSystemDynamicTheme: () => ({}),
+        toDynamicThemeColors: () => ({}),
+      };
+    }
+    if (id === '@i18n/translations' || id.endsWith('/i18n/translations')) {
+      return loadTsModule('src/i18n/translations.ts', opts);
+    }
+    if (
+      id === '@modules/native-file' ||
+      id.includes('/modules/native-file') ||
+      id === '@modules/nitro-epub' ||
+      id.includes('/modules/nitro-epub') ||
+      id === '@utils/mmkv/mmkv' ||
+      id.includes('/utils/mmkv/mmkv')
+    ) {
+      return {
+        epub: {},
+        MMKVStorage: { getNumber: () => undefined, getString: () => undefined, set: () => {} },
+      };
+    }
+    if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
+      return loadTsModule('src/utils/compareVersion.ts', opts);
+    }
+    if (id.endsWith('/package.json')) {
+      return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+    }
+    if (id === '@theme/dynamic' || id.endsWith('/theme/dynamic') || id === './dynamic') {
+      return {
+        DYNAMIC_THEME_ID: -1,
+        isDynamicThemeAvailable: false,
+        getSystemDynamicTheme: () => ({}),
+        toDynamicThemeColors: () => ({}),
+      };
+    }
+    if (id.startsWith('./') && fullPath.includes('/src/theme/')) {
+      const rel = path.relative(REPO_ROOT, path.resolve(path.dirname(fullPath), id));
+      for (const candidate of [rel + '.ts', rel + '/index.ts']) {
+        if (fs.existsSync(path.join(REPO_ROOT, candidate))) {
+          return loadTsModule(candidate, opts);
+        }
+      }
+    }
+    return require(id);
+  };
+  const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', code);
+  fn(mod.exports, customRequire, mod, fullPath, path.dirname(fullPath));
+  return mod.exports;
+}
+
+function makeInMemoryMmkv() {
+  const map = new Map();
+  return {
+    getString: k => map.get(k),
+    set: (k, v) => map.set(k, String(v)),
+    remove: k => map.delete(k),
+    getAllKeys: () => Array.from(map.keys()),
+  };
+}
+
+async function addExtraRows() {
+  // LIB-20: resolveLibraryFilters
+  const libConstants = loadTsModule('src/screens/library/constants/constants.ts', {
+    cache: new Map(),
+    locale: 'en',
+  });
+  const lib20Inputs = {
+    cases: [
+      { label: 'downloaded', legacyFilter: libConstants.LegacyLibraryFilter.Downloaded },
+      { label: 'unread', legacyFilter: libConstants.LegacyLibraryFilter.Unread },
+      { label: 'completed', legacyFilter: libConstants.LegacyLibraryFilter.Completed },
+      { label: 'downloaded_only', legacyFilter: libConstants.LegacyLibraryFilter.DownloadedOnly },
+      { label: 'started', legacyFilter: libConstants.LegacyLibraryFilter.Started },
+      {
+        label: 'custom_update_frequency',
+        legacyFilter: libConstants.LegacyLibraryFilter.CustomUpdateFrequency,
+      },
+      { label: 'unknown', legacyFilter: 'unknown SQL fragment' },
+      {
+        label: 'explicit_filters_override',
+        filters: { unread: 'exclude', completed: 'include' },
+        legacyFilter: libConstants.LegacyLibraryFilter.Downloaded,
+      },
+    ],
+  };
+  results['LIB-20'] = {
+    inputs: lib20Inputs,
+    expected: Object.fromEntries(
+      lib20Inputs.cases.map(c => [
+        c.label,
+        libConstants.resolveLibraryFilters(c.filters, c.legacyFilter),
+      ]),
+    ),
+  };
+
+  // EPB-18: sanitizeEpubFileName
+  const epubExport = loadModuleWithExport('src/services/epub/export.ts', ['sanitizeEpubFileName']);
+  const epub18Inputs = {
+    names: [
+      'My/Novel: Part * 1?.epub',
+      'a\\b/c:d*e?f"g<h>i|j',
+      'Trailing dots and spaces...   ',
+      '///:::***',
+      '  Clean Title  ',
+    ],
+  };
+  results['EPB-18'] = {
+    inputs: epub18Inputs,
+    expected: Object.fromEntries(
+      epub18Inputs.names.map(n => [n, epubExport.__lnb_sanitizeEpubFileName(n)]),
+    ),
+  };
+
+  // NOV-48: toChapterRow
+  const chapterListSync = loadTsModule('src/components/NativeChapterList/chapterListSync.ts', {
+    cache: new Map(),
+    locale: 'en',
+  });
+  const nov48Inputs = {
+    chapters: [
+      { id: 1, novelId: 1, path: 'c1', name: 'Ch 1', chapterNumber: 1, releaseTime: '2026-03-15T12:00:00.000Z', unread: true, bookmark: false, isDownloaded: true, progress: 50 },
+      { id: 2, novelId: 1, path: 'c2', name: 'Ch 2', chapterNumber: 0, releaseTime: '3 days ago', unread: false, bookmark: true, isDownloaded: false, progress: null, scanlator: 'Team A' },
+      { id: 3, novelId: 1, path: 'c3', name: 'Prologue', chapterNumber: null, releaseTime: null, unread: true, bookmark: false, isDownloaded: false },
+      { id: 4, novelId: 1, path: 'c4', name: 'Ch 4', chapterNumber: 4.5, releaseTime: 'March 10, 2026', unread: false, bookmark: false, isDownloaded: false },
+    ],
+  };
+  results['NOV-48'] = {
+    inputs: nov48Inputs,
+    expected: nov48Inputs.chapters.map(c => chapterListSync.toChapterRow(c)),
+  };
+
+  // APP-50: shouldRelock
+  const appLockGate = loadTsModule('src/components/AppLock/AppLockGate.tsx', {
+    cache: new Map(),
+    locale: 'en',
+  });
+  const app50Inputs = {
+    cases: [
+      { label: 'null_background', backgroundedAt: null, now: 10000, delayMs: 0 },
+      { label: 'on_launch_only', backgroundedAt: 1000, now: 9999999, delayMs: -1 },
+      { label: 'immediate_relock', backgroundedAt: 1000, now: 1000, delayMs: 0 },
+      { label: 'before_delay', backgroundedAt: 1000, now: 59999, delayMs: 60000 },
+      { label: 'exact_delay', backgroundedAt: 1000, now: 61000, delayMs: 60000 },
+      { label: 'after_delay', backgroundedAt: 1000, now: 61001, delayMs: 60000 },
+    ],
+  };
+  results['APP-50'] = {
+    inputs: app50Inputs,
+    expected: Object.fromEntries(
+      app50Inputs.cases.map(c => [
+        c.label,
+        appLockGate.shouldRelock(c.backgroundedAt, c.now, c.delayMs),
+      ]),
+    ),
+  };
+
+  // APP-46: getReleaseDownloadUrl
+  const app46Assets = [
+    { name: 'LNReader-v2.0.0-arm64-v8a.apk', browser_download_url: 'https://example.invalid/arm64.apk' },
+    { name: 'LNReader-v2.0.0-armeabi-v7a.apk', browser_download_url: 'https://example.invalid/armv7.apk' },
+    { name: 'LNReader-v2.0.0-universal.apk', browser_download_url: 'https://example.invalid/universal.apk' },
+    { name: 'checksums.txt', browser_download_url: 'https://example.invalid/checksums.txt' },
+  ];
+  const app46Inputs = {
+    assets: app46Assets,
+    cases: [
+      { label: 'arm64_match', abis: ['arm64-v8a', 'armeabi-v7a'], assets: app46Assets },
+      { label: 'armv7_match', abis: ['armeabi-v7a'], assets: app46Assets },
+      { label: 'unknown_abi_universal_fallback', abis: ['x86_64'], assets: app46Assets },
+      { label: 'first_apk_fallback', abis: ['x86_64'], assets: [app46Assets[1]] },
+      { label: 'no_apk_assets', abis: ['arm64-v8a'], assets: [app46Assets[3]] },
+    ],
+  };
+  const app46Expected = {};
+  for (const c of app46Inputs.cases) {
+    const mod = loadModuleWithExport(
+      'src/components/AppUpdateChecker/useAppUpdateChecker.ts',
+      ['getReleaseDownloadUrl'],
+      { deviceInfo: { supportedAbis: async () => c.abis } },
+    );
+    app46Expected[c.label] = (await mod.__lnb_getReleaseDownloadUrl(c.assets)) ?? null;
+  }
+  results['APP-46'] = { inputs: app46Inputs, expected: app46Expected };
+
+  // STAT-05: buildGenreTree + normalizeGenre
+  const genreStatsUtils = loadTsModule('src/screens/GenreStatsScreen/utils.tsx', {
+    cache: new Map(),
+  });
+  const stat05Inputs = {
+    normalize: ['sci-fi', 'sci fi', 'SCIFI', '  ', 'Slice of Life'],
+    novels: [
+      { id: 1, genres: 'Action, Sci-Fi, Cyberpunk' },
+      { id: 2, genres: 'action, scifi, Fantasy' },
+      { id: 3, genres: 'Romance, Slice of Life' },
+      { id: 4, genres: '' },
+      { id: 5, genres: 'UniqueCustom, Unique-Custom' },
+    ],
+  };
+  results['STAT-05'] = {
+    inputs: stat05Inputs,
+    expected: {
+      normalized: Object.fromEntries(
+        stat05Inputs.normalize.map(g => [g, genreStatsUtils.normalizeGenre(g)]),
+      ),
+      tree: genreStatsUtils.buildGenreTree(stat05Inputs.novels),
+    },
+  };
+
+  // STAT-09: default vs saved taxonomy grouping
+  const stat09CustomTaxonomy = [
+    { parent: 'Speculative', children: ['Sci-Fi', 'Cyberpunk', 'Fantasy'] },
+    { parent: 'Drama', children: ['Romance'] },
+  ];
+  const stat09Inputs = {
+    novels: stat05Inputs.novels,
+    customTaxonomy: stat09CustomTaxonomy,
+  };
+  results['STAT-09'] = {
+    inputs: stat09Inputs,
+    expected: {
+      default_tree: genreStatsUtils.buildGenreTree(stat09Inputs.novels),
+      custom_tree: genreStatsUtils.buildGenreTree(stat09Inputs.novels, stat09Inputs.customTaxonomy),
+    },
+  };
+
+  // BRW-21 & BRW-23: MyAnimeListScraper with synthetic HTML + stubbed fetch
+  const malTopHtml = `
+    <table>
+      <tr class="ranking-list">
+        <td><img data-src="https://cdn.myanimelist.net/r/50x70/images/manga/1/12345.jpg?s=abc" /></td>
+        <td><h3>Alpha Light Novel</h3><div class="information">Light Novel (12 vols)  Jan 2020 -</div></td>
+        <td class="js-top-ranking-score-col"><span class="score-label">8.95</span></td>
+      </tr>
+      <tr class="ranking-list">
+        <td><img data-src="https://cdn.myanimelist.net/r/50x70/images/manga/2/67890.jpg?s=def" /></td>
+        <td><h3>Beta Chronicles</h3><div class="information">Light Novel (? vols)  Mar 2022 -</div></td>
+        <td class="js-top-ranking-score-col"><span class="score-label">8.10</span></td>
+      </tr>
+    </table>
+  `;
+  const malSearchHtml = `
+    <div class="list">
+      <table>
+        <tr><th>Header</th></tr>
+        <tr>
+          <td><img data-src="https://cdn.myanimelist.net/r/50x70/images/manga/3/11111.jpg?s=xyz" /></td>
+          <td><a href="/manga/11111"><strong>Gamma Search Hit</strong></a></td>
+          <td>LN</td>
+          <td>5</td>
+          <td> 7.80 </td>
+        </tr>
+      </table>
+    </div>
+  `;
+  const origFetch = global.fetch;
+  try {
+    const malScraper = loadTsModule('src/screens/browse/discover/MyAnimeListScraper.ts', {
+      cache: new Map(),
+    });
+    global.fetch = async url => ({
+      text: async () => (url.includes('topmanga.php') ? malTopHtml : malSearchHtml),
+    });
+    results['BRW-21'] = {
+      inputs: { pageNo: 0, html: malTopHtml },
+      expected: await malScraper.scrapeTopNovels(0),
+    };
+    results['BRW-23'] = {
+      inputs: { searchTerm: 'gamma', html: malSearchHtml },
+      expected: await malScraper.scrapeSearchResults('gamma'),
+    };
+  } finally {
+    global.fetch = origFetch;
+  }
+
+  // PLG-41: Storage with expiry
+  const mmkvStore = makeInMemoryMmkv();
+  const storageMod = loadTsModule('src/plugins/helpers/storage.ts', {
+    cache: new Map(),
+    mmkvStore,
+  });
+  const origNow = Date.now;
+  try {
+    Date.now = () => 1773576000000;
+    const s = new storageMod.Storage('demo-plugin');
+    s.set('plain', { a: 1 });
+    s.set('ttl_alive', 'ok', 1773576000000 + 60000);
+    s.set('ttl_expired', 'gone', 1773576000000 + 1000);
+    const beforeExpiry = {
+      plain: s.get('plain'),
+      ttl_alive: s.get('ttl_alive'),
+      ttl_expired: s.get('ttl_expired'),
+      keys: s.getAllKeys(),
+    };
+    Date.now = () => 1773576000000 + 2000;
+    const afterExpiry = {
+      ttl_alive: s.get('ttl_alive'),
+      ttl_expired: s.get('ttl_expired') ?? null,
+      keys: s.getAllKeys(),
+    };
+    s.delete('plain');
+    const afterDelete = s.getAllKeys();
+    s.clearAll();
+    const afterClear = s.getAllKeys();
+    results['PLG-41'] = {
+      inputs: { pluginId: 'demo-plugin', startMs: 1773576000000, advanceMs: 2000 },
+      expected: { beforeExpiry, afterExpiry, afterDelete, afterClear },
+    };
+  } finally {
+    Date.now = origNow;
+  }
+
+  // PLG-44: resolveUrl
+  const pluginFetchMod = loadTsModule('src/services/plugin/fetch.ts', {
+    cache: new Map(),
+    pluginsMap: {
+      basic: { id: 'basic', site: 'https://basic.invalid/' },
+      custom: {
+        id: 'custom',
+        site: 'https://custom.invalid/',
+        resolveUrl: (p, isNovel) => `https://custom.invalid/${isNovel ? 'n' : 'c'}/${p}`,
+      },
+      throwing: {
+        id: 'throwing',
+        site: 'https://throw.invalid/',
+        resolveUrl: () => {
+          throw new Error('boom');
+        },
+      },
+    },
+  });
+  const plg44Inputs = {
+    cases: [
+      { label: 'absolute', pluginId: 'basic', path: 'https://other.invalid/x', isNovel: true },
+      { label: 'unknown_plugin', pluginId: 'missing', path: 'book/1', isNovel: true },
+      { label: 'basic_site_prefix', pluginId: 'basic', path: 'book/1', isNovel: true },
+      { label: 'custom_novel', pluginId: 'custom', path: 'slug', isNovel: true },
+      { label: 'custom_chapter', pluginId: 'custom', path: 'ch1', isNovel: false },
+      { label: 'throwing_fallback', pluginId: 'throwing', path: 'slug', isNovel: true },
+    ],
+  };
+  results['PLG-44'] = {
+    inputs: plg44Inputs,
+    expected: Object.fromEntries(
+      plg44Inputs.cases.map(c => [
+        c.label,
+        pluginFetchMod.resolveUrl(c.pluginId, c.path, c.isNovel),
+      ]),
+    ),
+  };
+
+  // PLG-49: isChallengeResponse
+  const challengeMod = loadTsModule('src/plugins/helpers/challengeVerification.ts', {
+    cache: new Map(),
+  });
+  const makeResp = (status, headers, body) => ({
+    status,
+    headers: {
+      get: k => {
+        const key = k.toLowerCase();
+        return headers[key] ?? null;
+      },
+    },
+    clone: () => ({ text: async () => body }),
+  });
+  const plg49Inputs = {
+    cases: [
+      { label: 'cf_mitigated_header', status: 403, headers: { 'cf-mitigated': 'challenge' }, body: '<html>ok</html>' },
+      { label: 'cf_403_challenge_html', status: 403, headers: { server: 'cloudflare' }, body: '<title>Just a moment...</title>' },
+      { label: 'cf_429_challenge_html', status: 429, headers: { server: 'cloudflare' }, body: '<title>Attention Required! | Cloudflare</title>' },
+      { label: 'cf_503_ordinary_html', status: 503, headers: { server: 'cloudflare' }, body: '<title>Maintenance</title>' },
+      { label: 'non_cf_403_challenge_html', status: 403, headers: { server: 'nginx' }, body: '<title>Just a moment...</title>' },
+      { label: 'ok_200', status: 200, headers: { server: 'cloudflare' }, body: '<title>Just a moment...</title>' },
+    ],
+  };
+  const plg49Expected = {};
+  for (const c of plg49Inputs.cases) {
+    plg49Expected[c.label] = await challengeMod.isChallengeResponse(
+      makeResp(c.status, c.headers, c.body),
+    );
+  }
+  results['PLG-49'] = { inputs: plg49Inputs, expected: plg49Expected };
+
+  // PLG-51: challengeVerification cooldown with fake clock
+  const origDateNow = Date.now;
+  try {
+    let now = 1773576000000;
+    Date.now = () => now;
+    challengeMod.resetChallengeVerificationForTests();
+    const seen = [];
+    const unsub = challengeMod.subscribeChallengeVerification(req => {
+      if (req) seen.push(req);
+    });
+    const p1 = challengeMod.requestChallengeVerification('https://site.invalid/ch1', 'UA/1');
+    const id1 = seen[0].id;
+    challengeMod.completeChallengeVerification(id1, false);
+    const firstResult = await p1;
+    now += challengeMod.DECLINED_COOLDOWN_MS - 1;
+    const duringCooldown = await challengeMod.requestChallengeVerification(
+      'https://site.invalid/ch2',
+      'UA/1',
+    );
+    now += 1;
+    const p3 = challengeMod.requestChallengeVerification('https://site.invalid/ch3', 'UA/1');
+    const id3 = seen[1].id;
+    challengeMod.completeChallengeVerification(id3, true);
+    const afterCooldown = await p3;
+    unsub();
+    challengeMod.resetChallengeVerificationForTests();
+    results['PLG-51'] = {
+      inputs: {
+        startMs: 1773576000000,
+        cooldownMs: challengeMod.DECLINED_COOLDOWN_MS,
+        url: 'https://site.invalid/ch1',
+      },
+      expected: {
+        firstResult,
+        duringCooldown,
+        afterCooldown,
+        promptCount: seen.length,
+      },
+    };
+  } finally {
+    Date.now = origDateNow;
+  }
+
+  // BAK-22: getRestoreCompletionText using real src/i18n/translations.ts
+  const restoreResultMod = loadTsModule('src/services/backup/restoreResult.ts', {
+    cache: new Map(),
+    locale: 'en',
+  });
+  const bak22Inputs = {
+    cases: [
+      {
+        label: 'partial_corrupt',
+        result: {
+          novelCount: 5,
+          failedNovelCount: 2,
+          categoryCount: 3,
+          failedCategoryCount: 1,
+          settingsRestored: false,
+          failedSectionCount: 1,
+          pluginIds: ['alpha'],
+          novelMappings: [],
+          manifest: { sections: { library: true, plugins: true } },
+        },
+        missingPluginIds: ['alpha'],
+      },
+      {
+        label: 'clean_library',
+        result: {
+          novelCount: 6,
+          failedNovelCount: 0,
+          categoryCount: 5,
+          failedCategoryCount: 0,
+          settingsRestored: true,
+          failedSectionCount: 0,
+          pluginIds: [],
+          novelMappings: [],
+          manifest: { sections: { library: true, plugins: false } },
+        },
+        missingPluginIds: [],
+      },
+      {
+        label: 'clean_non_library',
+        result: {
+          novelCount: 0,
+          failedNovelCount: 0,
+          categoryCount: 0,
+          failedCategoryCount: 0,
+          settingsRestored: true,
+          failedSectionCount: 0,
+          pluginIds: [],
+          novelMappings: [],
+          manifest: { sections: { library: false, plugins: false } },
+        },
+        missingPluginIds: [],
+      },
+    ],
+  };
+  results['BAK-22'] = {
+    inputs: bak22Inputs,
+    expected: Object.fromEntries(
+      bak22Inputs.cases.map(c => [
+        c.label,
+        restoreResultMod.getRestoreCompletionText(c.result, c.missingPluginIds),
+      ]),
+    ),
+  };
+
+  // BAK-48: signS3Request with fixed signingDate
+  const s3SignerMod = loadTsModule('src/api/s3/signer.ts', { cache: new Map() });
+  const bak48Inputs = {
+    config: {
+      endpoint: 'https://s3.example.invalid',
+      bucket: 'lnreader-test',
+      region: 'us-east-1',
+      accessKeyId: 'TESTKEY',
+      secretAccessKey: 'TESTSECRET',
+      forcePathStyle: true,
+    },
+    signingDateIso: '2026-03-15T12:00:00.000Z',
+    requests: [
+      { label: 'put_backup', method: 'PUT', objectKey: 'backups/latest.zip' },
+      { label: 'list_prefix', method: 'GET', query: { 'list-type': '2', prefix: 'backups/' } },
+    ],
+  };
+  const bak48Expected = {};
+  for (const req of bak48Inputs.requests) {
+    bak48Expected[req.label] = await s3SignerMod.signS3Request({
+      config: bak48Inputs.config,
+      method: req.method,
+      objectKey: req.objectKey,
+      query: req.query,
+      signingDate: new Date(bak48Inputs.signingDateIso),
+    });
+  }
+  results['BAK-48'] = { inputs: bak48Inputs, expected: bak48Expected };
+
+  // THM-09: findThemeById / transformThemeId
+  const useThemeMod = loadModuleWithExport('src/hooks/persisted/useTheme.ts', [
+    'findThemeById',
+    'transformThemeId',
+  ]);
+  const thm09Inputs = {
+    light_ids: [1, 8, 9, 10, 12, 14, 16, 18, 20, 100, 999],
+    dark_ids: [2, 9, 10, 11, 13, 15, 17, 19, 21, 100, 999],
+  };
+  results['THM-09'] = {
+    inputs: thm09Inputs,
+    expected: {
+      light: Object.fromEntries(
+        thm09Inputs.light_ids.map(id => [
+          String(id),
+          {
+            transformed_id: useThemeMod.__lnb_transformThemeId(id, false),
+            selected_id: useThemeMod.__lnb_findThemeById(id, false).id,
+          },
+        ]),
+      ),
+      dark: Object.fromEntries(
+        thm09Inputs.dark_ids.map(id => [
+          String(id),
+          {
+            transformed_id: useThemeMod.__lnb_transformThemeId(id, true),
+            selected_id: useThemeMod.__lnb_findThemeById(id, true).id,
+          },
+        ]),
+      ),
+    },
+  };
+}
+
+addExtraRows()
+  .then(() => {
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, JSON.stringify(results, null, 2) + '\n', 'utf8');
+    console.log(`Recorded ${Object.keys(results).length} LNReader TS rows to ${outPath}`);
+  })
+  .catch(err => {
+    console.error(err);
+    process.exit(1);
+  });

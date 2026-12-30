@@ -47,6 +47,13 @@ import {
   getLibraryNovelsFromDb,
   getUpcomingNovelsQuery,
 } from '@database/queries/LibraryQueries';
+import { getHistoryFromDb } from '@database/queries/HistoryQueries';
+import {
+  getAggregateStatsFromDb,
+  getTopCategoriesByTimeSpentFromDb,
+  getTopNovelsByTimeSpentFromDb,
+} from '@database/queries/StatsQueries';
+import { setNovelFetchInterval } from '@services/updates/novelSchedule';
 
 /**
  * Execute LNReader's REAL database query modules against the synthetic fixture DB
@@ -296,6 +303,72 @@ test('record LNReader DB query baseline rows from fixture DB', async () => {
       upcomingStart,
     ).all();
 
+    // 7. LIB-14..LIB-16: started, completed, customUpdateFrequency filters
+    const startedInclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { started: 'include' }),
+    );
+    const startedExclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { started: 'exclude' }),
+    );
+    const completedInclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { completed: 'include' }),
+    );
+    const completedExclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { completed: 'exclude' }),
+    );
+    db.sqlite.executeSync('SAVEPOINT lib16_custom_freq');
+    db.sqlite.executeSync('UPDATE Novel SET fetchInterval = -7 WHERE id = 1');
+    const customFreqInclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', {
+        customUpdateFrequency: 'include',
+      }),
+    );
+    const customFreqExclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', {
+        customUpdateFrequency: 'exclude',
+      }),
+    );
+    db.sqlite.executeSync('ROLLBACK TO SAVEPOINT lib16_custom_freq');
+    db.sqlite.executeSync('RELEASE SAVEPOINT lib16_custom_freq');
+
+    // 8. LIB-21..LIB-27: all 7 sort orders (ASC & DESC)
+    const sortOrderRows: Record<string, { asc: string; desc: string }> = {
+      'LIB-21': { asc: 'name ASC', desc: 'name DESC' },
+      'LIB-22': { asc: 'lastReadAt ASC', desc: 'lastReadAt DESC' },
+      'LIB-23': { asc: 'lastUpdatedAt ASC', desc: 'lastUpdatedAt DESC' },
+      'LIB-24': {
+        asc: 'chaptersDownloaded ASC',
+        desc: 'chaptersDownloaded DESC',
+      },
+      'LIB-25': { asc: 'totalChapters ASC', desc: 'totalChapters DESC' },
+      'LIB-26': { asc: 'chaptersUnread ASC', desc: 'chaptersUnread DESC' },
+      'LIB-27': { asc: 'id ASC', desc: 'id DESC' },
+    };
+    const sortResults: Record<string, any> = {};
+    for (const [rid, orders] of Object.entries(sortOrderRows)) {
+      sortResults[rid] = {
+        inputs: orders,
+        expected: {
+          asc: (await getLibraryNovelsFromDb(orders.asc)).map(r => r.id),
+          desc: (await getLibraryNovelsFromDb(orders.desc)).map(r => r.id),
+        },
+      };
+    }
+
+    // 9. HIS-01: Reading history query
+    const history = (await getHistoryFromDb()).map(h => ({
+      chapterId: h.id,
+      novelId: h.novelId,
+      novelName: h.novelName,
+      chapterName: h.name,
+      readTime: h.readTime,
+    }));
+
+    // 10. STAT-02 & STAT-12: Aggregate stats and time-spent rankings
+    const aggregateStats = await getAggregateStatsFromDb();
+    const topNovelsTime = await getTopNovelsByTimeSpentFromDb();
+    const topCategoriesTime = await getTopCategoriesByTimeSpentFromDb();
+
     const out = {
       'LIB-02': {
         inputs: {
@@ -325,9 +398,49 @@ test('record LNReader DB query baseline rows from fixture DB', async () => {
           exclude: unreadExclude,
         },
       },
+      'LIB-14': {
+        inputs: { started: ['include', 'exclude'] },
+        expected: {
+          include: startedInclude,
+          exclude: startedExclude,
+        },
+      },
+      'LIB-15': {
+        inputs: { completed: ['include', 'exclude'] },
+        expected: {
+          include: completedInclude,
+          exclude: completedExclude,
+        },
+      },
+      'LIB-16': {
+        inputs: {
+          customUpdateFrequency: ['include', 'exclude'],
+          mutation: { novelId: 1, fetchInterval: -7 },
+        },
+        expected: {
+          include: customFreqInclude,
+          exclude: customFreqExclude,
+        },
+      },
+      ...sortResults,
       'LIB-55': {
         inputs: { downloadedOnlyMode: true },
         expected: downloadedOnly,
+      },
+      'HIS-01': {
+        inputs: { fixture_db: 'lnreader.db' },
+        expected: history,
+      },
+      'STAT-02': {
+        inputs: { fixture_db: 'lnreader.db' },
+        expected: aggregateStats,
+      },
+      'STAT-12': {
+        inputs: { fixture_db: 'lnreader.db' },
+        expected: {
+          topNovelsByTimeSpent: topNovelsTime.topNovelsByTimeSpent,
+          topCategoriesByTimeSpent: topCategoriesTime.topCategoriesByTimeSpent,
+        },
       },
       'UPD-17': {
         inputs: {
@@ -337,6 +450,31 @@ test('record LNReader DB query baseline rows from fixture DB', async () => {
         expected: upcoming,
       },
     };
+
+    // 11. BG-56: setNovelFetchInterval on scratch copy (pins interval & recomputes nextUpdate)
+    const schedDb = openFixtureDb(fixtureDb);
+    try {
+      const fixedNow = new Date('2026-03-15T12:00:00.000Z');
+      jest.useFakeTimers();
+      jest.setSystemTime(fixedNow);
+      const pinned5 = await setNovelFetchInterval(1, 5);
+      const resetAuto = await setNovelFetchInterval(1, 0);
+      jest.useRealTimers();
+      (out as any)['BG-56'] = {
+        inputs: {
+          novelId: 1,
+          fixedNowIso: fixedNow.toISOString(),
+          days: [5, 0],
+        },
+        expected: {
+          pinned_5_days: pinned5,
+          reset_auto: resetAuto,
+        },
+      };
+    } finally {
+      jest.useRealTimers();
+      schedDb.cleanup();
+    }
 
     // 7. CAT-06: Deleting a category moves exclusive novels to Default (runs on scratch copy)
     const catDb = openFixtureDb(fixtureDb);

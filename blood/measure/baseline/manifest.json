@@ -27,16 +27,16 @@
     "same-input": 224
   },
   "by_status": {
-    "recorded": 50,
-    "unrecorded": 703
+    "recorded": 80,
+    "unrecorded": 673
   },
   "files_sha256": {
-    "db_rows.json": "888ce8a7caac0c448a91148358fe161d680bb5d4cc607041d96245f0e54d0d11",
+    "db_rows.json": "9e8a59387d50623d037995d2fba6b6f6b42910fc3b6479d543c223be855e278e",
     "fixture_queries.json": "891cfc2de189045e9279414448141fb8bbaf5bf271b6eda3e339428609ae2926",
     "i18n_baseline.json": "3ad68c06b0155421cf48f91441098cc3ed6b5d358fa50e2ea365c847835584ec",
-    "rows.jsonl": "059f9ae30feef3c95c8fdd3f761c6b2a136ef122676469d2f4815197a5a49dcb",
+    "rows.jsonl": "074fa4068fc6bba90c4c8a037368c2b080828f9ec2cc13d87636e6a4ceb50cf4",
     "settings_baseline.json": "f7c4f6a8b45ecff42b148323f920bd07b9e3275d88804c3ee01ce66c59cc6e4c",
-    "ts_rows.json": "2013d61dcedccf360436712d445c646e1c21a82f3adb6517c9ddf46d824bb325"
+    "ts_rows.json": "5fe80afad89344eb48f7994d8be0ddea1d5662eb0d03307b55a44aec81cf5de8"
   },
   "fixture_manifest": {
     "counts": {

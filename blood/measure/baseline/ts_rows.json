@@ -3224,5 +3224,1025 @@
         "MMM DD, YYYY": "Mar 15, 2026"
       }
     }
+  },
+  "LIB-20": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "downloaded",
+          "legacyFilter": "(chaptersDownloaded > 0 OR isLocal = 1)"
+        },
+        {
+          "label": "unread",
+          "legacyFilter": "lastReadAt IS NULL"
+        },
+        {
+          "label": "completed",
+          "legacyFilter": "status LIKE 'Completed'"
+        },
+        {
+          "label": "downloaded_only",
+          "legacyFilter": "AND chaptersDownloaded > 0"
+        },
+        {
+          "label": "started",
+          "legacyFilter": "lastReadAt IS NOT NULL"
+        },
+        {
+          "label": "custom_update_frequency",
+          "legacyFilter": "fetchInterval < 0"
+        },
+        {
+          "label": "unknown",
+          "legacyFilter": "unknown SQL fragment"
+        },
+        {
+          "label": "explicit_filters_override",
+          "filters": {
+            "unread": "exclude",
+            "completed": "include"
+          },
+          "legacyFilter": "(chaptersDownloaded > 0 OR isLocal = 1)"
+        }
+      ]
+    },
+    "expected": {
+      "downloaded": {
+        "downloaded": "include"
+      },
+      "unread": {
+        "unread": "include"
+      },
+      "completed": {
+        "completed": "include"
+      },
+      "downloaded_only": {
+        "downloaded": "include"
+      },
+      "started": {
+        "started": "include"
+      },
+      "custom_update_frequency": {
+        "customUpdateFrequency": "include"
+      },
+      "unknown": {},
+      "explicit_filters_override": {
+        "unread": "exclude",
+        "completed": "include"
+      }
+    }
+  },
+  "EPB-18": {
+    "inputs": {
+      "names": [
+        "My/Novel: Part * 1?.epub",
+        "a\\b/c:d*e?f\"g<h>i|j",
+        "Trailing dots and spaces...   ",
+        "///:::***",
+        "  Clean Title  "
+      ]
+    },
+    "expected": {
+      "My/Novel: Part * 1?.epub": "MyNovel Part  1",
+      "a\\b/c:d*e?f\"g<h>i|j": "abcdefghij",
+      "Trailing dots and spaces...   ": "Trailing dots and spaces",
+      "///:::***": "novel",
+      "  Clean Title  ": "Clean Title"
+    }
+  },
+  "NOV-48": {
+    "inputs": {
+      "chapters": [
+        {
+          "id": 1,
+          "novelId": 1,
+          "path": "c1",
+          "name": "Ch 1",
+          "chapterNumber": 1,
+          "releaseTime": "2026-03-15T12:00:00.000Z",
+          "unread": true,
+          "bookmark": false,
+          "isDownloaded": true,
+          "progress": 50
+        },
+        {
+          "id": 2,
+          "novelId": 1,
+          "path": "c2",
+          "name": "Ch 2",
+          "chapterNumber": 0,
+          "releaseTime": "3 days ago",
+          "unread": false,
+          "bookmark": true,
+          "isDownloaded": false,
+          "progress": null,
+          "scanlator": "Team A"
+        },
+        {
+          "id": 3,
+          "novelId": 1,
+          "path": "c3",
+          "name": "Prologue",
+          "chapterNumber": null,
+          "releaseTime": null,
+          "unread": true,
+          "bookmark": false,
+          "isDownloaded": false
+        },
+        {
+          "id": 4,
+          "novelId": 1,
+          "path": "c4",
+          "name": "Ch 4",
+          "chapterNumber": 4.5,
+          "releaseTime": "March 10, 2026",
+          "unread": false,
+          "bookmark": false,
+          "isDownloaded": false
+        }
+      ]
+    },
+    "expected": [
+      {
+        "id": 1,
+        "name": "Ch 1",
+        "numberText": "1",
+        "releaseTime": 1773576000000,
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 50,
+        "unread": true,
+        "bookmarked": false,
+        "downloaded": true
+      },
+      {
+        "id": 2,
+        "name": "Ch 2",
+        "numberText": "0",
+        "releaseText": "3 days ago",
+        "scanlator": "Team A",
+        "progress": 0,
+        "unread": false,
+        "bookmarked": true,
+        "downloaded": false
+      },
+      {
+        "id": 3,
+        "name": "Prologue",
+        "numberText": "",
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 0,
+        "unread": true,
+        "bookmarked": false,
+        "downloaded": false
+      },
+      {
+        "id": 4,
+        "name": "Ch 4",
+        "numberText": "4.5",
+        "releaseTime": 1773100800000,
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 0,
+        "unread": false,
+        "bookmarked": false,
+        "downloaded": false
+      }
+    ]
+  },
+  "APP-50": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "null_background",
+          "backgroundedAt": null,
+          "now": 10000,
+          "delayMs": 0
+        },
+        {
+          "label": "on_launch_only",
+          "backgroundedAt": 1000,
+          "now": 9999999,
+          "delayMs": -1
+        },
+        {
+          "label": "immediate_relock",
+          "backgroundedAt": 1000,
+          "now": 1000,
+          "delayMs": 0
+        },
+        {
+          "label": "before_delay",
+          "backgroundedAt": 1000,
+          "now": 59999,
+          "delayMs": 60000
+        },
+        {
+          "label": "exact_delay",
+          "backgroundedAt": 1000,
+          "now": 61000,
+          "delayMs": 60000
+        },
+        {
+          "label": "after_delay",
+          "backgroundedAt": 1000,
+          "now": 61001,
+          "delayMs": 60000
+        }
+      ]
+    },
+    "expected": {
+      "null_background": false,
+      "on_launch_only": false,
+      "immediate_relock": true,
+      "before_delay": false,
+      "exact_delay": true,
+      "after_delay": true
+    }
+  },
+  "APP-46": {
+    "inputs": {
+      "assets": [
+        {
+          "name": "LNReader-v2.0.0-arm64-v8a.apk",
+          "browser_download_url": "https://example.invalid/arm64.apk"
+        },
+        {
+          "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+          "browser_download_url": "https://example.invalid/armv7.apk"
+        },
+        {
+          "name": "LNReader-v2.0.0-universal.apk",
+          "browser_download_url": "https://example.invalid/universal.apk"
+        },
+        {
+          "name": "checksums.txt",
+          "browser_download_url": "https://example.invalid/checksums.txt"
+        }
+      ],
+      "cases": [
+        {
+          "label": "arm64_match",
+          "abis": ["arm64-v8a", "armeabi-v7a"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-arm64-v8a.apk",
+              "browser_download_url": "https://example.invalid/arm64.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-universal.apk",
+              "browser_download_url": "https://example.invalid/universal.apk"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        },
+        {
+          "label": "armv7_match",
+          "abis": ["armeabi-v7a"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-arm64-v8a.apk",
+              "browser_download_url": "https://example.invalid/arm64.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-universal.apk",
+              "browser_download_url": "https://example.invalid/universal.apk"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        },
+        {
+          "label": "unknown_abi_universal_fallback",
+          "abis": ["x86_64"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-arm64-v8a.apk",
+              "browser_download_url": "https://example.invalid/arm64.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-universal.apk",
+              "browser_download_url": "https://example.invalid/universal.apk"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        },
+        {
+          "label": "first_apk_fallback",
+          "abis": ["x86_64"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            }
+          ]
+        },
+        {
+          "label": "no_apk_assets",
+          "abis": ["arm64-v8a"],
+          "assets": [
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "arm64_match": "https://example.invalid/arm64.apk",
+      "armv7_match": "https://example.invalid/armv7.apk",
+      "unknown_abi_universal_fallback": "https://example.invalid/universal.apk",
+      "first_apk_fallback": "https://example.invalid/armv7.apk",
+      "no_apk_assets": null
+    }
+  },
+  "STAT-05": {
+    "inputs": {
+      "normalize": ["sci-fi", "sci fi", "SCIFI", "  ", "Slice of Life"],
+      "novels": [
+        {
+          "id": 1,
+          "genres": "Action, Sci-Fi, Cyberpunk"
+        },
+        {
+          "id": 2,
+          "genres": "action, scifi, Fantasy"
+        },
+        {
+          "id": 3,
+          "genres": "Romance, Slice of Life"
+        },
+        {
+          "id": 4,
+          "genres": ""
+        },
+        {
+          "id": 5,
+          "genres": "UniqueCustom, Unique-Custom"
+        }
+      ]
+    },
+    "expected": {
+      "normalized": {
+        "sci-fi": "Scifi",
+        "sci fi": "Scifi",
+        "SCIFI": "Scifi",
+        "  ": "Unknown",
+        "Slice of Life": "Sliceoflife"
+      },
+      "tree": [
+        {
+          "name": "Action",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Sci-Fi",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Fantasy",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [2],
+          "isCategory": true
+        },
+        {
+          "name": "Romance",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Cyberpunk",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [1],
+          "isCategory": true
+        },
+        {
+          "name": "Slice of Life",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Unknown",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [4],
+          "isCategory": true
+        },
+        {
+          "name": "UniqueCustom",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [5],
+          "isCategory": true
+        }
+      ]
+    }
+  },
+  "STAT-09": {
+    "inputs": {
+      "novels": [
+        {
+          "id": 1,
+          "genres": "Action, Sci-Fi, Cyberpunk"
+        },
+        {
+          "id": 2,
+          "genres": "action, scifi, Fantasy"
+        },
+        {
+          "id": 3,
+          "genres": "Romance, Slice of Life"
+        },
+        {
+          "id": 4,
+          "genres": ""
+        },
+        {
+          "id": 5,
+          "genres": "UniqueCustom, Unique-Custom"
+        }
+      ],
+      "customTaxonomy": [
+        {
+          "parent": "Speculative",
+          "children": ["Sci-Fi", "Cyberpunk", "Fantasy"]
+        },
+        {
+          "parent": "Drama",
+          "children": ["Romance"]
+        }
+      ]
+    },
+    "expected": {
+      "default_tree": [
+        {
+          "name": "Action",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Sci-Fi",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Fantasy",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [2],
+          "isCategory": true
+        },
+        {
+          "name": "Romance",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Cyberpunk",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [1],
+          "isCategory": true
+        },
+        {
+          "name": "Slice of Life",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Unknown",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [4],
+          "isCategory": true
+        },
+        {
+          "name": "UniqueCustom",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [5],
+          "isCategory": true
+        }
+      ],
+      "custom_tree": [
+        {
+          "name": "Speculative",
+          "count": 0,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "children": [
+            {
+              "name": "Sci-Fi",
+              "count": 2,
+              "categoryTotal": 2,
+              "novelIds": [1, 2],
+              "isCategory": false
+            },
+            {
+              "name": "Cyberpunk",
+              "count": 1,
+              "categoryTotal": 1,
+              "novelIds": [1],
+              "isCategory": false
+            },
+            {
+              "name": "Fantasy",
+              "count": 1,
+              "categoryTotal": 1,
+              "novelIds": [2],
+              "isCategory": false
+            }
+          ],
+          "isCategory": true
+        },
+        {
+          "name": "Action",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Drama",
+          "count": 0,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "children": [
+            {
+              "name": "Romance",
+              "count": 1,
+              "categoryTotal": 1,
+              "novelIds": [3],
+              "isCategory": false
+            }
+          ],
+          "isCategory": true
+        },
+        {
+          "name": "Slice of Life",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Unknown",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [4],
+          "isCategory": true
+        },
+        {
+          "name": "UniqueCustom",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [5],
+          "isCategory": true
+        }
+      ]
+    }
+  },
+  "BRW-21": {
+    "inputs": {
+      "pageNo": 0,
+      "html": "\n    <table>\n      <tr class=\"ranking-list\">\n        <td><img data-src=\"https://cdn.myanimelist.net/r/50x70/images/manga/1/12345.jpg?s=abc\" /></td>\n        <td><h3>Alpha Light Novel</h3><div class=\"information\">Light Novel (12 vols)  Jan 2020 -</div></td>\n        <td class=\"js-top-ranking-score-col\"><span class=\"score-label\">8.95</span></td>\n      </tr>\n      <tr class=\"ranking-list\">\n        <td><img data-src=\"https://cdn.myanimelist.net/r/50x70/images/manga/2/67890.jpg?s=def\" /></td>\n        <td><h3>Beta Chronicles</h3><div class=\"information\">Light Novel (? vols)  Mar 2022 -</div></td>\n        <td class=\"js-top-ranking-score-col\"><span class=\"score-label\">8.10</span></td>\n      </tr>\n    </table>\n  "
+    },
+    "expected": [
+      {
+        "novelName": "Alpha Light Novel",
+        "novelCover": "https://cdn.myanimelist.net/images/manga/1/12345.jpg",
+        "score": "8.95",
+        "info": ["Light Novel (12 vols)", "Jan 2020 -"]
+      },
+      {
+        "novelName": "Beta Chronicles",
+        "novelCover": "https://cdn.myanimelist.net/images/manga/2/67890.jpg",
+        "score": "8.10",
+        "info": ["Light Novel (? vols)", "Mar 2022 -"]
+      }
+    ]
+  },
+  "BRW-23": {
+    "inputs": {
+      "searchTerm": "gamma",
+      "html": "\n    <div class=\"list\">\n      <table>\n        <tr><th>Header</th></tr>\n        <tr>\n          <td><img data-src=\"https://cdn.myanimelist.net/r/50x70/images/manga/3/11111.jpg?s=xyz\" /></td>\n          <td><a href=\"/manga/11111\"><strong>Gamma Search Hit</strong></a></td>\n          <td>LN</td>\n          <td>5</td>\n          <td> 7.80 </td>\n        </tr>\n      </table>\n    </div>\n  "
+    },
+    "expected": [
+      {
+        "novelName": "Gamma Search Hit",
+        "novelCover": "https://cdn.myanimelist.net/images/manga/3/11111.jpg",
+        "score": "7.80"
+      }
+    ]
+  },
+  "PLG-41": {
+    "inputs": {
+      "pluginId": "demo-plugin",
+      "startMs": 1773576000000,
+      "advanceMs": 2000
+    },
+    "expected": {
+      "beforeExpiry": {
+        "plain": {
+          "a": 1
+        },
+        "ttl_alive": "ok",
+        "ttl_expired": "gone",
+        "keys": ["plain", "ttl_alive", "ttl_expired"]
+      },
+      "afterExpiry": {
+        "ttl_alive": "ok",
+        "ttl_expired": null,
+        "keys": ["plain", "ttl_alive"]
+      },
+      "afterDelete": ["ttl_alive"],
+      "afterClear": []
+    }
+  },
+  "PLG-44": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "absolute",
+          "pluginId": "basic",
+          "path": "https://other.invalid/x",
+          "isNovel": true
+        },
+        {
+          "label": "unknown_plugin",
+          "pluginId": "missing",
+          "path": "book/1",
+          "isNovel": true
+        },
+        {
+          "label": "basic_site_prefix",
+          "pluginId": "basic",
+          "path": "book/1",
+          "isNovel": true
+        },
+        {
+          "label": "custom_novel",
+          "pluginId": "custom",
+          "path": "slug",
+          "isNovel": true
+        },
+        {
+          "label": "custom_chapter",
+          "pluginId": "custom",
+          "path": "ch1",
+          "isNovel": false
+        },
+        {
+          "label": "throwing_fallback",
+          "pluginId": "throwing",
+          "path": "slug",
+          "isNovel": true
+        }
+      ]
+    },
+    "expected": {
+      "absolute": "https://other.invalid/x",
+      "unknown_plugin": "book/1",
+      "basic_site_prefix": "https://basic.invalid/book/1",
+      "custom_novel": "https://custom.invalid/n/slug",
+      "custom_chapter": "https://custom.invalid/c/ch1",
+      "throwing_fallback": "slug"
+    }
+  },
+  "PLG-49": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "cf_mitigated_header",
+          "status": 403,
+          "headers": {
+            "cf-mitigated": "challenge"
+          },
+          "body": "<html>ok</html>"
+        },
+        {
+          "label": "cf_403_challenge_html",
+          "status": 403,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Just a moment...</title>"
+        },
+        {
+          "label": "cf_429_challenge_html",
+          "status": 429,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Attention Required! | Cloudflare</title>"
+        },
+        {
+          "label": "cf_503_ordinary_html",
+          "status": 503,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Maintenance</title>"
+        },
+        {
+          "label": "non_cf_403_challenge_html",
+          "status": 403,
+          "headers": {
+            "server": "nginx"
+          },
+          "body": "<title>Just a moment...</title>"
+        },
+        {
+          "label": "ok_200",
+          "status": 200,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Just a moment...</title>"
+        }
+      ]
+    },
+    "expected": {
+      "cf_mitigated_header": true,
+      "cf_403_challenge_html": true,
+      "cf_429_challenge_html": true,
+      "cf_503_ordinary_html": false,
+      "non_cf_403_challenge_html": false,
+      "ok_200": false
+    }
+  },
+  "PLG-51": {
+    "inputs": {
+      "startMs": 1773576000000,
+      "cooldownMs": 300000,
+      "url": "https://site.invalid/ch1"
+    },
+    "expected": {
+      "firstResult": false,
+      "duringCooldown": false,
+      "afterCooldown": true,
+      "promptCount": 2
+    }
+  },
+  "BAK-22": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "partial_corrupt",
+          "result": {
+            "novelCount": 5,
+            "failedNovelCount": 2,
+            "categoryCount": 3,
+            "failedCategoryCount": 1,
+            "settingsRestored": false,
+            "failedSectionCount": 1,
+            "pluginIds": ["alpha"],
+            "novelMappings": [],
+            "manifest": {
+              "sections": {
+                "library": true,
+                "plugins": true
+              }
+            }
+          },
+          "missingPluginIds": ["alpha"]
+        },
+        {
+          "label": "clean_library",
+          "result": {
+            "novelCount": 6,
+            "failedNovelCount": 0,
+            "categoryCount": 5,
+            "failedCategoryCount": 0,
+            "settingsRestored": true,
+            "failedSectionCount": 0,
+            "pluginIds": [],
+            "novelMappings": [],
+            "manifest": {
+              "sections": {
+                "library": true,
+                "plugins": false
+              }
+            }
+          },
+          "missingPluginIds": []
+        },
+        {
+          "label": "clean_non_library",
+          "result": {
+            "novelCount": 0,
+            "failedNovelCount": 0,
+            "categoryCount": 0,
+            "failedCategoryCount": 0,
+            "settingsRestored": true,
+            "failedSectionCount": 0,
+            "pluginIds": [],
+            "novelMappings": [],
+            "manifest": {
+              "sections": {
+                "library": false,
+                "plugins": false
+              }
+            }
+          },
+          "missingPluginIds": []
+        }
+      ]
+    },
+    "expected": {
+      "partial_corrupt": "Restored 5 novels with warnings: 2 novels failed; 1 category failed; settings failed; 1 backup section failed; Missing plugins: alpha",
+      "clean_library": "Restored 6 novels",
+      "clean_non_library": "Backup restored successfully"
+    }
+  },
+  "BAK-48": {
+    "inputs": {
+      "config": {
+        "endpoint": "https://s3.example.invalid",
+        "bucket": "lnreader-test",
+        "region": "us-east-1",
+        "accessKeyId": "TESTKEY",
+        "secretAccessKey": "TESTSECRET",
+        "forcePathStyle": true
+      },
+      "signingDateIso": "2026-03-15T12:00:00.000Z",
+      "requests": [
+        {
+          "label": "put_backup",
+          "method": "PUT",
+          "objectKey": "backups/latest.zip"
+        },
+        {
+          "label": "list_prefix",
+          "method": "GET",
+          "query": {
+            "list-type": "2",
+            "prefix": "backups/"
+          }
+        }
+      ]
+    },
+    "expected": {
+      "put_backup": {
+        "url": "https://s3.example.invalid/lnreader-test/backups/latest.zip",
+        "headers": {
+          "host": "s3.example.invalid",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "x-amz-date": "20260315T120000Z",
+          "authorization": "AWS4-HMAC-SHA256 Credential=TESTKEY/20260315/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=8fb7411048ec3ec073921696b76c3db3a7c0f6cf91f943ad9d7e2c4151c5b932"
+        }
+      },
+      "list_prefix": {
+        "url": "https://s3.example.invalid/lnreader-test?list-type=2&prefix=backups%2F",
+        "headers": {
+          "host": "s3.example.invalid",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "x-amz-date": "20260315T120000Z",
+          "authorization": "AWS4-HMAC-SHA256 Credential=TESTKEY/20260315/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=ca61cdae51a1458d10094d2f11a7cb61fc195eafb2ba32e2af9d2d61b24f10d7"
+        }
+      }
+    }
+  },
+  "THM-09": {
+    "inputs": {
+      "light_ids": [1, 8, 9, 10, 12, 14, 16, 18, 20, 100, 999],
+      "dark_ids": [2, 9, 10, 11, 13, 15, 17, 19, 21, 100, 999]
+    },
+    "expected": {
+      "light": {
+        "1": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "8": {
+          "transformed_id": 102,
+          "selected_id": 102
+        },
+        "9": {
+          "transformed_id": 108,
+          "selected_id": 108
+        },
+        "10": {
+          "transformed_id": 101,
+          "selected_id": 101
+        },
+        "12": {
+          "transformed_id": 103,
+          "selected_id": 103
+        },
+        "14": {
+          "transformed_id": 104,
+          "selected_id": 104
+        },
+        "16": {
+          "transformed_id": 105,
+          "selected_id": 105
+        },
+        "18": {
+          "transformed_id": 106,
+          "selected_id": 106
+        },
+        "20": {
+          "transformed_id": 107,
+          "selected_id": 107
+        },
+        "100": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "999": {
+          "transformed_id": 999,
+          "selected_id": 100
+        }
+      },
+      "dark": {
+        "2": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "9": {
+          "transformed_id": 102,
+          "selected_id": 102
+        },
+        "10": {
+          "transformed_id": 108,
+          "selected_id": 108
+        },
+        "11": {
+          "transformed_id": 101,
+          "selected_id": 101
+        },
+        "13": {
+          "transformed_id": 103,
+          "selected_id": 103
+        },
+        "15": {
+          "transformed_id": 104,
+          "selected_id": 104
+        },
+        "17": {
+          "transformed_id": 105,
+          "selected_id": 105
+        },
+        "19": {
+          "transformed_id": 106,
+          "selected_id": 106
+        },
+        "21": {
+          "transformed_id": 107,
+          "selected_id": 107
+        },
+        "100": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "999": {
+          "transformed_id": 999,
+          "selected_id": 100
+        }
+      }
+    }
   }
 }
