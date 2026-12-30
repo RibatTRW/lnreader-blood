@@ -1,0 +1,762 @@
+/// What LNReader leaves of a chapter's HTML before it shows it: sanitize-html 2 with LNReader's own options, reading
+/// HTML as htmlparser2 does. The result must be the same text to the byte, because custom code works on it.
+namespace reader
+
+const TAGS: [str; 89] = [
+    "address", "article", "aside", "footer", "header", "h1", "h2", "h3", "h4", "h5", "h6", "hgroup", "main", "nav", "section",
+    "blockquote", "dd", "div", "dl", "dt", "figcaption", "figure", "hr", "li", "menu", "ol", "p", "pre", "ul", "a", "abbr", "b",
+    "bdi", "bdo", "br", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q", "rb", "rp", "rt", "rtc", "ruby", "s", "samp",
+    "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr", "caption", "col", "colgroup", "table", "tbody", "td",
+    "tfoot", "th", "thead", "tr", "html", "head", "body", "link", "style", "meta", "del", "ins", "img", "audio", "video", "source",
+    "object", "svg", "math", "title", "details", "summary", "ref",
+]
+
+/// Tags whose text goes with them when they go.
+const TEXTLESS: [str; 4] = ["script", "textarea", "option", "xmp"]
+/// Written as `<br />`, without an end tag.
+const CLOSED: [str; 10] = ["img", "br", "hr", "area", "base", "basefont", "input", "link", "meta", "col"]
+/// They never have content.
+const VOID: [str; 19] = [
+    "area", "base", "basefont", "br", "col", "command", "embed", "frame", "hr", "img", "input", "isindex", "keygen", "link", "meta",
+    "param", "source", "track", "wbr",
+]
+/// Read as text up to their own end tag. In `title` and `textarea` entities still count.
+const RAW: [str; 9] = ["iframe", "noembed", "noframes", "plaintext", "script", "style", "title", "textarea", "xmp"]
+/// HTML inside SVG or MathML starts again in these.
+const HTML_AGAIN: [str; 9] = ["mi", "mo", "mn", "ms", "mtext", "annotation-xml", "foreignObject", "desc", "title"]
+
+/// SVG's names with capitals, which HTML gives in lower case.
+const SVG_NAMES: [str; 37] = [
+    "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform", "clipPath", "feBlend",
+    "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap",
+    "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage",
+    "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile",
+    "feTurbulence", "foreignObject", "glyphRef", "linearGradient", "radialGradient", "textPath",
+]
+
+const FORM: [str; 7] = ["input", "option", "optgroup", "select", "button", "datalist", "textarea"]
+const HEADINGS: [str; 7] = ["h1", "h2", "h3", "h4", "h5", "h6", "p"]
+
+/// Whether `open` ends when `tag` starts.
+fn ends(tag: str, open: str) -> bool {
+    match tag {
+        "tr" => any(["tr", "th", "td"], open)
+        "th" => open == "th"
+        "td" => any(["thead", "th", "td"], open)
+        "body" => any(["head", "link", "script"], open)
+        "a" => open == "a"
+        "li" => open == "li"
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => any(HEADINGS, open)
+        "select" | "input" | "output" | "button" | "datalist" | "textarea" => any(FORM, open)
+        "option" => open == "option"
+        "optgroup" => any(["optgroup", "option"], open)
+        "dd" | "dt" => any(["dd", "dt"], open)
+        "rt" | "rp" => any(["rt", "rp"], open)
+        "tbody" | "tfoot" => any(["thead", "tbody"], open)
+        "p" | "address" | "article" | "aside" | "blockquote" | "details" | "div" | "dl" | "fieldset" | "figcaption" | "figure" | "footer" | "form" | "header" | "hr" | "main" | "nav" | "ol" | "pre" | "section" | "table" | "ul" => open == "p"
+        _ => false
+    }
+}
+
+/// Whether `tag` may have the attribute `name`, besides the ones every tag may have.
+fn extra(tag: str, name: str) -> bool {
+    match tag {
+        "a" => any(["href", "name", "target"], name)
+        "img" => any(["src", "srcset", "alt", "width", "height", "loading"], name)
+        "ol" => any(["reversed", "start", "type"], name)
+        "ul" => name == "type"
+        "li" => name == "value"
+        "p" => name == "align"
+        "ref" => name == "href"
+        "blockquote" | "q" => name == "cite"
+        "table" => any(["border", "cellpadding", "cellspacing", "width", "summary"], name)
+        "td" => any(["colspan", "rowspan", "align", "valign"], name)
+        "th" => any(["colspan", "rowspan", "align", "valign", "scope"], name)
+        "audio" => any(["src", "controls"], name)
+        "video" => any(["src", "controls", "width", "height"], name)
+        "source" => any(["src", "type", "srcset"], name)
+        // Names arrive in lower case, so LNReader's `viewBox` never matches and is always dropped.
+        "svg" => any(["width", "height", "xmlns"], name)
+        "time" => name == "datetime"
+        "del" | "ins" => any(["cite", "datetime"], name)
+        "link" => any(["rel", "type", "href", "media"], name)
+        "meta" => any(["charset", "name", "content", "http-equiv"], name)
+        _ => false
+    }
+}
+
+const EVERY: [str; 10] = ["class", "id", "lang", "dir", "title", "epub:type", "role", "aria-label", "aria-labelledby", "aria-describedby"]
+
+/// Attributes that mean nothing without a value, so an empty one goes. An empty `alt` stays.
+const VALUED: [str; 26] = [
+    "charset", "cite", "class", "colspan", "content", "datetime", "dir", "height", "href", "http-equiv", "id", "lang", "loading",
+    "media", "name", "rel", "rowspan", "scope", "src", "srcset", "start", "target", "title", "type", "value", "width",
+]
+
+fn any(all: [str], one: str) -> bool {
+    for x in all { if x == one { return true } }
+    false
+}
+
+fn attribute_allowed(tag: str, name: str) -> bool {
+    if any(EVERY, name) || extra(tag, name) { return true }
+    if !name.starts_with("data-") { return false }
+    for bad in ["<", "=", "\0", "\u{2028}", "\u{2029}"] { if name.contains(bad) { return false } }
+    true
+}
+
+@derive(Copy, Eq)
+enum World { Html, Svg, Math }
+
+struct Opened { tag: str, kept: bool }
+
+/// Reads one document and writes what may stay.
+struct Cleaner {
+    out: str
+    /// Open tags, as the parser counts them; the newest is last.
+    stack: Vec<str>
+    worlds: Vec<World>
+    /// Open tags, as the writer counts them. It hears of a tag only once its attributes are read.
+    open: Vec<Opened>
+    /// How many tags deep inside a tag whose text goes. 0 is outside.
+    hidden: u64
+    /// How many dropped `iframe`s are around this text.
+    frames: u64
+}
+
+/// A dropped `iframe` leaves its content, which is read as HTML of its own down to this depth.
+const FRAME_DEPTH: u64 = 8
+
+/// The HTML that LNReader keeps of `html`.
+pub fn sanitize(html: str) -> str { clean(html, 0) }
+
+fn clean(html: str, frames: u64) -> str {
+    // The browser ends such a mark at the first `>`, and LNReader's sanitizer makes its parser do the same.
+    let text = html.replace("<![CDATA[", "<!&#91;CDATA[")
+    let c = Cleaner { out: "", stack: [], worlds: [.Html], open: [], hidden: 0, frames }
+    c.read(text)
+    // Tags still open end here, the newest first.
+    while (try c.stack.pop()) is .Ok(tag) { c.ended(tag) }
+    let Cleaner { out, .. } = move c
+    move out
+}
+
+fn letter(b: u8) -> bool { (b | 32) >= 97 && (b | 32) <= 122 }
+fn space(b: u8) -> bool { b == 32 || b == 10 || b == 9 || b == 12 || b == 13 }
+fn boundary(b: u8) -> bool { b == 47 || b == 62 || space(b) }
+
+/// The place of `want` in `s` from `at`, or the end.
+fn seek(s: str, want: u8, at: u64) -> u64 {
+    let i = at
+    while i < s.len() && s.byte(i) != want { i += 1 }
+    i
+}
+
+/// htmlparser2 forgets where such an unfinished tag began and hands over the input's last character as text.
+fn Cleaner.last(mut c: Cleaner, html: str) {
+    let at = html.floor_char_boundary(html.len() - 1)
+    c.text(if html.len() - at > 3 { "\u{fffd}" } else { html[at..html.len()].clone() })
+}
+
+fn Cleaner.read(mut c: Cleaner, html: str) {
+    let n = html.len()
+    // Text not handed over yet starts at `from`.
+    let from = 0u64
+    let i = 0u64
+    while i < n {
+        let b = html.byte(i)
+        if b == 38 {
+            let e = entity(html, i + 1, false)
+            if e.taken == 0 { i += 1; continue }
+            c.text(html[from..i])
+            c.text(e.text)
+            i += e.taken
+            from = i
+            continue
+        }
+        if b != 60 { i += 1; continue }
+        c.text(html[from..i])
+        from = i
+        i += 1
+        if i == n { break }
+        let next = html.byte(i)
+        if next == 33 {
+            let .Some(end) = comment_end(html, i + 1) else { return }
+            i = end
+            from = i
+        } else if next == 63 {
+            i = seek(html, 62, i) + 1
+            if i > n { return }
+            from = i
+        } else if next == 47 {
+            i += 1
+            if i == n { break }
+            if !letter(html.byte(i)) {
+                i = seek(html, 62, i) + 1
+                if i > n { return }
+                from = i
+                continue
+            }
+            let .Some(end) = c.end_tag(html, i) else { return }
+            i = end
+            from = i
+        } else if letter(next) {
+            let .Some(end) = c.start_tag(html, i) else { return }
+            i = end
+            from = i
+        }
+    }
+    c.text(html[from..n])
+}
+
+/// Where the text goes on after `<!`, or none when the comment never ends.
+fn comment_end(html: str, at: u64) -> Option<u64> {
+    let n = html.len()
+    if at + 1 >= n || html.byte(at) != 45 || html.byte(at + 1) != 45 {
+        let end = seek(html, 62, at)
+        return if end < n { .Some(end + 1) } else { .None }
+    }
+    // `-->` and `--!>` end a comment, and so do `<!-->` and `<!--->`.
+    let start = at + 2
+    let seen = 0u64
+    for i in start..n {
+        let b = html.byte(i)
+        if b == 62 && (seen >= 2 || i == start + seen) { return .Some(i + 1) }
+        seen = if b == 45 { if seen == 3 { 1 } else { std.num.min(seen + 1, 2) } } else if b == 33 && seen == 2 { 3 } else { 0 }
+    }
+    .None
+}
+
+/// Reads the end tag whose name starts at `at`. Gives where the text goes on, or none at the end of the input.
+fn Cleaner.end_tag(mut c: Cleaner, html: str, at: u64) -> Option<u64> {
+    let n = html.len()
+    let i = at
+    while i < n && !boundary(html.byte(i)) { i += 1 }
+    if i == n { return .None }
+    c.closes(html[at..i])
+    let end = seek(html, 62, i)
+    if end == n { c.last(html); return .None }
+    .Some(end + 1)
+}
+
+/// Reads the start tag whose name starts at `at`, and the text of a tag that holds only text.
+fn Cleaner.start_tag(mut c: Cleaner, html: str, at: u64) -> Option<u64> {
+    let n = html.len()
+    let html_here = c.world() == .Html
+    let i = at
+    while i < n && !boundary(html.byte(i)) { i += 1 }
+    let lower = std.text.ascii_lower_str(html[at..i].clone())
+    if i == n {
+        // Still guessing at one of the names below, htmlparser2 takes the letters for text.
+        if html_here { for name in RAW { if name.starts_with(lower) { c.text(html[at..i]); break } } }
+        return .None
+    }
+    let raw = html_here && any(RAW, lower)
+    let name = c.tag_name(html[at..i])
+    // A form inside a form does not count.
+    let ghost = name == "form" && c.stack.contains("form")
+    if !ghost { c.starts(name) }
+    let attributes: Vec<(str, str)> = []
+    let closing = false
+    loop {
+        while i < n && space(html.byte(i)) { i += 1 }
+        if i == n {
+            if closing { c.last(html) }
+            return .None
+        }
+        let b = html.byte(i)
+        if b == 62 { break }
+        if b == 47 { closing = true; i += 1; continue }
+        closing = false
+        let start = i
+        i += 1
+        while i < n && html.byte(i) != 61 && !boundary(html.byte(i)) { i += 1 }
+        if i == n { return .None }
+        let key = std.text.lower(html[start..i])
+        while i < n && space(html.byte(i)) { i += 1 }
+        if i == n { return .None }
+        let value = ""
+        if html.byte(i) == 61 {
+            i += 1
+            while i < n && space(html.byte(i)) { i += 1 }
+            if i == n { return .None }
+            let quote = html.byte(i)
+            let quoted = quote == 34 || quote == 39
+            if quoted { i += 1 }
+            let from = i
+            while true {
+                if i >= n { return .None }
+                let v = html.byte(i)
+                if if quoted { v == quote } else { v == 62 || space(v) } { break }
+                if v == 38 {
+                    let e = entity(html, i + 1, true)
+                    if e.taken > 0 {
+                        value.push(html[from..i])
+                        value.push(e.text)
+                        i += e.taken
+                        from = i
+                        continue
+                    }
+                }
+                i += 1
+            }
+            value.push(html[from..i])
+            if quoted { i += 1 }
+        }
+        let known = false
+        for (k, _) in attributes { if k == key { known = true } }
+        if !known { attributes.push((move key, move value)) }
+    }
+    i += 1
+    if !ghost {
+        let foreign = c.world() != .Html
+        c.started(name, attributes)
+        if any(VOID, name) { c.ended(name) } else if closing && foreign { c.pop() }
+    }
+    if !raw { return .Some(i) }
+    if lower == "plaintext" { c.text(html[i..n]); return .None }
+    c.raw(html, i, lower)
+}
+
+/// Reads the text of a tag that holds only text, up to and with its end tag.
+fn Cleaner.raw(mut c: Cleaner, html: str, at: u64, tag: str) -> Option<u64> {
+    let n = html.len()
+    let end = std.bytes.of_str("</$tag")
+    let decodes = tag == "title" || tag == "textarea"
+    let from = at
+    let i = at
+    let seen = 0u64
+    while i < n {
+        let b = html.byte(i)
+        if seen == end.len() {
+            if boundary(b) {
+                let name = i - tag.len()
+                if from < name - 2 { c.text(html[from..name - 2]) }
+                return c.end_tag(html, name)
+            }
+            seen = 0
+        }
+        if b | 32 == end[seen] {
+            seen += 1
+        } else if seen == 0 {
+            if decodes && b == 38 {
+                let e = entity(html, i + 1, false)
+                if e.taken > 0 {
+                    c.text(html[from..i])
+                    c.text(e.text)
+                    i += e.taken
+                    from = i
+                    continue
+                }
+            } else if !decodes {
+                i = seek(html, 60, i + 1)
+                seen = 1
+            }
+        } else {
+            seen = if b == 60 { 1 } else { 0 }
+        }
+        i += 1
+    }
+    c.text(html[from..n])
+    .None
+}
+
+fn Cleaner.world(c: Cleaner) -> World { c.worlds[c.worlds.len() - 1] }
+
+fn Cleaner.tag_name(c: Cleaner, raw: str) -> str {
+    let name = std.text.lower(raw)
+    // An end tag inside HTML inside SVG may name an SVG tag that is open further out.
+    if c.world() == .Svg || c.worlds.len() > 1 {
+        for svg in SVG_NAMES {
+            if std.text.ascii_lower_str(svg) == name && (c.world() == .Svg || c.stack.contains(svg)) { return svg.clone() }
+        }
+    }
+    if name == "image" && c.world() == .Html { return "img" }
+    name
+}
+
+fn Cleaner.starts(mut c: Cleaner, name: str) {
+    while c.stack.len() > 0 && ends(name, c.stack[c.stack.len() - 1]) { c.pop() }
+    if any(VOID, name) { return }
+    c.stack.push(name.clone())
+    if name == "svg" { c.worlds.push(.Svg) } else if name == "math" { c.worlds.push(.Math) } else if any(HTML_AGAIN, name) { c.worlds.push(.Html) }
+}
+
+fn Cleaner.pop(mut c: Cleaner) {
+    let tag = c.stack.pop() catch { std.NotFound { .. } => return }
+    if tag == "svg" || tag == "math" || any(HTML_AGAIN, tag) { let _ = c.worlds.pop() ?? .Html }
+    c.ended(tag)
+}
+
+fn Cleaner.closes(mut c: Cleaner, raw: str) {
+    let name = c.tag_name(raw)
+    if name == "br" {
+        c.started("br", [])
+        c.ended("br")
+        return
+    }
+    if any(VOID, name) { return }
+    if c.stack.contains(name) {
+        while c.stack.len() > 0 {
+            let last = c.stack[c.stack.len() - 1] == name
+            c.pop()
+            if last { return }
+        }
+    }
+    if name == "p" {
+        c.starts("p")
+        c.started("p", [])
+        c.pop()
+    }
+}
+
+/// The writer hears of a tag with its attributes.
+fn Cleaner.started(mut c: Cleaner, tag: str, attributes: [(str, str)]) {
+    if c.hidden > 0 { c.hidden += 1; return }
+    let kept = any(TAGS, tag)
+    c.open.push(Opened { tag: tag.clone(), kept })
+    if !kept {
+        if any(TEXTLESS, tag) { c.hidden = 1 }
+        return
+    }
+    c.out.push("<")
+    c.out.push(tag)
+    let refreshes = false
+    for (name, value) in attributes { if name == "http-equiv" && std.text.lower(value.trim()) == "refresh" { refreshes = true } }
+    for (name, value) in attributes {
+        if !attribute_allowed(tag, name) || value.is_empty() && any(VALUED, name) { continue }
+        if (name == "href" || name == "src" || name == "cite") && naughty(value) { continue }
+        if tag == "meta" && name == "content" && refreshes && naughty_refresh(value) { continue }
+        let written = value.clone()
+        if name == "srcset" {
+            written = sources(value)
+            if written.is_empty() { continue }
+        }
+        c.out.push(" ")
+        c.out.push(name)
+        if written.len() > 0 {
+            c.out.push("=\"")
+            c.out.push(escaped(written).replace("\"", "&quot;"))
+            c.out.push("\"")
+        } else if name == "alt" {
+            c.out.push("=\"\"")
+        }
+    }
+    c.out.push(if any(CLOSED, tag) { " />" } else { ">" })
+}
+
+fn Cleaner.ended(mut c: Cleaner, tag: str) {
+    if c.hidden > 0 {
+        c.hidden -= 1
+        if c.hidden > 0 { return }
+    }
+    // Bad markup can end a tag the writer never heard of.
+    if c.open.len() == 0 || c.open[c.open.len() - 1].tag != tag { return }
+    let kept = c.open[c.open.len() - 1].kept
+    let _ = c.open.pop() catch { std.NotFound { .. } => return }
+    if !kept || any(CLOSED, tag) { return }
+    c.out.push("</")
+    c.out.push(tag)
+    c.out.push(">")
+}
+
+fn Cleaner.text(mut c: Cleaner, words: str) {
+    if c.hidden > 0 || words.is_empty() { return }
+    if c.open.len() > 0 {
+        let tag = c.open[c.open.len() - 1].tag.clone()
+        if tag == "style" {
+            // Inside SVG or MathML a browser reads the content of `style` as markup.
+            let foreign = false
+            for o in c.open { if o.tag == "svg" || o.tag == "math" { foreign = true } }
+            c.out.push(if foreign { words.replace("<", "\\3c ") } else { words.clone() })
+            return
+        }
+        if tag == "iframe" && c.frames < FRAME_DEPTH {
+            c.out.push(clean(words, c.frames + 1))
+            return
+        }
+    }
+    c.out.push(escaped(words))
+}
+
+fn escaped(s: str) -> str { s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+
+/// Whether the address goes to a scheme that LNReader does not let a chapter use.
+fn naughty(address: str) -> bool {
+    // Browsers ignore these characters, and comments, inside an address.
+    let plain: Vec<u8> = [b for b in std.bytes.of_str(address) if b > 32]
+    let href = std.text.from_utf8(plain) ?? ""
+    loop {
+        let start = href.find("<!--") catch { std.NotFound { .. } => break }
+        let end = href.find_from("-->", start + 4) catch { std.NotFound { .. } => break }
+        href = "${href[0..start]}${href[end + 3..href.len()]}"
+    }
+    let colon = seek(href, 58, 0)
+    if colon == href.len() || colon == 0 || !letter(href.byte(0)) { return false }
+    for i in 0..colon {
+        let b = href.byte(i)
+        if !letter(b) && !(b >= 48 && b <= 57) && b != 46 && b != 45 && b != 43 { return false }
+    }
+    let scheme = std.text.ascii_lower_str(href[0..colon].clone())
+    scheme != "data" && scheme != "http" && scheme != "https" && scheme != "file"
+}
+
+/// Whether the `content` of a page refresh must go: a browser could not read it, or it leads to such an address.
+fn naughty_refresh(content: str) -> bool {
+    let n = content.len()
+    let i = 0u64
+    while i < n && space(content.byte(i)) { i += 1 }
+    let start = i
+    while i < n && (content.byte(i) == 46 || content.byte(i) >= 48 && content.byte(i) <= 57) { i += 1 }
+    if i == start { return true }
+    if i < n {
+        let b = content.byte(i)
+        if b != 59 && b != 44 && !space(b) { return true }
+        while i < n && space(content.byte(i)) { i += 1 }
+        if i < n && (content.byte(i) == 59 || content.byte(i) == 44) { i += 1 }
+        while i < n && space(content.byte(i)) { i += 1 }
+    }
+    if i >= n { return false }
+    let quoted = true
+    let from = i
+    if content.byte(i) | 32 == 117 {
+        quoted = false
+        if i + 2 < n && content.byte(i + 1) | 32 == 114 && content.byte(i + 2) | 32 == 108 {
+            i += 3
+            while i < n && space(content.byte(i)) { i += 1 }
+            if i < n && content.byte(i) == 61 {
+                i += 1
+                while i < n && space(content.byte(i)) { i += 1 }
+                quoted = true
+                from = i
+            }
+        }
+    }
+    if quoted && from < n && (content.byte(from) == 34 || content.byte(from) == 39) {
+        let end = seek(content, content.byte(from), from + 1)
+        return naughty(content[from + 1..end])
+    }
+    naughty(content[from..n])
+}
+
+/// A `srcset` without its bad addresses and unreadable entries.
+fn sources(set: str) -> str {
+    let kept: Vec<str> = []
+    let n = set.len()
+    let i = 0u64
+    while true {
+        while i < n && (space(set.byte(i)) || set.byte(i) == 44) { i += 1 }
+        if i >= n { break }
+        let start = i
+        while i < n && !space(set.byte(i)) { i += 1 }
+        let end = i
+        while set.byte(end - 1) == 44 { end -= 1 }
+        let sizes: Vec<str> = []
+        if end == i {
+            // Words after the address, up to a comma outside brackets.
+            let word = i
+            let inside = false
+            let within = false
+            while true {
+                let b = if i < n { set.byte(i) } else { 0 }
+                if i >= n || !inside && b == 44 || !inside && space(b) {
+                    if within { sizes.push(set[word..i].clone()) }
+                    within = false
+                    if i >= n || b == 44 { break }
+                } else {
+                    if !within { word = i }
+                    within = true
+                    if b == 40 { inside = true } else if b == 41 { inside = false }
+                }
+                i += 1
+            }
+            i += 1
+        }
+        let address = set[start..end]
+        if size(sizes) is .Some(words) && !naughty(address) { kept.push("$address$words") }
+    }
+    std.text.join(kept, ", ")
+}
+
+/// The sizes of one image in a `srcset`, or none when they contradict each other.
+fn size(words: [str]) -> Option<str> {
+    let w = 0.0f64
+    let h = 0.0f64
+    let d = 0.0f64
+    for word in words {
+        let last = word.byte(word.len() - 1)
+        if last >= 128 { return .None }
+        let said = word[0..word.len() - 1]
+        let whole = said.len() > 0
+        for i in 0..said.len() { if said.byte(i) < 48 || said.byte(i) > 57 { whole = false } }
+        if last == 120 {
+            if !decimal(said) { return .None }
+            let x = std.num.parse_f64(said) ?? 0.0
+            if w != 0.0 || d != 0.0 || h != 0.0 || x < 0.0 { return .None }
+            d = x
+        } else if whole && (last == 119 || last == 104) {
+            let x = std.num.parse_f64(said) ?? 0.0
+            if x == 0.0 || d != 0.0 { return .None }
+            let taken = if last == 119 { w } else { h }
+            if taken != 0.0 { return .None }
+            if last == 119 { w = x } else { h = x }
+        } else {
+            return .None
+        }
+    }
+    let out = ""
+    for (x, unit) in [(w, "w"), (h, "h"), (d, "x")] {
+        if x == 0.0 { continue }
+        out.push(" ")
+        if x == x.floor() && x < 1e15 { std.text.push_f64(mut out, x, 0) } else { std.text.push_f64_shortest(mut out, x) }
+        out.push(unit)
+    }
+    .Some(out)
+}
+
+fn digits(s: str, at: u64) -> u64 {
+    let i = at
+    while i < s.len() && s.byte(i) >= 48 && s.byte(i) <= 57 { i += 1 }
+    i
+}
+
+/// A number as HTML writes one: a dot needs a digit after it, and there is no plus sign.
+fn decimal(s: str) -> bool {
+    let i = 0u64
+    if i < s.len() && s.byte(i) == 45 { i += 1 }
+    let after = digits(s, i)
+    if after < s.len() && s.byte(after) == 46 {
+        let end = digits(s, after + 1)
+        if end == after + 1 { return false }
+        after = end
+    } else if after == i {
+        return false
+    }
+    if after < s.len() && s.byte(after) | 32 == 101 {
+        after += 1
+        if after < s.len() && (s.byte(after) == 43 || s.byte(after) == 45) { after += 1 }
+        let end = digits(s, after)
+        if end == after { return false }
+        after = end
+    }
+    after == s.len()
+}
+
+/// An entity's text and how many bytes it takes from its `&` on. 0 when there is none.
+struct Entity { taken: u64, text: str }
+
+fn none() -> Entity { Entity { taken: 0, text: "" } }
+
+/// Reads what follows an `&` at `at - 1`. In an attribute, a name without `;` counts only where an address cannot go on.
+fn entity(html: str, at: u64, attribute: bool) -> Entity {
+    if at < html.len() && html.byte(at) == 35 { number(html, at) } else { named(html, at, attribute) }
+}
+
+fn number(html: str, at: u64) -> Entity {
+    let n = html.len()
+    let i = at + 1
+    let hex = i < n && html.byte(i) | 32 == 120
+    if hex { i += 1 }
+    let start = i
+    let value = 0u32
+    while i < n {
+        let b = html.byte(i)
+        let digit = if b >= 48 && b <= 57 { b - 48 } else if hex && b | 32 >= 97 && b | 32 <= 102 { (b | 32) - 87 } else { break }
+        value = std.num.min(value * (if hex { 16 } else { 10 }) + digit.to_u32(), 0x110000)
+        i += 1
+    }
+    if i == start { return none() }
+    if i < n && html.byte(i) == 59 { i += 1 }
+    Entity { taken: i - at + 1, text: spelled(windows(value), 0) }
+}
+
+/// The characters old pages meant by these numbers.
+fn windows(c: u32) -> u32 {
+    if c == 0 { return 0xfffd }
+    // Windows-1252 has no characters here, and the numbers stay.
+    if c < 128 || c > 159 || c == 129 || c == 141 || c == 143 || c == 144 || c == 157 { return c }
+    std.text.windows_1252_char(c.to_u8())
+}
+
+fn spelled(first: u32, second: u32) -> str {
+    let c = first
+    let rest = second
+    if first >= 0xd800 && first < 0xdc00 && second >= 0xdc00 && second < 0xe000 {
+        c = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00)
+        rest = 0
+    }
+    let out = ""
+    out.push_char(std.text.Char.check(c) ?? 0xfffd)
+    if rest != 0 { out.push_char(std.text.Char.check(rest) ?? 0xfffd) }
+    out
+}
+
+/// Walks the tree of names. Each entry holds, from its low bits on: the letter of its only branch or the first of
+/// several, the count of branches, whether it needs a `;`, and the size of its value plus one.
+fn named(html: str, at: u64, attribute: bool) -> Entity {
+    let n = html.len()
+    let i = at
+    let node = 0u64
+    // The longest name so far that counts without a `;`, and its length with the `&`.
+    let found = 0u64
+    let taken = 0u64
+    while i < n {
+        let entry = NAMES[node]
+        let size = (entry >> 14).to_u64()
+        if size == 0 && entry & 0x2000 != 0 {
+            // Letters without a branch between them, packed two to an entry.
+            let run = ((entry & 0x1f80) >> 7).to_u64()
+            for k in 0..run {
+                if i >= n { return if found == 0 || attribute { none() } else { worth(found, taken) } }
+                let want = if k == 0 { entry & 127 } else if k % 2 == 1 { NAMES[node + 1 + (k - 1) / 2] & 255 } else { NAMES[node + 1 + (k - 1) / 2] >> 8 }
+                if html.byte(i).to_u16() != want { return if found == 0 { none() } else { worth(found, taken) } }
+                i += 1
+            }
+            node += 1 + run / 2
+            continue
+        }
+        let b = html.byte(i)
+        if b == 59 && size != 0 && entry & 0x2000 != 0 { return worth(node, i - at + 2) }
+        let .Some(next) = branch(entry, node + std.num.max(size, 1), b) else {
+            if found == 0 || attribute && (size == 0 || b == 61 || letter(b) || b >= 48 && b <= 57) { return none() }
+            return worth(found, taken)
+        }
+        node = next
+        i += 1
+        let here = NAMES[node]
+        if here >> 14 != 0 {
+            if b == 59 { return worth(node, i - at + 1) }
+            if here & 0x2000 == 0 {
+                found = node
+                taken = i - at + 1
+            }
+        }
+    }
+    if found == 0 || attribute && found != node { none() } else { worth(found, taken) }
+}
+
+fn worth(node: u64, taken: u64) -> Entity {
+    let entry = NAMES[node]
+    let size = entry >> 14
+    let first = if size == 1 { entry & 0x1fff } else { NAMES[node + 1] }
+    let second = if size == 3 { NAMES[node + 2] } else { 0 }
+    Entity { taken, text: spelled(first.to_u32(), second.to_u32()) }
+}
+
+fn branch(entry: u16, at: u64, b: u8) -> Option<u64> {
+    let count = ((entry & 0x1f80) >> 7).to_u64()
+    let first = (entry & 127).to_u64()
+    let want = b.to_u64()
+    if count == 0 { return if first != 0 && want == first { .Some(at) } else { .None } }
+    if first != 0 {
+        if want < first || want - first >= count { return .None }
+        let next = NAMES[at + want - first].to_u64()
+        return if next == 0 { .None } else { .Some(next - 1) }
+    }
+    for k in 0..count {
+        let pair = NAMES[at + k / 2]
+        let key = if k % 2 == 0 { pair & 255 } else { pair >> 8 }
+        if key.to_u64() == want { return .Some(NAMES[at + (count + 1) / 2 + k].to_u64()) }
+    }
+    .None
+}
