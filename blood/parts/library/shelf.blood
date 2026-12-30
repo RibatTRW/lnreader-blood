@@ -84,7 +84,7 @@ fn Pages.load_shelves(mut s: Pages, mut l: kit.Look, db: data.Db) needs { bridge
     let cats = data.categories.all(db)?
     let first = s.shelf.all.len() == 0
     let was = if first { set.last_used_category_id ?? 0 } else { s.shelf.all[s.shelf.open()].id }
-    s.shelf.all = arrange(novels, in_sight(move cats).0)
+    s.shelf.all = arrange(novels, in_sight(move cats))
     s.shelf.novels = move novels
     s.shelf.sift()
     let at: u64 = 0
@@ -284,6 +284,8 @@ fn Pages.draw_library(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<
     let high = l.rect(s.at.child("area")) ?? ui.Rect { x: 0.0, y: 0.0, w: l.w, h: l.h }
     v.stack("area", ui.Box { h: .Fill }) { mut v =>
         kit.pager(l, mut v, "pages", s.shelf.pager, s.shelf.all.len(), l.w, high.h, |m| .Turn(m)) { mut v, i =>
+            // Nothing is to be fetched for Local, so it has no pull. The box keeps the list's id the same.
+            if s.shelf.all[i].id == LOCAL { v.stack("pull", ui.Box { h: .Fill }) { mut v => s.draw_shelf(l, covers, mut v, i, high.h) }; return }
             kit.pull(l, mut v, "pull", if i == s.shelf.open() { s.shelf.pull } else { kit.Pull {} }, s.shelf_list(i), false, |t| .Tug(t)) { mut v => s.draw_shelf(l, covers, mut v, i, high.h) }
         }
         if s.fab && s.shelf.latest.is_some() {

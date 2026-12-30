@@ -21,18 +21,19 @@ pub enum Msg {
     Close, Yes, Tick(u64), Edit
     Novel(i64), Chapter(i64)
     /// Updates.
-    Upcoming, Update, Fold(u64), Download(u64, u64), Downloaded(u64, u64, u64), Jump(f32)
+    Upcoming, Update, Fold(u64), Download(i64), Downloaded(i64), Jump(f32)
     /// Upcoming.
     Back, Month(i64), Day(u64), Choose
     /// History.
-    ClearAll, Forget(u64)
+    ClearAll, Forget(i64)
     /// Categories.
-    Add, Rename(u64), Drop(u64), Carry(kit.Carry)
+    Add, Rename(i64), Drop(i64), Carry(kit.Carry)
 }
 
-/// The dialog or menu over the page.
+/// The dialog or menu over the page. It names its entry, chapter or category by ID, because the rows under it
+/// may be read again before the person answers.
 @derive(Copy, Eq, Show)
-enum Over { None, Menu, Remove, Sets, Choose, Clear, Forget(u64), Name(Option<u64>), Drop(u64), File { group: u64, at: u64, row: u64 } }
+enum Over { None, Menu, Remove, Sets, Choose, Clear, Forget { id: i64, novel: i64 }, Name(Option<i64>), Drop(i64), File(i64) }
 
 pub struct Pages {
     w: words.Words
@@ -167,18 +168,18 @@ pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Tick(i) => s.tick(i)
         .Yes => s.agreed(mut l, mut p)
         .Take(_) | .Genre(_) | .Sort(_) | .Show(_, _) | .Mode(_) | .Sheet(_) | .Side(_) => s.on_sheet(mut l, mut p, msg)
-        .Upcoming | .Update | .Fold(_) | .Download(_, _) | .Downloaded(_, _, _) | .Jump(_) => s.on_news(mut l, msg)
+        .Upcoming | .Update | .Fold(_) | .Download(_) | .Downloaded(_) | .Jump(_) => s.on_news(mut l, msg)
         .Tug(_) => if s.page == "updates" { s.on_news(mut l, msg) } else { s.on_shelf(mut l, mut p, msg) }
         .Month(_) | .Day(_) | .Choose => s.on_soon(mut l, msg)
         .ClearAll => s.over = .Clear
-        .Forget(i) => { s.over = .Forget(i); s.past.reset = false }
+        .Forget(id) => for r in s.past.all { if r.id == id { s.over = .Forget { id, novel: r.novel }; s.past.reset = false } }
         .Add | .Rename(_) | .Drop(_) | .Carry(_) => s.on_cats(mut l, msg)
         _ => s.on_shelf(mut l, mut p, msg)
     }
 }
 
 fn Pages.tick(mut s: Pages, i: u64) {
-    if s.over is .Forget(_) { s.past.reset = !s.past.reset; return }
+    if s.over is .Forget { .. } { s.past.reset = !s.past.reset; return }
     if i >= s.ticks.len() { return }
     s.ticks[i].2 = match (s.over, s.ticks[i].2) {
         (.Choose, .Off) => .On
@@ -203,13 +204,10 @@ fn Pages.agreed(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs) {
             p.put(SETTINGS, [("upcomingIncludeCategoryIds", std.json.encode(yes)), ("upcomingExcludeCategoryIds", std.json.encode(no))])
         }
         .Clear => s.jobs.push(Job { act: .ClearHistory })
-        .Forget(i) => if i < s.past.all.len() {
-            let e = s.past.all[i]
-            s.jobs.push(if s.past.reset { Job { act: .ForgetNovel, novel: e.novel } } else { Job { act: .Forget, id: e.id } })
-        }
+        .Forget { id, novel } => s.jobs.push(if s.past.reset { Job { act: .ForgetNovel, novel } } else { Job { act: .Forget, id } })
         .Name(_) => { s.save_name(mut l); return }
-        .Drop(i) => if i < s.cats.all.len() { s.jobs.push(Job { act: .DeleteCategory, id: s.cats.all[i].id }) }
-        .File { group, at, .. } => s.delete_file(group, at)
+        .Drop(id) => s.jobs.push(Job { act: .DeleteCategory, id })
+        .File(id) => s.delete_file(id)
         .None | .Menu => {}
     }
     s.shut(mut l)
@@ -263,8 +261,19 @@ pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str
         data.SqlError { code: _, why } => why
         std.sys.IoError { kind, path } => "$kind at $path"
     }
+    s.recheck(mut l)
     match s.page { "library" => { s.shelf.loaded = true; s.shelf.why = move why }, "updates" => { s.news.loaded = true; s.news.why = move why }, "history" => { s.past.loaded = true; s.past.why = move why }, _ => if why != "" { s.says.push(move why) } }
     true
+}
+
+/// Closes a dialog whose category or file is gone, and keeps the menu of a file at its row.
+fn Pages.recheck(mut s: Pages, mut l: kit.Look) {
+    let gone = match s.over {
+        .Name(.Some(id)) | .Drop(id) => s.cats.name_of(id) is .None
+        .File(id) => match s.news.row_of(id) { .Some(row) => { l.watch(s.file_button(row)); false }, .None => true }
+        _ => false
+    }
+    if gone { s.shut(mut l) }
 }
 
 /// Takes the settings over when they changed, and tells whether they did.
@@ -294,9 +303,7 @@ fn Pages.load(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str, now: 
         "history" => s.load_past(db, now)?
         // A row on its way keeps the order the finger sees.
         "categories" => if s.cats.order.from is .None {
-            let (all, hidden) = in_sight(data.categories.all(db)?)
-            s.cats.all = move all
-            s.cats.hidden = move hidden
+            s.cats.all = in_sight(data.categories.all(db)?)
             s.cats.loaded = true
         }
         _ => {}
@@ -371,11 +378,11 @@ pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
             for i in 0..EXTRAS.len() { rows.push((w.get(EXTRAS[i]), .Extra(i))) }
             kit.menu(l, mut v, "menu", at, rows, .Close, false, .Some(l.t.surface2))
         }
-        .File { row, .. } => if l.rect(s.file_button(row)) is .Some(at) { kit.menu(l, mut v, "menu", at, [(w.get(.Common_Delete), .Yes)], .Close) }
+        .File(id) => if s.news.row_of(id) is .Some(row) && l.rect(s.file_button(row)) is .Some(at) { kit.menu(l, mut v, "menu", at, [(w.get(.Common_Delete), .Yes)], .Close) }
         .Remove => kit.alert(l, mut v, "remove", w.get(.LibraryScreen_RemoveSelectedTitle), w.with(.LibraryScreen_RemoveSelectedMessage, [("count", "${s.shelf.picked.len()}")]), [(cancel, .Close), (w.get(.Common_Remove), .Yes)], .Some(.Close))
         .Clear => kit.alert(l, mut v, "clear", w.get(.Common_Clear), w.get(.HistoryScreen_ClearHistorWarning), [(cancel, .Close), (w.get(.Common_Clear), .Yes)], .Some(.Close))
-        .Drop(i) => if i < s.cats.all.len() { kit.alert(l, mut v, "drop", w.get(.Categories_DeleteModal_Header), "${w.get(.Categories_DeleteModal_Desc)} \"${s.cats.all[i].name}\"?", [(cancel, .Close), (w.get(.Common_Delete), .Yes)], .Some(.Close)) }
-        .Forget(_) => s.draw_forget(l, mut v)
+        .Drop(id) => if s.cats.name_of(id) is .Some(name) { kit.alert(l, mut v, "drop", w.get(.Categories_DeleteModal_Header), "${w.get(.Categories_DeleteModal_Desc)} \"$name\"?", [(cancel, .Close), (w.get(.Common_Delete), .Yes)], .Some(.Close)) }
+        .Forget { .. } => s.draw_forget(l, mut v)
         .Name(which) => s.draw_name(l, mut v, which)
         .Sets => s.draw_sets(l, mut v)
         .Choose => s.draw_choose(l, mut v)

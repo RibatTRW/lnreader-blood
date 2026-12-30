@@ -910,7 +910,7 @@
     "proof": "same-flow",
     "check": "Compare entry text for chapters with and without progress.",
     "status": "passed",
-    "evidence": "`parts/library/library_tests.blood` compares the lines of chapters with and without progress, and of one without a number, for which LNReader writes \"Chapter null\". The lines of the fixture were also compared with LNReader on an Android emulator over the same library."
+    "evidence": "`parts/library/library_tests.blood` compares the lines of chapters with and without progress, and of one without a number, which gets the one in its name. The lines of the fixture were also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "HIS-03",
@@ -1096,7 +1096,7 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Drag, restart, compare sort values and tab order.",
-    "status": "differs",
-    "reason": "A drag is kept, and the library's tabs follow it, as in LNReader. While Default is hidden because it is empty, LNReader numbers only the categories it shows, so Default ends up with the same number as another one. Here Default keeps a number of its own. `parts/library/library_tests.blood` drags a category and compares the stored order and the tabs."
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` drags a category and compares the stored numbers and the library's tabs. A hidden Default keeps its number, as in LNReader."
   }
 ]

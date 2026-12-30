@@ -104,22 +104,30 @@ fn Pages.on_news(mut s: Pages, mut l: kit.Look, msg: Msg) {
             if s.news.is_open(i) { s.news.open.retain(|o| o.0 != novel || o.1 != day) } else { s.news.open.push((novel, day)) }
             s.had = ""
         }
-        .Download(group, at) => if s.news.at(group, at) is .Some(u) {
+        .Download(id) => if s.news.of(id) is .Some(u) {
             let c = u.chapter.chapter
             s.jobs.push(download_job(s.w, c.novel_id, u.chapter.plugin_id, u.chapter.novel_name, c.id, c.name))
             // The button turns at once, before the queue is read again.
             s.news.busy.push(c.id)
         }
         .Jump(y) => l.jump(s.list(), y)
-        .Downloaded(group, at, row) => { l.watch(s.file_button(row)); s.over = .File { group, at, row } }
+        .Downloaded(id) => if s.news.row_of(id) is .Some(row) { l.watch(s.file_button(row)); s.over = .File(id) }
         _ => {}
     }
 }
 
-fn News.at(s: News, group: u64, at: u64) -> Option<data.chapters.Updated> { if group < s.chapters.len() && at < s.chapters[group].len() { .Some(s.chapters[group][at].clone()) } else { .None } }
+/// The row of a chapter by its ID.
+fn News.row_of(s: News, id: i64) -> Option<u64> {
+    for i in 0..s.rows.len() { if s.rows[i] is .One { group, at } && s.chapters[group][at].chapter.chapter.id == id { return .Some(i) } }
+    .None
+}
 
-fn Pages.delete_file(mut s: Pages, group: u64, at: u64) {
-    if s.news.at(group, at) is .Some(u) { s.jobs.push(Job { act: .DeleteDownload, id: u.chapter.chapter.id, novel: u.chapter.chapter.novel_id, plugin: u.chapter.plugin_id.clone(), name: u.chapter.chapter.name.clone() }) }
+fn News.of(s: News, id: i64) -> Option<data.chapters.Updated> {
+    if s.row_of(id) is .Some(row) && s.rows[row] is .One { group, at } { .Some(s.chapters[group][at].clone()) } else { .None }
+}
+
+fn Pages.delete_file(mut s: Pages, id: i64) {
+    if s.news.of(id) is .Some(u) { s.jobs.push(Job { act: .DeleteDownload, id: u.chapter.chapter.id, novel: u.chapter.chapter.novel_id, plugin: u.chapter.plugin_id.clone(), name: u.chapter.chapter.name.clone() }) }
 }
 
 /// Where the rows begin in the column, under the note.
@@ -165,7 +173,7 @@ fn Pages.draw_news(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
                                     v.describe_heading()
                                 }
                                 .Group(g) => s.draw_group(l, covers, mut v, g)
-                                .One { group, at } => s.draw_update(l, covers, mut v, group, at, i)
+                                .One { group, at } => s.draw_update(l, covers, mut v, group, at)
                             }
                         }
                     }
@@ -211,7 +219,7 @@ fn Pages.draw_group(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Ms
     }
 }
 
-fn Pages.draw_update(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, group: u64, at: u64, row: u64) {
+fn Pages.draw_update(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, group: u64, at: u64) {
     let p = l.t.p
     let w = s.w
     let u = s.news.chapters[group][at].chapter
@@ -234,11 +242,11 @@ fn Pages.draw_update(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<M
             v.decorative()
         }
     }
-    v.col("file", ui.Box { w: .Fixed(56.0 + l.edges.right), h: .Fill, justify: .Center }) { mut v => s.draw_file(l, mut v, u, group, at, row) }
+    v.col("file", ui.Box { w: .Fixed(56.0 + l.edges.right), h: .Fill, justify: .Center }) { mut v => s.draw_file(l, mut v, u) }
 }
 
 /// The button for a chapter's file, which stands over the row's end so that a press on it opens nothing.
-fn Pages.draw_file(s: Pages, l: kit.Look, mut v: ui.View<Msg>, u: data.Listed, group: u64, at: u64, row: u64) {
+fn Pages.draw_file(s: Pages, l: kit.Look, mut v: ui.View<Msg>, u: data.Listed) {
     let p = l.t.p
     let w = s.w
     let c = u.chapter
@@ -251,5 +259,5 @@ fn Pages.draw_file(s: Pages, l: kit.Look, mut v: ui.View<Msg>, u: data.Listed, g
             let turn = v.style(ui.Style { rotation: t * 360.0 })
             v.stack("wheel", ui.Box { w: .Fixed(24.0), h: .Fixed(24.0), style: turn }) { mut v => l.icon(mut v, "icon", kit.icons.REFRESH, 24.0, p.outline) }
         }
-    } else if c.is_downloaded ?? false { kit.icon_button(l, mut v, "button", kit.icons.CHECK_CIRCLE, w.get(.NovelScreen_ChapterDeleteA11y), .Downloaded(group, at, row), .Some(p.on_surface), 25.0) } else { kit.icon_button(l, mut v, "button", kit.icons.ARROW_DOWN_CIRCLE_OUTLINE, w.get(.NovelScreen_ChapterDownloadA11y), .Download(group, at), .Some(p.outline), 25.0) }
+    } else if c.is_downloaded ?? false { kit.icon_button(l, mut v, "button", kit.icons.CHECK_CIRCLE, w.get(.NovelScreen_ChapterDeleteA11y), .Downloaded(c.id), .Some(p.on_surface), 25.0) } else { kit.icon_button(l, mut v, "button", kit.icons.ARROW_DOWN_CIRCLE_OUTLINE, w.get(.NovelScreen_ChapterDownloadA11y), .Download(c.id), .Some(p.outline), 25.0) }
 }

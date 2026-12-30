@@ -39,8 +39,7 @@ fn Pages.load_past(mut s: Pages, db: data.Db, now: i64) needs { data.Sqlite, wor
         // LNReader takes the day as it is written, in whatever zone that was.
         let day = if read.len() >= 10 { w.date(read[0..10].clone(), s.format, s.relative, now) } else { read.clone() }
         let share = e.chapter.progress ?? 0
-        // LNReader writes "Chapter null" where the source gave no number.
-        let num = match e.chapter.chapter_number { .Some(n) => number(n), .None => "null" }
+        let num = number(number_of(e.novel_name, e.chapter.name, e.chapter.chapter_number))
         let detail = "${w.get(.HistoryScreen_Chapter)} $num • ${std.text.upper(w.format(ms, "LT"))}${if share > 0 { " • $share%" } else { "" }}"
         all.push(Read { id: e.chapter.id, novel: e.chapter.novel_id, name: e.novel_name.clone(), cover: e.novel_cover.clone() ?? "", detail, day })
     }
@@ -128,7 +127,7 @@ fn Pages.draw_read(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
         }
     }
     // Beside the row, not in it, so that a press on it does not open the chapter.
-    v.row("end", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { right: side.right, specified: true } }) { mut v => kit.icon_button(l, mut v, "forget", kit.icons.DELETE_OUTLINE, "${s.w.get(.Common_Remove)}, ${r.name}", .Forget(i)) }
+    v.row("end", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { right: side.right, specified: true } }) { mut v => kit.icon_button(l, mut v, "forget", kit.icons.DELETE_OUTLINE, "${s.w.get(.Common_Remove)}, ${r.name}", .Forget(r.id)) }
 }
 
 fn Pages.draw_forget(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
