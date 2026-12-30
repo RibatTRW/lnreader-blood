@@ -212,14 +212,16 @@ const brw04Inputs = {
 
 const brw06Inputs = {
   installedPlugins: [
+    { id: 'p-last', name: 'Last ES', lang: 'Español', version: '1.0.0', site: 'https://es.invalid', hasUpdate: false },
+    { id: 'p-pin', name: 'Pinned DE', lang: 'Deutsch', version: '1.0.0', site: 'https://de.invalid', hasUpdate: false },
+    { id: 'a-fr', name: 'Alpha FR', lang: 'Français', version: '1.0.0', site: 'https://af.invalid', hasUpdate: false },
     { id: 'm-en', name: 'Middle EN', lang: 'English', version: '1.0.0', site: 'https://m.invalid', hasUpdate: false },
     { id: 'z-en', name: 'Zebra EN', lang: 'English', version: '1.0.0', site: 'https://z.invalid', hasUpdate: false },
     { id: 'a-en', name: 'Alpha EN', lang: 'English', version: '1.0.0', site: 'https://a.invalid', hasUpdate: false },
-    { id: 'a-fr', name: 'Alpha FR', lang: 'Français', version: '1.0.0', site: 'https://af.invalid', hasUpdate: false },
     { id: 'b-ar', name: 'Beta AR', lang: 'العربية', version: '1.0.0', site: 'https://ba.invalid', hasUpdate: false },
   ],
-  lastUsedPluginId: 'a-fr',
-  pinnedPluginIds: ['b-ar'],
+  lastUsedPluginId: 'p-last',
+  pinnedPluginIds: ['p-pin'],
   searchText: '',
   showAniList: true,
   showMyAnimeList: true,
@@ -281,6 +283,12 @@ const mig11Inputs = {
 
 const bg53Inputs = {
   today: '2026-03-15',
+  daily_1_day: Array.from({ length: 20 }, (_, i) => ({
+    releaseTime: releaseSchedule.formatDay(today - i - 1),
+  })),
+  every_2_days: Array.from({ length: 20 }, (_, i) => ({
+    releaseTime: releaseSchedule.formatDay(today - (i + 1) * 2),
+  })),
   weekly: weeklyChapters,
   sparse_few_chapters: [{ releaseTime: '2026-03-10' }, { releaseTime: '2026-03-01' }],
   hiatus_gap: [
@@ -497,6 +505,20 @@ const results = {
   'BG-53': {
     inputs: bg53Inputs,
     expected: {
+      daily_1_day: (() => {
+        const est = releaseSchedule.estimateSchedule(bg53Inputs.daily_1_day, today);
+        return {
+          schedule: est,
+          next_check: est ? releaseSchedule.formatDay(releaseSchedule.nextCheck(est, today)) : null,
+        };
+      })(),
+      every_2_days: (() => {
+        const est = releaseSchedule.estimateSchedule(bg53Inputs.every_2_days, today);
+        return {
+          schedule: est,
+          next_check: est ? releaseSchedule.formatDay(releaseSchedule.nextCheck(est, today)) : null,
+        };
+      })(),
       weekly_estimate: {
         schedule: weeklyEst,
         next_check: weeklyEst ? releaseSchedule.formatDay(releaseSchedule.nextCheck(weeklyEst, today)) : null,

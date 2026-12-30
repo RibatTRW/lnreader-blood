@@ -294,6 +294,30 @@
     "inputs": {
       "installedPlugins": [
         {
+          "id": "p-last",
+          "name": "Last ES",
+          "lang": "Español",
+          "version": "1.0.0",
+          "site": "https://es.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "p-pin",
+          "name": "Pinned DE",
+          "lang": "Deutsch",
+          "version": "1.0.0",
+          "site": "https://de.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "a-fr",
+          "name": "Alpha FR",
+          "lang": "Français",
+          "version": "1.0.0",
+          "site": "https://af.invalid",
+          "hasUpdate": false
+        },
+        {
           "id": "m-en",
           "name": "Middle EN",
           "lang": "English",
@@ -318,14 +342,6 @@
           "hasUpdate": false
         },
         {
-          "id": "a-fr",
-          "name": "Alpha FR",
-          "lang": "Français",
-          "version": "1.0.0",
-          "site": "https://af.invalid",
-          "hasUpdate": false
-        },
-        {
           "id": "b-ar",
           "name": "Beta AR",
           "lang": "العربية",
@@ -334,8 +350,8 @@
           "hasUpdate": false
         }
       ],
-      "lastUsedPluginId": "a-fr",
-      "pinnedPluginIds": ["b-ar"],
+      "lastUsedPluginId": "p-last",
+      "pinnedPluginIds": ["p-pin"],
       "searchText": "",
       "showAniList": true,
       "showMyAnimeList": true
@@ -363,13 +379,13 @@
       },
       {
         "isPinned": false,
-        "key": "last-used-a-fr",
+        "key": "last-used-p-last",
         "plugin": {
-          "id": "a-fr",
-          "name": "Alpha FR",
-          "lang": "Français",
+          "id": "p-last",
+          "name": "Last ES",
+          "lang": "Español",
           "version": "1.0.0",
-          "site": "https://af.invalid",
+          "site": "https://es.invalid",
           "hasUpdate": false
         },
         "type": "source"
@@ -381,13 +397,13 @@
       },
       {
         "isPinned": true,
-        "key": "pinned-b-ar",
+        "key": "pinned-p-pin",
         "plugin": {
-          "id": "b-ar",
-          "name": "Beta AR",
-          "lang": "العربية",
+          "id": "p-pin",
+          "name": "Pinned DE",
+          "lang": "Deutsch",
           "version": "1.0.0",
-          "site": "https://ba.invalid",
+          "site": "https://de.invalid",
           "hasUpdate": false
         },
         "type": "source"
@@ -432,6 +448,42 @@
           "lang": "English",
           "version": "1.0.0",
           "site": "https://z.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-Français",
+        "type": "header",
+        "title": "Français"
+      },
+      {
+        "isPinned": false,
+        "key": "source-a-fr",
+        "plugin": {
+          "id": "a-fr",
+          "name": "Alpha FR",
+          "lang": "Français",
+          "version": "1.0.0",
+          "site": "https://af.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-العربية",
+        "type": "header",
+        "title": "العربية"
+      },
+      {
+        "isPinned": false,
+        "key": "source-b-ar",
+        "plugin": {
+          "id": "b-ar",
+          "name": "Beta AR",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ba.invalid",
           "hasUpdate": false
         },
         "type": "source"
@@ -835,6 +887,130 @@
   "BG-53": {
     "inputs": {
       "today": "2026-03-15",
+      "daily_1_day": [
+        {
+          "releaseTime": "2026-03-14"
+        },
+        {
+          "releaseTime": "2026-03-13"
+        },
+        {
+          "releaseTime": "2026-03-12"
+        },
+        {
+          "releaseTime": "2026-03-11"
+        },
+        {
+          "releaseTime": "2026-03-10"
+        },
+        {
+          "releaseTime": "2026-03-09"
+        },
+        {
+          "releaseTime": "2026-03-08"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-03-06"
+        },
+        {
+          "releaseTime": "2026-03-05"
+        },
+        {
+          "releaseTime": "2026-03-04"
+        },
+        {
+          "releaseTime": "2026-03-03"
+        },
+        {
+          "releaseTime": "2026-03-02"
+        },
+        {
+          "releaseTime": "2026-03-01"
+        },
+        {
+          "releaseTime": "2026-02-28"
+        },
+        {
+          "releaseTime": "2026-02-27"
+        },
+        {
+          "releaseTime": "2026-02-26"
+        },
+        {
+          "releaseTime": "2026-02-25"
+        },
+        {
+          "releaseTime": "2026-02-24"
+        },
+        {
+          "releaseTime": "2026-02-23"
+        }
+      ],
+      "every_2_days": [
+        {
+          "releaseTime": "2026-03-13"
+        },
+        {
+          "releaseTime": "2026-03-11"
+        },
+        {
+          "releaseTime": "2026-03-09"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-03-05"
+        },
+        {
+          "releaseTime": "2026-03-03"
+        },
+        {
+          "releaseTime": "2026-03-01"
+        },
+        {
+          "releaseTime": "2026-02-27"
+        },
+        {
+          "releaseTime": "2026-02-25"
+        },
+        {
+          "releaseTime": "2026-02-23"
+        },
+        {
+          "releaseTime": "2026-02-21"
+        },
+        {
+          "releaseTime": "2026-02-19"
+        },
+        {
+          "releaseTime": "2026-02-17"
+        },
+        {
+          "releaseTime": "2026-02-15"
+        },
+        {
+          "releaseTime": "2026-02-13"
+        },
+        {
+          "releaseTime": "2026-02-11"
+        },
+        {
+          "releaseTime": "2026-02-09"
+        },
+        {
+          "releaseTime": "2026-02-07"
+        },
+        {
+          "releaseTime": "2026-02-05"
+        },
+        {
+          "releaseTime": "2026-02-03"
+        }
+      ],
       "weekly": [
         {
           "releaseTime": "2026-03-14"
@@ -879,6 +1055,36 @@
       ]
     },
     "expected": {
+      "daily_1_day": {
+        "schedule": {
+          "interval": 1,
+          "lastRelease": 20526,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 1,
+            "onSchedule": 20526
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
+        },
+        "next_check": "2026-03-15"
+      },
+      "every_2_days": {
+        "schedule": {
+          "interval": 2,
+          "lastRelease": 20525,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 2,
+            "onSchedule": 20525
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
+        },
+        "next_check": "2026-03-15"
+      },
       "weekly_estimate": {
         "schedule": {
           "interval": 7,
