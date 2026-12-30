@@ -9,7 +9,8 @@ fn bar_id() -> ui.Id { ui.key("root").child("search") }
 impl ui.App<In> for Form {
     fn draw(s: Form, mut v: ui.View<In>) {
         let l = s.look
-        v.col("root", ui.Box { h: .Fill }) { mut v =>
+        let side = v.style(ui.Style { direction: l.side() })
+        v.col("root", ui.Box { h: .Fill, style: side }) { mut v =>
             search_bar(l, mut v, "search", search_id(bar_id()), "Search", kit.icons.MAGNIFY, "Search", .Lead, .Clear) { mut _v => }
             segments(l, mut v, "modes", ["System", "Light", "Dark"], if s.on { 1 } else { 0 }, |i| .Pick(i))
             tabs(l, mut v, "tabs", s.tabs, if s.on { 0 } else { 1 }, 0.0, s.wide, s.x, |x| .Slide(x), |i| .Tab(i))
@@ -32,8 +33,8 @@ impl ui.App<In> for Form {
 
 struct Paper { s: Form, w: ui.Scene<In>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
 
-fn paper(names: Vec<str>) -> Paper {
-    let d = Paper { s: Form { look: Look { t: theme(Choice {}, false, .None), w: 360.0, h: 600.0 }, tabs: names.clone() }, w: ui.Scene.open<In>(512, 360.0, 600.0), sh: ui.FakeShell {} }
+fn paper(names: Vec<str>, saved: str = "") -> Paper {
+    let d = Paper { s: Form { look: Look { t: theme(Choice {}, false, .None), words: words.Words.open(saved, ""), w: 360.0, h: 600.0 }, tabs: names.clone() }, w: ui.Scene.open<In>(512, 360.0, 600.0), sh: ui.FakeShell {} }
     d.s.look.edit(search_id(bar_id()), "", .Text, .Search)
     d.wait()
     d
@@ -99,7 +100,7 @@ test "tabs share the width, and scroll when their words need more" {
     assert few.s.did == [.Tab(1)]
     let many = paper(["Reading", "Completed", "On hold", "Dropped", "Plan to read"])
     assert many.at(tab.index(4)).x >= 360.0
-    let (dx, dy) = many.s.look.pan.step(.Held, 500.0, 2.0, 0.0, 0.0)
+    let (dx, dy) = many.s.look.pan_step(.Held, 500.0, 2.0, 0.0, 0.0)
     many.w.invalidate()
     many.wait()
     let bar = many.at(tab.index(0))
@@ -117,6 +118,18 @@ test "a slider lands on its steps and says when the finger lifts" {
     d.w.input(mut d.s, .Up { x: r.x + 2.0 + 146.0, y: r.y + 20.0 })
     d.wait()
     assert d.s.did[d.s.did.len() - 1] == .Set(7.0, true)
+}
+
+/// "with right-to-left layout": LNReader's sliders in Arabic have their least at the right and follow the finger there.
+test "in Arabic a slider grows to the left, for a finger and for a touch meant for a part of it" {
+    let d = paper(["One"], "ar")
+    let r = d.at(ui.key("root").child("size"))
+    d.w.input(mut d.s, .Down { x: r.x + 102.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Move { x: r.x + r.w - 2.0 - 140.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Up { x: r.x + r.w - 2.0 - 140.0, y: r.y + 20.0 })
+    d.wait()
+    assert d.s.did[d.s.did.len() - 1] == .Set(7.0, true)
+    assert std.f32.abs(slider_x(d.s.look, r, 0.3) - (r.x + r.w - 2.0 - 60.0)) < 0.5
 }
 
 /// "Every control works with TalkBack": its swipe up and down on a slider moves it one step.

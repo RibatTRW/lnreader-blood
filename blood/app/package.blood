@@ -17,7 +17,7 @@ Package {
         Dep { name: "data", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "downloads", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "epub", caps: [.Clock, .Fs, .Random], allow_ffi: true },
-        Dep { name: "kit", allow_ffi: true },
+        Dep { name: "kit", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "library", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "look", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "network", caps: [.Clock, .Fs, .Random], allow_ffi: true },

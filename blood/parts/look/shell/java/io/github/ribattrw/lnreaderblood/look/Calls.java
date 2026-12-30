@@ -18,7 +18,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsetsController;
+import android.widget.EditText;
 import android.widget.Toast;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.io.IOException;
@@ -40,6 +42,7 @@ public final class Calls {
         switch (name) {
             case "phone": return Build.VERSION.SDK_INT >= 31 ? phone(app) : new byte[0];
             case "states": return text(states().toString());
+            case "direction": direction(text.equals("rtl")); return new byte[0];
             case "bars": bars(text.equals("dark")); return new byte[0];
             case "toast": MAIN.post(() -> Toast.makeText(app, text, Toast.LENGTH_SHORT).show()); return new byte[0];
             case "logo": return logo(app, arg);
@@ -94,6 +97,20 @@ public final class Calls {
             out.put(own.getString(id));
         }
         return out;
+    }
+
+    /** Text fields start at the side where the app's language does, whatever is typed and the phone's language. */
+    private static void direction(boolean rtl) {
+        MAIN.post(() -> {
+            ViewGroup view = Shell.screen();
+            if (view == null) return;
+            view.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            for (int i = 0; i < view.getChildCount(); i++) {
+                View child = view.getChildAt(i);
+                // Blood's one field sets its gravity again and again, but never this.
+                if (child instanceof EditText) child.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            }
+        });
     }
 
     /** Light icons over a dark app, in both bars, once the splash no longer lies under them. */

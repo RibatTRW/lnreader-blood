@@ -121,7 +121,7 @@ pub fn app_bar<Msg>(l: Look, mut v: ui.View<Msg>, title: str, move back: Option<
 
 fn back_button<Msg>(l: Look, mut v: ui.View<Msg>, move msg: Msg) {
     v.stack("back", ui.Box { w: .Fixed(52.0), h: .Fixed(52.0), pad: ui.Insets.all(6.0) }) { mut v =>
-        icon_button(l, mut v, "button", kit.icons.ARROW_LEFT, tr("common.back"), move msg)
+        icon_button(l, mut v, "button", if l.rtl() { kit.icons.ARROW_RIGHT } else { kit.icons.ARROW_LEFT }, l.tr(.Common_Back), move msg)
     }
 }
 
@@ -150,10 +150,14 @@ pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail:
         }
         dim(mut v, enabled)
         if icon != "" { l.icon(mut v, "icon", icon, 24.0, lead) }
+        let beside: f32 = (if icon == "" { 0.0 } else { 40.0 }) + match end { .None => 0.0, .Switch(_) => 68.0, _ => 40.0 }
+        let width = l.w - l.edges.left - l.edges.right - 32.0 - beside
+        let first = l.lined(mut v, title, BODY, width)
+        let second = l.lined(mut v, detail, SUPPORT, width)
         v.col("words", ui.Box {}) { mut v =>
             v.decorative()
-            l.text(mut v, "title", title, BODY, ink)
-            if detail != "" { l.text(mut v, "detail", detail, SUPPORT, soft) }
+            l.text(mut v, "title", first, BODY, ink)
+            if detail != "" { l.text(mut v, "detail", second, SUPPORT, soft) }
         }
         match end {
             .None => {}

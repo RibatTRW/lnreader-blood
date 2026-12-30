@@ -10,7 +10,8 @@ const SNAPS: [f32; 2] = [200.0, 400.0]
 impl ui.App<Did> for Stage {
     fn draw(s: Stage, mut v: ui.View<Did>) {
         let l = s.look
-        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        let side = v.style(ui.Style { direction: l.side() })
+        v.stack("root", ui.Box { h: .Fill, style: side }) { mut v =>
             v.col("under", ui.Box { h: .Fill }) { mut v => v.on_click(.Under) }
             if !s.open { return }
             if s.scene == 0 { dialog(l, mut v, "ask", "Delete it?", .Some(.Close), |mut v, _room| l.text(mut v, "why", "Gone for good", SUPPORT, l.t.p.on_surface)) { mut v => button(l, mut v, "ok", "Ok", .Yes) } }
@@ -31,8 +32,8 @@ impl ui.App<Did> for Stage {
 
 struct Set { s: Stage, w: ui.Scene<Did>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
 
-fn stage(scene: u64) -> Set {
-    let look = Look { t: theme(Choice {}, false, .None), w: 400.0, h: 600.0 }
+fn stage(scene: u64, saved: str = "") -> Set {
+    let look = Look { t: theme(Choice {}, false, .None), words: words.Words.open(saved, ""), w: 400.0, h: 600.0 }
     let r = Set { s: Stage { look, scene }, w: ui.Scene.open<Did>(256, 400.0, 600.0), sh: ui.FakeShell {} }
     r.wait(60)
     r
@@ -110,6 +111,22 @@ test "a menu near the edge stays on the screen and answers one touch" {
     r.wait(60)
     r.tap(200.0, 500.0)
     assert r.s.did == [.Item(1), .Under]
+}
+
+/// Seen in LNReader's Arabic library: the menu of the button at one side opens at the other.
+test "in Arabic a menu opens across the screen from its button" {
+    let r = stage(2, "ar")
+    let face = r.w.rect_of(ui.key("root").child("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert face.x == 16.0
+    assert face.y == 64.0
+}
+
+/// Seen in LNReader's Arabic: Android's alert puts its message at the side the message's first letter reads from.
+test "a message goes to the side of its first letter" {
+    assert !starts_rtl("1. «Keep» احتفظ", true)
+    assert starts_rtl("1. «احتفظ» Keep", false)
+    assert starts_rtl("שמור", false)
+    assert starts_rtl("123", true) && !starts_rtl("123", false)
 }
 
 /// Android names the place of the first touch for the whole pan, though the sheet slides from under it.

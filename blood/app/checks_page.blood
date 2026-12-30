@@ -10,7 +10,6 @@ pub struct Tests {
     /// Counts the taps that put a result at the top of the list.
     pub lists: u64 = 0
     pub tapped: u64 = 0
-    pub words: words.Words = words.Words.open("", "")
     /// Today, yesterday, today's date, three hours ago and two days, in the app's language.
     pub days: str = ""
 }
@@ -38,9 +37,8 @@ pub fn Tests.draw(t: Tests, l: kit.Look, mut v: ui.View<Test>) {
             kit.button(l, mut v, "run", if t.running { "Running the phone checks…" } else { "Run the phone checks" }, .Run, .Contained, "", .None, .Fill, !t.running)
             kit.button(l, mut v, "schedule", "Schedule a background job", .Schedule, .Outlined, "", .None, .Fill)
             kit.button(l, mut v, "fault", "Show the error screen", .Fault, .Outlined, "", .None, .Fill)
-            let direction: ui.Direction = if t.words.is_rtl() { .RightToLeft } else { .LeftToRight }
-            v.col("language", ui.Box { w: .Fill, gap: 4.0, style: v.style(ui.Style { direction }) }) { mut v =>
-                let tabs = [t.words.get(tab) for tab in [words.Text.Library, words.Text.Updates, words.Text.History, words.Text.Browse, words.Text.More]]
+            v.col("language", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+                let tabs = [l.tr(tab) for tab in [words.Text.Library, words.Text.Updates, words.Text.History, words.Text.Browse, words.Text.More]]
                 l.text(mut v, "tabs", std.text.join(tabs, "   "), kit.SUPPORT, l.t.p.on_surface)
                 l.text(mut v, "days", t.days, kit.SUPPORT, l.t.p.on_surface)
             }
