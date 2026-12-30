@@ -56,7 +56,7 @@ Five checks run only this way:
 
 - `http` sends an unencrypted request to example.com. Run it on an emulator.
 - `endless` commits rows until you kill the app. Then run `after_kill` with `--es arg` and the last commit number in the log.
-- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. It shows from the next start. The language picker replaces it.
+- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. It shows on the Phone checks page from the next start. The language picker replaces it.
 - `short_dates` writes six days in the short form of the language in `--es arg`.
 
 `jni/jni_tests.blood` came with the copied package. It covers values, constants and the guards that run before Java is touched, not calls into Java. The app uses four of its calls, all for byte arrays, and every check on a device runs those. The others are untested.
