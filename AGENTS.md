@@ -10,6 +10,12 @@ JavaScript "plugins" (per-source scrapers) rather than bundled with the app.
 Plugin _requests_ live in a separate repo, [lnreader-plugins](https://github.com/lnreader/lnreader-plugins);
 this repo is the reader app itself.
 
+## The Blood port
+
+This repository holds a port of LNReader to the Blood language in `blood/`. For any work there, read
+`blood/README.md`, `blood/MODULES.md` and `blood/CONTRACT.md`; the commands, code style and database
+rules below are for the original app, which stays unchanged as the reference. The PR conventions apply to both.
+
 ## Setup
 
 ```bash

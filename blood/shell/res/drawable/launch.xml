@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 to 11 have no system splash screen, so the launch window draws one. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/splashscreen_background"/>
+  <item android:drawable="@drawable/splash_icon" android:gravity="center"/>
+</layer-list>

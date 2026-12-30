@@ -1,0 +1,9 @@
+/// `bridge`: the one road from Blood to Java. Every part asks Java for work here.
+Package {
+    name: "bridge"
+    caps: []
+    ffi: Ffi {
+        symbols: ["bridge_*"]
+        common: Link { c_sources: ["c/bridge.c"], c_flags: ["-std=c23"], libs: ["log"] }
+    }
+}

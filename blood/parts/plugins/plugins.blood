@@ -1,0 +1,5 @@
+/// Plugin install, running and settings.
+namespace plugins
+
+/// Answers `plugins.name` calls from Java. `.None` means this part has no such operation.
+pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }

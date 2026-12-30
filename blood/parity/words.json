@@ -1,0 +1,92 @@
+[
+  {
+    "id": "LOC-01",
+    "area": "Localization",
+    "function": "Interface translated into 35 locales (927 English strings).",
+    "source": "src/i18n/translations.ts:89",
+    "needs": ["i18n", "ui"],
+    "proof": "same-input",
+    "check": "Compare every key in every locale file.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-02",
+    "area": "Localization",
+    "function": "Language follows the device unless a saved app language overrides it.",
+    "source": "src/i18n/translations.ts:148",
+    "needs": ["i18n", "settings-store"],
+    "proof": "same-flow",
+    "check": "Change device and app language and compare labels.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-03",
+    "area": "Localization",
+    "function": "Missing translations fall back to English.",
+    "source": "src/i18n/translations.ts:127",
+    "needs": ["i18n"],
+    "proof": "same-input",
+    "check": "Request a missing key in each locale.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-04",
+    "area": "Localization",
+    "function": "Plural and placeholder strings are formatted per locale.",
+    "source": "src/i18n/translations.ts:174",
+    "needs": ["i18n"],
+    "proof": "same-input",
+    "check": "Render counted strings with 0, 1 and many.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-05",
+    "area": "Localization",
+    "function": "Arabic and Hebrew switch the whole layout right-to-left.",
+    "source": "index.js:18",
+    "needs": ["i18n", "ui"],
+    "proof": "same-flow",
+    "check": "Select Arabic and Hebrew and compare layouts.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-06",
+    "area": "Localization",
+    "function": "Relative and calendar dates are localized for recent days.",
+    "source": "src/utils/dateFormat.ts:82",
+    "needs": ["i18n"],
+    "proof": "same-input",
+    "check": "Format fixed dates relative to a fixed now in each locale.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-07",
+    "area": "Localization",
+    "function": "Dates use the chosen format or locale short format.",
+    "source": "src/utils/dateFormat.ts:65",
+    "needs": ["i18n", "settings-store"],
+    "proof": "same-input",
+    "check": "Format dates with all six formats and compare.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-08",
+    "area": "Localization",
+    "function": "Novel status values are shown translated.",
+    "source": "src/utils/translateEnum.ts:4",
+    "needs": ["i18n"],
+    "proof": "same-input",
+    "check": "Map each status in each locale.",
+    "status": "open"
+  },
+  {
+    "id": "LOC-09",
+    "area": "Localization",
+    "function": "Source language codes display as native language names.",
+    "source": "src/utils/constants/languages.ts:7",
+    "needs": ["i18n"],
+    "proof": "same-input",
+    "check": "Compare the mapping table.",
+    "status": "open"
+  }
+]

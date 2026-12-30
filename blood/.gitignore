@@ -1,0 +1,6 @@
+/out/
+# build.sh copies these from the locked packages and the pinned SQLite download.
+/app/host/
+/parts/data/vendor/
+# The repository ignores *.lock; this one pins every Blood package.
+!/package.lock

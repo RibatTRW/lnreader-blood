@@ -1,0 +1,772 @@
+[
+  {
+    "id": "NOV-01",
+    "area": "Novel page",
+    "function": "Open unknown novel: fetch from plugin, save novel and chapters, download cover.",
+    "source": "src/hooks/persisted/useNovel/store-helper/bootstrapService.ts:182",
+    "needs": ["ui", "plugin-js", "sqlite", "network", "files"],
+    "proof": "same-flow",
+    "check": "Open a never-seen novel from Browse in both apps; compare novel and chapter rows and cover file.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-02",
+    "area": "Novel page",
+    "function": "Open a stored novel instantly from the database without refetching.",
+    "source": "src/hooks/persisted/useNovel/store-helper/bootstrapService.ts:495",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Open a library novel offline; chapter list and header appear identically.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-03",
+    "area": "Novel page",
+    "function": "Skeleton shows name and cover from the list while the novel loads.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:102",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open a new novel on a slow source and compare the loading screen.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-04",
+    "area": "Novel page",
+    "function": "Load failure shows plugin's reason, not-found or missing-chapters message with Back.",
+    "source": "src/hooks/persisted/useNovel/store/novelStore.actions.ts:30",
+    "needs": ["ui", "plugin-js", "i18n"],
+    "proof": "same-flow",
+    "check": "Open a novel with a plugin that throws and compare the error text.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-05",
+    "area": "Novel page",
+    "function": "Paged source: unfetched page is fetched from plugin when first opened.",
+    "source": "src/hooks/persisted/useNovel/store-helper/bootstrapService.ts:238",
+    "needs": ["plugin-js", "network", "sqlite"],
+    "proof": "same-flow",
+    "check": "Open page 2 of a paged novel and compare inserted chapters.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-06",
+    "area": "Novel page",
+    "function": "Restore each novel's last opened page of chapters.",
+    "source": "src/hooks/persisted/useNovel/store/novelStore.actions.ts:282",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select page 3, leave, reopen; page 3 is selected.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-07",
+    "area": "Novel page",
+    "function": "Header shows author, artist, translated status with icon, and source name.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:222",
+    "needs": ["ui", "i18n"],
+    "proof": "same-flow",
+    "check": "Compare header for novels of each status.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-08",
+    "area": "Novel page",
+    "function": "Header shows blurred-overlay cover backdrop with gradient unless backdrop is hidden.",
+    "source": "src/screens/novel/components/Info/NovelInfoComponents.tsx:61",
+    "needs": ["ui", "image-decode", "settings-store"],
+    "proof": "same-flow",
+    "check": "Compare header with hide-backdrop on and off.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-09",
+    "area": "Novel page",
+    "function": "Cover images load with the plugin's image request headers.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:115",
+    "needs": ["network", "image-decode", "plugin-js"],
+    "proof": "same-input",
+    "check": "Log the cover request headers for a plugin with imageRequestInit.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-10",
+    "area": "Novel page",
+    "function": "Tap cover to expand full screen; tap or Back closes it.",
+    "source": "src/screens/novel/components/Info/NovelInfoComponents.tsx:124",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Expand cover and press Back; screen stays on novel.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-11",
+    "area": "Novel page",
+    "function": "Expanded cover: save button writes cover image into a chosen folder.",
+    "source": "src/screens/novel/hooks/useSaveNovelCover.ts:8",
+    "needs": ["saf-picker", "files", "network"],
+    "proof": "same-flow",
+    "check": "Save a cover and compare file name name_id.ext and bytes.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-12",
+    "area": "Novel page",
+    "function": "Saved image type is sniffed from file bytes, not URL extension.",
+    "source": "src/utils/saveImage.ts:49",
+    "needs": ["files", "image-decode"],
+    "proof": "same-input",
+    "check": "Save PNG, JPEG, WebP, GIF, SVG covers and compare extensions.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-13",
+    "area": "Novel page",
+    "function": "Set custom cover from a picked image (expanded pencil button or menu).",
+    "source": "src/database/queries/NovelQueries.ts:372",
+    "needs": ["saf-picker", "files", "sqlite", "image-decode"],
+    "proof": "same-flow",
+    "check": "Pick an image; compare cover.png and database cover value.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-14",
+    "area": "Novel page",
+    "function": "Tap the title to run a global search for the novel name.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:128",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap title; global search opens prefilled.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-15",
+    "area": "Novel page",
+    "function": "Long-press the title to copy the novel name.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:136",
+    "needs": ["gestures", "clipboard"],
+    "proof": "same-flow",
+    "check": "Long-press title and paste; toast shown.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-16",
+    "area": "Novel page",
+    "function": "Tap summary to expand or collapse; expanded by default if not in library.",
+    "source": "src/screens/novel/components/NovelSummary/NovelSummary.tsx:21",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Compare summary state for library and non-library novels.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-17",
+    "area": "Novel page",
+    "function": "Genres shown as horizontal chips, split on commas and trimmed.",
+    "source": "src/screens/novel/utils/genres.ts:3",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Feed comma strings with blanks and compare chip list.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-18",
+    "area": "Novel page",
+    "function": "App bar background fades in while scrolling the chapter list.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:165",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Scroll 50-200dp and compare screenshots.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-19",
+    "area": "Novel page",
+    "function": "Add to or remove from library with heart button.",
+    "source": "src/hooks/persisted/useNovel/store/novelStore.actions.ts:314",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Toggle heart; compare inLibrary, NovelCategory rows and toast.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-20",
+    "area": "Novel page",
+    "function": "Adding to library assigns default categories and schedules next update.",
+    "source": "src/database/queries/NovelQueries.ts:226",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Set default category, follow a novel, compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-21",
+    "area": "Novel page",
+    "function": "Removing from library offers snackbar to delete its downloaded chapters.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:148",
+    "needs": ["ui", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Unfollow a novel with downloads; press Delete in snackbar.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-22",
+    "area": "Novel page",
+    "function": "Long-press heart to choose categories, adding novel to library.",
+    "source": "src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx:141",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Long-press heart, pick categories, compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-23",
+    "area": "Novel page",
+    "function": "Set-categories dialog: multi-select checkboxes, OK saves, Edit opens Categories screen.",
+    "source": "src/screens/novel/components/SetCategoriesModal.tsx:61",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Pick two categories and OK; then press Edit.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-24",
+    "area": "Novel page",
+    "function": "Next-update button shows days until predicted update or Soon (library, non-local).",
+    "source": "src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx:116",
+    "needs": ["ui", "i18n", "sqlite"],
+    "proof": "same-input",
+    "check": "Same release history gives same label.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-25",
+    "area": "Novel page",
+    "function": "Next-update dialog sets custom fetch interval in days, or default prediction.",
+    "source": "src/screens/novel/components/NovelScreenButtonGroup/NextUpdateDialog.tsx:42",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Pick 7 days; compare stored fetchInterval and highlighted button.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-26",
+    "area": "Novel page",
+    "function": "Tracking button appears when a tracker is logged in; shows Tracked state.",
+    "source": "src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx:157",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Compare button with no tracker, logged in, and linked.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-27",
+    "area": "Novel page",
+    "function": "Tracker sheet lists a card per authenticated tracker.",
+    "source": "src/screens/novel/components/Tracker/TrackSheet.tsx:174",
+    "needs": ["ui", "settings-store"],
+    "proof": "account",
+    "check": "Log into two trackers and open the sheet.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-33",
+    "area": "Novel page",
+    "function": "Migrate button (library, non-local) opens source migration for this novel.",
+    "source": "src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx:97",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Press Migrate and compare the screen.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-34",
+    "area": "Novel page",
+    "function": "WebView button opens the novel's source page (non-local).",
+    "source": "src/screens/novel/components/NovelScreenButtonGroup/NovelScreenButtonGroup.tsx:89",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Press WebView; same URL loads.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-35",
+    "area": "Novel page",
+    "function": "Read button: Continue reading last chapter or start first unread chapter.",
+    "source": "src/screens/novel/components/Info/ReadButton.tsx:29",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare label and target before and after reading.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-36",
+    "area": "Novel page",
+    "function": "Optional floating continue button replaces Read button; collapses on scroll.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:391",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable the setting; compare FAB label and collapse.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-37",
+    "area": "Novel page",
+    "function": "Scroll-to-top button appears after half a screen of scrolling.",
+    "source": "src/screens/novel/components/NovelFloatingActions.tsx:47",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Scroll down and press the button.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-38",
+    "area": "Novel page",
+    "function": "Pull down to refresh the novel: new chapters, optional metadata, toast.",
+    "source": "src/screens/novel/hooks/useNovelRefresh.ts:23",
+    "needs": ["ui", "gestures", "network", "plugin-js", "sqlite"],
+    "proof": "same-flow",
+    "check": "Pull on a novel whose source gained chapters; compare rows and toast.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-39",
+    "area": "Novel page",
+    "function": "Refresh downloads new chapters when that setting is on.",
+    "source": "src/screens/novel/hooks/useNovelRefresh.ts:30",
+    "needs": ["network", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enable setting, refresh, check download queue.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-40",
+    "area": "Novel page",
+    "function": "Overflow menu: refresh novel (non-local).",
+    "source": "src/screens/novel/components/NovelAppbar.tsx:192",
+    "needs": ["ui", "network"],
+    "proof": "same-flow",
+    "check": "Choose Refresh and compare result.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-41",
+    "area": "Novel page",
+    "function": "Overflow menu: edit categories (library novels only).",
+    "source": "src/screens/novel/components/NovelAppbar.tsx:199",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Check menu item presence in and out of library.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-42",
+    "area": "Novel page",
+    "function": "Overflow menu: share the novel's source URL.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:101",
+    "needs": ["share-intent"],
+    "proof": "same-flow",
+    "check": "Share and compare the text received.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-43",
+    "area": "Novel page",
+    "function": "Edit info dialog: change status, title, author, artist and summary.",
+    "source": "src/screens/novel/components/EditInfoModal.tsx:97",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Edit all fields, save, compare the Novel row.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-44",
+    "area": "Novel page",
+    "function": "Edit info dialog: add genre tags and remove them.",
+    "source": "src/screens/novel/components/EditInfoModal.tsx:191",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Add and remove tags; compare genres string.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-45",
+    "area": "Novel page",
+    "function": "Edit info Reset restores the values the dialog opened with and saves.",
+    "source": "src/screens/novel/components/EditInfoModal.tsx:234",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Edit, Reset, compare row.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-46",
+    "area": "Novel page",
+    "function": "Chapter row shows source title or 'Chapter N', date, scanlator and progress percent.",
+    "source": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterRowFormatter.kt:53",
+    "needs": ["ui", "i18n"],
+    "proof": "same-input",
+    "check": "Render same rows in both and compare strings.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-47",
+    "area": "Novel page",
+    "function": "Chapter dates: Today/Yesterday/weekday within six days, else chosen date format.",
+    "source": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterRowFormatter.kt:93",
+    "needs": ["i18n", "settings-store"],
+    "proof": "same-input",
+    "check": "Feed fixed clock and dates; compare labels.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-48",
+    "area": "Novel page",
+    "function": "Unparseable release text is shown as-is.",
+    "source": "src/components/NativeChapterList/chapterListSync.ts:19",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Feed free-form release strings and compare.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-49",
+    "area": "Novel page",
+    "function": "Relative dates refresh at midnight and on time or time-zone change.",
+    "source": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListView.kt:174",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Change device time with the list open.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-50",
+    "area": "Novel page",
+    "function": "Read chapters greyed, unread dot, bookmarked chapters icon and primary colour.",
+    "source": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterRowView.kt:280",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Compare screenshots of each row state.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-51",
+    "area": "Novel page",
+    "function": "Tap a chapter to open it in the reader.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:255",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a row; same chapter opens.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-52",
+    "area": "Novel page",
+    "function": "Rows lazy-load in batches of 1000 as the list scrolls.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:237",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Scroll a 3000-chapter novel to the end.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-53",
+    "area": "Novel page",
+    "function": "Draggable fast-scroll thumb on the chapter list.",
+    "source": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/core/ListFastScroller.kt:241",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Drag thumb to bottom of a long novel.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-54",
+    "area": "Novel page",
+    "function": "Chapter count label shows total chapters for the current filter and page.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:307",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare count with filters on and off.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-55",
+    "area": "Novel page",
+    "function": "Page bar with previous, next and numbered page buttons for multi-page novels.",
+    "source": "src/screens/novel/components/PagePaginationControl.tsx:26",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Compare button layout for each current page of 1..N.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-56",
+    "area": "Novel page",
+    "function": "Page sheet lists all pages; tap one to open it.",
+    "source": "src/screens/novel/components/PageNavigationBottomSheet.tsx:32",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Press ellipsis, choose page 7.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-57",
+    "area": "Novel page",
+    "function": "Chapter filter: downloaded, tri-state (all / only / exclude); default off.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:93",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Cycle and compare visible rows.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-58",
+    "area": "Novel page",
+    "function": "Chapter filter: unread, tri-state (all / unread / read); default off.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:101",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Cycle and compare visible rows.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-59",
+    "area": "Novel page",
+    "function": "Chapter filter: bookmarked, tri-state (all / only / exclude); default off.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:118",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Cycle and compare visible rows.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-60",
+    "area": "Novel page",
+    "function": "Filter icon is tinted while any chapter filter is active.",
+    "source": "src/screens/novel/components/Info/NovelInfoHeader.tsx:316",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Compare icon with and without filter.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-61",
+    "area": "Novel page",
+    "function": "Scanlator filter: exclude scanlators; submit, cancel or reset; default none.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:311",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Exclude one group and compare list and counts.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-62",
+    "area": "Novel page",
+    "function": "Sort chapters by source order ascending or descending.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:169",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Toggle and compare order.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-63",
+    "area": "Novel page",
+    "function": "Sort chapters by chapter name ascending or descending.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:185",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Toggle and compare order.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-64",
+    "area": "Novel page",
+    "function": "Display chapters by source title (default) or chapter number.",
+    "source": "src/screens/novel/components/NovelBottomSheet.tsx:209",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Switch and compare row titles.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-65",
+    "area": "Novel page",
+    "function": "Sort, filter, display and scanlator choices are remembered per novel.",
+    "source": "src/hooks/persisted/useNovel/store/novelStore.actions.ts:300",
+    "needs": ["settings-store"],
+    "proof": "same-flow",
+    "check": "Set on novel A, check B unaffected, restart app.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-66",
+    "area": "Novel page",
+    "function": "Novels without saved sort use the global default chapter sort.",
+    "source": "src/hooks/persisted/useNovel/store/novelStore.actions.ts:52",
+    "needs": ["settings-store"],
+    "proof": "same-flow",
+    "check": "Change default sort and open a fresh novel.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-67",
+    "area": "Novel page",
+    "function": "Jump to chapter by number and scroll to it.",
+    "source": "src/screens/novel/components/JumpToChapterModal.tsx:208",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enter 500 and compare highlighted position.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-68",
+    "area": "Novel page",
+    "function": "Jump by number rejects out-of-range input showing the valid range.",
+    "source": "src/screens/novel/components/JumpToChapterModal.tsx:227",
+    "needs": ["ui", "i18n"],
+    "proof": "same-input",
+    "check": "Enter 0 and max+1; compare message.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-69",
+    "area": "Novel page",
+    "function": "Jump to chapter by name substring; multiple matches listed with dates.",
+    "source": "src/screens/novel/components/JumpToChapterModal.tsx:245",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Search a common word and compare results.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-70",
+    "area": "Novel page",
+    "function": "Jump dialog option: open the chapter instead of scrolling; default off.",
+    "source": "src/screens/novel/components/JumpToChapterModal.tsx:128",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Enable and jump; reader opens.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-71",
+    "area": "Novel page",
+    "function": "Long-press a chapter to start selection with haptic feedback.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:270",
+    "needs": ["gestures", "haptics", "settings-store"],
+    "proof": "same-flow",
+    "check": "Long-press; row selected.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-72",
+    "area": "Novel page",
+    "function": "Long-press another chapter to select the whole range.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:283",
+    "needs": ["gestures"],
+    "proof": "same-flow",
+    "check": "Select 3, long-press 10; 3-10 selected.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-73",
+    "area": "Novel page",
+    "function": "Selection mode: tap toggles; header shows count and close button.",
+    "source": "src/screens/novel/NovelScreen.tsx:198",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Toggle rows and close.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-74",
+    "area": "Novel page",
+    "function": "Selection: select all chapters of the filtered page, including unloaded ones.",
+    "source": "src/screens/novel/hooks/useChapterSelection.ts:33",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Select all on a 3000-chapter novel; count matches.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-75",
+    "area": "Novel page",
+    "function": "Selection action: download selected chapters (non-local).",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:123",
+    "needs": ["ui", "sqlite", "network"],
+    "proof": "same-flow",
+    "check": "Download 3 selected; compare queue.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-76",
+    "area": "Novel page",
+    "function": "Selection action: delete downloads of selected chapters.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:146",
+    "needs": ["ui", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete selected downloads; files and flags gone.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-77",
+    "area": "Novel page",
+    "function": "Selection action: toggle bookmark on selected chapters.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:160",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Bookmark mixed selection; each flips.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-78",
+    "area": "Novel page",
+    "function": "Selection action: mark selected chapters read.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:169",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare unread flags.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-79",
+    "area": "Novel page",
+    "function": "Selection action: mark selected unread and reset progress to zero.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:181",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare unread and progress columns.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-80",
+    "area": "Novel page",
+    "function": "Single selection: mark all previous chapters read.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:187",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Select chapter 10; compare rows up to it.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-81",
+    "area": "Novel page",
+    "function": "Single selection: mark this and previous chapters unread, progress reset.",
+    "source": "src/database/queries/ChapterQueries.ts:536",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "On a read chapter, run action; compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "NOV-82",
+    "area": "Novel page",
+    "function": "Delete one download from a row's download icon popup.",
+    "source": "modules/nitro-chapter-list/android/src/main/java/com/margelo/nitro/nitrochapterlist/chapter/ChapterListView.kt:242",
+    "needs": ["ui", "gestures", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tap downloaded icon, Delete; toast shown.",
+    "status": "open"
+  }
+]

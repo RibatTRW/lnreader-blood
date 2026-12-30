@@ -1,0 +1,79 @@
+[
+  {
+    "id": "APP-14",
+    "area": "App shell",
+    "function": "Window background is light or dark by system setting, avoiding launch white flash.",
+    "source": "plugins/withAndroidCustomizations.js:52",
+    "needs": ["ui"],
+    "proof": "phone",
+    "check": "Record a dark-mode cold start and confirm no white frame.",
+    "status": "passed",
+    "evidence": "Emulator (Android 15): every frame of a recorded cold start in dark and in light mode. Dark never gets brighter. Light shows the same dark splash as LNReader, then goes straight to the light screen with no black frame between."
+  },
+  {
+    "id": "APP-15",
+    "area": "App shell",
+    "function": "Release, preview and debug variants ship distinct launcher and splash icons, and share one notification icon.",
+    "source": "plugins/withAndroidCustomizations.js:22",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Install each variant and compare icons.",
+    "status": "passed",
+    "evidence": "All three installed together on the emulator with their own launcher and splash icons. All 90 icon pictures in the APKs are pixel-identical to assets/android-icons. LNReader uses one notification icon for all three kinds, so these do too."
+  },
+  {
+    "id": "APP-16",
+    "area": "App shell",
+    "function": "Adaptive launcher icon with monochrome themed-icon layer.",
+    "source": "app.json:70",
+    "needs": ["ui"],
+    "proof": "phone",
+    "check": "Enable themed icons on the launcher and compare.",
+    "status": "passed",
+    "evidence": "Emulator launcher with themed icons on and off: the monochrome layer shows, then the normal icon."
+  },
+  {
+    "id": "APP-17",
+    "area": "App shell",
+    "function": "Cleartext HTTP sources are allowed for all network requests.",
+    "source": "app.json:45",
+    "needs": ["network"],
+    "proof": "same-input",
+    "check": "Fetch an http:// URL through a plugin and confirm it succeeds.",
+    "status": "blocked",
+    "reason": "The check needs a plugin, and plugins do not run yet. The plugins part fetches an http:// URL through one and then marks this row. So far only the shell's own request path is shown: on the emulator, http://example.com returned the same bytes as on a computer, and a closed port returned an error."
+  },
+  {
+    "id": "APP-18",
+    "area": "App shell",
+    "function": "Android auto-backup of app data is enabled.",
+    "source": "app.json:48",
+    "needs": ["files"],
+    "proof": "phone",
+    "check": "Run adb backup/cloud restore and compare restored data.",
+    "status": "passed",
+    "evidence": "Emulator: bmgr backup, clear, restore. Files had the same SHA-256; a file written after the backup was absent."
+  },
+  {
+    "id": "APP-19",
+    "area": "App shell",
+    "function": "Declares wake lock, foreground service data-sync/media-playback and notification permissions.",
+    "source": "app.json:72",
+    "needs": ["notification", "foreground-service"],
+    "proof": "same-input",
+    "check": "Compare merged manifest permission lists.",
+    "status": "passed",
+    "evidence": "aapt2 permission lists of this APK and an LNReader APK with the same declared permissions: all six are present."
+  },
+  {
+    "id": "APP-20",
+    "area": "App shell",
+    "function": "Blocks read-media-images and screenshot-detection permissions.",
+    "source": "app.json:80",
+    "needs": ["files"],
+    "proof": "same-input",
+    "check": "Compare merged manifest permission lists.",
+    "status": "passed",
+    "evidence": "Same comparison: neither permission is present."
+  }
+]

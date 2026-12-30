@@ -1,0 +1,632 @@
+[
+  {
+    "id": "BRW-01",
+    "area": "Browse",
+    "function": "Browse: Sources and Plugins tabs, switched by tapping (no swipe).",
+    "source": "src/screens/browse/BrowseScreen.tsx:20",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open Browse and switch both tabs; try swiping.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-02",
+    "area": "Browse",
+    "function": "Browse: tapping the Browse tab again opens global search.",
+    "source": "src/screens/browse/BrowseScreen.tsx:38",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Tap Browse tab while on Browse.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-03",
+    "area": "Browse",
+    "function": "Browse: search bar button opens global search.",
+    "source": "src/screens/browse/BrowseScreen.tsx:52",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap the book-search icon.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-04",
+    "area": "Browse",
+    "function": "Browse: search box filters sources and plugins by name or id.",
+    "source": "src/screens/browse/utils/buildBrowseEntries.ts:37",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Feed same plugin list and query; compare resulting entries.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-05",
+    "area": "Browse",
+    "function": "Browse: overflow menu opens Migrate, Repositories, and Browse settings.",
+    "source": "src/screens/browse/BrowseScreen.tsx:59",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open overflow menu and follow each item.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-06",
+    "area": "Browse",
+    "function": "Browse: sources are sorted by language, then name.",
+    "source": "src/screens/browse/utils/buildBrowseEntries.ts:50",
+    "needs": ["i18n"],
+    "proof": "same-input",
+    "check": "Same installed list; compare order.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-07",
+    "area": "Browse",
+    "function": "Browse: only installed sources in enabled languages are listed.",
+    "source": "src/hooks/persisted/pluginSelectors.ts:18",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Same list and language filter; compare output.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-08",
+    "area": "Browse",
+    "function": "Browse: last used source is remembered and shown in its own section.",
+    "source": "src/screens/browse/components/SourcesTab.tsx:125",
+    "needs": ["settings-store"],
+    "proof": "same-flow",
+    "check": "Open a source, go back, check Last used section.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-09",
+    "area": "Browse",
+    "function": "Browse: pin or unpin a source; pinned sources get their own section.",
+    "source": "src/screens/browse/components/SourcesTab.tsx:142",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Pin and unpin; compare sections after restart.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-10",
+    "area": "Browse",
+    "function": "Browse: tap a source to list its popular novels.",
+    "source": "src/screens/browse/components/SourcesTab.tsx:130",
+    "needs": ["ui", "network", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Tap source; compare novel list.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-11",
+    "area": "Browse",
+    "function": "Browse: 'Latest' button on a source lists latest novels.",
+    "source": "src/screens/browse/components/SourcesTab.tsx:135",
+    "needs": ["ui", "network", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Tap Latest; compare list and absence of filter button.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-12",
+    "area": "Browse",
+    "function": "Browse: empty sources state offers a button to the Plugins tab.",
+    "source": "src/screens/browse/components/SourcesTab.tsx:200",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "With no plugins, tap the button.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-13",
+    "area": "Browse",
+    "function": "Browse settings: enabled source languages, multi-select of 16; default device language else English.",
+    "source": "src/screens/browse/settings/BrowseSettings.tsx:83",
+    "needs": ["ui", "settings-store", "i18n"],
+    "proof": "same-flow",
+    "check": "Toggle languages; compare listed plugins; check fresh-install default.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-14",
+    "area": "Browse",
+    "function": "Browse settings: show AniList discover card, default on.",
+    "source": "src/screens/browse/settings/BrowseSettings.tsx:65",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and check Sources tab.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-15",
+    "area": "Browse",
+    "function": "Browse settings: show MyAnimeList discover card, default on.",
+    "source": "src/screens/browse/settings/BrowseSettings.tsx:72",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and check Sources tab.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-16",
+    "area": "Browse",
+    "function": "Browse settings: concurrent global searches, 1 to 10, default 3.",
+    "source": "src/screens/browse/settings/modals/ConcurrentSearchesModal.tsx:31",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Set 1 and 10; observe parallel source requests.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-27",
+    "area": "Browse",
+    "function": "Source: show popular novels with plugin default filters applied.",
+    "source": "src/screens/BrowseSourceScreen/useBrowseSource.ts:118",
+    "needs": ["network", "plugin-js", "ui"],
+    "proof": "same-flow",
+    "check": "Open source; compare first page.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-28",
+    "area": "Browse",
+    "function": "Source: next page loads on scroll until a page returns nothing.",
+    "source": "src/screens/BrowseSourceScreen/useBrowseSource.ts:35",
+    "needs": ["plugin-js", "network", "ui", "gestures"],
+    "proof": "same-input",
+    "check": "Stub plugin pages; compare page calls and stop.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-29",
+    "area": "Browse",
+    "function": "Source: load errors show message with Retry, keeping already loaded novels.",
+    "source": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx:166",
+    "needs": ["ui", "network"],
+    "proof": "same-flow",
+    "check": "Cut network mid-scroll; retry.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-30",
+    "area": "Browse",
+    "function": "Source: search within the source on submit, paged; clearing restores popular list.",
+    "source": "src/screens/BrowseSourceScreen/useBrowseSource.ts:141",
+    "needs": ["ui", "plugin-js", "network"],
+    "proof": "same-flow",
+    "check": "Search, scroll, clear.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-31",
+    "area": "Browse",
+    "function": "Source: globe button opens the source site in the WebView screen.",
+    "source": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx:70",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Tap globe.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-32",
+    "area": "Browse",
+    "function": "Source: tap a novel to open its page.",
+    "source": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx:85",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a cover.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-33",
+    "area": "Browse",
+    "function": "Source: long-press a novel to add or remove it from library.",
+    "source": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx:202",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Long-press twice; compare DB and category prompt.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-34",
+    "area": "Browse",
+    "function": "Source: novels already in library are marked.",
+    "source": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx:190",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Browse a source holding a library novel.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-35",
+    "area": "Browse",
+    "function": "Source: grid follows library display mode and novels-per-row settings.",
+    "source": "src/components/NovelCoverLayoutContext.tsx:23",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Change display mode; reopen source.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-36",
+    "area": "Browse",
+    "function": "Source: Filter button opens a bottom sheet of the plugin filters.",
+    "source": "src/screens/BrowseSourceScreen/BrowseSourceScreen.tsx:234",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Compare sheet fields for the same plugin.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-37",
+    "area": "Browse",
+    "function": "Source filter: free text input.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:341",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Set the text filter; compare values passed to popularNovels.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-38",
+    "area": "Browse",
+    "function": "Source filter: single-choice picker.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:413",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Set the picker filter; compare values passed to popularNovels.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-39",
+    "area": "Browse",
+    "function": "Source filter: checkbox group.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:476",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Set the checkbox filter; compare values passed to popularNovels.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-40",
+    "area": "Browse",
+    "function": "Source filter: on/off switch.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:521",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Set the switch filter; compare values passed to popularNovels.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-41",
+    "area": "Browse",
+    "function": "Source filter: tri-state include/exclude checkbox group.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:556",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Set the excludable filter; compare values passed to popularNovels.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-42",
+    "area": "Browse",
+    "function": "Source filter: multiple text values as removable chips.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:648",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Set the multitext filter; compare values passed to popularNovels.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-43",
+    "area": "Browse",
+    "function": "Source filter: Filter applies chosen values and reloads from page one.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:737",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Apply; compare plugin arguments.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-44",
+    "area": "Browse",
+    "function": "Source filter: Reset restores default filters and reloads.",
+    "source": "src/screens/BrowseSourceScreen/components/FilterBottomSheet.tsx:729",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Change, reset, compare.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-45",
+    "area": "Browse",
+    "function": "Source filter: autocomplete suggestions for text fields, up to six, debounced and cached.",
+    "source": "src/screens/BrowseSourceScreen/useFilterSuggestions.ts:65",
+    "needs": ["ui", "plugin-js", "network"],
+    "proof": "same-input",
+    "check": "Stub getFilterSuggestions; compare calls, delays, 5s timeout, shown list.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-01",
+    "area": "Search",
+    "function": "Global search: query all installed sources in enabled languages as you type (300ms debounce).",
+    "source": "src/screens/GlobalSearchScreen/hooks/useGlobalSearch.ts:54",
+    "needs": ["ui", "plugin-js", "network"],
+    "proof": "same-flow",
+    "check": "Type a title; compare sources queried and results.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-02",
+    "area": "Search",
+    "function": "Global search: at most the configured number of sources searched concurrently.",
+    "source": "src/screens/GlobalSearchScreen/hooks/useGlobalSearch.ts:116",
+    "needs": ["network", "plugin-js"],
+    "proof": "same-input",
+    "check": "Slow stub plugins; count in-flight requests.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-03",
+    "area": "Search",
+    "function": "Global search: pauses while another screen is open and cancels superseded searches.",
+    "source": "src/screens/GlobalSearchScreen/hooks/useGlobalSearch.ts:31",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open a result mid-search, return; change query.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-04",
+    "area": "Search",
+    "function": "Global search: results sorted with non-empty sources first, then by name.",
+    "source": "src/screens/GlobalSearchScreen/hooks/useGlobalSearch.ts:192",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Stub results; compare order.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-05",
+    "area": "Search",
+    "function": "Global search: progress bar tracks completed sources.",
+    "source": "src/screens/GlobalSearchScreen/GlobalSearchScreen.tsx:145",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Watch progress with slow sources.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-06",
+    "area": "Search",
+    "function": "Global search: 'Has results' chip hides empty, failed and loading sources.",
+    "source": "src/screens/GlobalSearchScreen/GlobalSearchScreen.tsx:153",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Toggle chip.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-07",
+    "area": "Search",
+    "function": "Global search: each source shows loading, its error message, or no-results text.",
+    "source": "src/screens/GlobalSearchScreen/components/GlobalSearchResultsList.tsx:111",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Include a failing and an empty source.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-08",
+    "area": "Search",
+    "function": "Global search: source header opens that source.",
+    "source": "src/screens/GlobalSearchScreen/components/GlobalSearchResultsList.tsx:88",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a header.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-09",
+    "area": "Search",
+    "function": "Global search: tap a result to open the novel page.",
+    "source": "src/screens/GlobalSearchScreen/components/GlobalSearchResultsList.tsx:69",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a result.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-10",
+    "area": "Search",
+    "function": "Global search: long-press a result to add or remove from library.",
+    "source": "src/screens/GlobalSearchScreen/components/GlobalSearchResultsList.tsx:148",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Long-press; check DB and library mark.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-11",
+    "area": "Search",
+    "function": "Global search: entering an installed source URL offers opening that novel.",
+    "source": "src/screens/GlobalSearchScreen/GlobalSearchScreen.tsx:91",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Paste a novel URL; tap button or press enter.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-12",
+    "area": "Search",
+    "function": "Global search: URL with no matching source shows a toast.",
+    "source": "src/screens/GlobalSearchScreen/GlobalSearchScreen.tsx:113",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Submit unknown URL.",
+    "status": "open"
+  },
+  {
+    "id": "SRC-13",
+    "area": "Search",
+    "function": "Global search: copied novel URL on clipboard is offered when query is empty.",
+    "source": "src/screens/GlobalSearchScreen/GlobalSearchScreen.tsx:66",
+    "needs": ["clipboard", "ui"],
+    "proof": "same-flow",
+    "check": "Copy a URL, open global search.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-01",
+    "area": "Migration",
+    "function": "Migration: list sources that have library novels, with novel counts.",
+    "source": "src/screens/browse/migration/Migration.tsx:21",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare list and counts.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-02",
+    "area": "Migration",
+    "function": "Migration: pick a library novel from the chosen source.",
+    "source": "src/screens/browse/SourceNovels.tsx:16",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Open a source; compare novels.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-03",
+    "area": "Migration",
+    "function": "Migration: search every enabled installed source for the novel's title.",
+    "source": "src/screens/browse/migration/MigrationNovels.tsx:38",
+    "needs": ["network", "plugin-js", "ui"],
+    "proof": "same-flow",
+    "check": "Compare per-source results and progress.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-04",
+    "area": "Migration",
+    "function": "Migration: long-press a candidate to preview its novel page.",
+    "source": "src/screens/browse/migration/MigrationNovelList.tsx:57",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Long-press a candidate.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-05",
+    "area": "Migration",
+    "function": "Migration: candidate already in library is refused with a toast.",
+    "source": "src/screens/browse/migration/MigrationNovelList.tsx:69",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tap an in-library candidate.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-06",
+    "area": "Migration",
+    "function": "Migration option: cover from destination (default) or keep current.",
+    "source": "src/screens/browse/migration/MigrationReviewDialog.tsx:46",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Migrate with each option; compare cover.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-07",
+    "area": "Migration",
+    "function": "Migration option: metadata from destination (default) or keep current.",
+    "source": "src/screens/browse/migration/MigrationReviewDialog.tsx:65",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Migrate with each; compare summary, author, artist, status, genres.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-08",
+    "area": "Migration",
+    "function": "Migration option: redownload previously downloaded chapters, default on.",
+    "source": "src/screens/browse/migration/MigrationReviewDialog.tsx:83",
+    "needs": ["ui", "sqlite", "network", "files"],
+    "proof": "same-flow",
+    "check": "Migrate with downloads, on and off; compare queue.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-09",
+    "area": "Migration",
+    "function": "Migration: runs as a background task with progress.",
+    "source": "src/screens/browse/migration/MigrationNovelList.tsx:82",
+    "needs": ["background-schedule", "notification", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Start migration and watch task queue.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-10",
+    "area": "Migration",
+    "function": "Migration: fetch destination novel and every chapter page before writing.",
+    "source": "src/services/migrate/migrateNovel.ts:123",
+    "needs": ["network", "plugin-js", "sqlite"],
+    "proof": "same-input",
+    "check": "Paged source, one failing page: nothing changes.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-11",
+    "area": "Migration",
+    "function": "Migration: match chapters by number, parsing it from the name if missing.",
+    "source": "src/services/migrate/migrateNovel.ts:62",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Same chapter lists; compare pairs.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-12",
+    "area": "Migration",
+    "function": "Migration: carry bookmark, read state, read time, time spent and progress.",
+    "source": "src/services/migrate/migrateNovel.ts:106",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Same starting DB; compare resulting DB.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-13",
+    "area": "Migration",
+    "function": "Migration: carry categories and category pins, then delete the old novel atomically.",
+    "source": "src/services/migrate/migrateNovel.ts:251",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare DB after success and injected failure.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-14",
+    "area": "Migration",
+    "function": "Migration: carry per-novel chapter settings and last-read chapter.",
+    "source": "src/services/migrate/migrateNovel.ts:311",
+    "needs": ["settings-store"],
+    "proof": "same-flow",
+    "check": "Set sort and filter, migrate, check destination.",
+    "status": "open"
+  },
+  {
+    "id": "MIG-15",
+    "area": "Migration",
+    "function": "Migration: completion reports read chapters that had no match.",
+    "source": "src/services/migrate/migrateNovel.ts:340",
+    "needs": ["notification", "i18n"],
+    "proof": "same-input",
+    "check": "Destination missing a read chapter; compare message.",
+    "status": "open"
+  }
+]

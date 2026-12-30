@@ -1,0 +1,602 @@
+[
+  {
+    "id": "RDR-01",
+    "area": "Reader display",
+    "function": "Reader: chapter HTML renders in WebView with bundled CSS and JS.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:779",
+    "needs": ["ui", "webview", "files"],
+    "proof": "same-flow",
+    "check": "Open the same chapter in both apps and compare rendered text and layout.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-02",
+    "area": "Reader display",
+    "function": "Reader: chapter HTML is sanitized with fixed tag, attribute and scheme allowlist.",
+    "source": "src/screens/reader/utils/sanitizeChapterText.ts:44",
+    "needs": ["webview"],
+    "proof": "same-input",
+    "check": "Sanitize identical hostile HTML fixtures and compare output strings.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-03",
+    "area": "Reader display",
+    "function": "Reader: empty chapter shows message with refresh and plugin issue report links.",
+    "source": "src/screens/reader/utils/sanitizeChapterText.ts:115",
+    "needs": ["ui", "webview", "i18n", "network"],
+    "proof": "same-flow",
+    "check": "Open a chapter returning empty text; tap both links.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-04",
+    "area": "Reader display",
+    "function": "Reader: downloaded chapter is read from local file, otherwise fetched by plugin.",
+    "source": "src/screens/reader/hooks/useChapter.ts:214",
+    "needs": ["files", "network", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Open a downloaded chapter offline and an undownloaded one online.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-05",
+    "area": "Reader display",
+    "function": "Reader: shows themed skeleton lines while a chapter loads.",
+    "source": "src/screens/reader/ChapterLoadingScreen/ChapterLoadingScreen.tsx:37",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open a slow chapter and compare the placeholder colors and layout.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-06",
+    "area": "Reader display",
+    "function": "Reader: load failure shows error with Retry and WebView buttons.",
+    "source": "src/screens/reader/ReaderScreen.tsx:280",
+    "needs": ["ui", "network", "webview"],
+    "proof": "same-flow",
+    "check": "Open an uncached chapter offline and use both buttons.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-07",
+    "area": "Reader display",
+    "function": "Reader: next chapter is prefetched and swapped into the loaded page without reload.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:755",
+    "needs": ["webview", "network"],
+    "proof": "same-flow",
+    "check": "Go to next chapter; it appears without page reload and position correct.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-08",
+    "area": "Reader display",
+    "function": "Reader: reloads the whole page if a chapter swap fails or times out (5s).",
+    "source": "src/screens/reader/components/WebViewReader.tsx:180",
+    "needs": ["webview"],
+    "proof": "same-input",
+    "check": "Force a swap failure and confirm the chapter still appears.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-09",
+    "area": "Reader display",
+    "function": "Reader: recovers a killed WebView renderer at current position, max 3 per 30s.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:657",
+    "needs": ["webview"],
+    "proof": "phone",
+    "check": "Kill the render process while backgrounded and return to reader.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-10",
+    "area": "Reader display",
+    "function": "Reader: Arabic and Hebrew plugins render right-to-left.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:578",
+    "needs": ["webview", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Open a chapter from an Arabic-language plugin.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-11",
+    "area": "Reader display",
+    "function": "Reader: applies plugin-provided custom.css and custom.js inside the chapter page.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:894",
+    "needs": ["webview", "plugin-js", "files"],
+    "proof": "same-flow",
+    "check": "Install a plugin with custom assets and verify their effects.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-12",
+    "area": "Reader display",
+    "function": "Reader: page uses plugin site as base URL and plugin image request headers.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:791",
+    "needs": ["webview", "network", "cookies", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Open a chapter whose images require plugin headers.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-13",
+    "area": "Reader display",
+    "function": "Reader: paged mode lays chapter out as horizontal pages.",
+    "source": "assets/reader/js/core.js:776",
+    "needs": ["webview"],
+    "proof": "same-input",
+    "check": "Render same chapter at same viewport and compare page count.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-14",
+    "area": "Reader display",
+    "function": "Reader: paged mode shows sliding chapter-name screen between chapters.",
+    "source": "assets/reader/js/core.js:678",
+    "needs": ["webview", "ui"],
+    "proof": "same-flow",
+    "check": "Page past the last page and first page.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-15",
+    "area": "Reader display",
+    "function": "Reader: scroll mode ends with finished line and Next chapter button.",
+    "source": "assets/reader/js/index.js:83",
+    "needs": ["webview", "ui", "i18n"],
+    "proof": "same-flow",
+    "check": "Scroll to chapter end; also check the last chapter message.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-16",
+    "area": "Reader display",
+    "function": "Reader: seekbar shows position percent and drags to scroll or change page.",
+    "source": "assets/reader/js/index.js:112",
+    "needs": ["webview", "gestures", "ui"],
+    "proof": "same-flow",
+    "check": "Drag the seekbar in scroll and paged modes.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-17",
+    "area": "Reader display",
+    "function": "Reader: footer shows battery percent and clock, updated live.",
+    "source": "assets/reader/js/index.js:312",
+    "needs": ["webview", "ui"],
+    "proof": "same-flow",
+    "check": "Enable battery and time and compare footer values.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-18",
+    "area": "Reader display",
+    "function": "Reader: footer shows scroll percent, or page X/Y in paged mode.",
+    "source": "assets/reader/js/index.js:358",
+    "needs": ["webview", "ui"],
+    "proof": "same-flow",
+    "check": "Compare footer value at identical positions.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-19",
+    "area": "Reader display",
+    "function": "Reader: long-press image opens full-screen zoomable viewer with close.",
+    "source": "assets/reader/js/index.js:276",
+    "needs": ["webview", "gestures", "image-decode"],
+    "proof": "same-flow",
+    "check": "Long-press an image, pinch-zoom, then close.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-20",
+    "area": "Reader display",
+    "function": "Reader: image viewer saves image to a chosen folder.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:983",
+    "needs": ["saf-picker", "files", "network", "webview"],
+    "proof": "same-flow",
+    "check": "Save a remote and a downloaded image and compare bytes.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-21",
+    "area": "Reader display",
+    "function": "Reader: in-chapter search highlights matches, min 3 chars unless special character.",
+    "source": "assets/reader/js/search.js:408",
+    "needs": ["webview", "ui"],
+    "proof": "same-input",
+    "check": "Run same queries on same HTML and compare match counts.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-22",
+    "area": "Reader display",
+    "function": "Reader: search caps highlighted matches at 1500 and shows count with plus.",
+    "source": "assets/reader/js/search.js:4",
+    "needs": ["webview"],
+    "proof": "same-input",
+    "check": "Search a very common string and compare the counter.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-23",
+    "area": "Reader display",
+    "function": "Reader: search counter with previous and next match buttons, wrapping, auto-scroll.",
+    "source": "src/screens/reader/components/ReaderSearchbar.tsx:173",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Step through matches past both ends.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-24",
+    "area": "Reader display",
+    "function": "Reader: immersive mode hides status and navigation bars with reader controls.",
+    "source": "src/hooks/common/useFullscreenMode.ts:23",
+    "needs": ["ui", "brightness-or-orientation"],
+    "proof": "same-flow",
+    "check": "Toggle controls and observe system bars with fullscreen on and off.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-25",
+    "area": "Reader display",
+    "function": "Reader: tap toggles top app bar and bottom footer.",
+    "source": "src/screens/reader/hooks/useChapter.ts:662",
+    "needs": ["ui", "gestures", "webview"],
+    "proof": "same-flow",
+    "check": "Tap the page twice.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-26",
+    "area": "Reader display",
+    "function": "Reader: top bar shows novel and chapter name with back button.",
+    "source": "src/screens/reader/components/ReaderAppbar.tsx:128",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Compare titles; press back.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-27",
+    "area": "Reader display",
+    "function": "Reader: bookmark or unbookmark current chapter from top bar.",
+    "source": "src/screens/reader/components/ReaderAppbar.tsx:150",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Toggle and verify chapter bookmark column.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-28",
+    "area": "Reader display",
+    "function": "Reader: overflow menu Refresh refetches the chapter (hidden for local novels).",
+    "source": "src/screens/reader/components/ReaderAppbar.tsx:172",
+    "needs": ["ui", "network", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Refresh a chapter; confirm menu absent for a local novel.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-29",
+    "area": "Reader display",
+    "function": "Reader: overflow menu opens chapter in in-app WebView.",
+    "source": "src/screens/reader/ReaderScreen.tsx:259",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Use the menu item and compare URL.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-30",
+    "area": "Reader display",
+    "function": "Reader: overflow menu opens chapter URL in external browser.",
+    "source": "src/screens/reader/ReaderScreen.tsx:266",
+    "needs": ["plugin-js", "deep-link"],
+    "proof": "same-flow",
+    "check": "Use the menu item and compare opened URL.",
+    "status": "open"
+  },
+  {
+    "id": "RDR-31",
+    "area": "Reader display",
+    "function": "Reader: overflow menu shares chapter URL.",
+    "source": "src/screens/reader/ReaderScreen.tsx:269",
+    "needs": ["share-intent", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Share and compare the text in the share sheet.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-01",
+    "area": "Reader navigation",
+    "function": "Reader: previous and next chapter buttons in footer.",
+    "source": "src/screens/reader/components/ReaderFooter.tsx:107",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Use both buttons, including at first and last chapter.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-02",
+    "area": "Reader navigation",
+    "function": "Reader: toast when there is no next or previous chapter.",
+    "source": "src/screens/reader/hooks/useChapter.ts:512",
+    "needs": ["ui", "i18n"],
+    "proof": "same-flow",
+    "check": "Navigate past either end.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-03",
+    "area": "Reader navigation",
+    "function": "Reader: next/previous skips excluded scanlators.",
+    "source": "src/screens/reader/hooks/useChapter.ts:337",
+    "needs": ["sqlite"],
+    "proof": "same-flow",
+    "check": "Exclude a scanlator and step through chapters.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-04",
+    "area": "Reader navigation",
+    "function": "Reader: crossing a source page boundary fetches that page of chapters.",
+    "source": "src/screens/reader/hooks/useChapter.ts:288",
+    "needs": ["network", "plugin-js", "sqlite"],
+    "proof": "same-flow",
+    "check": "Read past the last chapter of a paged novel.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-05",
+    "area": "Reader navigation",
+    "function": "Reader: scroll-to-top button jumps to chapter start or first page.",
+    "source": "src/screens/reader/ReaderScreen.tsx:223",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Press it mid-chapter in both modes.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-06",
+    "area": "Reader navigation",
+    "function": "Reader: footer opens chapter drawer; drawer also opens by edge swipe.",
+    "source": "src/screens/reader/ReaderScreen.tsx:94",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Open by button and swipe; close by back.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-07",
+    "area": "Reader navigation",
+    "function": "Chapter drawer: lists novel chapters with current highlighted; tap opens chapter.",
+    "source": "src/screens/reader/components/ChapterDrawer/index.tsx:62",
+    "needs": ["ui", "sqlite", "gestures"],
+    "proof": "same-flow",
+    "check": "Open drawer and tap a chapter.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-08",
+    "area": "Reader navigation",
+    "function": "Chapter drawer: buttons scroll to top, bottom or current chapter.",
+    "source": "src/screens/reader/components/ChapterDrawer/index.tsx:150",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Scroll away and use each button.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-09",
+    "area": "Reader navigation",
+    "function": "Chapter drawer: loads more chapter batches while scrolling.",
+    "source": "src/screens/reader/components/ChapterDrawer/index.tsx:111",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Scroll a novel with thousands of chapters.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-10",
+    "area": "Reader navigation",
+    "function": "Reader: back closes search before leaving the reader.",
+    "source": "src/screens/reader/ReaderScreen.tsx:187",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open search and press back.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-11",
+    "area": "Reader navigation",
+    "function": "Reader: swipe left or right from matching half changes chapter.",
+    "source": "assets/reader/js/core.js:1511",
+    "needs": ["gestures", "webview"],
+    "proof": "same-flow",
+    "check": "Swipe from each half with swipe gestures on and off.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-12",
+    "area": "Reader navigation",
+    "function": "Reader: pull down at chapter top refetches the chapter.",
+    "source": "assets/reader/js/core.js:1507",
+    "needs": ["gestures", "webview", "network"],
+    "proof": "same-flow",
+    "check": "Swipe down at top of a chapter.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-13",
+    "area": "Reader navigation",
+    "function": "Reader: paged mode drag or swipe over 30% turns the page.",
+    "source": "assets/reader/js/core.js:1486",
+    "needs": ["gestures", "webview"],
+    "proof": "same-flow",
+    "check": "Drag less and more than 30 percent.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-14",
+    "area": "Reader navigation",
+    "function": "Reader: paged mode tap left or right third turns page.",
+    "source": "assets/reader/js/core.js:1422",
+    "needs": ["gestures", "webview"],
+    "proof": "same-flow",
+    "check": "Tap left, center and right thirds.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-15",
+    "area": "Reader navigation",
+    "function": "Reader: tap top or bottom third scrolls three quarters of screen.",
+    "source": "assets/reader/js/core.js:1436",
+    "needs": ["gestures", "webview"],
+    "proof": "same-flow",
+    "check": "With tapToScroll on, tap both thirds.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-16",
+    "area": "Reader navigation",
+    "function": "Reader: volume keys scroll or turn pages, only while reader focused.",
+    "source": "src/screens/reader/hooks/useChapter.ts:181",
+    "needs": ["volume-keys", "webview"],
+    "proof": "phone",
+    "check": "Press volume keys in reader and on other screens.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-17",
+    "area": "Reader navigation",
+    "function": "Reader: hardware PageUp and PageDown keys scroll when volume-button setting is on.",
+    "source": "modules/native-volume-button-listener/android/src/main/java/expo/modules/nativevolumebuttonlistener/NativeVolumeButtonListenerModule.kt:56",
+    "needs": ["volume-keys", "webview"],
+    "proof": "same-flow",
+    "check": "Send page keycodes with setting on.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-18",
+    "area": "Reader navigation",
+    "function": "Reader: auto scroll advances the page every interval while focused.",
+    "source": "src/screens/reader/hooks/useChapter.ts:523",
+    "needs": ["webview"],
+    "proof": "same-flow",
+    "check": "Enable and measure scroll distance over time.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-19",
+    "area": "Reader navigation",
+    "function": "Reader: infinite scroll appends next chapter with divider near the end.",
+    "source": "assets/reader/js/core.js:979",
+    "needs": ["webview", "network", "sqlite"],
+    "proof": "same-flow",
+    "check": "Scroll through several chapters continuously.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-20",
+    "area": "Reader navigation",
+    "function": "Reader: infinite scroll shows loading, error with Retry, or end status.",
+    "source": "assets/reader/js/index.js:53",
+    "needs": ["webview", "ui", "network"],
+    "proof": "same-flow",
+    "check": "Scroll to end offline and on the last chapter.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-21",
+    "area": "Reader navigation",
+    "function": "Reader: infinite scroll switches current chapter, marks passed ones read, drops old ones.",
+    "source": "assets/reader/js/core.js:905",
+    "needs": ["webview", "sqlite"],
+    "proof": "same-flow",
+    "check": "Scroll across boundaries and inspect header, progress and history.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-22",
+    "area": "Reader navigation",
+    "function": "Reader: reopening a chapter restores saved scroll position or page.",
+    "source": "assets/reader/js/core.js:1113",
+    "needs": ["webview", "sqlite"],
+    "proof": "same-flow",
+    "check": "Leave mid-chapter and reopen.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-23",
+    "area": "Reader navigation",
+    "function": "Reader: saves chapter progress percentage on scroll or page turn.",
+    "source": "src/screens/reader/hooks/useChapter.ts:555",
+    "needs": ["sqlite", "webview"],
+    "proof": "same-flow",
+    "check": "Stop at a position and compare progress column.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-24",
+    "area": "Reader navigation",
+    "function": "Reader: marks chapter read at 97% progress.",
+    "source": "src/screens/reader/hooks/useChapter.ts:581",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Read to 96 then 97 percent and inspect unread flag.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-26",
+    "area": "Reader navigation",
+    "function": "Reader: records history and last-read chapter on open and close.",
+    "source": "src/screens/reader/hooks/useChapter.ts:707",
+    "needs": ["sqlite"],
+    "proof": "same-flow",
+    "check": "Open a chapter and inspect history and lastReadAt.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-27",
+    "area": "Reader navigation",
+    "function": "Reader: incognito mode skips history, progress and read marking.",
+    "source": "src/screens/reader/hooks/useChapter.ts:573",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Read in incognito and verify database unchanged.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-28",
+    "area": "Reader navigation",
+    "function": "Reader: tracks reading time, stopping after inactivity; TTS keeps counting.",
+    "source": "src/screens/reader/hooks/useTimeTracking.ts:39",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Idle, background and TTS sessions; compare recorded durations.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-29",
+    "area": "Reader navigation",
+    "function": "Reader: web links open in page or external browser; anchors scroll in page.",
+    "source": "src/screens/reader/utils/handleReaderLink.ts:44",
+    "needs": ["webview", "deep-link"],
+    "proof": "same-flow",
+    "check": "Tap anchor, normal and target=_blank links in a fixture.",
+    "status": "open"
+  },
+  {
+    "id": "RDN-30",
+    "area": "Reader navigation",
+    "function": "Reader: chapter link to a supported novel opens it in app.",
+    "source": "src/screens/reader/hooks/useNovelLinkNavigation.ts:19",
+    "needs": ["webview", "ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Tap a novel URL of an installed plugin and press back.",
+    "status": "open"
+  }
+]

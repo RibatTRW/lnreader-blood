@@ -1,0 +1,33 @@
+namespace bridge
+
+/// The C half: finds `Shell.call(String, byte[])` once, then calls it from any Java thread.
+pub shareable extern service Java {
+    /// Call once, inside `JNI_OnLoad`.
+    fn attach(vm: u64) -> i32 = "bridge_attach"
+    /// Runs one operation. 0 means an answer waits; 1 means the waiting text says what Java threw;
+    /// 2 means there was no memory to hold the answer.
+    fn send(op: [u8], arg: [u8]) -> i32 = "bridge_send"
+    /// The waiting answer's length. When `out` is large enough the answer is copied and let go.
+    fn take(mut out: [u8]) -> u64 = "bridge_take"
+}
+
+/// Java threw, or no Java class answers this operation.
+@derive(Eq, Show)
+pub struct Refused { pub why: str }
+
+/// Asks Java to run `part.name` with `arg`, and waits for its answer.
+pub fn call(op: str, arg: [u8]) -> Vec<u8> needs { Java } fails { Refused } {
+    let status = Java.send(std.bytes.of_str(op), arg)
+    if status == 2 { fail Refused { why: "no memory to hold what Java answered to $op" } }
+    let none: Vec<u8> = []
+    let out = Vec.filled<u8>(Java.take(mut none), 0)
+    let _ = Java.take(mut out)
+    if status != 0 { fail Refused { why: out.to_str() ?? "Java failed with unreadable text" } }
+    out
+}
+
+/// `call`, for operations that speak text.
+pub fn ask(op: str, arg: str) -> str needs { Java } fails { Refused } {
+    let out = call(op, std.bytes.of_str(arg))?
+    out.to_str() catch { _ => fail Refused { why: "$op answered with bytes that are not text" } }
+}

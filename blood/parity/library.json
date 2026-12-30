@@ -1,0 +1,1002 @@
+[
+  {
+    "id": "LIB-01",
+    "area": "Library",
+    "function": "Library: one swipeable tab per category showing that category's novels.",
+    "source": "src/screens/library/LibraryScreen.tsx:602",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Create categories with novels, swipe between tabs and compare the listed novels.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-02",
+    "area": "Library",
+    "function": "Library: Default category tab is hidden when empty and user categories exist.",
+    "source": "src/screens/library/hooks/useLibrary.ts:76",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Run category mapping over fixtures with empty and non-empty Default and compare visible tabs.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-03",
+    "area": "Library",
+    "function": "Library: remember last viewed category tab across restarts.",
+    "source": "src/screens/library/LibraryScreen.tsx:135",
+    "needs": ["settings-store"],
+    "proof": "same-flow",
+    "check": "Switch tab, restart the app, confirm the same tab is selected.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-04",
+    "area": "Library",
+    "function": "Library: skeleton while loading, then error screen with Retry when the query fails.",
+    "source": "src/screens/library/LibraryScreen.tsx:591",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Force a query failure and confirm the error text and that Retry reloads.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-05",
+    "area": "Library",
+    "function": "Library: empty category view offers Browse, or Import EPUB in the Local category.",
+    "source": "src/screens/library/components/LibraryListView.tsx:124",
+    "needs": ["ui", "i18n"],
+    "proof": "same-flow",
+    "check": "Open an empty normal and empty Local category and compare the action button.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-06",
+    "area": "Library",
+    "function": "Library: empty state with Browse button when no categories are returned.",
+    "source": "src/screens/library/LibraryScreen.tsx:618",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Present an empty category list and compare the empty view.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-07",
+    "area": "Library",
+    "function": "Library: search bar filters visible novels by name or author, case-insensitive.",
+    "source": "src/screens/library/LibraryScreen.tsx:281",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Run identical search strings over a fixture library and compare result ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-08",
+    "area": "Library",
+    "function": "Library: while searching, a button runs the same query in global search.",
+    "source": "src/screens/library/LibraryScreen.tsx:296",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Type a query, tap the button, confirm global search opens prefilled.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-09",
+    "area": "Library",
+    "function": "Library: tap a novel to open its novel page.",
+    "source": "src/screens/library/components/LibraryListView.tsx:45",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a cover and confirm that novel page opens.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-10",
+    "area": "Library",
+    "function": "Library: tap Library tab again to open the filter, sort and display sheet.",
+    "source": "src/screens/library/LibraryScreen.tsx:190",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "On Library, tap its tab and confirm the sheet opens.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-11",
+    "area": "Library",
+    "function": "Library: filter icon opens a sheet with Filter, Sort and Display tabs.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:366",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Open the sheet and swipe through all three tabs.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-12",
+    "area": "Library",
+    "function": "Library filter: downloaded, cycling off, include, exclude; default off.",
+    "source": "src/screens/library/constants/constants.ts:28",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-13",
+    "area": "Library",
+    "function": "Library filter: unread (never read), cycling off, include, exclude; default off.",
+    "source": "src/screens/library/constants/constants.ts:32",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-14",
+    "area": "Library",
+    "function": "Library filter: started, cycling off, include, exclude; default off.",
+    "source": "src/screens/library/constants/constants.ts:36",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-15",
+    "area": "Library",
+    "function": "Library filter: completed status, cycling off, include, exclude; default off.",
+    "source": "src/screens/library/constants/constants.ts:40",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-16",
+    "area": "Library",
+    "function": "Library filter: custom update frequency, cycling off, include, exclude; default off.",
+    "source": "src/screens/library/constants/constants.ts:44",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-17",
+    "area": "Library",
+    "function": "Library filter: genre checkboxes built from library genres cycle include, exclude, off; default none.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:131",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Include and exclude genres on fixture novels and compare resulting ids and genre list.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-18",
+    "area": "Library",
+    "function": "Library filter: genres match regardless of spelling variants; most common spelling labels them.",
+    "source": "src/screens/library/utils/genres.ts:33",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Feed genre strings with varied case and spacing and compare labels and matches.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-19",
+    "area": "Library",
+    "function": "Library filter: a selected genre no novel has anymore stays listed to be cleared.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:110",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select a genre, remove its novels, confirm the checkbox remains.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-20",
+    "area": "Library",
+    "function": "Library filter: legacy single filter setting is migrated to an include filter.",
+    "source": "src/screens/library/constants/constants.ts:84",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Load each legacy filter string and compare resolved filters.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-21",
+    "area": "Library",
+    "function": "Library sort: by name, ascending or descending.",
+    "source": "src/screens/library/constants/constants.ts:118",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-22",
+    "area": "Library",
+    "function": "Library sort: by last read, ascending or descending.",
+    "source": "src/screens/library/constants/constants.ts:123",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-23",
+    "area": "Library",
+    "function": "Library sort: by last updated, ascending or descending.",
+    "source": "src/screens/library/constants/constants.ts:128",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-24",
+    "area": "Library",
+    "function": "Library sort: by downloaded chapter count, ascending or descending.",
+    "source": "src/screens/library/constants/constants.ts:133",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-25",
+    "area": "Library",
+    "function": "Library sort: by total chapters, ascending or descending.",
+    "source": "src/screens/library/constants/constants.ts:138",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-26",
+    "area": "Library",
+    "function": "Library sort: by unread chapters, ascending or descending.",
+    "source": "src/screens/library/constants/constants.ts:143",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-27",
+    "area": "Library",
+    "function": "Library sort: by date added, ascending or descending. Default is date added descending.",
+    "source": "src/screens/library/constants/constants.ts:148",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Sort a fixture database both directions and compare id order.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-28",
+    "area": "Library",
+    "function": "Library display: compact grid with title over the cover.",
+    "source": "src/components/NovelCover.tsx:215",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select Compact and compare screenshots.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-29",
+    "area": "Library",
+    "function": "Library display: comfortable grid with title under the cover (default mode).",
+    "source": "src/components/NovelCover.tsx:219",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select Comfortable and compare screenshots.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-30",
+    "area": "Library",
+    "function": "Library display: cover-only grid without titles.",
+    "source": "src/screens/library/constants/constants.ts:171",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select cover-only and compare screenshots.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-31",
+    "area": "Library",
+    "function": "Library display: list rows with thumbnail, title and badges.",
+    "source": "src/components/NovelCover.tsx:236",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select List and compare screenshots.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-32",
+    "area": "Library",
+    "function": "Library display: toggle download count badges, default on.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:271",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and confirm badge presence on downloaded novels.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-33",
+    "area": "Library",
+    "function": "Library display: toggle unread count badges, default on.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:281",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and confirm unread badges appear and disappear.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-34",
+    "area": "Library",
+    "function": "Library display: show novel count on category tabs, default off.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:291",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare tab count badges.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-35",
+    "area": "Library",
+    "function": "Library display: continue-reading play button on covers, default off.",
+    "source": "src/screens/library/components/LibraryBottomSheet/LibraryBottomSheet.tsx:303",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable it and confirm the button appears only on novels with history.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-36",
+    "area": "Library",
+    "function": "Library: continue-reading button opens the last read chapter of that novel.",
+    "source": "src/screens/library/components/LibraryListView.tsx:55",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Press play on a cover and confirm the last read chapter opens.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-37",
+    "area": "Library",
+    "function": "Library: resume floating button opens the most recently read chapter when enabled.",
+    "source": "src/screens/library/LibraryScreen.tsx:423",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable library FAB, tap Resume, confirm the latest history chapter opens.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-38",
+    "area": "Library",
+    "function": "Library: covers use plugin image headers or app User-Agent, with placeholder on failure.",
+    "source": "src/components/NovelCoverImage.tsx:39",
+    "needs": ["network", "image-decode", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Use missing and failing cover URLs and inspect request headers and placeholder.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-39",
+    "area": "Library",
+    "function": "Library: cover requests may use POST with body when a plugin requires it.",
+    "source": "src/components/NovelCoverImage.tsx:109",
+    "needs": ["network", "plugin-js"],
+    "proof": "same-input",
+    "check": "Serve a cover only to POST and confirm it renders.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-40",
+    "area": "Library",
+    "function": "Library: pull down to update the current category; disabled for Local.",
+    "source": "src/screens/library/components/LibraryListView.tsx:110",
+    "needs": ["gestures", "network", "plugin-js", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Pull in a category and confirm one category update task is queued.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-41",
+    "area": "Library",
+    "function": "Library menu: update whole library.",
+    "source": "src/screens/library/LibraryScreen.tsx:396",
+    "needs": ["ui", "network", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Choose it and confirm a library update task appears in the queue.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-42",
+    "area": "Library",
+    "function": "Library menu: update current category (does nothing on the Local category).",
+    "source": "src/screens/library/LibraryScreen.tsx:400",
+    "needs": ["ui", "network", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Choose it on a normal and Local category and compare the queue.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-44",
+    "area": "Library",
+    "function": "Library menu: open a random novel from the current category.",
+    "source": "src/screens/library/LibraryScreen.tsx:205",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Choose it repeatedly and confirm novels come only from the current tab.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-45",
+    "area": "Library",
+    "function": "Library selection: long press selects; further taps toggle more novels.",
+    "source": "src/screens/library/components/LibraryNovelItem.tsx:34",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Long press then tap covers and compare selection highlight and count.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-46",
+    "area": "Library",
+    "function": "Library selection: close icon or back button clears the selection.",
+    "source": "src/screens/library/LibraryScreen.tsx:38",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "With a selection press back and confirm it clears without leaving.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-47",
+    "area": "Library",
+    "function": "Library selection: select all novels in the current category.",
+    "source": "src/screens/library/LibraryScreen.tsx:379",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap select all and compare the selected count.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-48",
+    "area": "Library",
+    "function": "Library selection: set categories of selected novels.",
+    "source": "src/screens/library/LibraryScreen.tsx:518",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Assign categories to two novels and compare NovelCategory rows.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-49",
+    "area": "Library",
+    "function": "Library selection: pin or unpin selected novels within the current category, with toast.",
+    "source": "src/screens/library/LibraryScreen.tsx:499",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Pin in one category and compare the pinned flag, toast and other categories.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-50",
+    "area": "Library",
+    "function": "Library: pinned novels sort first in their category, keeping sort order.",
+    "source": "src/screens/library/utils/pinned.ts:2",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare ordering with pinned ids over every sort.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-51",
+    "area": "Library",
+    "function": "Library selection: mark all chapters of selected novels read.",
+    "source": "src/screens/library/LibraryScreen.tsx:456",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Run it and compare Chapter.unread and Novel.chaptersUnread.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-52",
+    "area": "Library",
+    "function": "Library selection: mark all chapters unread and reset their progress.",
+    "source": "src/screens/library/LibraryScreen.tsx:462",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Run it and compare unread and progress columns.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-53",
+    "area": "Library",
+    "function": "Library selection: remove selected novels from library after confirmation.",
+    "source": "src/screens/library/LibraryScreen.tsx:474",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Remove and confirm inLibrary false, category links deleted and toast shown.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-54",
+    "area": "Library",
+    "function": "Library: show download-only and incognito banners while those modes are on.",
+    "source": "src/screens/library/LibraryScreen.tsx:570",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable both modes and compare banners.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-55",
+    "area": "Library",
+    "function": "Library: downloaded-only mode lists only downloaded or local novels and locks that filter.",
+    "source": "src/database/queries/LibraryQueries.ts:93",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Run the library query with the mode on and compare ids.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-56",
+    "area": "Library",
+    "function": "Library: list updates live when novels or categories change while on screen.",
+    "source": "src/screens/library/hooks/useLibrary.ts:162",
+    "needs": ["sqlite"],
+    "proof": "same-flow",
+    "check": "Change data in the background and confirm counts update without reload.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-57",
+    "area": "Library",
+    "function": "Library: refresh after downloads progress and after any restore task finishes.",
+    "source": "src/screens/library/hooks/useLibrary.ts:384",
+    "needs": ["sqlite", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Download chapters and restore a backup; confirm badges refresh.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-58",
+    "area": "Library",
+    "function": "Library: adding a novel can prompt for categories when that setting is on.",
+    "source": "src/screens/library/hooks/useLibrary.ts:279",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "With setting on and custom categories, add a novel and confirm the dialog.",
+    "status": "open"
+  },
+  {
+    "id": "LIB-59",
+    "area": "Library",
+    "function": "Library: portrait and wide screens respect side insets and grid column count.",
+    "source": "src/components/NovelList.tsx:80",
+    "needs": ["ui", "settings-store", "brightness-or-orientation"],
+    "proof": "same-flow",
+    "check": "Set novels per row and rotate; compare column counts.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-01",
+    "area": "Updates",
+    "function": "Updates: list newly found chapters grouped by date, then by novel.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:58",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Load fixture chapters with updatedTime and compare groups and counts.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-02",
+    "area": "Updates",
+    "function": "Updates: several chapters of one novel in a day collapse into an expandable group.",
+    "source": "src/components/GroupedChapterList/GroupedChapterList.tsx:98",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Expand and collapse a group and compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-03",
+    "area": "Updates",
+    "function": "Updates: date headers follow the chosen date format and relative timestamp setting.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:69",
+    "needs": ["i18n", "settings-store"],
+    "proof": "same-input",
+    "check": "Format fixture dates under each setting and compare strings.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-04",
+    "area": "Updates",
+    "function": "Updates: search filters update groups by novel name.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:62",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Search and compare visible groups.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-05",
+    "area": "Updates",
+    "function": "Updates: show last library update time as relative text above the list.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:159",
+    "needs": ["ui", "settings-store", "i18n"],
+    "proof": "same-flow",
+    "check": "Run an update and compare the header text; disable setting and confirm hidden.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-06",
+    "area": "Updates",
+    "function": "Updates: calendar icon opens the Upcoming releases screen.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:137",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap the calendar icon.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-07",
+    "area": "Updates",
+    "function": "Updates: reload icon queues a whole-library update.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:140",
+    "needs": ["ui", "network", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Tap it and confirm the queued task.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-08",
+    "area": "Updates",
+    "function": "Updates: pull down to update the library.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:157",
+    "needs": ["gestures", "network", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Pull down and confirm the queued task.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-09",
+    "area": "Updates",
+    "function": "Updates: tap Updates tab again to open the task queue.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:112",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Tap the active tab.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-10",
+    "area": "Updates",
+    "function": "Updates: tap a chapter row to open it in the reader.",
+    "source": "src/components/GroupedChapterList/GroupedChapterList.tsx:194",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tap a row and confirm the chapter.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-11",
+    "area": "Updates",
+    "function": "Updates: tap a cover to open the novel page.",
+    "source": "src/components/GroupedChapterList/GroupedChapterList.tsx:200",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a cover.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-12",
+    "area": "Updates",
+    "function": "Updates: download a chapter from its row, showing downloading state.",
+    "source": "src/components/GroupedChapterList/GroupedChapterList.tsx:230",
+    "needs": ["ui", "network", "plugin-js", "foreground-service", "files"],
+    "proof": "same-flow",
+    "check": "Tap download and compare task and downloaded flag.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-13",
+    "area": "Updates",
+    "function": "Updates: delete a chapter's download from its row, with toast.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:92",
+    "needs": ["ui", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete and confirm file removed and isDownloaded false.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-14",
+    "area": "Updates",
+    "function": "Updates: rows indicate unread, bookmarked and downloaded state.",
+    "source": "src/components/GroupedChapterList/GroupedChapterList.tsx:134",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare row styling for each state.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-15",
+    "area": "Updates",
+    "function": "Updates: rows label chapters by stored number or one parsed from the name.",
+    "source": "src/components/GroupedChapterList/GroupedChapterList.tsx:126",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run parser over chapter names lacking numbers and compare.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-16",
+    "area": "Updates",
+    "function": "Updates: empty view and error view.",
+    "source": "src/screens/updates/UpdatesScreen.tsx:166",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open with no updates.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-17",
+    "area": "Updates",
+    "function": "Upcoming: list library novels by predicted next release day with counts.",
+    "source": "src/database/queries/LibraryQueries.ts:235",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run query with fixed date and compare ordered rows.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-18",
+    "area": "Updates",
+    "function": "Upcoming: month calendar with dots on days expecting releases, locale week start.",
+    "source": "src/screens/upcoming/components/UpcomingCalendar.tsx:24",
+    "needs": ["ui", "i18n"],
+    "proof": "same-input",
+    "check": "Compare month grid and dots for several locales.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-19",
+    "area": "Updates",
+    "function": "Upcoming: previous and next month buttons.",
+    "source": "src/screens/upcoming/UpcomingScreen.tsx:220",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Page months.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-20",
+    "area": "Updates",
+    "function": "Upcoming: tap a calendar day to scroll to that day's releases.",
+    "source": "src/screens/upcoming/UpcomingScreen.tsx:94",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a dotted day.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-21",
+    "area": "Updates",
+    "function": "Upcoming: filter by included and excluded categories, default all, persisted.",
+    "source": "src/screens/upcoming/UpcomingScreen.tsx:125",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Set filters and compare list after restart.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-22",
+    "area": "Updates",
+    "function": "Upcoming: tap a novel to open it.",
+    "source": "src/screens/upcoming/UpcomingScreen.tsx:159",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a row.",
+    "status": "open"
+  },
+  {
+    "id": "UPD-23",
+    "area": "Updates",
+    "function": "Upcoming: today refreshes on focus, app resume and at midnight.",
+    "source": "src/screens/upcoming/useToday.ts:25",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Advance a fake clock past midnight and compare labels.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-01",
+    "area": "History",
+    "function": "History: one entry per novel with its latest read chapter, grouped by date.",
+    "source": "src/screens/history/HistoryScreen.tsx:55",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Run history query and grouping over fixtures and compare.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-02",
+    "area": "History",
+    "function": "History: entry shows chapter number, time and progress percent.",
+    "source": "src/screens/history/components/HistoryCard/HistoryCard.tsx:75",
+    "needs": ["ui", "i18n"],
+    "proof": "same-flow",
+    "check": "Compare entry text for chapters with and without progress.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-03",
+    "area": "History",
+    "function": "History: search by novel name.",
+    "source": "src/screens/history/HistoryScreen.tsx:49",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Search and compare entries.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-04",
+    "area": "History",
+    "function": "History: tap an entry to resume that chapter.",
+    "source": "src/screens/history/components/HistoryCard/HistoryCard.tsx:30",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tap entry and confirm chapter and position.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-05",
+    "area": "History",
+    "function": "History: tap an entry cover to open the novel page.",
+    "source": "src/screens/history/components/HistoryCard/HistoryCard.tsx:49",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap the cover.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-06",
+    "area": "History",
+    "function": "History: remove one entry after confirmation, clearing that chapter's read time.",
+    "source": "src/screens/history/HistoryScreen.tsx:94",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Remove and compare Chapter.readTime; older chapter may resurface.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-07",
+    "area": "History",
+    "function": "History: removal dialog option resets reading history of all the novel's chapters.",
+    "source": "src/screens/history/components/RemoveHistoryDialog.tsx:41",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tick the box, remove, and compare readTime and lastReadAt.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-08",
+    "area": "History",
+    "function": "History: clear all history after confirmation, with toast.",
+    "source": "src/database/queries/HistoryQueries.ts:107",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Clear all and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-09",
+    "area": "History",
+    "function": "History: tap History tab again to open the most recently read novel.",
+    "source": "src/screens/history/HistoryScreen.tsx:100",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Tap the active tab.",
+    "status": "open"
+  },
+  {
+    "id": "HIS-10",
+    "area": "History",
+    "function": "History: loading skeleton, empty view and error view.",
+    "source": "src/screens/history/HistoryScreen.tsx:137",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open with empty history.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-02",
+    "area": "History",
+    "function": "More: incognito mode switch, default off; reading is not recorded.",
+    "source": "src/screens/more/MoreScreen.tsx:27",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Read a chapter incognito and confirm no history or progress change.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-01",
+    "area": "Categories",
+    "function": "Categories: screen lists all categories in their saved order.",
+    "source": "src/screens/Categories/CategoriesScreen.tsx:81",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Open screen and compare order.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-02",
+    "area": "Categories",
+    "function": "Categories: add a category with a trimmed, non-empty name.",
+    "source": "src/screens/Categories/components/AddCategoryModal.tsx:76",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Add names with spaces and compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-03",
+    "area": "Categories",
+    "function": "Categories: duplicate name is rejected with a toast.",
+    "source": "src/screens/Categories/components/AddCategoryModal.tsx:70",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Add an existing name.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-04",
+    "area": "Categories",
+    "function": "Categories: rename a user category by tapping its name or pencil.",
+    "source": "src/screens/Categories/components/CategoryCard.tsx:69",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Rename and compare the row.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-05",
+    "area": "Categories",
+    "function": "Categories: delete a user category after confirmation.",
+    "source": "src/screens/Categories/components/DeleteCategoryModal.tsx:32",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete and compare Category and NovelCategory rows.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-06",
+    "area": "Categories",
+    "function": "Categories: novels only in a deleted category move to Default.",
+    "source": "src/database/queries/CategoryQueries.ts:150",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Delete a category on a fixture database and compare links.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-07",
+    "area": "Categories",
+    "function": "Categories: built-in categories are labelled System and cannot be renamed or deleted.",
+    "source": "src/screens/Categories/components/CategoryCard.tsx:70",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Confirm edit and delete are disabled on ids 1 and 2.",
+    "status": "open"
+  },
+  {
+    "id": "CAT-08",
+    "area": "Categories",
+    "function": "Categories: drag to reorder and persist the order.",
+    "source": "src/screens/Categories/CategoriesScreen.tsx:49",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Drag, restart, compare sort values and tab order.",
+    "status": "open"
+  }
+]

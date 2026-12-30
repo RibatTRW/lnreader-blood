@@ -1,0 +1,386 @@
+[
+  {
+    "id": "BG-09",
+    "area": "Background work",
+    "function": "Background task: back up to Google Drive.",
+    "source": "src/services/backgroundTasks/executeTask.ts:33",
+    "needs": [
+      "network",
+      "google-signin",
+      "zip",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "account",
+    "check": "Back up to a test Drive account and compare uploaded files.",
+    "status": "open"
+  },
+  {
+    "id": "BG-10",
+    "area": "Background work",
+    "function": "Background task: restore from Google Drive.",
+    "source": "src/services/backgroundTasks/executeTask.ts:35",
+    "needs": [
+      "network",
+      "google-signin",
+      "zip",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "account",
+    "check": "Restore an old-app Drive backup in the new app.",
+    "status": "open"
+  },
+  {
+    "id": "BG-11",
+    "area": "Background work",
+    "function": "Background task: back up to a self-hosted server.",
+    "source": "src/services/backgroundTasks/executeTask.ts:37",
+    "needs": ["network", "zip", "foreground-service", "notification"],
+    "proof": "same-input",
+    "check": "Run against a test server and compare requests and files.",
+    "status": "open"
+  },
+  {
+    "id": "BG-12",
+    "area": "Background work",
+    "function": "Background task: restore from a self-hosted server.",
+    "source": "src/services/backgroundTasks/executeTask.ts:39",
+    "needs": ["network", "zip", "foreground-service", "notification"],
+    "proof": "same-input",
+    "check": "Restore the same server backup and compare the database.",
+    "status": "open"
+  },
+  {
+    "id": "BG-13",
+    "area": "Background work",
+    "function": "Background task: back up to WebDAV.",
+    "source": "src/services/backgroundTasks/executeTask.ts:41",
+    "needs": [
+      "network",
+      "zip",
+      "secure-store",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-input",
+    "check": "Run against a test WebDAV server and compare uploaded archive.",
+    "status": "open"
+  },
+  {
+    "id": "BG-14",
+    "area": "Background work",
+    "function": "Background task: restore from WebDAV.",
+    "source": "src/services/backgroundTasks/executeTask.ts:43",
+    "needs": [
+      "network",
+      "zip",
+      "secure-store",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-input",
+    "check": "Restore the same WebDAV archive and compare the database.",
+    "status": "open"
+  },
+  {
+    "id": "BG-15",
+    "area": "Background work",
+    "function": "Background task: back up to S3-compatible storage.",
+    "source": "src/services/backgroundTasks/executeTask.ts:45",
+    "needs": [
+      "network",
+      "zip",
+      "crypto",
+      "secure-store",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-input",
+    "check": "Run against a MinIO server and compare uploaded object.",
+    "status": "open"
+  },
+  {
+    "id": "BG-16",
+    "area": "Background work",
+    "function": "Background task: restore from S3-compatible storage.",
+    "source": "src/services/backgroundTasks/executeTask.ts:47",
+    "needs": [
+      "network",
+      "zip",
+      "crypto",
+      "secure-store",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-input",
+    "check": "Restore the same object and compare the database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-29",
+    "area": "Backup and restore",
+    "function": "Google Drive: sign in with Google, requesting drive.file scope.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/GoogleDriveModal.tsx:66",
+    "needs": ["ui", "google-signin", "oauth", "network"],
+    "proof": "account",
+    "check": "Sign in, deny and grant scope, compare results.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-30",
+    "area": "Backup and restore",
+    "function": "Google Drive: sign out, and copy the signed-in email.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/GoogleDriveModal.tsx:101",
+    "needs": ["ui", "google-signin", "clipboard"],
+    "proof": "account",
+    "check": "Sign out and copy email.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-31",
+    "area": "Backup and restore",
+    "function": "Google Drive: create a named backup folder under LNReader with chosen contents.",
+    "source": "src/services/backup/drive/index.ts:75",
+    "needs": [
+      "network",
+      "zip",
+      "google-signin",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "account",
+    "check": "Back up and compare Drive folder contents.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-32",
+    "area": "Backup and restore",
+    "function": "Google Drive: list backup folders newest first with names and dates.",
+    "source": "src/api/drive/index.ts:96",
+    "needs": ["network", "google-signin", "ui"],
+    "proof": "account",
+    "check": "Compare list against the same Drive account.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-33",
+    "area": "Backup and restore",
+    "function": "Google Drive: restore a chosen backup, including legacy format.",
+    "source": "src/services/backup/drive/index.ts:213",
+    "needs": ["network", "zip", "sqlite", "files", "google-signin"],
+    "proof": "account",
+    "check": "Restore a backup made by the old app and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-34",
+    "area": "Backup and restore",
+    "function": "Self-hosted: enter and verify server address, stored for reuse.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/SelfHostModal.tsx:213",
+    "needs": ["ui", "network", "settings-store"],
+    "proof": "same-flow",
+    "check": "Connect to the companion server and to a wrong host.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-35",
+    "area": "Backup and restore",
+    "function": "Self-hosted: create a named backup (no question mark) on the server.",
+    "source": "src/services/backup/selfhost/index.ts:33",
+    "needs": ["network", "zip", "foreground-service", "notification"],
+    "proof": "same-flow",
+    "check": "Back up to a test server and compare uploaded files.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-36",
+    "area": "Backup and restore",
+    "function": "Self-hosted: list server backups and restore one, including legacy format.",
+    "source": "src/services/backup/selfhost/index.ts:164",
+    "needs": ["network", "zip", "sqlite", "files"],
+    "proof": "same-flow",
+    "check": "Restore from the server and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-37",
+    "area": "Backup and restore",
+    "function": "WebDAV: configure URL, remote path (default /LNReader), username, password with connection test.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/WebDavModal.tsx:81",
+    "needs": ["ui", "network", "settings-store", "secure-store"],
+    "proof": "same-flow",
+    "check": "Connect to a test server with good and bad credentials.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-38",
+    "area": "Backup and restore",
+    "function": "WebDAV: warn before connecting over plain HTTP.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/WebDavModal.tsx:200",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Enter an http URL and compare dialog.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-39",
+    "area": "Backup and restore",
+    "function": "WebDAV: password kept in the secure keystore, not in settings or backups.",
+    "source": "src/hooks/persisted/useWebDavBackup.ts:64",
+    "needs": ["secure-store", "settings-store"],
+    "proof": "same-flow",
+    "check": "Inspect settings store and archive for the password.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-40",
+    "area": "Backup and restore",
+    "function": "WebDAV: create named backup zip, creating folder, never overwriting an existing name.",
+    "source": "src/api/webdav/index.ts:207",
+    "needs": ["network", "zip", "files", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Back up twice with one name; compare server files and error.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-41",
+    "area": "Backup and restore",
+    "function": "WebDAV: list zip backups newest first with date and size.",
+    "source": "src/api/webdav/index.ts:129",
+    "needs": ["network", "ui"],
+    "proof": "same-input",
+    "check": "Compare list against seeded server.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-42",
+    "area": "Backup and restore",
+    "function": "WebDAV: restore a chosen backup.",
+    "source": "src/services/backup/webdav/index.ts:92",
+    "needs": ["network", "zip", "sqlite", "files"],
+    "proof": "same-flow",
+    "check": "Restore and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-43",
+    "area": "Backup and restore",
+    "function": "WebDAV: delete a backup after confirmation.",
+    "source": "src/api/webdav/index.ts:285",
+    "needs": ["network", "ui"],
+    "proof": "same-flow",
+    "check": "Delete and check server.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-44",
+    "area": "Backup and restore",
+    "function": "WebDAV: edit configuration or disconnect, erasing the stored password.",
+    "source": "src/hooks/persisted/useWebDavBackup.ts:93",
+    "needs": ["ui", "secure-store", "settings-store"],
+    "proof": "same-flow",
+    "check": "Disconnect and inspect stores.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-45",
+    "area": "Backup and restore",
+    "function": "S3: configure endpoint, region, bucket, prefix (LNReader/), keys, path style, with test.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/S3Modal.tsx:95",
+    "needs": ["ui", "network", "settings-store", "secure-store", "crypto"],
+    "proof": "same-flow",
+    "check": "Connect to MinIO with good and bad keys.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-46",
+    "area": "Backup and restore",
+    "function": "S3: warn before connecting over plain HTTP.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/S3Modal.tsx:255",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Enter an http endpoint and compare dialog.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-47",
+    "area": "Backup and restore",
+    "function": "S3: secret key kept in the secure keystore.",
+    "source": "src/hooks/persisted/useS3Backup.ts:70",
+    "needs": ["secure-store", "settings-store"],
+    "proof": "same-flow",
+    "check": "Inspect stores and archive for the secret.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-48",
+    "area": "Backup and restore",
+    "function": "S3: requests signed with AWS Signature V4.",
+    "source": "src/api/s3/signer.ts:147",
+    "needs": ["crypto", "network"],
+    "proof": "same-input",
+    "check": "Sign identical requests with fixed date and compare headers.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-49",
+    "area": "Backup and restore",
+    "function": "S3: create named backup zip without overwriting an existing object.",
+    "source": "src/api/s3/index.ts:160",
+    "needs": ["network", "zip", "crypto", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Back up twice with one name; compare bucket and error.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-50",
+    "area": "Backup and restore",
+    "function": "S3: list zip backups newest first, following pagination.",
+    "source": "src/api/s3/index.ts:92",
+    "needs": ["network", "ui"],
+    "proof": "same-input",
+    "check": "Seed many objects and compare list.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-51",
+    "area": "Backup and restore",
+    "function": "S3: restore a chosen backup.",
+    "source": "src/services/backup/s3/index.ts:92",
+    "needs": ["network", "zip", "sqlite", "files"],
+    "proof": "same-flow",
+    "check": "Restore and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-52",
+    "area": "Backup and restore",
+    "function": "S3: delete a backup after confirmation.",
+    "source": "src/api/s3/index.ts:269",
+    "needs": ["network", "ui"],
+    "proof": "same-flow",
+    "check": "Delete and check bucket.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-53",
+    "area": "Backup and restore",
+    "function": "S3: edit configuration or disconnect, erasing the stored secret.",
+    "source": "src/hooks/persisted/useS3Backup.ts:98",
+    "needs": ["ui", "secure-store", "settings-store"],
+    "proof": "same-flow",
+    "check": "Disconnect and inspect stores.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-54",
+    "area": "Backup and restore",
+    "function": "WebDAV and S3 queued tasks fail if configuration changed after queuing.",
+    "source": "src/services/backup/s3/index.ts:42",
+    "needs": ["settings-store", "network"],
+    "proof": "same-flow",
+    "check": "Queue a backup, change config, compare error.",
+    "status": "open"
+  }
+]

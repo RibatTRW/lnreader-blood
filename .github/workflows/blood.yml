@@ -1,0 +1,75 @@
+name: Blood app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # A pull request needs only its newest build. Every merge keeps its own run, and so its own APK.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: Check and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: blood
+    env:
+      BLOOD_TOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Blood
+        run: |
+          . ./versions.env
+          file=blood-$BLOOD_VERSION-linux-x86_64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$file"
+          echo "$BLOOD_LINUX_X86_64_SHA256  $RUNNER_TEMP/$file" | sha256sum -c
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/blood"
+          found=$(find "$RUNNER_TEMP/blood" -type f -name blood -perm -u+x | head -n 1)
+          dirname "$found" >> "$GITHUB_PATH"
+
+      - name: Install the Android tools
+        run: |
+          . ./versions.env
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-$PLATFORM_VERSION" "build-tools;$BUILD_TOOLS_VERSION" "ndk;$NDK_VERSION" > /dev/null
+
+      - name: Check the parity checklist
+        run: |
+          python3 -I tools/checklist_test.py
+          python3 -I tools/checklist.py
+
+      - name: Build the APK
+        run: ./build.sh preview
+        env:
+          LNREADER_BLOOD_VERSION_CODE: ${{ github.run_number }}
+
+      # After the build, which fetches the packages and SQLite these need.
+      - name: Lint and test
+        run: |
+          blood lint
+          blood test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lnreader-blood-preview
+          path: blood/out/lnreader-blood-preview.apk
+          if-no-files-found: error

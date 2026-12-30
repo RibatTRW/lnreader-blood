@@ -1,0 +1,392 @@
+[
+  {
+    "id": "BRW-17",
+    "area": "Browse",
+    "function": "Discover: AniList popular light novels with cover, score, volumes, dates; needs AniList login.",
+    "source": "src/screens/browse/discover/AniListTopNovels.tsx:93",
+    "needs": ["network", "oauth"],
+    "proof": "account",
+    "check": "Signed in, compare list; signed out, see Please login.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-18",
+    "area": "Browse",
+    "function": "Discover: AniList list loads more on scrolling to the end.",
+    "source": "src/screens/browse/discover/AniListTopNovels.tsx:215",
+    "needs": ["ui", "gestures", "network"],
+    "proof": "account",
+    "check": "Scroll to end; compare appended items.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-19",
+    "area": "Browse",
+    "function": "Discover: search AniList light novels; clearing restores the popular list.",
+    "source": "src/screens/browse/discover/AniListTopNovels.tsx:196",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Search a title and clear.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-20",
+    "area": "Browse",
+    "function": "Discover: AniList globe button opens the AniList site in a browser tab.",
+    "source": "src/screens/browse/discover/AniListTopNovels.tsx:201",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap globe.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-21",
+    "area": "Browse",
+    "function": "Discover: MyAnimeList top light novels, scraped from the website.",
+    "source": "src/screens/browse/discover/MyAnimeListScraper.ts:2",
+    "needs": ["network"],
+    "proof": "same-input",
+    "check": "Feed saved HTML to both scrapers; compare entries.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-22",
+    "area": "Browse",
+    "function": "Discover: MyAnimeList list loads 50 more near the bottom.",
+    "source": "src/screens/browse/discover/MalTopNovels.tsx:103",
+    "needs": ["ui", "gestures", "network"],
+    "proof": "same-flow",
+    "check": "Scroll to bottom; compare appended entries.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-23",
+    "area": "Browse",
+    "function": "Discover: search MyAnimeList light novels.",
+    "source": "src/screens/browse/discover/MyAnimeListScraper.ts:37",
+    "needs": ["network"],
+    "proof": "same-input",
+    "check": "Same HTML; compare parsed results.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-24",
+    "area": "Browse",
+    "function": "Discover: MyAnimeList globe button opens the site in a browser tab.",
+    "source": "src/screens/browse/discover/MalTopNovels.tsx:155",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap globe.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-25",
+    "area": "Browse",
+    "function": "Discover: tapping a discover novel runs global search for its title.",
+    "source": "src/screens/browse/discover/AniListTopNovels.tsx:159",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap a card on both AniList and MAL screens.",
+    "status": "open"
+  },
+  {
+    "id": "BRW-26",
+    "area": "Browse",
+    "function": "Discover: error or empty list shows message and Retry.",
+    "source": "src/screens/browse/discover/MalTopNovels.tsx:126",
+    "needs": ["ui", "network"],
+    "proof": "same-flow",
+    "check": "Go offline, open, retry online.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-01",
+    "area": "Trackers",
+    "function": "AniList: log in through browser OAuth redirect to tracker/AL.",
+    "source": "src/services/Trackers/aniList.ts:46",
+    "needs": ["oauth", "deep-link", "network", "settings-store"],
+    "proof": "account",
+    "check": "Log in and confirm checkmark.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-02",
+    "area": "Trackers",
+    "function": "MyAnimeList: log in through browser OAuth with PKCE, redirect tracker/MAL.",
+    "source": "src/services/Trackers/myAnimeList.ts:35",
+    "needs": ["oauth", "deep-link", "network", "settings-store"],
+    "proof": "account",
+    "check": "Log in and confirm checkmark.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-03",
+    "area": "Trackers",
+    "function": "MangaUpdates: log in with username and password dialog.",
+    "source": "src/services/Trackers/mangaUpdates.ts:33",
+    "needs": ["ui", "network", "settings-store"],
+    "proof": "account",
+    "check": "Log in with good and bad credentials.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-04",
+    "area": "Trackers",
+    "function": "Kitsu: log in with email and password dialog.",
+    "source": "src/services/Trackers/kitsu.ts:99",
+    "needs": ["ui", "network", "settings-store"],
+    "proof": "account",
+    "check": "Log in with good and bad credentials.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-05",
+    "area": "Trackers",
+    "function": "Log out of any tracker after confirmation.",
+    "source": "src/screens/settings/SettingsTrackerScreen.tsx:235",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Log out each and confirm state.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-06",
+    "area": "Trackers",
+    "function": "Several trackers can be logged in at once.",
+    "source": "src/hooks/persisted/useTracker.ts:78",
+    "needs": ["ui", "settings-store"],
+    "proof": "account",
+    "check": "Log into two and compare track sheet.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-07",
+    "area": "Trackers",
+    "function": "Expired MyAnimeList or Kitsu sessions offer a Revalidate action.",
+    "source": "src/screens/settings/SettingsTrackerScreen.tsx:184",
+    "needs": ["ui", "network", "settings-store"],
+    "proof": "account",
+    "check": "Expire the token and revalidate.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-08",
+    "area": "Trackers",
+    "function": "Old single-tracker login migrates to multi-tracker storage.",
+    "source": "src/hooks/persisted/migrations/trackerMigration.ts:28",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Seed old TRACKER key and compare TRACKERS.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-10",
+    "area": "Trackers",
+    "function": "Search a tracker by editable title, prefilled with novel name, and pick a result.",
+    "source": "src/screens/novel/components/Tracker/TrackSearchDialog.tsx:36",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Search the same title and compare results.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-11",
+    "area": "Trackers",
+    "function": "AniList: search returns novel-type entries only.",
+    "source": "src/services/Trackers/aniList.ts:90",
+    "needs": ["network"],
+    "proof": "account",
+    "check": "Run identical queries and compare result lists.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-12",
+    "area": "Trackers",
+    "function": "AniList: linking reads existing list status, progress and score, or defaults.",
+    "source": "src/services/Trackers/aniList.ts:102",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Link a listed and unlisted title and compare.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-13",
+    "area": "Trackers",
+    "function": "AniList: sync status, chapter progress and score to the service.",
+    "source": "src/services/Trackers/aniList.ts:116",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Change each field and verify on the website.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-14",
+    "area": "Trackers",
+    "function": "MyAnimeList: search returns novel-type entries only.",
+    "source": "src/services/Trackers/myAnimeList.ts:96",
+    "needs": ["network"],
+    "proof": "account",
+    "check": "Run identical queries and compare result lists.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-15",
+    "area": "Trackers",
+    "function": "MyAnimeList: linking reads existing list status, progress and score, or defaults.",
+    "source": "src/services/Trackers/myAnimeList.ts:119",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Link a listed and unlisted title and compare.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-16",
+    "area": "Trackers",
+    "function": "MyAnimeList: sync status, chapter progress and score to the service.",
+    "source": "src/services/Trackers/myAnimeList.ts:152",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Change each field and verify on the website.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-17",
+    "area": "Trackers",
+    "function": "MangaUpdates: search returns novel-type entries only.",
+    "source": "src/services/Trackers/mangaUpdates.ts:93",
+    "needs": ["network"],
+    "proof": "account",
+    "check": "Run identical queries and compare result lists.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-18",
+    "area": "Trackers",
+    "function": "MangaUpdates: linking reads existing list status, progress and score, or defaults.",
+    "source": "src/services/Trackers/mangaUpdates.ts:119",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Link a listed and unlisted title and compare.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-19",
+    "area": "Trackers",
+    "function": "MangaUpdates: sync status, chapter progress and score to the service.",
+    "source": "src/services/Trackers/mangaUpdates.ts:170",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Change each field and verify on the website.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-20",
+    "area": "Trackers",
+    "function": "Kitsu: search returns novel-type entries only.",
+    "source": "src/services/Trackers/kitsu.ts:382",
+    "needs": ["network"],
+    "proof": "account",
+    "check": "Run identical queries and compare result lists.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-21",
+    "area": "Trackers",
+    "function": "Kitsu: linking reads existing list status, progress and score, or defaults.",
+    "source": "src/services/Trackers/kitsu.ts:401",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Link a listed and unlisted title and compare.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-22",
+    "area": "Trackers",
+    "function": "Kitsu: sync status, chapter progress and score to the service.",
+    "source": "src/services/Trackers/kitsu.ts:432",
+    "needs": ["network", "ui"],
+    "proof": "account",
+    "check": "Change each field and verify on the website.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-23",
+    "area": "Trackers",
+    "function": "Set tracked status: reading, plan to read, completed, dropped, on hold, rereading.",
+    "source": "src/screens/novel/components/Tracker/constants.ts:13",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Set each status and verify remotely.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-24",
+    "area": "Trackers",
+    "function": "Set tracked chapter progress by number.",
+    "source": "src/screens/novel/components/Tracker/TrackSheet.tsx:111",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Enter valid and invalid numbers.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-25",
+    "area": "Trackers",
+    "function": "AniList score picker follows account format (100, 10, decimal, 5 stars, smileys).",
+    "source": "src/screens/novel/components/Tracker/constants.ts:45",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Change account format and compare picker.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-26",
+    "area": "Trackers",
+    "function": "MyAnimeList score picker 0 to 10 with labels.",
+    "source": "src/screens/novel/components/Tracker/constants.ts:42",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Compare picker and saved score.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-27",
+    "area": "Trackers",
+    "function": "Kitsu score picker 0 to 10 in half steps.",
+    "source": "src/screens/novel/components/Tracker/constants.ts:101",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Compare picker and saved score.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-28",
+    "area": "Trackers",
+    "function": "MangaUpdates score typed as decimal 0 to 10.",
+    "source": "src/screens/novel/components/Tracker/ScoreSelectors.tsx:110",
+    "needs": ["ui", "network"],
+    "proof": "account",
+    "check": "Enter boundary and decimal values.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-29",
+    "area": "Trackers",
+    "function": "Unlink a novel from a tracker without deleting the remote entry.",
+    "source": "src/hooks/persisted/useTrackedNovel.ts:120",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Unlink and confirm remote entry remains.",
+    "status": "open"
+  },
+  {
+    "id": "TRK-30",
+    "area": "Trackers",
+    "function": "Reading 97% of a later chapter syncs progress to all linked trackers.",
+    "source": "src/screens/reader/hooks/useChapter.ts:539",
+    "needs": ["network", "settings-store", "webview"],
+    "proof": "account",
+    "check": "Read a later chapter and verify each service.",
+    "status": "open"
+  }
+]

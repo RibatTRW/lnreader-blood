@@ -1,0 +1,56 @@
+# Module map
+
+Each part of the port owns one Blood package in `parts/<part>/` and one checklist in `parity/<part>.json`. A part edits only those two and the shared files listed at the end, so parts can be built at the same time.
+
+| Folder                  | Owns                                                               | Builds on                       |
+| ----------------------- | ------------------------------------------------------------------ | ------------------------------- |
+| `parts/data`            | Tables, triggers, migrations, queries, settings store              |                                 |
+| `parts/network`         | Requests, cookies, DNS over HTTPS, hidden page loader, site checks |                                 |
+| `parts/words`           | 35 languages, plurals, dates, right-to-left text                   |                                 |
+| `parts/look`            | Themes, controls, covers, navigation, startup, text size           |                                 |
+| `parts/plugins`         | QuickJS, plugin manager, plugin storage and settings               | network, data                   |
+| `parts/library`         | Library, categories, updates, upcoming, history                    | data, look, words               |
+| `parts/novel`           | Novel page and chapter list                                        | data, look, words, plugins      |
+| `parts/browse`          | Sources, filters, global search, migration                         | plugins, look, words            |
+| `parts/settings`        | Settings, statistics, More, About                                  | data, look, words               |
+| `parts/reader`          | Chapter reader, progress, infinite scroll                          | data, look, words, network      |
+| `parts/reader_settings` | Reader appearance, custom CSS and JS                               | reader                          |
+| `parts/speech`          | Reading aloud, media controls                                      | reader                          |
+| `parts/tasks`           | Task queue, updates, schedules, progress notifications             | data, plugins, words, look      |
+| `parts/downloads`       | Chapter downloads and offline files                                | tasks, novel                    |
+| `parts/epub`            | EPUB import and export                                             | tasks, novel                    |
+| `parts/backup`          | Local backup and restore, both ways with LNReader                  | tasks, settings, plugins        |
+| `parts/cloud_backup`    | Drive, WebDAV, S3, own server                                      | backup, network                 |
+| `parts/trackers`        | Four trackers                                                      | network, novel, browse          |
+| `parts/system`          | Widgets, app lock, links, crash reports                            | tasks, library, settings, novel |
+
+Work that is not a part has its own place too:
+
+| Folder                               | Owns                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `measure/`                           | Recordings of the original LNReader and the runner that compares this app with them. Made by that work, not here yet                             |
+| `app/`                               | The library's entry points and the first screen. `parts/look` replaces the checks screen with navigation, and owns `app/main.blood` from then on |
+| `bridge/`, `jni/`, `shell/`          | The two doors between Blood and Java, and the Android shell                                                                                      |
+| `tools/`, `build.sh`, `versions.env` | The build                                                                                                                                        |
+
+## Inside a part
+
+```text
+parts/<part>/
+  package.blood        what it may use
+  <part>.blood         fn call: the operations Java may ask for
+  shell/java/          its Java, in package io.github.ribattrw.lnreaderblood.<part>
+  shell/res/           its Android resources
+  shell/assets/        files packed into the APK as they are
+  shell/manifest.xml   its permissions, services and receivers
+```
+
+The build picks up `shell/` by itself. Name resources and assets `<part>_...`, so two parts never collide.
+
+## Files several parts touch
+
+Only these:
+
+- `app/package.blood`: a capability a part adds to its own `package.blood` must be granted here too, one line each.
+- `package.lock`: run `blood pkg lock` after changing any `package.blood`.
+- `BLOOD-ISSUES.md`: add your own section at the end when you meet a problem in Blood itself. When two parts add one at the same time, keep both.

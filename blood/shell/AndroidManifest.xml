@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A part that needs its own service, receiver or permission adds parts/<part>/shell/manifest.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.ribattrw.lnreaderblood">
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
+
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION"/>
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+  <application
+      android:name="io.github.ribattrw.lnreaderblood.App"
+      android:label="@string/app_name"
+      android:icon="@mipmap/ic_launcher"
+      android:roundIcon="@mipmap/ic_launcher_round"
+      android:theme="@style/LaunchTheme"
+      android:allowBackup="true"
+      android:largeHeap="true"
+      android:extractNativeLibs="false"
+      android:usesCleartextTraffic="true"
+      android:supportsRtl="true">
+    <activity
+        android:name="io.github.ribattrw.lnreaderblood.MainActivity"
+        android:exported="true"
+        android:launchMode="singleTask"
+        android:windowSoftInputMode="adjustResize"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+    <service
+        android:name="io.github.ribattrw.lnreaderblood.CheckJob"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="false"/>
+    <!-- adb's shell user holds DUMP; ordinary apps cannot. -->
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.CheckReceiver"
+        android:permission="android.permission.DUMP"
+        android:exported="true"/>
+  </application>
+</manifest>

@@ -1,0 +1,363 @@
+[
+  {
+    "id": "BG-07",
+    "area": "Background work",
+    "function": "Background task: create a local backup (manual or automatic).",
+    "source": "src/services/backgroundTasks/executeTask.ts:49",
+    "needs": [
+      "files",
+      "zip",
+      "saf-picker",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-input",
+    "check": "Back up identical data and compare archive contents.",
+    "status": "open"
+  },
+  {
+    "id": "BG-08",
+    "area": "Background work",
+    "function": "Background task: restore a local backup.",
+    "source": "src/services/backgroundTasks/executeTask.ts:63",
+    "needs": ["files", "zip", "sqlite", "foreground-service", "notification"],
+    "proof": "same-input",
+    "check": "Restore the same archive and compare the database.",
+    "status": "open"
+  },
+  {
+    "id": "BG-37",
+    "area": "Background work",
+    "function": "Scheduled automatic backup every 6, 12, 24, 48 or 168 hours.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/AutomaticBackupScheduler.kt:18",
+    "needs": ["background-schedule", "files"],
+    "proof": "phone",
+    "check": "Force-run the periodic work and confirm a new backup.",
+    "status": "open"
+  },
+  {
+    "id": "BG-38",
+    "area": "Background work",
+    "function": "Automatic backups go to chosen folder, else app external Backups folder.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/BackgroundTaskScheduler.kt:104",
+    "needs": ["files", "saf-picker"],
+    "proof": "phone",
+    "check": "Run with and without a chosen folder and compare paths and names.",
+    "status": "open"
+  },
+  {
+    "id": "BG-39",
+    "area": "Background work",
+    "function": "Automatic backups use their saved options and record last-backup time.",
+    "source": "src/services/backgroundTasks/executeTask.ts:59",
+    "needs": ["settings-store", "zip"],
+    "proof": "same-flow",
+    "check": "Run an automatic backup and compare contents and last-backup label.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-01",
+    "area": "Backup and restore",
+    "function": "Backup contents selectable: library, settings, plugins, downloaded files; all on by default.",
+    "source": "src/screens/settings/SettingsBackupScreen/Components/BackupOptions.tsx:16",
+    "needs": ["ui", "zip"],
+    "proof": "same-flow",
+    "check": "Toggle options, including select all, and compare archive entries.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-02",
+    "area": "Backup and restore",
+    "function": "Excluding library also forces downloaded files off; empty selection cannot be backed up.",
+    "source": "src/services/backup/options.ts:15",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Resolve option combinations and compare.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-03",
+    "area": "Backup and restore",
+    "function": "Archive holds Version.json manifest (format 2) plus nested data and file zips.",
+    "source": "src/services/backup/archive.ts:35",
+    "needs": ["zip", "files", "sqlite"],
+    "proof": "same-input",
+    "check": "Back up identical data and compare unzipped trees.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-04",
+    "area": "Backup and restore",
+    "function": "Backup includes every novel row with its chapters as one JSON per novel.",
+    "source": "src/services/backup/utils.ts:434",
+    "needs": ["sqlite", "files", "zip"],
+    "proof": "same-input",
+    "check": "Compare NovelAndChapters JSON from both apps.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-05",
+    "area": "Backup and restore",
+    "function": "Backup includes locally stored novel covers.",
+    "source": "src/services/backup/utils.ts:423",
+    "needs": ["files", "zip", "image-decode"],
+    "proof": "same-input",
+    "check": "Compare Covers folder and restored covers.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-06",
+    "area": "Backup and restore",
+    "function": "Backup includes categories with their novels and pinned novels.",
+    "source": "src/services/backup/utils.ts:459",
+    "needs": ["sqlite", "zip"],
+    "proof": "same-input",
+    "check": "Compare Category.json.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-07",
+    "area": "Backup and restore",
+    "function": "Backup includes settings store strings and true booleans, excluding secrets and device keys.",
+    "source": "src/services/backup/utils.ts:350",
+    "needs": ["settings-store", "zip"],
+    "proof": "same-input",
+    "check": "Compare Setting.json keys and values.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-08",
+    "area": "Backup and restore",
+    "function": "Backup includes installed plugin list and plugin files.",
+    "source": "src/services/backup/utils.ts:483",
+    "needs": ["plugin-js", "files", "zip"],
+    "proof": "same-input",
+    "check": "Compare Plugins.json and plugins.zip.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-09",
+    "area": "Backup and restore",
+    "function": "Backup includes downloaded chapter files when selected.",
+    "source": "src/services/backup/fileSections.ts:12",
+    "needs": ["files", "zip"],
+    "proof": "same-input",
+    "check": "Compare novel-files.zip entries.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-10",
+    "area": "Backup and restore",
+    "function": "Empty file sections are archived with a marker file, removed on restore.",
+    "source": "src/services/backup/fileSections.ts:49",
+    "needs": ["files", "zip"],
+    "proof": "same-input",
+    "check": "Back up with no downloads or plugins and restore.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-11",
+    "area": "Backup and restore",
+    "function": "Local: create a backup to a chosen file named lnreader_backup_date_time.zip.",
+    "source": "src/screens/settings/SettingsBackupScreen/index.tsx:117",
+    "needs": [
+      "ui",
+      "saf-picker",
+      "files",
+      "zip",
+      "notification",
+      "foreground-service"
+    ],
+    "proof": "same-flow",
+    "check": "Create a backup and compare file name and contents.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-12",
+    "area": "Backup and restore",
+    "function": "Local: restore from a picked zip file.",
+    "source": "src/screens/settings/SettingsBackupScreen/index.tsx:136",
+    "needs": [
+      "ui",
+      "saf-picker",
+      "files",
+      "zip",
+      "sqlite",
+      "notification",
+      "foreground-service"
+    ],
+    "proof": "same-flow",
+    "check": "Restore the same file in both apps and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-13",
+    "area": "Backup and restore",
+    "function": "Restore reads the archive in place, copying first when the file is not seekable.",
+    "source": "src/services/backup/archive.ts:80",
+    "needs": ["saf-picker", "files", "zip"],
+    "proof": "phone",
+    "check": "Restore from a cloud document provider.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-14",
+    "area": "Backup and restore",
+    "function": "Restore rejects backups newer than format 2 before writing anything.",
+    "source": "src/services/backup/utils.ts:508",
+    "needs": ["zip"],
+    "proof": "same-input",
+    "check": "Restore a formatVersion 3 archive and compare error and database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-15",
+    "area": "Backup and restore",
+    "function": "Restore accepts legacy format 1 backups with download.zip holding plugins and novels.",
+    "source": "src/services/backup/fileSections.ts:148",
+    "needs": ["zip", "files", "sqlite"],
+    "proof": "same-input",
+    "check": "Restore an old backup and compare database and files.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-16",
+    "area": "Backup and restore",
+    "function": "Restore merges novels by plugin and path, remapping novel and chapter ids.",
+    "source": "src/services/backup/utils.ts:667",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Restore onto a non-empty library and compare database.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-17",
+    "area": "Backup and restore",
+    "function": "Restore brings back categories and pins with remapped novel ids.",
+    "source": "src/services/backup/utils.ts:879",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Restore and compare category tables.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-18",
+    "area": "Backup and restore",
+    "function": "Restore writes settings keys, skipping excluded keys.",
+    "source": "src/services/backup/utils.ts:368",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Restore and compare settings store.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-19",
+    "area": "Backup and restore",
+    "function": "Restore reconciles each novel last-read chapter with new chapter ids.",
+    "source": "src/services/backup/utils.ts:205",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Restore then tap resume and compare chapter opened.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-20",
+    "area": "Backup and restore",
+    "function": "Restore moves covers and downloaded chapter files to the remapped ids.",
+    "source": "src/services/backup/fileSections.ts:105",
+    "needs": ["files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Restore, go offline, open downloaded chapters.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-21",
+    "area": "Backup and restore",
+    "function": "Restore merges backed up plugins with installed ones and reloads them.",
+    "source": "src/services/backup/restoreResult.ts:39",
+    "needs": ["plugin-js", "settings-store", "files"],
+    "proof": "same-flow",
+    "check": "Restore with extra plugins installed and compare list.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-22",
+    "area": "Backup and restore",
+    "function": "Restore summary reports failed novels, categories, sections and missing plugins.",
+    "source": "src/services/backup/restoreResult.ts:52",
+    "needs": ["notification", "i18n"],
+    "proof": "same-input",
+    "check": "Restore a partly corrupt backup and compare message.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-23",
+    "area": "Backup and restore",
+    "function": "Backup summary reports novels or sections that failed to back up.",
+    "source": "src/services/backup/backupResult.ts:8",
+    "needs": ["notification", "i18n"],
+    "proof": "same-input",
+    "check": "Force failures and compare message.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-24",
+    "area": "Backup and restore",
+    "function": "Restore shows progress with novel and category counts.",
+    "source": "src/services/backup/utils.ts:765",
+    "needs": ["notification"],
+    "proof": "same-flow",
+    "check": "Watch notification during a large restore.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-25",
+    "area": "Backup and restore",
+    "function": "Automatic backup frequency off (default), 6h, 12h, daily, 2 days, weekly.",
+    "source": "src/services/backgroundTasks/automaticBackupSchedule.ts:5",
+    "needs": ["ui", "settings-store", "background-schedule", "notification"],
+    "proof": "phone",
+    "check": "Set each and inspect the scheduled job and output files.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-26",
+    "area": "Backup and restore",
+    "function": "Automatic backup folder is pickable; default is app external files Backups folder.",
+    "source": "src/screens/settings/SettingsBackupScreen/index.tsx:75",
+    "needs": ["ui", "saf-picker", "files", "settings-store"],
+    "proof": "phone",
+    "check": "Pick a folder, run backup, confirm the file location.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-27",
+    "area": "Backup and restore",
+    "function": "Automatic backup contents selectable separately; default everything.",
+    "source": "src/screens/settings/SettingsBackupScreen/index.tsx:112",
+    "needs": ["ui", "settings-store", "zip"],
+    "proof": "same-flow",
+    "check": "Deselect items and compare produced archive.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-28",
+    "area": "Backup and restore",
+    "function": "Backup screen shows time of last automatic backup.",
+    "source": "src/services/backgroundTasks/executeTask.ts:59",
+    "needs": ["settings-store", "ui"],
+    "proof": "same-flow",
+    "check": "Run an automatic backup and compare the label.",
+    "status": "open"
+  },
+  {
+    "id": "BAK-55",
+    "area": "Backup and restore",
+    "function": "Transfers show upload and download progress.",
+    "source": "src/services/backup/webdav/index.ts:61",
+    "needs": ["notification", "network"],
+    "proof": "same-flow",
+    "check": "Watch progress during a large WebDAV or S3 transfer.",
+    "status": "open"
+  }
+]
