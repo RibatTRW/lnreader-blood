@@ -1264,6 +1264,40 @@
       "all_selected_true": true
     }
   },
+  "BAK-23": {
+    "inputs": {
+      "locale": "en",
+      "cases": {
+        "all_ok": {
+          "failedNovelCount": 0,
+          "failedSectionCount": 0
+        },
+        "one_novel": {
+          "failedNovelCount": 1,
+          "failedSectionCount": 0
+        },
+        "two_novels": {
+          "failedNovelCount": 2,
+          "failedSectionCount": 0
+        },
+        "one_section": {
+          "failedNovelCount": 0,
+          "failedSectionCount": 1
+        },
+        "both_failed": {
+          "failedNovelCount": 2,
+          "failedSectionCount": 3
+        }
+      }
+    },
+    "expected": {
+      "all_ok": "Backup created successfully",
+      "one_novel": "Backup created with warnings: 1 novel failed",
+      "two_novels": "Backup created with warnings: 2 novels failed",
+      "one_section": "Backup created with warnings: 1 backup section failed",
+      "both_failed": "Backup created with warnings: 2 novels failed; 3 backup sections failed"
+    }
+  },
   "RDS-38": {
     "inputs": {
       "css": "body{color:red;margin:0}",
@@ -1387,6 +1421,64 @@
       "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
     }
   },
+  "LOC-06": {
+    "inputs": {
+      "locales": ["en", "fr", "ar", "ja", "zh-CN"],
+      "now_iso": "2026-03-15T12:00:00.000Z",
+      "dates": {
+        "today": "2026-03-15T09:00:00.000Z",
+        "yesterday": "2026-03-14T12:00:00.000Z",
+        "tomorrow": "2026-03-16T12:00:00.000Z",
+        "three_days_ago": "2026-03-12T12:00:00.000Z",
+        "three_days_ahead": "2026-03-18T12:00:00.000Z",
+        "two_weeks_ago": "2026-03-01T12:00:00.000Z"
+      },
+      "date_format": "YYYY-MM-DD",
+      "relative": true
+    },
+    "expected": {
+      "en": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "fr": {
+        "today": "Aujourd'hui",
+        "yesterday": "Hier",
+        "tomorrow": "Demain",
+        "three_days_ago": "Derniers jeudi",
+        "three_days_ahead": "mercredi",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ar": {
+        "today": "اليوم",
+        "yesterday": "بالأمس",
+        "tomorrow": "الغد",
+        "three_days_ago": "الأسبوع الماضي",
+        "three_days_ahead": "الأربعاء",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ja": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "tomorrow": "明日",
+        "three_days_ago": "先週の木曜日",
+        "three_days_ahead": "水曜日",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "zh-CN": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "tomorrow": "明天",
+        "three_days_ago": "最近 星期四",
+        "three_days_ahead": "星期三",
+        "two_weeks_ago": "2026-03-01"
+      }
+    }
+  },
   "LOC-07": {
     "inputs": {
       "date_iso": "2026-03-15T12:00:00.000Z",
@@ -1401,10 +1493,83 @@
         "MM/DD/YY": "03/15/26",
         "DD/MM/YY": "15/03/26",
         "YYYY-MM-DD": "2026-03-15",
-        "DD MMM YYYY": "15 Mar 2026",
-        "MMM DD, YYYY": "Mar 15, 2026"
+        "DD MMM YYYY": "15 3月 2026",
+        "MMM DD, YYYY": "3月 15, 2026"
       },
       "invalid_date_passthrough": "not-a-date"
+    }
+  },
+  "LOC-08": {
+    "inputs": {
+      "locales": ["en", "fr", "ar", "ja", "zh-CN"],
+      "statuses": [
+        "Unknown",
+        "Ongoing",
+        "Completed",
+        "Licensed",
+        "Publishing Finished",
+        "Cancelled",
+        "On Hiatus",
+        "STUB",
+        "Inactive"
+      ]
+    },
+    "expected": {
+      "en": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "fr": {
+        "Unknown": "Inconnu",
+        "Ongoing": "En cours",
+        "Completed": "Complet",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Annulé",
+        "On Hiatus": "En pause",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ar": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ja": {
+        "Unknown": "不明",
+        "Ongoing": "連載中",
+        "Completed": "完結",
+        "Licensed": "ライセンス取得済み",
+        "Publishing Finished": "刊行終了",
+        "Cancelled": "打ち切り",
+        "On Hiatus": "休載中",
+        "STUB": "一部のみ公開",
+        "Inactive": "停止中"
+      },
+      "zh-CN": {
+        "Unknown": "未知",
+        "Ongoing": "连载",
+        "Completed": "完结",
+        "Licensed": "已授权",
+        "Publishing Finished": "出版完成",
+        "Cancelled": "取消",
+        "On Hiatus": "停更",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      }
     }
   },
   "LOC-09": {
@@ -1454,8 +1619,8 @@
         "MM/DD/YY": "03/15/26",
         "DD/MM/YY": "15/03/26",
         "YYYY-MM-DD": "2026-03-15",
-        "DD MMM YYYY": "15 Mar 2026",
-        "MMM DD, YYYY": "Mar 15, 2026"
+        "DD MMM YYYY": "15 3月 2026",
+        "MMM DD, YYYY": "3月 15, 2026"
       }
     }
   }

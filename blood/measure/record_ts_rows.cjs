@@ -10,29 +10,18 @@ const fs = require('fs');
 const path = require('path');
 const babel = require('@babel/core');
 
+// Fix timezone to UTC so relative/calendar date outputs are deterministic across machines.
+process.env.TZ = 'UTC';
+
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const FIXTURE_PAGES = path.join(__dirname, 'fixture_pages');
 
-const enStrings = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, 'src/i18n/languages/en/strings.json'), 'utf8'),
-);
-function lookupString(key, params) {
-  const parts = key.split('.');
-  let cur = enStrings;
-  for (const p of parts) {
-    if (cur && typeof cur === 'object' && p in cur) cur = cur[p];
-    else return key;
-  }
-  if (typeof cur !== 'string') return key;
-  if (!params) return cur;
-  return cur.replace(/%\{(\w+)\}/g, (_, name) => (name in params ? String(params[name]) : `%{${name}}`));
-}
-
 const moduleCache = new Map();
 
-function loadTsModule(relPath) {
+function loadTsModule(relPath, opts = {}) {
   const fullPath = path.join(REPO_ROOT, relPath);
-  if (moduleCache.has(fullPath)) return moduleCache.get(fullPath).exports;
+  const cache = opts.cache || moduleCache;
+  if (cache.has(fullPath)) return cache.get(fullPath).exports;
   const src = fs.readFileSync(fullPath, 'utf8');
   const { code } = babel.transformSync(src, {
     filename: fullPath,
@@ -42,29 +31,46 @@ function loadTsModule(relPath) {
     ],
   });
   const mod = { exports: {} };
-  moduleCache.set(fullPath, mod);
+  cache.set(fullPath, mod);
 
   const customRequire = id => {
+    if (id === 'expo-localization') {
+      return { getLocales: () => [{ languageTag: opts.locale || 'en' }] };
+    }
+    if (id === '@utils/mmkv/mmkv' || id.endsWith('/utils/mmkv/mmkv')) {
+      return {
+        MMKVStorage: {
+          getString: key => (key === 'APP_LOCALE' ? opts.locale || 'en' : undefined),
+          set: () => {},
+        },
+      };
+    }
+    if (id === '@utils/showToast' || id.endsWith('/utils/showToast')) {
+      return { showToast: () => {} };
+    }
     if (id === '@i18n/translations' || id.endsWith('/i18n/translations')) {
-      return { getString: lookupString, localization: 'en-US' };
+      return loadTsModule('src/i18n/translations.ts', opts);
+    }
+    if (id.startsWith('./languages/') && id.endsWith('.json')) {
+      return JSON.parse(fs.readFileSync(path.join(path.dirname(fullPath), id), 'utf8'));
     }
     if (id === '@utils/compareStrings' || id.endsWith('/utils/compareStrings')) {
-      return loadTsModule('src/utils/compareStrings.ts');
+      return loadTsModule('src/utils/compareStrings.ts', opts);
     }
     if (id === '@screens/novel/utils/genres' || id.endsWith('/novel/utils/genres')) {
-      return loadTsModule('src/screens/novel/utils/genres.ts');
+      return loadTsModule('src/screens/novel/utils/genres.ts', opts);
     }
     if (id === '@utils/constants/languages' || id.endsWith('/constants/languages')) {
-      return loadTsModule('src/utils/constants/languages.ts');
+      return loadTsModule('src/utils/constants/languages.ts', opts);
     }
     if (id === '@plugins/types' || id.endsWith('/plugins/types')) {
-      return loadTsModule('src/plugins/types/index.ts');
+      return loadTsModule('src/plugins/types/index.ts', opts);
     }
     if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
-      return loadTsModule('src/utils/compareVersion.ts');
+      return loadTsModule('src/utils/compareVersion.ts', opts);
     }
     if (id === '@utils/parseChapterNumber' || id.endsWith('/utils/parseChapterNumber')) {
-      return loadTsModule('src/utils/parseChapterNumber.ts');
+      return loadTsModule('src/utils/parseChapterNumber.ts', opts);
     }
     // Pure helpers inside modules that also import native/Expo/DB packages not run here:
     if (
@@ -91,6 +97,17 @@ function loadTsModule(relPath) {
   const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', code);
   fn(mod.exports, customRequire, mod, fullPath, path.dirname(fullPath));
   return mod.exports;
+}
+
+function loadLocaleModules(locale) {
+  const cache = new Map();
+  const opts = { cache, locale };
+  return {
+    backupResult: loadTsModule('src/services/backup/backupResult.ts', opts),
+    dateFormat: loadTsModule('src/utils/dateFormat.ts', opts),
+    translateEnum: loadTsModule('src/utils/translateEnum.ts', opts),
+    pluginsTypes: loadTsModule('src/plugins/types/index.ts', opts),
+  };
 }
 
 const genres = loadTsModule('src/screens/novel/utils/genres.ts');
@@ -400,6 +417,38 @@ const loc07Inputs = {
   invalid_format: 'YYYY-MM-DD',
 };
 
+const i18nLocales = ['en', 'fr', 'ar', 'ja', 'zh-CN'];
+const bak23Inputs = {
+  locale: 'en',
+  cases: {
+    all_ok: { failedNovelCount: 0, failedSectionCount: 0 },
+    one_novel: { failedNovelCount: 1, failedSectionCount: 0 },
+    two_novels: { failedNovelCount: 2, failedSectionCount: 0 },
+    one_section: { failedNovelCount: 0, failedSectionCount: 1 },
+    both_failed: { failedNovelCount: 2, failedSectionCount: 3 },
+  },
+};
+const loc06Inputs = {
+  locales: i18nLocales,
+  now_iso: '2026-03-15T12:00:00.000Z',
+  dates: {
+    today: '2026-03-15T09:00:00.000Z',
+    yesterday: '2026-03-14T12:00:00.000Z',
+    tomorrow: '2026-03-16T12:00:00.000Z',
+    three_days_ago: '2026-03-12T12:00:00.000Z',
+    three_days_ahead: '2026-03-18T12:00:00.000Z',
+    two_weeks_ago: '2026-03-01T12:00:00.000Z',
+  },
+  date_format: 'YYYY-MM-DD',
+  relative: true,
+};
+const enLocaleMods = loadLocaleModules('en');
+const allNovelStatuses = Object.values(enLocaleMods.pluginsTypes.NovelStatus);
+const loc08Inputs = {
+  locales: i18nLocales,
+  statuses: allNovelStatuses,
+};
+
 const results = {
   'NOV-17': {
     inputs: nov17Inputs,
@@ -581,6 +630,15 @@ const results = {
       all_selected_true: backupOptions.areAllBackupOptionsSelected(backupOptions.DEFAULT_BACKUP_OPTIONS),
     },
   },
+  'BAK-23': {
+    inputs: bak23Inputs,
+    expected: Object.fromEntries(
+      Object.entries(bak23Inputs.cases).map(([name, input]) => [
+        name,
+        enLocaleMods.backupResult.getBackupCompletionText(input),
+      ]),
+    ),
+  },
   'RDS-38': {
     inputs: rds38Inputs,
     expected: {
@@ -647,6 +705,23 @@ const results = {
       ),
     },
   },
+  'LOC-06': {
+    inputs: loc06Inputs,
+    expected: Object.fromEntries(
+      loc06Inputs.locales.map(locale => {
+        const mods = loadLocaleModules(locale);
+        return [
+          locale,
+          Object.fromEntries(
+            Object.entries(loc06Inputs.dates).map(([label, iso]) => [
+              label,
+              mods.dateFormat.formatDate(iso, loc06Inputs.date_format, loc06Inputs.relative, loc06Inputs.now_iso),
+            ]),
+          ),
+        ];
+      }),
+    ),
+  },
   'LOC-07': {
     inputs: loc07Inputs,
     expected: {
@@ -662,6 +737,20 @@ const results = {
         loc07Inputs.relative,
       ),
     },
+  },
+  'LOC-08': {
+    inputs: loc08Inputs,
+    expected: Object.fromEntries(
+      loc08Inputs.locales.map(locale => {
+        const mods = loadLocaleModules(locale);
+        return [
+          locale,
+          Object.fromEntries(
+            loc08Inputs.statuses.map(st => [st, mods.translateEnum.translateNovelStatus(st)]),
+          ),
+        ];
+      }),
+    ),
   },
   'LOC-09': {
     inputs: {
