@@ -1461,148 +1461,148 @@
         "zh-TW"
       ],
       "missing_everywhere_key": "nonexistent.missingKeyForFallbackTest",
-      "en_only_key": "novelScreen.status.stub"
+      "en_only_key": "appLock.unlock"
     },
     "expected": {
       "af": {
         "missing_everywhere": "[missing \"af.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "ar": {
         "missing_everywhere": "[missing \"ar.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "as": {
         "missing_everywhere": "[missing \"as.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "ca": {
         "missing_everywhere": "[missing \"ca.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "cs": {
         "missing_everywhere": "[missing \"cs.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "da": {
         "missing_everywhere": "[missing \"da.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "de": {
         "missing_everywhere": "[missing \"de.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "el": {
         "missing_everywhere": "[missing \"el.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "en": {
         "missing_everywhere": "[missing \"en.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "es": {
         "missing_everywhere": "[missing \"es.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "fi": {
         "missing_everywhere": "[missing \"fi.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "fr": {
         "missing_everywhere": "[missing \"fr.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "he": {
         "missing_everywhere": "[missing \"he.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "hi": {
         "missing_everywhere": "[missing \"hi.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "hu": {
         "missing_everywhere": "[missing \"hu.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "id": {
         "missing_everywhere": "[missing \"id.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "it": {
         "missing_everywhere": "[missing \"it.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "ja": {
         "missing_everywhere": "[missing \"ja.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "一部のみ公開"
+        "en_fallback_key": "Unlock"
       },
       "ko": {
         "missing_everywhere": "[missing \"ko.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "nl": {
         "missing_everywhere": "[missing \"nl.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "no": {
         "missing_everywhere": "[missing \"no.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "or": {
         "missing_everywhere": "[missing \"or.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "pl": {
         "missing_everywhere": "[missing \"pl.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "pt": {
         "missing_everywhere": "[missing \"pt.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "pt-BR": {
         "missing_everywhere": "[missing \"pt-BR.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "ro": {
         "missing_everywhere": "[missing \"ro.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "ru": {
         "missing_everywhere": "[missing \"ru.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "sq": {
         "missing_everywhere": "[missing \"sq.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "sr": {
         "missing_everywhere": "[missing \"sr.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "sv": {
         "missing_everywhere": "[missing \"sv.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "tr": {
         "missing_everywhere": "[missing \"tr.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "uk": {
         "missing_everywhere": "[missing \"uk.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "vi": {
         "missing_everywhere": "[missing \"vi.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "zh-CN": {
         "missing_everywhere": "[missing \"zh-CN.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       },
       "zh-TW": {
         "missing_everywhere": "[missing \"zh-TW.nonexistent.missingKeyForFallbackTest\" translation]",
-        "en_fallback_key": "STUB"
+        "en_fallback_key": "Unlock"
       }
     }
   },

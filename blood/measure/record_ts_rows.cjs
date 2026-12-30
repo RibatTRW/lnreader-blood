@@ -461,7 +461,7 @@ const loc08Inputs = {
 const loc03Inputs = {
   locales: i18nLocales,
   missing_everywhere_key: 'nonexistent.missingKeyForFallbackTest',
-  en_only_key: 'novelScreen.status.stub',
+  en_only_key: 'appLock.unlock',
 };
 const loc04Inputs = {
   locales: i18nLocales,
