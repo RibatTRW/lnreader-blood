@@ -1,0 +1,457 @@
+{
+  "af_ZA": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "ar_SA": {
+    "strings": {
+      "browse": "تصفح",
+      "common.cancel": "إلغاء",
+      "common.ok": "حسنآ",
+      "common.save": "حفظ",
+      "history": "السجل",
+      "library": "المكتبة",
+      "more": "المزيد",
+      "updates": "التحديثات"
+    },
+    "top_level_keys": 43
+  },
+  "as_IN": {
+    "strings": {
+      "browse": "ব্ৰাউজ কৰক",
+      "common.cancel": "বাতিল",
+      "common.ok": "হ’ব",
+      "common.save": "সংৰক্ষণ",
+      "history": "ইতিহাস",
+      "library": "পুথিভঁৰাল",
+      "more": "অধিক",
+      "updates": "আপডেট"
+    },
+    "top_level_keys": 43
+  },
+  "ca_ES": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "cs_CZ": {
+    "strings": {
+      "browse": "Procházet",
+      "common.cancel": "Zrušit",
+      "common.ok": "Ok",
+      "common.save": "Uložit",
+      "history": "Historie",
+      "library": "Knihovna",
+      "more": "Více",
+      "updates": "Aktualizace"
+    },
+    "top_level_keys": 43
+  },
+  "da_DK": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "de_DE": {
+    "strings": {
+      "browse": "Durchsuchen",
+      "common.cancel": "Abbrechen",
+      "common.ok": "Ok",
+      "common.save": "Sichern",
+      "history": "Verlauf",
+      "library": "Bibliothek",
+      "more": "Mehr",
+      "updates": "Neu"
+    },
+    "top_level_keys": 43
+  },
+  "el_GR": {
+    "strings": {
+      "browse": "Περιήγηση",
+      "common.cancel": "Ακύρωση",
+      "common.ok": "Οκ",
+      "common.save": "Αποθήκευση",
+      "history": "Ιστορικό",
+      "library": "Βιβλιοθήκη",
+      "more": "More",
+      "updates": "Ενημερώσεις"
+    },
+    "top_level_keys": 43
+  },
+  "en": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 44
+  },
+  "es_ES": {
+    "strings": {
+      "browse": "Navegar",
+      "common.cancel": "Cancelar",
+      "common.ok": "Ok",
+      "common.save": "Guardar",
+      "history": "Historial",
+      "library": "Biblioteca",
+      "more": "Más",
+      "updates": "Actualizaciones"
+    },
+    "top_level_keys": 43
+  },
+  "fi_FI": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "fr_FR": {
+    "strings": {
+      "browse": "Parcourir",
+      "common.cancel": "Annuler",
+      "common.ok": "Ok",
+      "common.save": "Sauvegarder",
+      "history": "Historique",
+      "library": "Bibliothèque",
+      "more": "Suite",
+      "updates": "Mises à jour"
+    },
+    "top_level_keys": 43
+  },
+  "he_IL": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "hi_IN": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "hu_HU": {
+    "strings": {
+      "browse": "Böngészés",
+      "common.cancel": "Mégse",
+      "common.ok": "OK",
+      "common.save": "Mentés",
+      "history": "Előzmények",
+      "library": "Könyvtár",
+      "more": "Több",
+      "updates": "Frissítések"
+    },
+    "top_level_keys": 43
+  },
+  "id_ID": {
+    "strings": {
+      "browse": "Telusur",
+      "common.cancel": "Batal",
+      "common.ok": "YA",
+      "common.save": "Simpan",
+      "history": "Sejarah",
+      "library": "Koleksi",
+      "more": "Lainnya",
+      "updates": "Pembaruan"
+    },
+    "top_level_keys": 43
+  },
+  "it_IT": {
+    "strings": {
+      "browse": "Esplora",
+      "common.cancel": "Annulla",
+      "common.ok": "Ok",
+      "common.save": "Salva",
+      "history": "Cronologia",
+      "library": "Libreria",
+      "more": "Altro",
+      "updates": "Novità"
+    },
+    "top_level_keys": 43
+  },
+  "ja_JP": {
+    "strings": {
+      "browse": "閲覧",
+      "common.cancel": "キャンセル",
+      "common.ok": "わかりました",
+      "common.save": "保存",
+      "history": "履歴",
+      "library": "ライブラリ",
+      "more": "その他",
+      "updates": "更新"
+    },
+    "top_level_keys": 43
+  },
+  "ko_KR": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "nl_NL": {
+    "strings": {
+      "browse": "Bladeren",
+      "common.cancel": "Annuleren",
+      "common.ok": "Oké",
+      "common.save": "Opslaan",
+      "history": "Geschiedenis",
+      "library": "Bibliotheek",
+      "more": "Meer",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "no_NO": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "or_IN": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "ଠିକ୍ ଅଛି",
+      "common.save": "ସଞ୍ଚୟ କରିବା",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "pl_PL": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "pt_BR": {
+    "strings": {
+      "browse": "Navegar",
+      "common.cancel": "Cancelar",
+      "common.ok": "Confirmar",
+      "common.save": "Salvar",
+      "history": "Histórico",
+      "library": "Biblioteca",
+      "more": "Mais",
+      "updates": "Atualizações"
+    },
+    "top_level_keys": 43
+  },
+  "pt_PT": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "ro_RO": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "ru_RU": {
+    "strings": {
+      "browse": "Обзор",
+      "common.cancel": "Отменить",
+      "common.ok": "Ок",
+      "common.save": "Сохранить",
+      "history": "История",
+      "library": "Библиотека",
+      "more": "Ещё",
+      "updates": "Обновления"
+    },
+    "top_level_keys": 43
+  },
+  "sq_AL": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "sr_SP": {
+    "strings": {
+      "browse": "Browse",
+      "common.cancel": "Cancel",
+      "common.ok": "Ok",
+      "common.save": "Save",
+      "history": "History",
+      "library": "Library",
+      "more": "More",
+      "updates": "Updates"
+    },
+    "top_level_keys": 43
+  },
+  "sv_SE": {
+    "strings": {
+      "browse": "Bläddra",
+      "common.cancel": "Avbryt",
+      "common.ok": "Ok",
+      "common.save": "Spara",
+      "history": "Historik",
+      "library": "Bibliotek",
+      "more": "Mer",
+      "updates": "Uppdateringar"
+    },
+    "top_level_keys": 43
+  },
+  "tr_TR": {
+    "strings": {
+      "browse": "Göz at",
+      "common.cancel": "İptal",
+      "common.ok": "Tamam",
+      "common.save": "Kaydet",
+      "history": "Geçmiş",
+      "library": "Kitaplık",
+      "more": "Daha fazla",
+      "updates": "Güncellemeler"
+    },
+    "top_level_keys": 43
+  },
+  "uk_UA": {
+    "strings": {
+      "browse": "Огляд",
+      "common.cancel": "Скасувати",
+      "common.ok": "Ок",
+      "common.save": "Зберегти",
+      "history": "Історія",
+      "library": "Бібліотека",
+      "more": "Більше",
+      "updates": "Оновлення"
+    },
+    "top_level_keys": 43
+  },
+  "vi_VN": {
+    "strings": {
+      "browse": "Tìm kiếm",
+      "common.cancel": "Hủy",
+      "common.ok": "Ok",
+      "common.save": "Lưu",
+      "history": "Lịch sử",
+      "library": "Thư viện",
+      "more": "Khác",
+      "updates": "Cập nhật"
+    },
+    "top_level_keys": 43
+  },
+  "zh_CN": {
+    "strings": {
+      "browse": "浏览",
+      "common.cancel": "取消",
+      "common.ok": "确定",
+      "common.save": "保存",
+      "history": "历史",
+      "library": "书库",
+      "more": "更多",
+      "updates": "更新"
+    },
+    "top_level_keys": 43
+  },
+  "zh_TW": {
+    "strings": {
+      "browse": "浏览",
+      "common.cancel": "取消",
+      "common.ok": "确定",
+      "common.save": "保存",
+      "history": "历史",
+      "library": "书库",
+      "more": "更多",
+      "updates": "更新"
+    },
+    "top_level_keys": 43
+  }
+}

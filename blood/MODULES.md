@@ -28,7 +28,7 @@ Work that is not a part has its own place too:
 
 | Folder                               | Owns                                                                                                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `measure/`                           | Recordings of the original LNReader and the runner that compares this app with them. Made by that work, not here yet                             |
+| `measure/`                           | Recordings of the original LNReader, synthetic multilingual fixture, and the full-diff runner that compares rows against a target                |
 | `app/`                               | The library's entry points and the first screen. `parts/look` replaces the checks screen with navigation, and owns `app/main.blood` from then on |
 | `bridge/`, `jni/`, `shell/`          | The two doors between Blood and Java, and the Android shell                                                                                      |
 | `tools/`, `build.sh`, `versions.env` | The build                                                                                                                                        |

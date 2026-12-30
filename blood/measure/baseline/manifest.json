@@ -1,0 +1,60 @@
+{
+  "baseline_commit": "40443a6c",
+  "by_part": {
+    "backup": 29,
+    "browse": 63,
+    "cloud_backup": 27,
+    "data": 22,
+    "downloads": 27,
+    "epub": 32,
+    "foundation": 4,
+    "library": 100,
+    "look": 25,
+    "network": 18,
+    "novel": 76,
+    "plugins": 45,
+    "reader": 58,
+    "reader_settings": 53,
+    "settings": 73,
+    "speech": 18,
+    "system": 30,
+    "tasks": 34,
+    "trackers": 10,
+    "words": 9
+  },
+  "by_proof": {
+    "same-flow": 529,
+    "same-input": 224
+  },
+  "by_status": {
+    "recorded": 18,
+    "unrecorded": 735
+  },
+  "files_sha256": {
+    "fixture_queries.json": "c8da22dd0aaacbedd6831a124802bd5edaf6014b65b4be295fa02b10bb044e22",
+    "i18n_baseline.json": "a4665318bd5ba2aac85e1f79d0887b8b8b30b16a215bb8c820421eb942e120c2",
+    "rows.jsonl": "bea654ce9bf852c6a41649bbfbb5881bcd6e37f9dc2946c48c28bfc67d37c4ea",
+    "settings_baseline.json": "33f7f94f481b92b4d7904941f736ac10c2b684a156f53a6052dd34e1e385635c"
+  },
+  "fixture_manifest": {
+    "counts": {
+      "categories": 5,
+      "chapters": 5043,
+      "migrations_applied": 10,
+      "novel_5000_chapters": 5000,
+      "novel_categories": 8,
+      "novels": 6,
+      "repositories": 2
+    },
+    "db_sha256": "ecb6c2c76c07a212d853492cdddf799cfc2040c193795683d58ba137d12b55c7",
+    "scripts_present": ["ar", "zh", "ja", "ko", "en"],
+    "settings_sha256": "3e4e8d12a93a2b7e71faa015767ff5bda815e1cc31cd51f62ae138f022e11c4e"
+  },
+  "i18n_language_count": 35,
+  "notes": [
+    "Only rows with actual recorded expected values are marked status=recorded; remaining rows are marked status=unrecorded honestly until their owning part provides a live LNReader/Blood adapter.",
+    "Settings keys and defaults come from src/hooks/persisted/useSettings.ts, useTheme.ts, and src/i18n/translations.ts.",
+    "No recorded novel text or covers from public sites are stored in this repository."
+  ],
+  "total_same_input_and_flow_rows": 753
+}

@@ -1,0 +1,51 @@
+# LNReader Blood Parity Measure
+
+Baseline recordings and full-diff parity runner for the LNReader Blood port.
+The baseline is LNReader `40443a6c` (2.1.5).
+
+No recorded novel text or covers from public sites are committed here. All fixture pages, covers, titles, and plugin shape fixtures in this folder are synthetic and made up with the same shape as real LNReader data.
+
+## Contents
+
+- `build_fixture.py`: builds one deterministic synthetic library (`lnreader.db`, `settings.json`, made-up cover PNGs, made-up chapter HTML pages) reading schema migrations directly from `drizzle/*/migration.sql`, triggers from `src/database/queryStrings/triggers.ts`, and page templates from `fixture_pages/`.
+- `diff_utils.py`: full recursive diff engine for JSON values, SQL results (column names, rows, order, types, changes, errors), text/binary files, and PNG pixel diffs (never counts only).
+- `sqllog_replay.py`: replays the 13,217 recorded database statements from `trial-kit.tar.zst` against SQLite (reference) and a target JSONL output, comparing full rows, column names, order, changes, and errors.
+- `plugin_replay.py`: unpacks the external `plugin-recordings.tar.zst` archive (kept out of git) and compares every recorded plugin JSON file in full against a target directory, or compares `fixtures/synthetic_plugin.json` against a target file.
+- `record_baseline.py`: generates `baseline/rows.jsonl` (all 753 `same-input` and `same-flow` rows from `blood/parity/*.json`). Rows with actual recorded expected values are marked `status: "recorded"`; rows awaiting a live UI/runtime adapter are honestly marked `status: "unrecorded"` with a reason.
+- `run_parity.py`: compares baseline and target results keyed by row id (`--target-rows` or `--play-cmd`), directory fixtures (`--target`), SQL replay (`--trial-kit` + `--sql-target`), external plugin recordings (`--plugin-recordings` + `--plugin-target-dir`), and PNG screenshots (`--screenshots-baseline` + `--screenshots-target`). Fails on every missing or differing requested input.
+- `prove_runner.py`: breaks three real producer functions (`record_fixture_queries`, `load_settings_defaults`, `load_plugin_payload`) and also verifies missing/mutated `--target-rows` and missing required target files fail with full diffs.
+- `fixture_pages/`: committed made-up chapter HTML templates (Arabic with RTL `؟`, Chinese, Japanese, Korean, English with `؟` and `।`).
+- `fixtures/settings.json`: real LNReader `40443a6c` MMKV keys and defaults from `src/hooks/persisted/useSettings.ts`, `useTheme.ts`, and `src/i18n/translations.ts`.
+- `fixtures/synthetic_plugin.json`: made-up plugin shape fixture matching LNReader's plugin interface.
+
+## Common commands
+
+```bash
+# 1. Build the deterministic synthetic library into a temp directory
+python3 blood/measure/build_fixture.py --out /tmp/lnb-fixture
+
+# 2. Record baseline outputs into blood/measure/baseline/
+python3 blood/measure/record_baseline.py
+
+# 3. Run the runner against per-row target results keyed by id
+python3 blood/measure/run_parity.py --target-rows /path/to/target_rows.jsonl
+
+# 4. Run full comparisons against a Blood target directory, SQL replay, plugin dir, and screenshots
+python3 blood/measure/run_parity.py \
+  --target /path/to/blood-output \
+  --trial-kit /path/to/trial-kit.tar.zst \
+  --sql-target /path/to/blood-sql-replay.jsonl \
+  --plugin-recordings /path/to/plugin-recordings.tar.zst \
+  --plugin-target-dir /path/to/blood-plugin-outputs \
+  --screenshots-baseline /path/to/baseline-shots \
+  --screenshots-target /path/to/blood-shots
+
+# 5. Prove the runner catches three broken producer functions and missing inputs
+python3 blood/measure/prove_runner.py
+```
+
+## Rules
+
+- Keep `plugin-recordings.tar.zst` and any real-site HTML or covers outside git.
+- Never open or use a real user backup file.
+- Every comparison prints full values (expected vs actual) and never reports only counts.

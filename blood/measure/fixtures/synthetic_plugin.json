@@ -1,0 +1,51 @@
+{
+  "pluginId": "synthetic-fixture",
+  "pluginName": "Synthetic Fixture Source",
+  "version": "1.0.0",
+  "lang": "English",
+  "site": "https://example.invalid",
+  "calls": {
+    "popularNovels": [
+      {
+        "name": "حكاية الفانوس البعيد؟",
+        "path": "synthetic/arabic-lantern",
+        "cover": "https://example.invalid/covers/1.png"
+      },
+      {
+        "name": "The Synthetic 5000-Chapter Chronicle",
+        "path": "synthetic/chronicle-5000",
+        "cover": "https://example.invalid/covers/5.png"
+      }
+    ],
+    "parseNovel": {
+      "path": "synthetic/arabic-lantern",
+      "name": "حكاية الفانوس البعيد؟",
+      "author": "كاتب تجريبي",
+      "status": "Ongoing",
+      "genres": "Fantasy,Adventure",
+      "summary": "قصة تجريبية مكتوبة لاختبار العرض من اليمين إلى اليسار وعلامة الاستفهام العربية؟",
+      "chapters": [
+        {
+          "name": "الفصل 1",
+          "path": "synthetic/arabic-lantern/ch-1",
+          "releaseTime": "2025-01-01",
+          "chapterNumber": 1
+        },
+        {
+          "name": "الفصل 2",
+          "path": "synthetic/arabic-lantern/ch-2",
+          "releaseTime": "2025-01-02",
+          "chapterNumber": 2
+        }
+      ]
+    },
+    "parseChapter": "<h1>الفصل 1</h1><p>هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟</p>",
+    "searchNovels": [
+      {
+        "name": "별빛 아래 도서관",
+        "path": "synthetic/korean-library",
+        "cover": "https://example.invalid/covers/4.png"
+      }
+    ]
+  }
+}
