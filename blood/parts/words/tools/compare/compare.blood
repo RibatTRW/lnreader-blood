@@ -1,0 +1,60 @@
+/// Answers what `../compare.mjs` asks, so that it can hold this part against LNReader's own code. It
+/// builds the part's files, all but the one that speaks to Java, together with this one.
+namespace words
+
+/// A computer has no Android to ask, so short dates fall back as they do on a phone that refuses a language.
+layer NoAndroid: ShortDates {
+    fn write(_tag: str, _ms: i64) -> str fails { NoShortDate } { fail NoShortDate {} }
+}
+
+/// The question makes no sense here.
+struct Unanswerable { why: str }
+
+fn text_named(name: str) -> Text fails { Unanswerable } {
+    for i in 0..TEXT_NAMES.len() { if TEXT_NAMES[i] == name { return Text.of(i) } }
+    fail Unanswerable { why: "no text is named $name" }
+}
+
+fn counted_named(name: str) -> Counted fails { Unanswerable } {
+    for i in 0..COUNTED_NAMES.len() { if COUNTED_NAMES[i] == name { return Counted.of(i) } }
+    fail Unanswerable { why: "no counted text is named $name" }
+}
+
+fn pairs(q: [str]) -> Vec<(str, str)> { [(q[i * 2].clone(), q[i * 2 + 1].clone()) for i in 0..q.len() / 2] }
+
+fn number(s: str) -> i64 fails { Unanswerable } { s.parse_i64() catch { _ => fail Unanswerable { why: "$s is no number" } } }
+
+/// `q` is an operation, the saved and the phone's language, and the values.
+fn answer(q: [str]) -> str needs { Zone, ShortDates } fails { Unanswerable } {
+    let w = Words.open(q[1], q[2])
+    match q[0] {
+        "get" => w.with(text_named(q[3])?, pairs(q[4..q.len()]))
+        "count" => w.count(counted_named(q[3])?, number(q[4])?, pairs(q[5..q.len()]))
+        "rtl" => "${w.is_rtl()}"
+        "status" => w.status(q[3])
+        "source_language" => w.source_language(q[3])
+        "source_languages" => std.text.join(["$code=$name" for (code, name) in SOURCE_LANGUAGES], "\n")
+        "week_start" => "${w.week_start()}"
+        "month_short" => w.month_short(number(q[3])?.to_u64())
+        "format" => w.format(number(q[3])?, q[4])
+        "from_now" => w.from_now(number(q[3])?, number(q[4])?)
+        "parse" => match parse_time(q[3]) { .Some(ms) => "$ms", .None => "none" }
+        "date" => w.date(q[3], DateFormat.from_setting(q[4]) ?? .Default, q[5] == "true", number(q[6])?)
+        "date_at" => w.date_at(number(q[3])?, DateFormat.from_setting(q[4]) ?? .Default, q[5] == "true", number(q[6])?)
+        "label" => w.date_format_label(DateFormat.from_setting(q[3]) ?? .Default, number(q[4])?)
+        _ => fail Unanswerable { why: "no operation ${q[0]}" }
+    }
+}
+
+/// Each line in is one question, a JSON list of texts; each line out is its answer in JSON.
+pub fn main() -> u8 needs { std.sys.Stdio } fails { Unanswerable, std.sys.IoError, std.Malformed, std.json.Bad } {
+    let asked = std.sys.Stdio.read_all_bytes(1 << 30)?
+    let answers = std.text.Builder.new()
+    provide { NoAndroid, Zone } {
+        for line in asked.to_str()?.split("\n") {
+            answers.push_line(std.json.encode(answer(std.json.decode<Vec<str>>(line)?)?))
+        }
+    }
+    std.sys.Stdio.write_out(answers.view_of())?
+    0
+}

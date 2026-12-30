@@ -1,0 +1,309 @@
+/// Points in time as LNReader's dates see them: milliseconds since 1970, and their parts in the phone's
+/// time zone. Parsing follows dayjs first and then Hermes, the JavaScript engine LNReader runs on.
+namespace words
+
+const SECOND: i64 = 1_000
+const MINUTE: i64 = 60_000
+const HOUR: i64 = 3_600_000
+const DAY: i64 = 86_400_000
+/// JavaScript's furthest date on either side of 1970.
+const FURTHEST: i64 = 8_640_000_000_000_000
+/// The last time Hermes asks the system about as it is: 2038 begins 18 days earlier.
+const LAST_ASKED: i64 = 2_147_483_647_000
+
+/// The phone's time zone as Hermes sees it. Everything is in seconds.
+pub shareable extern service Zone {
+    fn standard() -> i64 = "words_standard_offset"
+    fn summer(at: i64) -> i64 = "words_summer_offset"
+}
+
+struct Moment {
+    ms: i64
+    year: i64
+    /// From 0, as in JavaScript.
+    month: i64
+    day: i64
+    /// 0 is Sunday.
+    weekday: u64
+    hour: i64
+    minute: i64
+    second: i64
+    milli: i64
+    /// Minutes east of UTC, rounded to a quarter of an hour as dayjs does.
+    offset: i64
+}
+
+/// For summer time Hermes swaps a year outside 1970 to 2037 for one inside with the same calendar.
+/// It counts a leap year from 2 January, except on 1 January itself, so a leap year gets the stand-in
+/// that starts a weekday later.
+fn asked(ms: i64) -> i64 {
+    let seconds = ms / SECOND
+    if ms >= 0 && ms <= LAST_ASKED { return seconds }
+    let day = seconds.div_floor(DAY / SECOND)
+    let year = std.time.civil_from_days(day).year
+    if year >= 1970 && year <= 2037 { return seconds }
+    let leap = std.time.is_leap(year)
+    let start = std.time.days_from_civil(std.time.Date { year, month: 1, day: 1 })
+    let first = if leap && day != start { start + 1 } else { start }
+    let weekday = first + 4 - (first + 4).div_floor(7) * 7
+    let same = 2006 + ((if leap { 6 } else { 0 }) + weekday * 12 % 28) % 28
+    seconds + (std.time.days_from_civil(std.time.Date { year: same.to_i32(), month: 1, day: 1 }) - first) * (DAY / SECOND)
+}
+
+/// Milliseconds between the phone's clock and UTC at a time.
+fn zone(ms: i64) -> i64 needs { Zone } { (Zone.standard() + Zone.summer(asked(ms))) * SECOND }
+
+fn at(ms: i64) -> Moment needs { Zone } {
+    let shift = zone(ms)
+    let local = ms + shift
+    let days = local.div_floor(DAY)
+    let rest = local - days * DAY
+    let date = std.time.civil_from_days(days)
+    Moment {
+        ms,
+        year: date.year.to_i64(), month: date.month.to_i64() - 1, day: date.day.to_i64()
+        weekday: (days + 4 - (days + 4).div_floor(7) * 7).to_u64()
+        hour: rest / HOUR, minute: rest / MINUTE % 60, second: rest / SECOND % 60, milli: rest % SECOND
+        offset: -((-shift.to_f64() / 60_000.0 / 15.0 + 0.5).floor().to_i64() * 15)
+    }
+}
+
+/// Milliseconds of a date and time without a zone. Parts past their end carry over, as in JavaScript.
+/// `month` counts from 0.
+fn joined(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, milli: i64) -> Option<i64> {
+    let y = year + month.div_floor(12)
+    if y < -300_000 || y > 300_000 { return .None }
+    let m = std.time.Month((month - month.div_floor(12) * 12 + 1).to_u8())
+    let first = std.time.days_from_civil(std.time.Date { year: y.to_i32(), month: m, day: 1 })
+    let ms = (first + day - 1) * DAY + hour * HOUR + minute * MINUTE + second * SECOND + milli
+    // A day's room for the zone, which the caller still takes off.
+    if ms < -FURTHEST - DAY || ms > FURTHEST + DAY { .None } else { .Some(ms) }
+}
+
+fn valid(ms: i64) -> Option<i64> { if ms < -FURTHEST || ms > FURTHEST { .None } else { .Some(ms) } }
+
+/// The time at which the phone's clock shows `local`. A time the clock skips counts from before the skip,
+/// and of one it shows twice the first is meant, because Hermes looks for summer time an hour early.
+fn from_local(local: i64) -> i64 needs { Zone } {
+    let near = local - Zone.standard() * SECOND
+    near - Zone.summer(asked(near - HOUR)) * SECOND
+}
+
+fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+/// Reads a text from its start. Every step covers a whole character, so `at` never lands inside one.
+struct Reader { text: str, at: u64 = 0 }
+
+fn Reader.peek(r: Reader) -> u8 { if r.at < r.text.len() { r.text.byte(r.at) } else { 0 } }
+
+fn Reader.done(r: Reader) -> bool { r.at >= r.text.len() }
+
+fn Reader.take(mut r: Reader, b: u8) -> bool {
+    if r.done() || r.peek() != b { return false }
+    r.at += 1
+    true
+}
+
+/// Up to `most` digits.
+fn Reader.digits(mut r: Reader, most: u64) -> str {
+    let from = r.at
+    while r.at - from < most && is_digit(r.peek()) { r.at += 1 }
+    r.text[from..r.at].clone()
+}
+
+/// A whole number that fits 32 bits, the most Hermes reads.
+fn Reader.number(mut r: Reader) -> Option<i64> {
+    let told = r.digits(std.u64.MAX).parse_i64() catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    if told > std.i32.MAX.to_i64() { .None } else { .Some(told) }
+}
+
+/// JavaScript's idea of a space in a pattern.
+fn Reader.skip_spaces(mut r: Reader) -> bool {
+    let from = r.at
+    loop {
+        let rest = r.text[r.at..r.text.len()]
+        let b = r.peek()
+        if !r.done() && (b == ' ' || (b >= 9 && b <= 13)) { r.at += 1; continue }
+        let wide = ["\u{a0}", "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}", "\u{2004}", "\u{2005}", "\u{2006}", "\u{2007}", "\u{2008}", "\u{2009}", "\u{200a}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{205f}", "\u{3000}", "\u{feff}"]
+        let stepped = for space in wide { if rest.starts_with(space) { r.at += space.len(); break true } } else { false }
+        if !stepped { return r.at > from }
+    }
+}
+
+/// A date as a source wrote it, or `.None` when LNReader cannot read it either.
+pub fn parse_time(text: str) -> Option<i64> needs { Zone } {
+    if !text.ends_with("Z") && !text.ends_with("z") {
+        if plain(text) is .Some(local) { return valid(from_local(local?)) }
+    }
+    if iso(text) is .Some(ms) { return .Some(ms) }
+    spelled(text)
+}
+
+fn number_or(digits: str, other: i64) -> i64 { digits.parse_i64() ?? other }
+
+/// dayjs's own pattern: `2024-1-5 7:30`, `20240105`, `2024/01/05T07:30:00.5`. Always the phone's time.
+/// The outer `.None` is a text of another shape.
+fn plain(text: str) -> Option<Option<i64>> {
+    let r = Reader { text: text.clone() }
+    let year = r.digits(4)
+    if year.len() != 4 { return .None }
+    let _ = r.take('-') || r.take('/')
+    let month = r.digits(2)
+    let _ = r.take('-') || r.take('/')
+    let day = r.digits(2)
+    while true { if !r.take('T') && !r.take('t') && !r.skip_spaces() { break } }
+    let hour = r.digits(2)
+    let _ = r.take(':')
+    let minute = r.digits(2)
+    let _ = r.take(':')
+    let second = r.digits(2)
+    let _ = r.take('.') || r.take(':')
+    let part = r.digits(std.u64.MAX)
+    if !r.done() { return .None }
+    let y = number_or(year, 0)
+    .Some(joined(
+        if y < 100 { 1900 + y } else { y }, number_or(month, 1) - 1, number_or(day, 1),
+        number_or(hour, 0), number_or(minute, 0), number_or(second, 0), number_or(part[0..std.num.min(part.len(), 3)], 0),
+    ))
+}
+
+fn iso(text: str) -> Option<i64> needs { Zone } {
+    let r = Reader { text: text.clone() }
+    let minus = !r.take('+') && r.take('-')
+    let year = r.number()? * if minus { -1 } else { 1 }
+    let month = 1
+    let day = 1
+    if r.take('-') {
+        month = r.number()?
+        if r.take('-') { day = r.number()? }
+    }
+    if r.done() { return valid(joined(year, month - 1, day, 0, 0, 0, 0)?) }
+    if !r.take('T') && !r.take(' ') { return .None }
+    let hour = r.number()?
+    if !r.take(':') { return .None }
+    let minute = r.number()?
+    let second = 0
+    let milli = 0
+    if r.take(':') {
+        second = r.number()?
+        if r.take('.') {
+            let part = r.digits(std.u64.MAX)
+            if part.len() == 0 { return .None }
+            milli = "${part}00"[0..3].parse_i64() ?? 0
+        }
+    }
+    let local = joined(year, month - 1, day, hour, minute, second, milli)?
+    if r.done() { return valid(from_local(local)) }
+    if r.take('Z') { return if r.done() { valid(local) } else { .None } }
+    let sign = if r.take('+') { 1 } else if r.take('-') { -1 } else { return .None }
+    let zone_hour = two(mut r)?
+    let _ = r.take(':')
+    let zone_minute = two(mut r)?
+    if !r.done() { return .None }
+    valid(local - sign * (zone_hour * HOUR + zone_minute * MINUTE))
+}
+
+/// Hermes reads two places of a zone and takes whatever digits they start with.
+fn two(mut r: Reader) -> Option<i64> {
+    if r.at + 2 > r.text.len() { return .None }
+    let told = r.digits(2).parse_i64() catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    .Some(told)
+}
+
+const WEEKDAYS: [str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const MONTHS: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+/// Hours east of UTC. Every other name counts as UTC.
+const ZONES: [(str, i64); 8] = [
+    ("EDT", -4), ("EST", -5), ("CDT", -5), ("CST", -6), ("MDT", -6), ("MST", -7), ("PDT", -7), ("PST", -8),
+]
+
+fn is_space(b: u8) -> bool { b == ' ' || (b >= 9 && b <= 13) }
+
+/// Steps over one character, whatever its length.
+fn Reader.step(mut r: Reader) {
+    r.at += 1
+    while r.at < r.text.len() && !r.text.is_char_boundary(r.at) { r.at += 1 }
+}
+
+/// Any spaces, and one dash when it comes first.
+fn Reader.gap(mut r: Reader) {
+    let _ = r.take('-')
+    while is_space(r.peek()) { r.at += 1 }
+}
+
+/// A month by its first three letters; the rest of the word is skipped.
+fn Reader.month(mut r: Reader) -> Option<i64> {
+    let from = r.at
+    while !r.done() && !is_space(r.peek()) && r.peek() != '-' { r.step() }
+    for i in 0..12u64 {
+        if r.text[from..r.text.len()].starts_with(MONTHS[i]) { return .Some(i.to_i64()) }
+    }
+    .None
+}
+
+/// Hermes's other shape: `Mon Jul 15 2019 14:33:22 GMT-0700 (PDT)` or `Mon, 15 Jul 2019 14:33:22 GMT`.
+fn spelled(text: str) -> Option<i64> needs { Zone } {
+    let known = false
+    for name in WEEKDAYS { if text.starts_with(name) { known = true } }
+    if !known { return .None }
+    let r = Reader { text: text.clone(), at: 3 }
+    let month = 0
+    let day = 1
+    while true {
+        if r.done() { return .None }
+        let b = r.peek()
+        if is_digit(b) {
+            day = r.number() ?? 1
+            r.gap()
+            month = r.month()?
+            break
+        }
+        if std.text.is_ascii_alpha(b) {
+            // A word that is no month is garbage like any other.
+            if r.month() is .Some(m) {
+                month = m
+                r.gap()
+                day = r.number()?
+                break
+            }
+            continue
+        }
+        r.step()
+    }
+    r.gap()
+    let year = r.number()?
+    r.gap()
+    let hour = 0
+    let minute = 0
+    let second = 0
+    if !r.done() {
+        hour = r.number()?
+        if !r.take(':') { return .None }
+        minute = r.number()?
+        if !r.take(':') { return .None }
+        second = r.number()?
+    }
+    while is_space(r.peek()) { r.at += 1 }
+    let local = joined(year, month, day, hour, minute, second, 0)?
+    if r.done() { return valid(from_local(local)) }
+    let zone_hour = 0
+    if r.peek() >= 'A' && r.peek() <= 'Z' {
+        for (name, hours) in ZONES { if r.text[r.at..r.text.len()].starts_with(name) { zone_hour = hours } }
+        for _ in 0..3u64 {
+            if r.done() { return .None }
+            r.step()
+        }
+        if r.done() { return valid(local - zone_hour * HOUR) }
+        if zone_hour != 0 { return .None }
+    }
+    let sign = if r.take('+') { 1 } else if r.take('-') { -1 } else { return .None }
+    if r.at + 4 > r.text.len() { return .None }
+    zone_hour = two(mut r)?
+    let zone_minute = two(mut r)?
+    if !r.done() {
+        if !r.take(' ') || !r.take('(') { return .None }
+        while !r.done() && r.peek() != ')' { r.step() }
+        if !r.take(')') || !r.done() { return .None }
+    }
+    valid(local - sign * (zone_hour * HOUR + zone_minute * MINUTE))
+}

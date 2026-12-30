@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today the app opens a screen of phone checks.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today the app opens a screen of phone checks, with a few labels and dates in the app's language.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -23,7 +23,7 @@ The three install together. A preview build is not proof of who made it, because
 
 Every change to `main` builds a preview APK: open the run of the `Blood app` workflow and download `lnreader-blood-preview`.
 
-You need Linux with Python 3, curl, zip, unzip, JDK 17 or newer, Blood at the version in `versions.env`, and the Android platform, build tools and NDK named there. `ANDROID_HOME` says where they are. Gradle, Node.js and pnpm are not needed.
+You need Linux with Python 3, curl, zip, unzip, JDK 17 or newer, Blood at the version in `versions.env`, and the Android platform, build tools and NDK named there. `ANDROID_HOME` says where they are. Gradle, Node.js and pnpm are not needed for the build.
 
 The release key is never in the repository. `build.sh release` reads `release.jks` and `release.pass` from `~/.config/lnreader-blood`, or from the folder `LNREADER_BLOOD_KEYS` names. Android accepts updates only from the same key.
 
@@ -31,7 +31,7 @@ The app needs Android 9 or newer and a 64-bit ARM processor. LNReader supports A
 
 ## Check
 
-Build once first: the build fetches the packages and SQLite that these need.
+Build once first: the build fetches the packages and SQLite that these need, and writes the texts of all languages to `parts/words/strings.blood`.
 
 ```bash
 blood/build.sh preview
@@ -52,14 +52,31 @@ adb logcat -s LNReaderBlood
 
 For another kind, put its package ID from the table above before the slash.
 
-Three checks run only this way:
+Five checks run only this way:
 
 - `http` sends an unencrypted request to example.com. Run it on an emulator.
 - `endless` commits rows until you kill the app. Then run `after_kill` with `--es arg` and the last commit number in the log.
+- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. It shows from the next start. The language picker replaces it.
+- `short_dates` writes six days in the short form of the language in `--es arg`.
 
 `jni/jni_tests.blood` came with the copied package. It covers values, constants and the guards that run before Java is touched, not calls into Java. The app uses four of its calls, all for byte arrays, and every check on a device runs those. The others are untested.
 
 Prove file and folder behavior on a real ARM64 device. The x86_64 emulator's ARM translation reports false errors for some file calls.
+
+## Languages
+
+The texts come from LNReader's own files in `src/i18n/languages`, which Crowdin updates. Every build reads them again, so new, changed and missing texts and new languages need no work here. The build stops, and says why, when a text and a group of plural forms change places or a name can no longer be told apart.
+
+`parts/words/date_words.blood` holds the day, month and time words of the dayjs version LNReader uses. Run `node parts/words/tools/import_dates.mjs` after LNReader takes a new dayjs or loads another of its languages; until then a new language's dates read in English.
+
+To ask LNReader's code and the port the same questions and see every answer that differs, run `pnpm install` in the repository's root, download the `hermes` program at the version in `versions.env`, and then:
+
+```bash
+HERMES=<program> node parts/words/tools/compare.mjs
+python3 parts/words/tools/compare_phone.py <adb serial> <LNReader APK>   # the short dates, which Android writes
+```
+
+The first also runs for every pull request. It asks in nine time zones, because LNReader's engine uses a zone's present offset for past years too, and the port has to be off by the same hour.
 
 ## Read next
 

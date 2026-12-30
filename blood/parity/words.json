@@ -7,7 +7,8 @@
     "needs": ["i18n", "ui"],
     "proof": "same-input",
     "check": "Compare every key in every locale file.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/words/tools/compare.mjs` asks LNReader's own `translations.ts` and the port for all 52,920 pairs of a text and a language, in the 35 locales and in 17 other tags a phone may report: 0 differ. A changed copy of the locale files imports the same way, also with 0 differences."
   },
   {
     "id": "LOC-02",
@@ -17,7 +18,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-flow",
     "check": "Change device and app language and compare labels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Both apps ran on one Android 15 emulator, with the phone in en-US, ar-EG, he-IL, zh-Hans-CN, de-AT and fr-FR, and then with German, Arabic and Hebrew saved over a French phone. They showed the same five tab names each time. `measure/parts/words.jsonl` holds what LNReader showed. The port has no language picker yet, so its language was saved with the `language` check."
   },
   {
     "id": "LOC-03",
@@ -27,7 +29,8 @@
     "needs": ["i18n"],
     "proof": "same-input",
     "check": "Request a missing key in each locale.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same run counts every key a locale file lacks, which both answer in English. With the port's English fallback taken out, 14,787 answers differ. The port cannot ask for a text that no file has, because its text names are checked when it is built."
   },
   {
     "id": "LOC-04",
@@ -37,7 +40,8 @@
     "needs": ["i18n"],
     "proof": "same-input",
     "check": "Render counted strings with 0, 1 and many.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same run asks every counted text for 0, 1, many and other numbers in every locale: 18,468 answers, 0 differ. LNReader's files have no `zero` form today; a changed copy with one was compared too."
   },
   {
     "id": "LOC-05",
@@ -47,7 +51,8 @@
     "needs": ["i18n", "ui"],
     "proof": "same-flow",
     "check": "Select Arabic and Hebrew and compare layouts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "In the same run, Arabic and Hebrew, set on the phone or saved, turned both apps around: Library comes first from the right and texts start at the right edge. In the other languages both run from the left. The port has one screen today; the direction is set for the whole app, so later screens take it over."
   },
   {
     "id": "LOC-06",
@@ -57,7 +62,8 @@
     "needs": ["i18n"],
     "proof": "same-input",
     "check": "Format fixed dates relative to a fixed now in each locale.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same run writes fixed times around a fixed now in every locale: 182,304 answers such as `3 hours ago` in UTC and 648 in each of eight other time zones, and days such as `Yesterday` among the 13,608 dates of each zone. 0 differ."
   },
   {
     "id": "LOC-07",
@@ -67,7 +73,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-input",
     "check": "Format dates with all six formats and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same run formats dates in all six formats, in every locale and nine time zones, and reads written dates from 1890 to 2100, 0 differ. LNReader's own code answers inside its engine Hermes, so times in zones that changed their offset, such as Istanbul's and Almaty's, are compared as a phone shows them. The default format is written by Android: `compare_phone.py` compares it with LNReader's own class on an emulator, 54 languages, 0 differ."
   },
   {
     "id": "LOC-08",
@@ -77,7 +84,8 @@
     "needs": ["i18n"],
     "proof": "same-input",
     "check": "Map each status in each locale.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same run maps every stored status, and an unknown one, in every locale: 648 answers, 0 differ."
   },
   {
     "id": "LOC-09",
@@ -87,6 +95,7 @@
     "needs": ["i18n"],
     "proof": "same-input",
     "check": "Compare the mapping table.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same run compares the whole table of 16 source languages, and what the app shows for each in every locale: 918 answers, 0 differ."
   }
 ]

@@ -48,6 +48,9 @@ if ! grep -q '"3.51.3"' parts/data/vendor/sqlite3.h 2>/dev/null; then
   unzip -qjo out/sqlite.zip '*/sqlite3.c' '*/sqlite3.h' -d parts/data/vendor
 fi
 
+# LNReader's language files change with every update from Crowdin, so their tables are never kept.
+python3 -I parts/words/tools/import_strings.py
+
 # Blood cannot compile C from a fetched package, so its drawing host is copied out of the locked one.
 "$blood" pkg fetch
 package() {

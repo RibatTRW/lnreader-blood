@@ -1,0 +1,345 @@
+/// Dates in words, as LNReader writes them with dayjs. `date_words.blood` holds each language's words.
+namespace words
+
+/// When a month takes the ending it has after a day number.
+@derive(Copy, Eq)
+enum MonthRule {
+    Never
+    /// The format holds `D MMMM`.
+    DaySpace
+    /// The format holds a day, then spaces or text in brackets, then a month.
+    DayThenAny
+}
+
+/// One unit's words for one direction in time.
+struct Relative {
+    /// The forms, with a `|` between them. `%d` stands for the number.
+    forms: str
+    /// The form for each number from 0, one digit each. Empty when there is one form.
+    pick: str
+}
+
+struct DateWords {
+    /// dayjs's own name for the language.
+    name: str
+    months: [str; 12]
+    months_after_day: [str; 12]
+    months_short: [str; 12]
+    months_short_after_day: [str; 12]
+    month_rule: MonthRule
+    /// From Sunday.
+    weekdays: [str; 7]
+    weekdays_short: [str; 7]
+    weekdays_min: [str; 7]
+    /// 0 is Sunday.
+    week_start: u64
+    /// What `LT LTS L LL LLL LLLL l ll lll llll` stand for.
+    formats: [str; 10]
+    /// The words for the parts of the day, each with the minute of the day it starts at. None: AM and PM.
+    meridiems: [(i64, str); 7]
+    /// By unit (`s m mm h hh d dd M MM y yy`), past before future.
+    relative: [Relative; 22]
+}
+
+/// The language's place in `DATE_WORDS`. A language dayjs was not given shows English dates.
+fn date_language(tag: str) -> u64 {
+    let name = std.text.lower(if tag == "no" { "nb" } else { tag })
+    for want in [name.clone(), name.split("-")[0].clone()] {
+        for i in 0..DATE_WORDS.len() { if DATE_WORDS[i].name == want { return i } }
+    }
+    0
+}
+
+/// How the person wants dates written.
+@derive(Copy, Eq, std.arena.Ordinal)
+pub enum DateFormat { Default, MonthDayYear, DayMonthYear, YearMonthDay, DayMonthNameYear, MonthNameDayYear }
+
+/// What the setting `dateFormat` stores, by `DateFormat`. All but the first are also the format itself.
+pub const DATE_FORMATS: [str; 6] = ["default", "MM/DD/YY", "DD/MM/YY", "YYYY-MM-DD", "DD MMM YYYY", "MMM DD, YYYY"]
+
+/// The formats as the setting names them on screen. The default has a text of its own.
+const DATE_FORMAT_NAMES: [str; 6] = ["", "MM/dd/yy", "dd/MM/yy", "yyyy-MM-dd", "dd MMM yyyy", "MMM dd, yyyy"]
+
+pub fn DateFormat.from_setting(stored: str) -> Option<DateFormat> {
+    for i in 0..DATE_FORMATS.len() { if DATE_FORMATS[i] == stored { return .Some(DateFormat.of(i)) } }
+    .None
+}
+
+/// Android does not take the tag for a language.
+@derive(Copy)
+pub struct NoShortDate {}
+
+/// The short form of a day in the language and the phone's own zone. `ms` counts from 1970.
+pub shareable service ShortDates { fn write(tag: str, ms: i64) -> str fails { NoShortDate } }
+
+/// A date a source wrote, in the person's format, or in words when it is within a week of `now`. Text that
+/// is no date comes back as it is.
+pub fn Words.date(w: Words, text: str, format: DateFormat, relative: bool, now: i64) -> str needs { Zone, ShortDates } {
+    match parse_time(text) {
+        .Some(ms) => w.date_at(ms, format, relative, now)
+        .None => text.clone()
+    }
+}
+
+/// `date` for a time in milliseconds since 1970.
+pub fn Words.date_at(w: Words, ms: i64, format: DateFormat, relative: bool, now: i64) -> str needs { Zone, ShortDates } {
+    let when = at(ms)
+    if relative {
+        let days = days_between(day_start(when), day_start(at(now))).trunc()
+        if days >= -6.0 && days < 7.0 { return w.calendar(when, at(now)) }
+    }
+    if format != .Default { return w.write(when, DATE_FORMATS[format.index()]) }
+    // LNReader asks Android too, and falls back the same way.
+    ShortDates.write(w.tag, ms) catch { NoShortDate { .. } => w.write(when, "L") }
+}
+
+/// A format's line in the settings, with `now` as its example.
+pub fn Words.date_format_label(w: Words, format: DateFormat, now: i64) -> str needs { Zone, ShortDates } {
+    let sample = w.date_at(now, format, false, now)
+    if format == .Default { return w.with(.AppearanceScreen_DateFormatDefault, [("date", sample)]) }
+    "${DATE_FORMAT_NAMES[format.index()]} ($sample)"
+}
+
+/// `ms` in a dayjs format, such as `LT` or `MMMM YYYY`.
+pub fn Words.format(w: Words, ms: i64, format: str) -> str needs { Zone } { w.write(at(ms), format) }
+
+/// The day the language's week starts with; 0 is Sunday.
+pub fn Words.week_start(w: Words) -> u64 { DATE_WORDS[w.dates].week_start }
+
+/// The short name of a month, from 0, as it stands alone.
+pub fn Words.month_short(w: Words, month: u64) -> str { DATE_WORDS[w.dates].months_short[month].clone() }
+
+fn day_start(m: Moment) -> Moment needs { Zone } {
+    at(from_local(((m.ms + zone(m.ms)).div_floor(DAY)) * DAY))
+}
+
+/// Days from `b` to `a`, with the change of the clock taken out.
+fn days_between(a: Moment, b: Moment) -> f64 {
+    (a.ms - b.ms - (b.offset - a.offset) * MINUTE).to_f64() / DAY.to_f64()
+}
+
+/// Yesterday, today, or a weekday.
+fn Words.calendar(w: Words, when: Moment, now: Moment) -> str needs { Zone } {
+    let days = days_between(when, day_start(now))
+    w.write(when, if days < -6.0 { "LL" }
+        else if days < -1.0 { w.get(.Date_Calendar_LastWeek) }
+        else if days < 0.0 { w.get(.Date_Calendar_LastDay) }
+        else if days < 1.0 { w.get(.Date_Calendar_SameDay) }
+        else if days < 2.0 { w.get(.Date_Calendar_NextDay) }
+        else if days < 7.0 { "dddd" }
+        else { "LL" })
+}
+
+/// Text in brackets at `at`, with its brackets.
+fn bracketed(text: str, at: u64) -> Option<str> {
+    if text.byte(at) != '[' { return .None }
+    let end = text.find_from("]", at + 1) catch { std.NotFound { .. } => return .None }
+    if end == at + 1 { .None } else { .Some(text[at..end + 1].clone()) }
+}
+
+/// How many times the byte at `at` repeats, up to `most`.
+fn repeated(text: str, at: u64, most: u64) -> u64 {
+    let n = 1u64
+    while n < most && at + n < text.len() && text.byte(at + n) == text.byte(at) { n += 1 }
+    n
+}
+
+/// Replaces `LL`, `LT` and the like with the language's own formats.
+fn expanded(words: DateWords, format: str) -> str {
+    let out = std.text.Builder.new()
+    let i = 0u64
+    while i < format.len() {
+        let b = format.byte(i)
+        if bracketed(format, i) is .Some(kept) {
+            out.push_str(kept)
+            i += kept.len()
+        } else if b == 'L' && format[i..format.len()].starts_with("LTS") {
+            out.push_str(words.formats[1])
+            i += 3
+        } else if b == 'L' && format[i..format.len()].starts_with("LT") {
+            out.push_str(words.formats[0])
+            i += 2
+        } else if b == 'L' || b == 'l' {
+            let n = repeated(format, i, 4)
+            out.push_str(words.formats[n + if b == 'L' { 1 } else { 5 }])
+            i += n
+        } else {
+            i += push_char(mut out, format, i)
+        }
+    }
+    out.finish()
+}
+
+/// Copies the whole character at `at` and says how long it is.
+fn push_char(mut out: std.text.Builder, text: str, at: u64) -> u64 {
+    let end = at + 1
+    while end < text.len() && !text.is_char_boundary(end) { end += 1 }
+    out.push_str(text[at..end])
+    end - at
+}
+
+fn after_day(rule: MonthRule, format: str) -> bool {
+    match rule {
+        .Never => false
+        .DaySpace => format.contains("D MMMM")
+        .DayThenAny => {
+            for i in 0..format.len() { if format.byte(i) == 'D' && day_then_month(format, i + 1) { return true } }
+            false
+        }
+    }
+}
+
+/// `at` follows a `D`: an optional second `D` or `o`, spaces or bracketed text, then `MMM`.
+fn day_then_month(format: str, at: u64) -> bool {
+    let r = Reader { text: format.clone(), at }
+    if !r.take('D') { let _ = r.take('o') }
+    let from = r.at
+    while !r.done() {
+        if bracketed(format, r.at) is .Some(kept) {
+            if kept[1..kept.len()].contains("[") { break }
+            r.at += kept.len()
+        } else if r.take('[') {
+            if !r.take(']') { break }
+        } else if !r.skip_spaces() { break }
+    }
+    r.at > from && format[r.at..format.len()].starts_with("MMM")
+}
+
+/// Longer numbers stay whole.
+fn padded(n: i64, width: u64) -> str {
+    let s = "$n"
+    if s.len() >= width { s } else { "${"0".repeat(width - s.len())}$s" }
+}
+
+fn meridiem(words: DateWords, m: Moment, small: bool) -> str {
+    let minute = m.hour * 60 + m.minute
+    let said: Option<str> = .None
+    for (from, word) in words.meridiems { if word.len() > 0 && from <= minute { said = .Some(word.clone()) } }
+    said ?? if m.hour < 12 { if small { "am" } else { "AM" } } else { if small { "pm" } else { "PM" } }
+}
+
+/// `+08:00`, or `+0800` without `between`.
+fn offset_text(m: Moment, between: str) -> str {
+    let far = m.offset.abs()
+    "${if m.offset >= 0 { "+" } else { "-" }}${padded(far / 60, 2)}$between${padded(far % 60, 2)}"
+}
+
+fn Words.write(w: Words, m: Moment, short: str) -> str {
+    let words = DATE_WORDS[w.dates]
+    let format = expanded(words, short)
+    let after = after_day(words.month_rule, format)
+    let month = m.month.to_u64()
+    let half = if m.hour % 12 == 0 { 12 } else { m.hour % 12 }
+    let out = std.text.Builder.new()
+    let i = 0u64
+    while i < format.len() {
+        if bracketed(format, i) is .Some(kept) {
+            out.push_str(kept[1..kept.len() - 1])
+            i += kept.len()
+            continue
+        }
+        let b = format.byte(i)
+        let most: u64 = match b {
+            'Y' | 'M' | 'd' => 4
+            'D' | 'H' | 'h' | 'm' | 's' | 'Z' => 2
+            'S' => 3
+            _ => 1
+        }
+        let n = repeated(format, i, most)
+        // dayjs has no name for one or three `Y`, so it writes them as they are.
+        if b == 'Y' && n == 3 { n = 2 }
+        if (b == 'Y' && n == 1) || (b == 'S' && n < 3) || (most == 1 && b != 'a' && b != 'A') {
+            i += push_char(mut out, format, i)
+            continue
+        }
+        i += n
+        let wide = if n == 1 { 1 } else { 2 }
+        match b {
+            'Y' => {
+                let year = "${m.year}"
+                out.push_str(if n == 4 { padded(m.year, 4) } else { year[year.len().saturating_sub(2)..year.len()].clone() })
+            }
+            'M' => match (n, after) {
+                (4, true) => out.push_str(words.months_after_day[month])
+                (4, false) => out.push_str(words.months[month])
+                (3, true) => out.push_str(words.months_short_after_day[month])
+                (3, false) => out.push_str(words.months_short[month])
+                _ => out.push_str(padded(m.month + 1, wide))
+            }
+            'D' => out.push_str(padded(m.day, wide))
+            'd' => match n {
+                4 => out.push_str(words.weekdays[m.weekday])
+                3 => out.push_str(words.weekdays_short[m.weekday])
+                2 => out.push_str(words.weekdays_min[m.weekday])
+                _ => out.push_str("${m.weekday}")
+            }
+            'H' => out.push_str(padded(m.hour, wide))
+            'h' => out.push_str(padded(half, wide))
+            'm' => out.push_str(padded(m.minute, wide))
+            's' => out.push_str(padded(m.second, wide))
+            'S' => out.push_str(padded(m.milli, 3))
+            'a' => out.push_str(meridiem(words, m, true))
+            'A' => out.push_str(meridiem(words, m, false))
+            _ => out.push_str(offset_text(m, if n == 1 { ":" } else { "" }))
+        }
+    }
+    out.finish()
+}
+
+/// The same time of day `n` months on, in the month's last day when it is shorter.
+fn months_on(m: Moment, n: i64) -> i64 needs { Zone } {
+    let months = m.year * 12 + m.month + n
+    let year = months.div_floor(12)
+    let month = months - year * 12
+    let last = std.time.days_in_month(year.to_i32(), std.time.Month((month + 1).to_u8())).to_i64()
+    let local = joined(year, month, std.num.min(m.day, last), m.hour, m.minute, m.second, m.milli) ?? m.ms
+    from_local(local)
+}
+
+/// Months from `b` to `a`, with the part of a month as a fraction.
+fn months_between(a: Moment, b: Moment) -> f64 needs { Zone } {
+    if a.day < b.day { return -months_between(b, a) }
+    let whole = (b.year - a.year) * 12 + b.month - a.month
+    let anchor = months_on(a, whole)
+    let rest = (b.ms - anchor).to_f64()
+    let part = if b.ms < anchor { rest / (anchor - months_on(a, whole - 1)).to_f64() } else { rest / (months_on(a, whole + 1) - anchor).to_f64() }
+    -(whole.to_f64() + part)
+}
+
+/// The size of a difference, a half rounded up.
+fn rounded(x: f64) -> i64 { (x.abs() + 0.5).floor().to_i64() }
+
+/// How long before or after `now` a time is: `3 hours ago`.
+pub fn Words.from_now(w: Words, ms: i64, now: i64) -> str needs { Zone } {
+    let gap = ms - now
+    let when = at(ms)
+    let today = at(now)
+    let seconds = rounded(gap.to_f64() / SECOND.to_f64())
+    let minutes = rounded(gap.to_f64() / MINUTE.to_f64())
+    let hours = rounded(gap.to_f64() / HOUR.to_f64())
+    let days = rounded(days_between(when, today))
+    let far = months_between(when, today)
+    let months = rounded(far)
+    let years = rounded(far / 12.0)
+    // The place of the unit in `DateWords.relative`, and the number it is given.
+    let (unit, n) = if seconds <= 44 { (0u64, seconds) }
+        else if seconds <= 89 { (1u64, seconds) }
+        else if minutes <= 44 { (2u64, minutes) }
+        else if minutes <= 89 { (3u64, minutes) }
+        else if hours <= 21 { (4u64, hours) }
+        else if hours <= 35 { (5u64, hours) }
+        else if days <= 25 { (6u64, days) }
+        else if days <= 45 { (7u64, days) }
+        else if months <= 10 { (8u64, months) }
+        else if months <= 17 { (9u64, months) }
+        else { (10u64, years) }
+    if n <= 1 && unit > 0 { unit -= 1 }
+    // Which way it lies is read from the last difference dayjs took, and the months can lie the other way
+    // only when they are 0.
+    let future = if unit >= 8 { far > 0.0 } else { gap > 0 }
+    let said = DATE_WORDS[w.dates].relative[unit * 2 + if future { 1 } else { 0 }]
+    let forms = said.forms.split("|")
+    let k = (if n < 200 { n } else { 100 + n % 100 }).to_u64()
+    let form = if said.pick.len() == 0 { 0u64 } else { (said.pick.byte(k) - '0').to_u64() }
+    forms[form].replace("%d", "$n")
+}

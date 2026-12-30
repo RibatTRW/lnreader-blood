@@ -2,7 +2,7 @@
 namespace app
 
 fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
-    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     let dot = op.find(".") catch { std.NotFound { .. } => return .None }
     let name = op[dot + 1..op.len()]
     match op[0..dot] {
@@ -45,7 +45,7 @@ fn from_java(env: jni.JniEnv, a: jni.JByteArray) -> Vec<u8> needs { std.Unsafe, 
 
 /// Null tells Java that no part answers this operation.
 fn serve(env: jni.JniEnv, op: jni.JByteArray, arg: jni.JByteArray) -> u64
-    needs { std.Unsafe, jni.JniCall, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random }
+    needs { std.Unsafe, jni.JniCall, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone }
     fails { jni.JniError } {
     let raw = from_java(env, op)?
     let name = raw.to_str() catch { std.Malformed { .. } => return 0 }
@@ -57,7 +57,7 @@ fn serve(env: jni.JniEnv, op: jni.JByteArray, arg: jni.JByteArray) -> u64
 
 @export("Java_io_github_ribattrw_lnreaderblood_Native_run")
 pub fn run(env: u64, _cls: u64, op: u64, arg: u64) -> u64 {
-    provide { std.Unsafe, jni.JniCall, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live, std.sys.Random.Live } {
+    provide { std.Unsafe, jni.JniCall, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live, std.sys.Random.Live, words.Zone } {
         match try serve(jni.JniEnv.from_raw(env), jni.JByteArray.from_raw(op), jni.JByteArray.from_raw(arg)) {
             .Ok(out) => out
             .Err(_) => 0

@@ -1,5 +1,16 @@
-/// Languages, dates and right-to-left text.
+/// Languages, dates and right-to-left text. Only this file speaks to Java, so `tools/compare.mjs` can
+/// build the others for a computer.
 namespace words
 
 /// Answers `words.name` calls from Java. `.None` means this part has no such operation.
 pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+
+/// The app's language: the saved one, or the phone's first.
+pub fn open(saved: str) -> Words needs { bridge.Java } { Words.open(saved, bridge.ask("words.device", "") ?? "") }
+
+/// Asks Android, as LNReader does.
+pub layer Android: ShortDates needs { bridge.Java } {
+    fn write(tag: str, ms: i64) -> str fails { NoShortDate } {
+        bridge.ask("words.short_date", "$ms $tag") catch { _ => fail NoShortDate {} }
+    }
+}

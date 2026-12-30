@@ -15,6 +15,9 @@ pub struct App {
     pub lists: u64 = 0
     /// Operations for Java, sent after the message is handled: `on` may not call out itself.
     pub outbox: Vec<str> = []
+    pub words: words.Words = words.Words.open("", "")
+    /// Today, yesterday, today's date, three hours ago and two days, in the app's language.
+    pub days: str = ""
 }
 
 impl ui.App<Msg> for App {
@@ -47,11 +50,18 @@ pub fn App.told(mut s: App, move c: Check) {
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let t = if s.dark { ui.Theme.dark() } else { ui.Theme.light() }
-    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(16.0) })
+    let direction: ui.Direction = if s.words.is_rtl() { .RightToLeft } else { .LeftToRight }
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(16.0), direction })
     v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
         v.spacer("bar", .Fill, .Fixed(32.0))
         v.text("title", "LNReader Blood", ui.StyleId.none())
         v.text("tapped", "Last row tapped: ${s.tapped}", ui.StyleId.none())
+        v.row("tabs", ui.Box { gap: 12.0 }) { mut v =>
+            for tab in [words.Text.Library, words.Text.Updates, words.Text.History, words.Text.Browse, words.Text.More] {
+                v.label(s.words.get(tab))
+            }
+        }
+        v.text("days", s.days, ui.StyleId.none())
         let main = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, bg: .Some(t.accent) })
         let on_main = v.style(ui.Style { color: .Some(ui.Color.srgb(255, 255, 255, 1.0)) })
         v.row("run", ui.Box { style: main }) { mut v =>
@@ -100,14 +110,26 @@ pub fn load(vm: u64, _reserved: u64) -> i32 needs { Bridge, bridge.Java } {
 }
 
 @export("blood_android_open")
-pub fn open(_snapshot: [u8]) -> u64 needs { bridge.Java } {
-    let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
-    let running = (bridge.ask("app.checking", "") ?? "0") == "1"
-    let h = Host { app: App { dark, running }, surface: ui.android.Surface.new<Msg>(32768, theme(dark)) }
-    match std.hot.try_box_new<Host>(move h) {
-        .Ok(id) => id
-        .Err(_) => 0
+pub fn open(_snapshot: [u8]) -> u64 {
+    provide { bridge.Java, std.sys.SystemFs, std.sys.Clock.Live, words.Android, words.Zone } {
+        let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
+        let running = (bridge.ask("app.checking", "") ?? "0") == "1"
+        let w = words.open(saved_language())
+        let days = days(w, std.sys.Clock.wall().ns / 1_000_000)
+        let h = Host { app: App { dark, running, words: w, days }, surface: ui.android.Surface.new<Msg>(32768, theme(dark)) }
+        match std.hot.try_box_new<Host>(move h) {
+            .Ok(id) => id
+            .Err(_) => 0
+        }
     }
+}
+
+fn days(w: words.Words, now: i64) -> str needs { words.Zone, words.ShortDates } {
+    let days: Vec<str> = [
+        w.date_at(now, .Default, true, now), w.date_at(now - 86_400_000, .Default, true, now)
+        w.date_at(now, .Default, false, now), w.from_now(now - 10_800_000, now), w.count(.Time_Days, 2, [])
+    ]
+    std.text.join(days, " · ")
 }
 
 @export("blood_android_close")

@@ -1,0 +1,142 @@
+/// LNReader's texts in the language the app shows, with English behind them.
+namespace words
+
+const ENGLISH: str = "en"
+
+/// The app's language. Make one when the app starts: LNReader changes language on its next start too.
+pub struct Words {
+    /// The saved language, or the phone's, as written there. Dates ask Android for this language.
+    pub tag: str
+    /// Places in `TAGS`, in the order a text is looked for.
+    languages: Vec<u64>
+    /// Place in `DATE_WORDS`.
+    dates: u64
+}
+
+/// `saved` is the setting `APP_LOCALE`, empty when the person never chose. `device` is the phone's first language.
+pub fn Words.open(saved: str, device: str) -> Words {
+    let tag = if saved.len() > 0 { saved.clone() } else if device.len() > 0 { device.clone() } else { ENGLISH }
+    // i18n-js tries the tag, a three part tag's first two parts, and the first part, and case counts.
+    // A phone set to `zh-Hans-CN` or `nb-NO` reads English, because no file is named `zh-Hans`, `zh` or `nb`.
+    let parts = tag.split("-")
+    let wanted: Vec<str> = [tag.clone()]
+    if parts.len() == 3 { wanted.push("${parts[0]}-${parts[1]}") }
+    wanted.push(parts[0].clone())
+    wanted.push(ENGLISH.clone())
+    let languages: Vec<u64> = []
+    for want in wanted {
+        for i in 0..TAGS.len() {
+            if TAGS[i] == want && !languages.contains(i) { languages.push(i) }
+        }
+    }
+    Words { tag: tag.clone(), languages, dates: date_language(tag) }
+}
+
+/// LNReader turns the whole app around for these two languages.
+pub fn Words.is_rtl(w: Words) -> bool { w.tag.starts_with("ar") || w.tag.starts_with("he") }
+
+pub fn Words.get(w: Words, text: Text) -> str { w.with(text, []) }
+
+/// The text with its placeholders filled: `("name", "42")` fills `%{name}`.
+pub fn Words.with(w: Words, text: Text, fills: [(str, str)]) -> str {
+    for language in w.languages {
+        if TEXTS[language][text.index()] is .Some(found) { return filled(found, fills) }
+    }
+    "[missing \"${w.tag}.${TEXT_NAMES[text.index()]}\" translation]"
+}
+
+/// The text for `n` things, which also fills `%{count}`. LNReader picks the form by English rules in
+/// every language.
+pub fn Words.count(w: Words, counted: Counted, n: i64, fills: [(str, str)]) -> str {
+    let all: Vec<(str, str)> = [("count", "$n")]
+    for (name, value) in fills { if name != "count" { all.push((name.clone(), value.clone())) } }
+    for language in w.languages {
+        let forms = FORMS[language][counted.index()]
+        // The first language that has the text at all decides, even when it lacks the form.
+        if forms[0].is_none() && forms[1].is_none() && forms[2].is_none() { continue }
+        let form = if n == 1 { forms[1] } else if n == 0 && forms[0].is_some() { forms[0] } else { forms[2] }
+        if form is .Some(found) { return filled(found, all) }
+        let lacks = if n == 0 { "zero" } else if n == 1 { "one" } else { "other" }
+        return "[missing \"${w.tag}.${COUNTED_NAMES[counted.index()]}.$lacks\" translation]"
+    }
+    "[missing \"${w.tag}.${COUNTED_NAMES[counted.index()]}\" translation]"
+}
+
+/// Where the placeholder `%{name}` or `{{name}}` that starts at `at` ends, and its name.
+fn placeholder(text: str, at: u64) -> Option<(u64, str)> {
+    let rest = text[at..text.len()]
+    if !rest.starts_with("%{") && !rest.starts_with("{{") { return .None }
+    let end = rest.find_from("}", 2) catch { std.NotFound { .. } => return .None }
+    let name = rest[2..end].clone()
+    if name.contains("\n") || name.contains("\r") { return .None }
+    .Some((at + end + if rest[end..rest.len()].starts_with("}}") { 2 } else { 1 }, name))
+}
+
+fn filled(text: str, fills: [(str, str)]) -> str {
+    let found: Vec<(str, str)> = []
+    let at = 0u64
+    while at < text.len() {
+        // Both marks are ASCII, so every place this looks at starts a character.
+        let b = text.byte(at)
+        if b == '%' || b == '{' {
+            if placeholder(text, at) is .Some((end, name)) {
+                found.push((text[at..end].clone(), name.clone()))
+                at = end
+                continue
+            }
+        }
+        at += 1
+    }
+    // One at a time over the whole text, as i18n-js does: a value that itself holds a later placeholder
+    // is filled again.
+    let out = text.clone()
+    for (whole, name) in found {
+        let value = "[missing \"$whole\" value]"
+        for (key, given) in fills { if key == name { value = given.clone() } }
+        out = out.replace(whole, value)
+    }
+    out
+}
+
+/// A novel's status as LNReader stores it, in the app's language. An unknown one is shown as it is.
+pub fn Words.status(w: Words, stored: str) -> str {
+    match stored {
+        "Unknown" => w.get(.NovelScreen_Status_Unknown)
+        "Ongoing" => w.get(.NovelScreen_Status_Ongoing)
+        "Completed" => w.get(.NovelScreen_Status_Completed)
+        "Licensed" => w.get(.NovelScreen_Status_Licensed)
+        "Publishing Finished" => w.get(.NovelScreen_Status_PublishingFinished)
+        "Cancelled" => w.get(.NovelScreen_Status_Cancelled)
+        "On Hiatus" => w.get(.NovelScreen_Status_OnHiatus)
+        "STUB" => w.get(.NovelScreen_Status_Stub)
+        "Inactive" => w.get(.NovelScreen_Status_Inactive)
+        _ => stored.clone()
+    }
+}
+
+/// The languages a source may have: its code, and its name in that language, which is what the app stores.
+pub const SOURCE_LANGUAGES: [(str, str); 16] = [
+    ("id", "Bahasa Indonesia"),
+    ("en", "English"),
+    ("es", "Español"),
+    ("fr", "Français"),
+    ("pl", "Polski"),
+    ("pt", "Português"),
+    ("vi", "Tiếng Việt"),
+    ("tr", "Türkçe"),
+    ("ru", "Русский"),
+    ("uk", "Українська"),
+    // LNReader's own code for Arabic. Its name starts with a hidden left-to-right mark, which stored
+    // choices and plugin lists hold too.
+    ("ab", "\u{200e}العربية"),
+    ("th", "ไทย"),
+    ("zh", "中文, 汉语, 漢語"),
+    ("ja", "日本語"),
+    ("ko", "조선말, 한국어"),
+    ("multi", "Multi"),
+]
+
+/// What the app shows for a source language's stored name.
+pub fn Words.source_language(w: Words, name: str) -> str {
+    if name == "Multi" { w.get(.BrowseSettingsScreen_Multi) } else { name.clone() }
+}
