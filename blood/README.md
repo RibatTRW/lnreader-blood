@@ -42,6 +42,8 @@ python3 tools/checklist_test.py && python3 tools/checklist.py
 
 `parts/data/fixtures/` holds what LNReader's own code answered and stored: 481 query calls, 37 old or interrupted databases and 1,000 chapter names. The tests in `parts/data` run the same inputs through Blood and compare every answer, table and row. Where LNReader leaves the order of rows to SQLite, any order passes, and where a limit cuts such rows off, any of them that the tables hold. Some answers are local days, so the calls were recorded in UTC and the test fails in another time zone.
 
+`parts/reader/fixtures/` holds chapters that LNReader's own code cleaned and whole reader pages it built. The tests in `parts/reader` make the same ones and compare them to the byte.
+
 In a preview or debug build, More offers two pages a release build does not have: "Controls" shows every shared control, and "Phone checks" tries what the app needs from Android and shows a few labels and dates in the app's language. There, "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 
 ```bash
@@ -51,6 +53,12 @@ adb logcat -s LNReaderBlood
 ```
 
 For another kind, put its package ID from the table above before the slash.
+
+In the debug build only, one more broadcast opens the reader at a chapter of the library, by the chapter's ID:
+
+```bash
+adb shell am broadcast -n io.github.ribattrw.lnreaderblood.debug/io.github.ribattrw.lnreaderblood.reader.OpenReceiver --el chapter 1
+```
 
 Five checks run only this way:
 

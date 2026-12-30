@@ -94,10 +94,15 @@ function* made(count, seed) {
     return out;
   };
   const tag = () =>
-    next() < 0.1 ? pick(tags).toUpperCase() : next() < 0.03 ? pick(tags).slice(0, 3) : pick(tags);
+    next() < 0.1
+      ? pick(tags).toUpperCase()
+      : next() < 0.03
+        ? pick(tags).slice(0, 3)
+        : pick(tags);
   const attribute = () => {
     const quote = pick(['"', "'", '', '"']);
-    const said = next() < 0.15 ? '' : `=${quote}${run(5)}${next() < 0.97 ? quote : ''}`;
+    const said =
+      next() < 0.15 ? '' : `=${quote}${run(5)}${next() < 0.97 ? quote : ''}`;
     return ` ${pick(names)}${said}`;
   };
   for (let i = 0; i < count; i++) {
@@ -108,7 +113,8 @@ function* made(count, seed) {
         html += `<${tag()}`;
         while (next() < 0.4) html += attribute();
         html += next() < 0.12 ? pick(['/>', ' / >', '/', '']) : '>';
-      } else if (kind < 0.7) html += `</${tag()}${next() < 0.05 ? run(3) : ''}>`;
+      } else if (kind < 0.7)
+        html += `</${tag()}${next() < 0.05 ? run(3) : ''}>`;
       else html += run(6);
     }
     yield html;

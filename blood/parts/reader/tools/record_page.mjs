@@ -31,8 +31,9 @@ const component = readFileSync(
 const template = /inlineReaderAssets\((`\s*<!DOCTYPE[^]*?`)\),\n {4}};/.exec(
   component,
 )[1];
-const adjacent =
-  /const buildAdjacentChapterScript = [^]*?\n`;/.exec(component)[0];
+const adjacent = /const buildAdjacentChapterScript = [^]*?\n`;/.exec(
+  component,
+)[0];
 
 const out = mkdtempSync(join(root, 'node_modules/.pages-'));
 let original;
@@ -130,7 +131,13 @@ const chapter = {
   scanlator: null,
   timeSpent: 0,
 };
-const next = { ...chapter, id: 42, name: "Chapter 2: It's $& open", position: 1, progress: 12 };
+const next = {
+  ...chapter,
+  id: 42,
+  name: "Chapter 2: It's $& open",
+  position: 1,
+  progress: 12,
+};
 const plugin = { id: 'made-up', site: 'https://example.org/', lang: 'English' };
 const text =
   '<h1>The Gate</h1><p>He said &ldquo;no&rdquo; and left. An advert. AN ADVERT!</p><p>Price: $1</p><script>x</script>';
@@ -139,62 +146,197 @@ const snippets = {
   codeSnippetsCSS: [
     { name: 'Wide', code: 'p { margin: 0 2em }', lang: 'css', active: true },
     { name: 'Off', code: 'p { color: red }', lang: 'css', active: false },
-    { name: 'Big first', code: 'p::first-letter {\n  font-size: 2em;\n}', lang: 'css', active: true },
+    {
+      name: 'Big first',
+      code: 'p::first-letter {\n  font-size: 2em;\n}',
+      lang: 'css',
+      active: true,
+    },
   ],
   codeSnippetsJS: [
-    { name: 'Say "hi"', code: "html = html.replace(/no/g, '$&!');", lang: 'js', active: true },
+    {
+      name: 'Say "hi"',
+      code: "html = html.replace(/no/g, '$&!');",
+      lang: 'js',
+      active: true,
+    },
     { name: 'Off', code: 'throw 1', lang: 'js', active: false },
-    { name: 'Title', code: 'document.title = chapterName;', lang: 'js', active: true },
+    {
+      name: 'Title',
+      code: 'document.title = chapterName;',
+      lang: 'js',
+      active: true,
+    },
   ],
 };
 
 const cases = [
   {},
-  { stored: { general: { ...general, pageReader: true, pageReaderDisableAnimation: true } }, turned: true, battery: 0.87, bar: 48.76190185546875 },
+  {
+    stored: {
+      general: {
+        ...general,
+        pageReader: true,
+        pageReaderDisableAnimation: true,
+      },
+    },
+    turned: true,
+    battery: 0.87,
+    bar: 48.76190185546875,
+  },
   // Saved by a version that lacked the newer settings.
-  { stored: { general: { pageReader: false, useVolumeButtons: true, autoScrollInterval: 2.5 }, reader: { theme: '#FFFFFF', textColor: '#000000', textSize: 18, tts: { rate: 1.5, engine: { name: 'x' } } } }, theme: ['dark', 109] },
-  { stored: { reader: { ...original.mergeChapterReaderSettings(), ...snippets, fontFamily: 'lora', lineHeight: 1.75, removeText: ['An advert. ', ''], replaceText: { left: 'stayed', '': 'never' } } }, theme: ['light', 104] },
-  { stored: { reader: { ...original.mergeChapterReaderSettings(), textAlign: 'justify', removeText: null, tts: null, codeSnippetsCSS: [] } }, plugin: { ...plugin, lang: 'Arabic' }, theme: ['dark', 100], black: true, chapter: { ...chapter, name: 'الفصل الأول', isDownloaded: true, progress: 55 } },
+  {
+    stored: {
+      general: {
+        pageReader: false,
+        useVolumeButtons: true,
+        autoScrollInterval: 2.5,
+      },
+      reader: {
+        theme: '#FFFFFF',
+        textColor: '#000000',
+        textSize: 18,
+        tts: { rate: 1.5, engine: { name: 'x' } },
+      },
+    },
+    theme: ['dark', 109],
+  },
+  {
+    stored: {
+      reader: {
+        ...original.mergeChapterReaderSettings(),
+        ...snippets,
+        fontFamily: 'lora',
+        lineHeight: 1.75,
+        removeText: ['An advert. ', ''],
+        replaceText: { left: 'stayed', '': 'never' },
+      },
+    },
+    theme: ['light', 104],
+  },
+  {
+    stored: {
+      reader: {
+        ...original.mergeChapterReaderSettings(),
+        textAlign: 'justify',
+        removeText: null,
+        tts: null,
+        codeSnippetsCSS: [],
+      },
+    },
+    plugin: { ...plugin, lang: 'Arabic' },
+    theme: ['dark', 100],
+    black: true,
+    chapter: {
+      ...chapter,
+      name: 'الفصل الأول',
+      isDownloaded: true,
+      progress: 55,
+    },
+  },
   { text: '<script>only</script>', theme: ['light', 108] },
   { plugin: null, theme: ['dark', 106], text: '   ' },
-  { stored: { reader: { ...original.mergeChapterReaderSettings(), removeText: ['/an advert\\W/gi', '/(/', '/a/x', '/'], replaceText: { '/said (.)no/': 'said $1yes', 'Price: $1': 'Free', 'a/b': 'c' } } } },
+  {
+    stored: {
+      reader: {
+        ...original.mergeChapterReaderSettings(),
+        removeText: ['/an advert\\W/gi', '/(/', '/a/x', '/'],
+        replaceText: {
+          '/said (.)no/': 'said $1yes',
+          'Price: $1': 'Free',
+          'a/b': 'c',
+        },
+      },
+    },
+  },
 ];
 
 for (const c of cases) {
-  const { stored = {}, turned = false, battery = 0, bar = 24, black = false } = c;
-  const own = { chapter: c.chapter ?? chapter, plugin: c.plugin === undefined ? plugin : c.plugin };
+  const {
+    stored = {},
+    turned = false,
+    battery = 0,
+    bar = 24,
+    black = false,
+  } = c;
+  const own = {
+    chapter: c.chapter ?? chapter,
+    plugin: c.plugin === undefined ? plugin : c.plugin,
+  };
   const [mode, id] = c.theme ?? ['light', 100];
   const theme = { ...original[`${mode}Themes`].find(t => t.id === id) };
   if (black) theme.background = theme.surface = '#000000';
   theme.rippleColor = original.color(theme.primary).alpha(0.12).toString();
   const reader = original.mergeChapterReaderSettings(stored.reader);
   const ways = { ...general, ...stored.general };
-  const [customCSS, customJS] = [original.composeCSS(reader.codeSnippetsCSS), original.composeJS(reader.codeSnippetsJS)];
-  const cleaned = original.sanitizeChapterText(own.plugin?.id ?? 'gone', novel.name, own.chapter.name, c.text ?? text);
+  const [customCSS, customJS] = [
+    original.composeCSS(reader.codeSnippetsCSS),
+    original.composeJS(reader.codeSnippetsJS),
+  ];
+  const cleaned = original.sanitizeChapterText(
+    own.plugin?.id ?? 'gone',
+    novel.name,
+    own.chapter.name,
+    c.text ?? text,
+  );
   const warn = console.warn;
   console.warn = () => {};
-  const html = original.applyTextModifications(cleaned, reader.removeText, reader.replaceText);
+  const html = original.applyTextModifications(
+    cleaned,
+    reader.removeText,
+    reader.replaceText,
+  );
   console.warn = warn;
-  const payload = original.buildChapterPayload({ chapter: own.chapter, novel, html, nextChapterScreenVisible: turned });
+  const payload = original.buildChapterPayload({
+    chapter: own.chapter,
+    novel,
+    html,
+    nextChapterScreenVisible: turned,
+  });
   const rtl = own.plugin?.lang === 'Arabic' || own.plugin?.lang === 'Hebrew';
   process.stdout.write(
     `${JSON.stringify({
       general: stored.general ? JSON.stringify(stored.general) : '',
       reader: stored.reader ? JSON.stringify(stored.reader) : '',
-      mode, theme: id, black, rtl, turned, battery, bar, novel,
+      mode,
+      theme: id,
+      black,
+      rtl,
+      turned,
+      battery,
+      bar,
+      novel,
       chapter: own.chapter,
       plugin: own.plugin?.id ?? null,
       text: c.text ?? text,
       cleaned,
       html,
       page: original.page(
-        { payload, plugin: own.plugin ?? undefined, theme, readerDir: rtl ? 'rtl' : 'ltr', customJS, customCSS, readerSettings: reader, generalSettings: ways, batteryLevel: battery },
+        {
+          payload,
+          plugin: own.plugin ?? undefined,
+          theme,
+          readerDir: rtl ? 'rtl' : 'ltr',
+          customJS,
+          customCSS,
+          readerSettings: reader,
+          generalSettings: ways,
+          batteryLevel: battery,
+        },
         '/files/Plugins',
         bar,
       ),
       swap: original.buildSetChapterScript(payload),
-      last: original.buildAdjacentChapterScript(own.chapter.name, undefined, chapter),
-      middle: original.buildAdjacentChapterScript(own.chapter.name, next, undefined),
+      last: original.buildAdjacentChapterScript(
+        own.chapter.name,
+        undefined,
+        chapter,
+      ),
+      middle: original.buildAdjacentChapterScript(
+        own.chapter.name,
+        next,
+        undefined,
+      ),
     })}\n`,
   );
 }
