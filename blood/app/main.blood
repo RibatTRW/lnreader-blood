@@ -6,21 +6,27 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act) }
 
 pub struct App {
     pub shell: kit.Shell
     pub covers: kit.Covers = kit.Covers.new()
     pub gallery: kit.Gallery = kit.Gallery.new()
     pub tests: Tests = Tests {}
+    pub plugins: plugins.Screens
     /// Operations for Java, sent after the message is handled: `on` may not call out itself.
     pub outbox: Vec<str> = []
 }
 
 impl ui.App<Msg> for App {
     fn draw(s: App, mut v: ui.View<Msg>) { app.draw(s, mut v) }
-    fn on(mut s: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    fn on(mut s: App, msg: Msg, mut cmds: ui.Cmds<Msg>) {
         match msg {
+            .Plugins(m) => {
+                s.plugins.on(mut s.shell.look, m)
+                if std.mem.take(mut s.plugins.focus) { cmds.focus(plugins.search_at()) }
+                for g in std.mem.take(mut s.plugins.go) { s.go(g) }
+            }
             .Go(m) => s.go(m)
             .Play(m) => if m is .Back { s.go(.Back) } else { s.gallery.on(mut s.shell.look, m.clone()) }
             .Test(m) => match m {
@@ -46,10 +52,24 @@ impl ui.App<Msg> for App {
 fn App.go(mut s: App, msg: kit.Go) {
     let was = s.shell.top().name
     s.shell.on(msg.clone())
-    let now = s.shell.top().name
+    s.arrive(was)
+}
+
+/// Tells the pages that keep something for themselves that they came or went.
+fn App.arrive(mut s: App, was: str) {
+    let top = s.shell.top()
+    let now = top.name.clone()
     if was == now { return }
+    if was == "browse" { s.plugins.leave(mut s.shell.look) }
+    if now == "browse" { s.plugins.enter(mut s.shell.look) }
+    if now == "plugin" { s.plugins.open(top.arg, s.shell.pages.len()) } else if was == "plugin" && !s.has("plugin") { s.plugins.shut(mut s.shell.look) }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
+}
+
+fn App.has(s: App, name: str) -> bool {
+    for p in s.shell.pages { if p.name == name { return true } }
+    false
 }
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
@@ -61,6 +81,8 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }
             }
             "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
+            "browse" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw(l, s.covers, mut v) }
+            "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
             _ => return false
         }
         true
@@ -74,6 +96,7 @@ const DONE: i32 = 3
 const COVER: i32 = 4
 const FRONT: i32 = 5
 const STARTED: i32 = 6
+const PLUGINS: i32 = 7
 
 pub struct Host {
     pub app: App
@@ -130,9 +153,12 @@ pub fn open(_snapshot: [u8]) -> u64 {
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
-        let app = App { shell: move shell }
+        let app = App { shell: move shell, plugins: plugins.Screens { words: words.open(saved_language()) } }
         app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
         app.tests.days = days(app.shell.look.words, std.sys.Clock.wall().ns / 1_000_000)
+        // The bar tells of waiting updates before the Browse tab was ever opened.
+        app.plugins.list()
+        app.arrive("")
         let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
             .Ok(id) => id
@@ -212,7 +238,7 @@ fn Host.changed(mut h: Host) {
 /// Takes over the settings that another part or a restored backup stored.
 fn Host.reread(mut h: Host) needs { bridge.Java, data.Sqlite, std.sys.Fs } {
     match try look.reread(h.files, mut h.settings, mut h.app.shell.prefs) {
-        .Ok(anew) => if anew { h.changed() }
+        .Ok(anew) => if anew { h.app.plugins.list(); h.changed() }
         .Err(e) => h.toast("The saved settings could not be read: ${e.why}")
     }
 }
@@ -245,6 +271,7 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
     }
     if h.app.shell.look.receive(ev, text) is .Some(t) {
         if t is .Sent(id) { h.app.shell.sent(id) }
+        if t is .Changed(id) && id == plugins.search_at() { h.app.plugins.searched(h.app.shell.look) }
         h.surface.inner.window.invalidate()
     }
     let routed = ev
@@ -333,9 +360,19 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
             let raw = if pixels.len() == 0 || !h.app.covers.awaits(shown) { 0 } else { ui.WindowHost.image(handle, 0, pixels, shown.w.to_u64(), shown.h.to_u64()) }
             h.app.covers.loaded(shown, ui.ImageId { raw: raw.to_u32() }, ev.t_ns)
         }
+        PLUGINS => h.plugins(text)
         _ => return
     }
     h.changed()
+}
+
+/// A job of the plugins' screens ended.
+fn Host.plugins(mut h: Host, number: [u8]) needs { bridge.Java } {
+    let said = bridge.call("plugins.take", number) catch { bridge.Refused { why } => { h.toast(why); return } }
+    let n = std.json.decode_bytes<plugins.News>(said) catch { b => { h.toast("$b"); return } }
+    h.app.plugins.heard(mut h.app.shell.look, n)
+    if h.app.plugins.updates() is .Some(waiting) { h.app.shell.plugin_updates = waiting }
+    for g in std.mem.take(mut h.app.plugins.go) { h.app.go(g) }
 }
 
 /// Carries out what the last message asked for.
@@ -343,6 +380,11 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     for op in std.mem.take(mut h.app.outbox) {
         if (try bridge.call(op, [])) is .Err(e) { h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
     }
+    h.app.plugins.settle(h.app.shell.look, h.surface.inner.window.focused())
+    for j in std.mem.take(mut h.app.plugins.jobs) {
+        if (try bridge.call("plugins.start", std.bytes.of_str(std.json.encode(j)))) is .Err(e) { h.toast(e.why) }
+    }
+    for words in std.mem.take(mut h.app.plugins.said) { h.toast(words) }
     if (try look.save(h.files, mut h.app.shell.prefs)) is .Err(e) {
         h.app.shell.prefs.changed.clear()
         h.toast("The setting could not be saved: ${e.why}")
@@ -396,7 +438,8 @@ fn Host.draw_logo(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java }
 /// Draws a frame, and lets the splash go once there is one worth seeing.
 fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java } {
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
-    let shown = if h.app.shell.top().name == "gallery" { h.app.gallery.shown(h.app.shell.look, h.scale) } else { [] }
+    let top = h.app.shell.top().name
+    let shown = if top == "gallery" { h.app.gallery.shown(h.app.shell.look, h.scale) } else { h.app.plugins.shown(h.app.shell.look, top, h.scale) }
     h.app.covers.show(shown, now_ns)
     for id in std.mem.take(mut h.app.covers.gone) { ui.WindowHost.release_image(handle, id.raw.to_u64()) }
     for s in std.mem.take(mut h.app.covers.asks) {
