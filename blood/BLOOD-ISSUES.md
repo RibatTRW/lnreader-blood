@@ -45,3 +45,10 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **What happened:** `std.sys.Fs.make_dir_all` fails with "File exists". The same APK passes on an ARM64 phone, so the cause may be the emulator's translation and not Blood. `std.sys.Fs.write` fails there too, with "Invalid argument", after the file is complete: a system call trace shows its last step, opening the folder, with `O_DIRECT` in place of `O_DIRECTORY`. That flag's number on ARM (0x4000) is `O_DIRECT` on Intel, so it seems to be passed on untranslated. We have not traced `make_dir_all`.
 - **Reproduce:** run the `folders` check from `README.md` on that emulator.
 - **What we do:** prove file and folder behavior on a real ARM64 device. `parts/data` makes its folder only when it is not there yet.
+
+## The clock does not say what part of a zone's offset is summer time
+
+- **Blood:** 0.0.28
+- **What happened:** `std.sys.Clock.zone_offset` gives one number for a time. LNReader's engine Hermes uses the zone's present standard offset for every year and adds summer time to it, which needs the two apart.
+- **Reproduce:** `blood show --docs std.sys.Clock` lists no call for either.
+- **What we do:** `parts/words/c/zone.c` asks the C library for both.
