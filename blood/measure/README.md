@@ -16,7 +16,7 @@ No recorded novel text or covers from public sites are committed here. All fixtu
 - `run_parity.py`: compares baseline and target results keyed by row id (`--target-rows` or `--play-cmd`, stripping `expected` from stdin and verifying returned `id`), directory fixtures (`--target`), SQL replay (`--trial-kit` + `--sql-target`, with `--allow-known-sql-diffs` masking only the specific named clock/page-binding fields and reporting `exact=... masked=... total=13217` separately), external plugin recordings (`--plugin-recordings` + `--plugin-target-dir`), and PNG screenshots (`--screenshots-baseline` + `--screenshots-target`). Fails on every missing or differing requested input, orphan target flag, or 0 recorded rows selected.
 - `prove_runner.py`: breaks three checks at the SQL/trigger/logic layer through `--play-cmd` (`LIB-12` SQL without `OR isLocal = 1`, `DAT-08` dropped `update_novel_stats_on_update` trigger, `LIB-02` without hiding empty `Default`), plus asserts missing `DAT-02`, 0-recorded-row parts (`--part browse`), and orphan `--sql-target` fail with expected identifiers printed.
 - `fixture_pages/`: committed made-up chapter HTML templates (Arabic with RTL `؟`, Chinese, Japanese, Korean, English with `؟` and `।`).
-- `fixtures/settings.json`: real LNReader `40443a6c` MMKV keys and defaults from `src/hooks/persisted/useSettings.ts`, `useTheme.ts`, and `src/i18n/translations.ts`.
+- `fixtures/settings.json`: initial MMKV settings objects from `src/hooks/persisted/useSettings.ts` (without read-time theme/locale fallbacks).
 - `fixtures/synthetic_plugin.json`: made-up plugin shape fixture matching LNReader's plugin interface.
 
 ## Common commands

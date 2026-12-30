@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -118,17 +119,24 @@ MASKED_REPLAY_FIELDS: dict[int, tuple[str, str]] = {
 }
 
 
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
 def _mask_entry(
     idx: int,
     exp: dict[str, Any],
     act: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], bool]:
-    """Mask only the single known clock/type field on statement idx."""
+    """Mask only the single known clock/type field on statement idx when both sides are valid."""
     spec = MASKED_REPLAY_FIELDS.get(idx)
     if spec is None:
         return exp, act, False
     kind, target = spec
     if kind == "clock_row":
+        if "error" in act:
+            return exp, act, False
+        if exp.get("names") != act.get("names"):
+            return exp, act, False
         return exp, act, True
     exp_rows = exp.get("rows")
     if exp_rows is None and exp.get("objs") is not None and exp.get("names") is not None:
@@ -151,9 +159,15 @@ def _mask_entry(
                     ar[col_idx] = "<page:2.0>"
                     masked = True
             else:
-                er[col_idx] = "<clock>"
-                ar[col_idx] = "<clock>"
-                masked = True
+                if (
+                    isinstance(er[col_idx], str)
+                    and isinstance(ar[col_idx], str)
+                    and _ISO_DATE_RE.match(er[col_idx])
+                    and _ISO_DATE_RE.match(ar[col_idx])
+                ):
+                    er[col_idx] = "<clock>"
+                    ar[col_idx] = "<clock>"
+                    masked = True
     e2["rows"] = new_e_rows
     a2["rows"] = new_a_rows
     return e2, a2, masked
@@ -182,10 +196,13 @@ def compare_sqllog(
             continue
         if allow_known_clock_and_type_diffs and i in MASKED_REPLAY_FIELDS:
             kind, _target = MASKED_REPLAY_FIELDS[i]
-            if kind == "clock_row":
-                masked_count += 1
-                continue
             exp_m, act_m, did_mask = _mask_entry(i, exp, act)
+            if kind == "clock_row":
+                if did_mask:
+                    masked_count += 1
+                    continue
+                all_diffs.extend(d_raw[: max(0, max_diffs - len(all_diffs))])
+                continue
             d_masked = diff_sql_result(exp_m, act_m, i)
             if not d_masked and did_mask:
                 masked_count += 1

@@ -62,12 +62,12 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
         "FROM Category c LEFT JOIN NovelCategory nc ON nc.categoryId = c.id "
         "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
     )
-    # Matches useLibrary.ts: hide empty Default category when user categories exist.
-    has_user_categories = any(r["id"] != 1 for r in cat_counts)
+    # Matches useLibrary.ts:76: hide empty Default category only when len(categories) > 2.
+    has_custom_categories = len(cat_counts) > 2
     visible_tabs = [
         {"id": r["id"], "name": r["name"], "novel_count": r["novel_count"]}
         for r in cat_counts
-        if not (has_user_categories and r["id"] == 1 and r["novel_count"] == 0)
+        if not (has_custom_categories and r["id"] == 1 and r["novel_count"] == 0)
     ]
 
     out = {
@@ -164,7 +164,16 @@ def _run_schema_and_trigger_checks(db_path: Path) -> dict[str, Any]:
             idxs = []
             for r in sorted(conn.execute(f"PRAGMA index_list({table})").fetchall(), key=lambda x: x["name"]):
                 icols = [c["name"] for c in conn.execute(f"PRAGMA index_info({r['name']})").fetchall()]
-                idxs.append({"name": r["name"], "unique": r["unique"], "columns": icols})
+                sql_row = conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='index' AND name=?",
+                    (r["name"],),
+                ).fetchone()
+                idxs.append({
+                    "name": r["name"],
+                    "unique": r["unique"],
+                    "columns": icols,
+                    "sql": sql_row[0] if sql_row else None,
+                })
             return {"columns": cols, "indexes": idxs}
 
         dat_02 = table_schema("Novel")
@@ -238,7 +247,9 @@ def _flatten_strings(obj: Any, prefix: str = "") -> dict[str, Any]:
 
 
 def record_i18n_strings() -> dict[str, dict[str, Any]]:
-    """Record every key count and flattened string from all 35 language files."""
+    """Record full per-language key count and canonical SHA-256 of EVERY flattened string."""
+    import hashlib
+
     out: dict[str, dict[str, Any]] = {}
     if not I18N_DIR.is_dir():
         return out
@@ -248,9 +259,10 @@ def record_i18n_strings() -> dict[str, dict[str, Any]]:
             continue
         parsed = json.loads(sfile.read_text(encoding="utf-8"))
         flat = _flatten_strings(parsed)
+        canonical = json.dumps(flat, ensure_ascii=False, sort_keys=True)
         out[lang_dir.name] = {
             "key_count": len(flat),
-            "sample_keys": {k: flat[k] for k in sorted(flat.keys())[:10]},
+            "full_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         }
     return out
 

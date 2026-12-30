@@ -76,8 +76,8 @@ with tempfile.TemporaryDirectory() as tmp:
         if mode == "break_lib02":
             actual = rows
         else:
-            has_user = any(r["id"] != 1 for r in rows)
-            actual = [r for r in rows if not (has_user and r["id"] == 1 and r["novel_count"] == 0)]
+            has_custom = len(rows) > 2
+            actual = [r for r in rows if not (has_custom and r["id"] == 1 and r["novel_count"] == 0)]
     elif rid == "DAT-08" and mode == "break_dat08":
         scratch = fix / "scratch_broken.db"
         scratch.write_bytes(db.read_bytes())
