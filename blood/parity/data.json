@@ -206,7 +206,7 @@
     "proof": "same-input",
     "check": "Compare file tree after install, download and add.",
     "status": "blocked",
-    "reason": "The folders are the same as LNReader's on an Android emulator. The named check also downloads a chapter and adds a novel, which the port cannot do yet. Cure: run it when downloads and adding novels are built."
+    "reason": "The folders are the same as LNReader's on an Android emulator, and measure/parts/data.jsonl holds LNReader's file tree. The named check also downloads a chapter and adds a novel, which the port cannot do yet. Cure: run it when downloads and adding novels are built."
   },
   {
     "id": "DAT-22",
@@ -239,6 +239,6 @@
     "proof": "same-flow",
     "check": "Overwrite an existing export, interrupt it, and confirm the original survives.",
     "status": "passed",
-    "evidence": "On an Android emulator, in a folder chosen with the system picker: the app was killed once the new copy was written, and again while the old file was set aside. The old file came back under its name each time. Not yet run on a real phone."
+    "evidence": "On an Android emulator, in a folder chosen with the system picker: the app was killed once the new copy was written, and again while the old file was set aside. The old file came back under its name each time. LNReader also keeps the old file, but leaves its half-written copy in the folder; here the next start removes it. Not yet run on a real phone."
   }
 ]
