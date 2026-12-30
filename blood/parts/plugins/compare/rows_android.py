@@ -14,6 +14,34 @@ from pathlib import Path
 from replay_android import through_app
 
 ROWS = Path(__file__).parents[3] / "measure/baseline/rows.jsonl"
+FLOWS = Path(__file__).parents[1] / "fixtures/flows.js"
+# What probe.blood's all_answers gives for FLOWS, typed from what LNReader's src/services/plugin/fetch.ts makes of
+# that plugin. It proves the calls other parts make, as the recorded rows go around some of them.
+ANSWERS = [
+    [
+        {"name": '[2,{"showLatestNovels":true,"filters":{"sort":{"value":"new"}}}]', "path": "n/1", "cover": "https://c/1.png"},
+        {"name": "7", "path": "n/2"},
+    ],
+    [{"name": '["a \\"b\\" 第",3]', "path": "n/3"}],
+    {
+        "name": "Novel", "path": "n/1", "genres": "Drama, Comedy", "status": "Ongoing", "totalPages": 4,
+        "chapters": [
+            {"name": "One", "path": "c/1", "chapterNumber": 1.5, "releaseTime": "2026-01-02", "scanlator": "A, , B"},
+            {"name": "Two", "path": "c/2", "page": "2", "scanlator": "C"},
+        ],
+    },
+    {"chapters": [{"name": '["n/1","2"]', "path": "c/3"}]},
+    "<p>c/1 第</p>",
+    [{"label": '["tag","ro"]', "value": "5"}],
+    "https://flows.example.com/true/n/1",
+    {
+        "id": "flows", "name": "Flows", "site": "https://flows.example.com/", "version": "1.2.0",
+        "filters": '{"sort":{"type":"Picker","value":"old"}}', "settings": '{"hide":{"type":"Switch","value":false}}',
+        "webStorage": True, "pages": True, "suggestions": True,
+        "image": {"method": "POST", "headers": [{"name": "Referer", "value": "r"}, {"name": "User-Agent"}], "body": "b"},
+    },
+]
+CHAPTER, ADDRESS = 4, 6
 RESOLVE = {
     None: "",
     "prefix_n_or_c": "resolveUrl: (p, isNovel) => `https://custom.invalid/${isNovel ? 'n' : 'c'}/${p}`,",
@@ -69,16 +97,33 @@ def bare(value):
     return [bare(v) for v in value] if isinstance(value, list) else value
 
 
+def flows_differ(told: dict) -> list[str]:
+    """How the app's own calls answer FLOWS otherwise than ANSWERS says."""
+    if not told["ok"]:
+        return [told["said"]]
+    said = json.loads(told["said"])
+    got = [bare(t if n in (CHAPTER, ADDRESS) else json.loads(t)) for n, t in enumerate(said)]
+    agent = got[-1]["image"]["headers"][-1].pop("value", "")
+    wrong = [] if agent.startswith("Mozilla/5.0") else [f"the picture's user agent is {agent!r}"]
+    if len(got) != len(ANSWERS):
+        wrong.append(f"{len(got)} answers")
+    return wrong + [f"wanted {w!r}\n   got {g!r}" for w, g in zip(ANSWERS, got) if w != g]
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("out"), p.add_argument("--serial", required=True)
     a = p.parse_args()
     rows = [r for r in map(json.loads, ROWS.read_text().splitlines()) if r["part"] == "plugins" and "inputs" in r]
     jobs = [{"row": r["id"], "reqs": [], **j} for r in rows for j in jobs_of(r)]
-    board = through_app(a.serial, jobs)
+    flows = {"id": "flows", "code": FLOWS.read_text(), "flow": "app", "args": [], "reqs": []}
+    board = through_app(a.serial, [*jobs, flows])
+    silent = {"ok": False, "said": "the app gave no answer"}
+    wrong = flows_differ(board.done.get(len(jobs), silent))
+    print("\n".join(wrong) or "the app's own calls: all 8 answers as wanted")
     actual = {}
     for n, j in enumerate(jobs):
-        told = board.done.get(n, {"ok": False, "said": "the app gave no answer"})
+        told = board.done.get(n, silent)
         if not told["ok"]:
             actual[j["row"]] = {"error": told["said"]}
         elif "label" in j:
@@ -88,7 +133,7 @@ def main() -> int:
             actual[j["row"]] = bare(said) if j["row"] == "PLG-45" else said
     Path(a.out).write_text("".join(json.dumps({"id": k, "actual": v}, ensure_ascii=False) + "\n" for k, v in actual.items()))
     print(f"{len(actual)} rows, {sum(isinstance(v, dict) and 'error' in v for v in actual.values())} failed")
-    return 0
+    return 1 if wrong else 0
 
 
 if __name__ == "__main__":

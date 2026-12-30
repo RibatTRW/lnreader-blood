@@ -2,7 +2,7 @@
 /// receiver in debug/ asks for this, which only a computer connected with adb reaches.
 namespace plugins
 
-/// `code` is installed as the plugin `id`, called once, and removed again. Without code the installed plugin is
+/// `code` is installed as the plugin `id`, called once, and removed again; the flow `app` is `all_answers`. Without code the installed plugin is
 /// called with its own requests and storage. `image` then answers how many bytes the picture at `args` has, `reload`
 /// does what follows a restored backup and answers which plugins it dropped, and `address` is `resolve_url`.
 @derive(std.Json)
@@ -38,9 +38,26 @@ priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite
     }
     make_folder(folder(t.id)?)?
     write_file(index_file(t.id)?, raw(t.code))?
-    let said = try run_asking(t.id, t.flow, t.args, |h, item| settle(h, item) { op, head, body => try recorded(server, op, head, body) })
+    let said = if t.flow == "app" { try all_answers(t.id) } else {
+        try run_asking(t.id, t.flow, t.args, |h, item| settle(h, item) { op, head, body => try recorded(server, op, head, body) })
+    }
     uninstall(t.id)?
     said?
+}
+
+/// What each function of answers.blood gives for the plugin that rows_android.py installs, in their order there.
+priv fn all_answers(id: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let all: Vec<str> = [
+        std.json.encode(popular(id, 2, true, .Some("{\"sort\":{\"value\":\"new\"}}"))?)
+        std.json.encode(search(id, "a \"b\" 第", 3)?)
+        std.json.encode(novel(id, "n/1")?)
+        std.json.encode(novel_page(id, "n/1", "2")?)
+        chapter(id, "c/1")?
+        std.json.encode(suggestions(id, "tag", "ro")?)
+        resolve_url(id, "n/1", true)
+        std.json.encode(about(id)?)
+    ]
+    std.json.encode(all)
 }
 
 /// Sends the plugin's request as `fulfil` would, but to the server that has the recording. The answer carries no
