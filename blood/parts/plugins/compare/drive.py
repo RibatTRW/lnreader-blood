@@ -406,11 +406,17 @@ def web_storage(p: Phone) -> dict:
     return {"local": told["local"], "session": told["session"]}
 
 
+def remove(p: Phone) -> None:
+    """Uninstalls the plugin whose details are open."""
+    p.tap("Uninstall")
+    yes = [n for n in p.nodes() if n["words"] in ("OK", "Ok", "Uninstall")][-1]["box"]
+    p.sh(f"input tap {(yes[0] + yes[2]) // 2} {(yes[1] + yes[3]) // 2}")
+
+
 @step
 def uninstall(p: Phone) -> dict:
     p.stop()
     p.plugins()
-    pinned = json.dumps(["tester", "alpha"])
     out = {"last used before": p.kept().get("LAST_USED_PLUGIN")}
     p.tap("Open details for Tester")
     p.tap("Uninstall")
@@ -418,9 +424,7 @@ def uninstall(p: Phone) -> dict:
     p.picture("uninstall")
     p.tap("Cancel")
     out["kept on Cancel"] = "tester/index.js" in p.code()
-    p.tap("Uninstall")
-    yes = [n for n in p.nodes() if n["words"] in ("OK", "Ok", "Uninstall")][-1]["box"]
-    out["toasts"] = p.toasts(lambda: p.sh(f"input tap {(yes[0] + yes[2]) // 2} {(yes[1] + yes[3]) // 2}"), 1)
+    out["toasts"] = p.toasts(lambda: remove(p), 1)
     time.sleep(2)
     out |= {"code": sorted(p.code()), "installed": p.installed(), "values left": sorted(k for k in p.kept("plugins") if k.startswith("tester")), "last used": p.kept().get("LAST_USED_PLUGIN"), "screen": p.words()}
     return out
@@ -466,6 +470,22 @@ def restored(p: Phone) -> dict:
     said = subprocess.run(["node", Path(__file__).with_name("restored.cjs")], input=json.dumps({"installed": all, "code": code}), capture_output=True, text=True, check=True).stdout
     kept = json.loads(said)["installed"]
     return {"dropped": json.loads(said)["dropped"], "installed": [i for i, a in zip(p.installed(), all) if a in kept]}
+
+
+@step
+def removed_while_updating(p: Phone) -> dict:
+    p.shop.versions["beta"] = "1.0.20"
+    p.plugins()
+    p.refresh()
+    p.shop.slow["one/beta.js"] = 14
+    p.tap("Update Beta")
+    p.tap("Open details for Beta")
+    remove(p)
+    time.sleep(2)
+    out = {"installed at once": p.installed()}
+    time.sleep(16)
+    p.shop.slow.clear()
+    return out | {"installed after the download": p.installed(), "code": p.code(), "screen": p.words()}
 
 
 @step
