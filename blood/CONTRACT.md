@@ -29,14 +29,14 @@
 
 - `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.
 - `Db.run` is for fixed statements. Text from a person, a site or a file needs bound parameters, which `parts/data` adds with the real queries.
-- Databases use write-ahead logging. A commit survives the app being killed.
+- Databases use write-ahead logging: `Db.open` turns it on, and refuses a database that cannot use it. A commit survives the app being killed.
 - `app.files_dir` names the app's own folder. Keep everything under it: Android's backup covers it.
 
 ## Parity
 
 - The reference is LNReader `40443a6c`. Match its behavior, including what looks odd.
 - Fix a fault only when it loses or changes a person's data, and mark that row `differs` with the reason.
-- A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a row lost from or added to `parity/ids.txt`.
+- A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a row lost from or added to `parity/ids.txt`, and a row without its `function`, `source` or `check`.
 - Third-party plugins and people's custom CSS and JS run unchanged.
 - Never commit novel text or covers from public sites. Make up pages of the same shape.
 

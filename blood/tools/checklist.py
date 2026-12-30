@@ -12,6 +12,9 @@ import sys
 # A fault of LNReader that loses or changes data is fixed here, so its row differs on purpose.
 NEEDS = {"open": None, "passed": "evidence", "blocked": "reason", "differs": "reason"}
 
+# Without these a row no longer says what LNReader does, where, or how to compare it.
+BASELINE = ("function", "source", "check")
+
 here = pathlib.Path(__file__).resolve().parent.parent
 listed = (here / "parity" / "ids.txt").read_text(encoding="utf-8").split()
 wrong, owner, total = [], {}, collections.Counter()
@@ -22,6 +25,7 @@ for path in sorted((here / "parity").glob("*.json")):
         if row["id"] in owner:
             wrong.append(f"{at}: also in {owner[row['id']]}")
         owner[row["id"]] = path.name
+        wrong += [f"{at}: has no {field!r}" for field in BASELINE if not row.get(field, "").strip()]
         status = row.get("status")
         if status not in NEEDS:
             wrong.append(f"{at}: status is {status!r}, not one of {', '.join(NEEDS)}")

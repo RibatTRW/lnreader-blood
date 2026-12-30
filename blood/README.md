@@ -31,18 +31,24 @@ The app needs Android 9 or newer and a 64-bit ARM processor. LNReader supports A
 
 ## Check
 
+Build once first: the build fetches the packages and SQLite that these need.
+
 ```bash
+blood/build.sh preview
 cd blood
 blood check && blood lint && blood test
-python3 tools/checklist.py
+python3 tools/checklist_test.py && python3 tools/checklist.py
 ```
 
-On a device, the app's first screen runs the checks `folders`, `wal`, `https` and `refused_https`, and can schedule `job`. With adb, one check at a time:
+On a device, open the app. "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 
 ```bash
-adb shell am broadcast -n io.github.ribattrw.lnreaderblood/io.github.ribattrw.lnreaderblood.CheckReceiver --es name wal
+adb install -r out/lnreader-blood-preview.apk
+adb shell am broadcast -n io.github.ribattrw.lnreaderblood.preview/io.github.ribattrw.lnreaderblood.CheckReceiver --es name wal
 adb logcat -s LNReaderBlood
 ```
+
+For another kind, put its package ID from the table above before the slash.
 
 Three checks run only this way:
 
