@@ -2,5 +2,7 @@
 # build.sh copies these from the locked packages and the pinned SQLite download.
 /app/host/
 /parts/data/vendor/
+# build.sh makes this from LNReader's language files.
+/parts/words/strings.blood
 # The repository ignores *.lock; this one pins every Blood package.
 !/package.lock

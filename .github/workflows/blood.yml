@@ -68,6 +68,24 @@ jobs:
           blood lint
           blood test
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - uses: pnpm/action-setup@v4
+
+      # The original's own code answers beside the port, also after an update of its language files.
+      - name: Compare texts and dates with LNReader
+        run: |
+          . ./versions.env
+          pnpm --dir .. install --frozen-lockfile --ignore-scripts
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/hermes.tar.gz" \
+            "https://github.com/facebook/hermes/releases/download/v$HERMES_VERSION/hermes-cli-linux.tar.gz"
+          echo "$HERMES_LINUX_SHA256  $RUNNER_TEMP/hermes.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/hermes"
+          tar -xzf "$RUNNER_TEMP/hermes.tar.gz" -C "$RUNNER_TEMP/hermes"
+          HERMES="$RUNNER_TEMP/hermes/hermes" node parts/words/tools/compare.mjs
+
       - uses: actions/upload-artifact@v4
         with:
           name: lnreader-blood-preview

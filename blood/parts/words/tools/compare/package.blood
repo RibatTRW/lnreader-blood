@@ -1,0 +1,5 @@
+Package {
+    name: "words"
+    entry: "words.main"
+    caps: [.Clock, .Stdio]
+}

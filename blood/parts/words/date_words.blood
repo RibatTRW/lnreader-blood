@@ -1,0 +1,1183 @@
+// Generated from dayjs 1.11.21 by tools/import_dates.mjs. Do not edit.
+namespace words
+
+const DATE_WORDS: [DateWords; 31] = [
+    DateWords {
+        name: "en"
+        months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        months_after_day: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        months_short: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        months_short_after_day: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        month_rule: .Never
+        weekdays: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        weekdays_short: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        weekdays_min: ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+        week_start: 0
+        formats: ["h:mm A", "h:mm:ss A", "MM/DD/YYYY", "MMMM D, YYYY", "MMMM D, YYYY h:mm A", "dddd, MMMM D, YYYY h:mm A", "M/D/YYYY", "MMM D, YYYY", "MMM D, YYYY h:mm A", "ddd, MMM D, YYYY h:mm A"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "a few seconds ago", pick: "" },
+            Relative { forms: "in a few seconds", pick: "" },
+            Relative { forms: "a minute ago", pick: "" },
+            Relative { forms: "in a minute", pick: "" },
+            Relative { forms: "%d minutes ago", pick: "" },
+            Relative { forms: "in %d minutes", pick: "" },
+            Relative { forms: "an hour ago", pick: "" },
+            Relative { forms: "in an hour", pick: "" },
+            Relative { forms: "%d hours ago", pick: "" },
+            Relative { forms: "in %d hours", pick: "" },
+            Relative { forms: "a day ago", pick: "" },
+            Relative { forms: "in a day", pick: "" },
+            Relative { forms: "%d days ago", pick: "" },
+            Relative { forms: "in %d days", pick: "" },
+            Relative { forms: "a month ago", pick: "" },
+            Relative { forms: "in a month", pick: "" },
+            Relative { forms: "%d months ago", pick: "" },
+            Relative { forms: "in %d months", pick: "" },
+            Relative { forms: "a year ago", pick: "" },
+            Relative { forms: "in a year", pick: "" },
+            Relative { forms: "%d years ago", pick: "" },
+            Relative { forms: "in %d years", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "ar"
+        months: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+        months_after_day: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+        months_short: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+        months_short_after_day: ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+        month_rule: .Never
+        weekdays: ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+        weekdays_short: ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"]
+        weekdays_min: ["ح", "ن", "ث", "ر", "خ", "ج", "س"]
+        week_start: 6
+        formats: ["HH:mm", "HH:mm:ss", "D/‏M/‏YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd D MMMM YYYY HH:mm", "D/‏M/‏YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd D MMM YYYY HH:mm"]
+        meridiems: [(0, "ص"), (780, "م"), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "منذ ثانية واحدة", pick: "" },
+            Relative { forms: "بعد ثانية واحدة", pick: "" },
+            Relative { forms: "منذ دقيقة واحدة", pick: "" },
+            Relative { forms: "بعد دقيقة واحدة", pick: "" },
+            Relative { forms: "منذ %d دقائق", pick: "" },
+            Relative { forms: "بعد %d دقائق", pick: "" },
+            Relative { forms: "منذ ساعة واحدة", pick: "" },
+            Relative { forms: "بعد ساعة واحدة", pick: "" },
+            Relative { forms: "منذ %d ساعات", pick: "" },
+            Relative { forms: "بعد %d ساعات", pick: "" },
+            Relative { forms: "منذ يوم واحد", pick: "" },
+            Relative { forms: "بعد يوم واحد", pick: "" },
+            Relative { forms: "منذ %d أيام", pick: "" },
+            Relative { forms: "بعد %d أيام", pick: "" },
+            Relative { forms: "منذ شهر واحد", pick: "" },
+            Relative { forms: "بعد شهر واحد", pick: "" },
+            Relative { forms: "منذ %d أشهر", pick: "" },
+            Relative { forms: "بعد %d أشهر", pick: "" },
+            Relative { forms: "منذ عام واحد", pick: "" },
+            Relative { forms: "بعد عام واحد", pick: "" },
+            Relative { forms: "منذ %d أعوام", pick: "" },
+            Relative { forms: "بعد %d أعوام", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "ca"
+        months: ["Gener", "Febrer", "Març", "Abril", "Maig", "Juny", "Juliol", "Agost", "Setembre", "Octubre", "Novembre", "Desembre"]
+        months_after_day: ["Gener", "Febrer", "Març", "Abril", "Maig", "Juny", "Juliol", "Agost", "Setembre", "Octubre", "Novembre", "Desembre"]
+        months_short: ["Gen.", "Febr.", "Març", "Abr.", "Maig", "Juny", "Jul.", "Ag.", "Set.", "Oct.", "Nov.", "Des."]
+        months_short_after_day: ["Gen.", "Febr.", "Març", "Abr.", "Maig", "Juny", "Jul.", "Ag.", "Set.", "Oct.", "Nov.", "Des."]
+        month_rule: .Never
+        weekdays: ["Diumenge", "Dilluns", "Dimarts", "Dimecres", "Dijous", "Divendres", "Dissabte"]
+        weekdays_short: ["Dg.", "Dl.", "Dt.", "Dc.", "Dj.", "Dv.", "Ds."]
+        weekdays_min: ["Dg", "Dl", "Dt", "Dc", "Dj", "Dv", "Ds"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "DD/MM/YYYY", "D MMMM [de] YYYY", "D MMMM [de] YYYY [a les] H:mm", "dddd D MMMM [de] YYYY [a les] H:mm", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY, H:mm", "ddd D MMM YYYY, H:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "fa uns segons", pick: "" },
+            Relative { forms: "d'aquí uns segons", pick: "" },
+            Relative { forms: "fa un minut", pick: "" },
+            Relative { forms: "d'aquí un minut", pick: "" },
+            Relative { forms: "fa %d minuts", pick: "" },
+            Relative { forms: "d'aquí %d minuts", pick: "" },
+            Relative { forms: "fa una hora", pick: "" },
+            Relative { forms: "d'aquí una hora", pick: "" },
+            Relative { forms: "fa %d hores", pick: "" },
+            Relative { forms: "d'aquí %d hores", pick: "" },
+            Relative { forms: "fa un dia", pick: "" },
+            Relative { forms: "d'aquí un dia", pick: "" },
+            Relative { forms: "fa %d dies", pick: "" },
+            Relative { forms: "d'aquí %d dies", pick: "" },
+            Relative { forms: "fa un mes", pick: "" },
+            Relative { forms: "d'aquí un mes", pick: "" },
+            Relative { forms: "fa %d mesos", pick: "" },
+            Relative { forms: "d'aquí %d mesos", pick: "" },
+            Relative { forms: "fa un any", pick: "" },
+            Relative { forms: "d'aquí un any", pick: "" },
+            Relative { forms: "fa %d anys", pick: "" },
+            Relative { forms: "d'aquí %d anys", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "cs"
+        months: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"]
+        months_after_day: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"]
+        months_short: ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]
+        months_short_after_day: ["led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"]
+        month_rule: .Never
+        weekdays: ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"]
+        weekdays_short: ["ne", "po", "út", "st", "čt", "pá", "so"]
+        weekdays_min: ["ne", "po", "út", "st", "čt", "pá", "so"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "DD.MM.YYYY", "D. MMMM YYYY", "D. MMMM YYYY H:mm", "dddd D. MMMM YYYY H:mm", "D. M. YYYY", "D. MMM YYYY", "D. MMM YYYY H:mm", "ddd D. MMM YYYY H:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "před pár sekundami", pick: "" },
+            Relative { forms: "za pár sekund", pick: "" },
+            Relative { forms: "před minutou", pick: "" },
+            Relative { forms: "za minutu", pick: "" },
+            Relative { forms: "před %d minutami", pick: "" },
+            Relative { forms: "za %d minut|za %d minuty", pick: "001110000000000000000000000000000000000000000" },
+            Relative { forms: "před hodinou", pick: "" },
+            Relative { forms: "za hodinu", pick: "" },
+            Relative { forms: "před %d hodinami", pick: "" },
+            Relative { forms: "za %d hodin|za %d hodiny", pick: "0011100000000000000000" },
+            Relative { forms: "před dnem", pick: "" },
+            Relative { forms: "za den", pick: "" },
+            Relative { forms: "před %d dny", pick: "" },
+            Relative { forms: "za %d dní|za %d dny", pick: "00111000000000000000000000" },
+            Relative { forms: "před měsícem", pick: "" },
+            Relative { forms: "za měsíc", pick: "" },
+            Relative { forms: "před %d měsíci", pick: "" },
+            Relative { forms: "za %d měsíců|za %d měsíce", pick: "00111000000" },
+            Relative { forms: "před rokem", pick: "" },
+            Relative { forms: "za rok", pick: "" },
+            Relative { forms: "před %d lety", pick: "" },
+            Relative { forms: "za %d let|za %d roky", pick: "00111000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+        ]
+    },
+    DateWords {
+        name: "da"
+        months: ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"]
+        months_after_day: ["januar", "februar", "marts", "april", "maj", "juni", "juli", "august", "september", "oktober", "november", "december"]
+        months_short: ["jan.", "feb.", "mar.", "apr.", "maj", "juni", "juli", "aug.", "sept.", "okt.", "nov.", "dec."]
+        months_short_after_day: ["jan.", "feb.", "mar.", "apr.", "maj", "juni", "juli", "aug.", "sept.", "okt.", "nov.", "dec."]
+        month_rule: .Never
+        weekdays: ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"]
+        weekdays_short: ["søn.", "man.", "tirs.", "ons.", "tors.", "fre.", "lør."]
+        weekdays_min: ["sø.", "ma.", "ti.", "on.", "to.", "fr.", "lø."]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD.MM.YYYY", "D. MMMM YYYY", "D. MMMM YYYY HH:mm", "dddd [d.] D. MMMM YYYY [kl.] HH:mm", "D.M.YYYY", "D. MMM YYYY", "D. MMM YYYY HH:mm", "ddd [d.] D. MMM YYYY [kl.] HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "få sekunder siden", pick: "" },
+            Relative { forms: "om få sekunder", pick: "" },
+            Relative { forms: "et minut siden", pick: "" },
+            Relative { forms: "om et minut", pick: "" },
+            Relative { forms: "%d minutter siden", pick: "" },
+            Relative { forms: "om %d minutter", pick: "" },
+            Relative { forms: "en time siden", pick: "" },
+            Relative { forms: "om en time", pick: "" },
+            Relative { forms: "%d timer siden", pick: "" },
+            Relative { forms: "om %d timer", pick: "" },
+            Relative { forms: "en dag siden", pick: "" },
+            Relative { forms: "om en dag", pick: "" },
+            Relative { forms: "%d dage siden", pick: "" },
+            Relative { forms: "om %d dage", pick: "" },
+            Relative { forms: "en måned siden", pick: "" },
+            Relative { forms: "om en måned", pick: "" },
+            Relative { forms: "%d måneder siden", pick: "" },
+            Relative { forms: "om %d måneder", pick: "" },
+            Relative { forms: "et år siden", pick: "" },
+            Relative { forms: "om et år", pick: "" },
+            Relative { forms: "%d år siden", pick: "" },
+            Relative { forms: "om %d år", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "de"
+        months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+        months_after_day: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+        months_short: ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."]
+        months_short_after_day: ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.", "Nov.", "Dez."]
+        month_rule: .Never
+        weekdays: ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"]
+        weekdays_short: ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."]
+        weekdays_min: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD.MM.YYYY", "D. MMMM YYYY", "D. MMMM YYYY HH:mm", "dddd, D. MMMM YYYY HH:mm", "D.M.YYYY", "D. MMM YYYY", "D. MMM YYYY HH:mm", "ddd, D. MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "vor ein paar Sekunden", pick: "" },
+            Relative { forms: "in ein paar Sekunden", pick: "" },
+            Relative { forms: "vor einer Minute", pick: "" },
+            Relative { forms: "in einer Minute", pick: "" },
+            Relative { forms: "vor %d Minuten", pick: "" },
+            Relative { forms: "in %d Minuten", pick: "" },
+            Relative { forms: "vor einer Stunde", pick: "" },
+            Relative { forms: "in einer Stunde", pick: "" },
+            Relative { forms: "vor %d Stunden", pick: "" },
+            Relative { forms: "in %d Stunden", pick: "" },
+            Relative { forms: "vor einem Tag", pick: "" },
+            Relative { forms: "in einem Tag", pick: "" },
+            Relative { forms: "vor %d Tagen", pick: "" },
+            Relative { forms: "in %d Tagen", pick: "" },
+            Relative { forms: "vor einem Monat", pick: "" },
+            Relative { forms: "in einem Monat", pick: "" },
+            Relative { forms: "vor %d Monaten", pick: "" },
+            Relative { forms: "in %d Monaten", pick: "" },
+            Relative { forms: "vor einem Jahr", pick: "" },
+            Relative { forms: "in einem Jahr", pick: "" },
+            Relative { forms: "vor %d Jahren", pick: "" },
+            Relative { forms: "in %d Jahren", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "el"
+        months: ["Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος", "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος"]
+        months_after_day: ["Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος", "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος"]
+        months_short: ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μαι", "Ιουν", "Ιουλ", "Αυγ", "Σεπτ", "Οκτ", "Νοε", "Δεκ"]
+        months_short_after_day: ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μαι", "Ιουν", "Ιουλ", "Αυγ", "Σεπτ", "Οκτ", "Νοε", "Δεκ"]
+        month_rule: .Never
+        weekdays: ["Κυριακή", "Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο"]
+        weekdays_short: ["Κυρ", "Δευ", "Τρι", "Τετ", "Πεμ", "Παρ", "Σαβ"]
+        weekdays_min: ["Κυ", "Δε", "Τρ", "Τε", "Πε", "Πα", "Σα"]
+        week_start: 1
+        formats: ["h:mm A", "h:mm:ss A", "DD/MM/YYYY", "D MMMM YYYY", "D MMMM YYYY h:mm A", "dddd, D MMMM YYYY h:mm A", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY h:mm A", "ddd, D MMM YYYY h:mm A"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "πριν μερικά δευτερόλεπτα", pick: "" },
+            Relative { forms: "σε μερικά δευτερόλεπτα", pick: "" },
+            Relative { forms: "πριν ένα λεπτό", pick: "" },
+            Relative { forms: "σε ένα λεπτό", pick: "" },
+            Relative { forms: "πριν %d λεπτά", pick: "" },
+            Relative { forms: "σε %d λεπτά", pick: "" },
+            Relative { forms: "πριν μία ώρα", pick: "" },
+            Relative { forms: "σε μία ώρα", pick: "" },
+            Relative { forms: "πριν %d ώρες", pick: "" },
+            Relative { forms: "σε %d ώρες", pick: "" },
+            Relative { forms: "πριν μία μέρα", pick: "" },
+            Relative { forms: "σε μία μέρα", pick: "" },
+            Relative { forms: "πριν %d μέρες", pick: "" },
+            Relative { forms: "σε %d μέρες", pick: "" },
+            Relative { forms: "πριν ένα μήνα", pick: "" },
+            Relative { forms: "σε ένα μήνα", pick: "" },
+            Relative { forms: "πριν %d μήνες", pick: "" },
+            Relative { forms: "σε %d μήνες", pick: "" },
+            Relative { forms: "πριν ένα χρόνο", pick: "" },
+            Relative { forms: "σε ένα χρόνο", pick: "" },
+            Relative { forms: "πριν %d χρόνια", pick: "" },
+            Relative { forms: "σε %d χρόνια", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "es"
+        months: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+        months_after_day: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+        months_short: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+        months_short_after_day: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+        month_rule: .Never
+        weekdays: ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"]
+        weekdays_short: ["dom.", "lun.", "mar.", "mié.", "jue.", "vie.", "sáb."]
+        weekdays_min: ["do", "lu", "ma", "mi", "ju", "vi", "sá"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "DD/MM/YYYY", "D [de] MMMM [de] YYYY", "D [de] MMMM [de] YYYY H:mm", "dddd, D [de] MMMM [de] YYYY H:mm", "D/M/YYYY", "D [de] MMM [de] YYYY", "D [de] MMM [de] YYYY H:mm", "ddd, D [de] MMM [de] YYYY H:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "hace unos segundos", pick: "" },
+            Relative { forms: "en unos segundos", pick: "" },
+            Relative { forms: "hace un minuto", pick: "" },
+            Relative { forms: "en un minuto", pick: "" },
+            Relative { forms: "hace %d minutos", pick: "" },
+            Relative { forms: "en %d minutos", pick: "" },
+            Relative { forms: "hace una hora", pick: "" },
+            Relative { forms: "en una hora", pick: "" },
+            Relative { forms: "hace %d horas", pick: "" },
+            Relative { forms: "en %d horas", pick: "" },
+            Relative { forms: "hace un día", pick: "" },
+            Relative { forms: "en un día", pick: "" },
+            Relative { forms: "hace %d días", pick: "" },
+            Relative { forms: "en %d días", pick: "" },
+            Relative { forms: "hace un mes", pick: "" },
+            Relative { forms: "en un mes", pick: "" },
+            Relative { forms: "hace %d meses", pick: "" },
+            Relative { forms: "en %d meses", pick: "" },
+            Relative { forms: "hace un año", pick: "" },
+            Relative { forms: "en un año", pick: "" },
+            Relative { forms: "hace %d años", pick: "" },
+            Relative { forms: "en %d años", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "fi"
+        months: ["tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu", "syyskuu", "lokakuu", "marraskuu", "joulukuu"]
+        months_after_day: ["tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu", "syyskuu", "lokakuu", "marraskuu", "joulukuu"]
+        months_short: ["tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras", "joulu"]
+        months_short_after_day: ["tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras", "joulu"]
+        month_rule: .Never
+        weekdays: ["sunnuntai", "maanantai", "tiistai", "keskiviikko", "torstai", "perjantai", "lauantai"]
+        weekdays_short: ["su", "ma", "ti", "ke", "to", "pe", "la"]
+        weekdays_min: ["su", "ma", "ti", "ke", "to", "pe", "la"]
+        week_start: 1
+        formats: ["HH.mm", "HH.mm.ss", "DD.MM.YYYY", "D. MMMM[ta] YYYY", "D. MMMM[ta] YYYY, [klo] HH.mm", "dddd, D. MMMM[ta] YYYY, [klo] HH.mm", "D.M.YYYY", "D. MMM YYYY", "D. MMM YYYY, [klo] HH.mm", "ddd, D. MMM YYYY, [klo] HH.mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "muutama sekunti sitten", pick: "" },
+            Relative { forms: "muutaman sekunnin päästä", pick: "" },
+            Relative { forms: "minuutti sitten", pick: "" },
+            Relative { forms: "minuutin päästä", pick: "" },
+            Relative { forms: "yksi minuuttia sitten|kaksi minuuttia sitten|kolme minuuttia sitten|neljä minuuttia sitten|viisi minuuttia sitten|kuusi minuuttia sitten|seitsemän minuuttia sitten|kahdeksan minuuttia sitten|yhdeksän minuuttia sitten|%d minuuttia sitten", pick: "001234567899999999999999999999999999999999999" },
+            Relative { forms: "yhden minuutin päästä|kahden minuutin päästä|kolmen minuutin päästä|neljän minuutin päästä|viiden minuutin päästä|kuuden minuutin päästä|seitsemän minuutin päästä|kahdeksan minuutin päästä|yhdeksän minuutin päästä|%d minuutin päästä", pick: "001234567899999999999999999999999999999999999" },
+            Relative { forms: "tunti sitten", pick: "" },
+            Relative { forms: "tunnin päästä", pick: "" },
+            Relative { forms: "yksi tuntia sitten|kaksi tuntia sitten|kolme tuntia sitten|neljä tuntia sitten|viisi tuntia sitten|kuusi tuntia sitten|seitsemän tuntia sitten|kahdeksan tuntia sitten|yhdeksän tuntia sitten|%d tuntia sitten", pick: "0012345678999999999999" },
+            Relative { forms: "yhden tunnin päästä|kahden tunnin päästä|kolmen tunnin päästä|neljän tunnin päästä|viiden tunnin päästä|kuuden tunnin päästä|seitsemän tunnin päästä|kahdeksan tunnin päästä|yhdeksän tunnin päästä|%d tunnin päästä", pick: "0012345678999999999999" },
+            Relative { forms: "päivä sitten", pick: "" },
+            Relative { forms: "päivän päästä", pick: "" },
+            Relative { forms: "yksi päivää sitten|kaksi päivää sitten|kolme päivää sitten|neljä päivää sitten|viisi päivää sitten|kuusi päivää sitten|seitsemän päivää sitten|kahdeksan päivää sitten|yhdeksän päivää sitten|%d päivää sitten", pick: "00123456789999999999999999" },
+            Relative { forms: "yhden päivän päästä|kahden päivän päästä|kolmen päivän päästä|neljän päivän päästä|viiden päivän päästä|kuuden päivän päästä|seitsemän päivän päästä|kahdeksan päivän päästä|yhdeksän päivän päästä|%d päivän päästä", pick: "00123456789999999999999999" },
+            Relative { forms: "kuukausi sitten", pick: "" },
+            Relative { forms: "kuukauden päästä", pick: "" },
+            Relative { forms: "yksi kuukautta sitten|kaksi kuukautta sitten|kolme kuukautta sitten|neljä kuukautta sitten|viisi kuukautta sitten|kuusi kuukautta sitten|seitsemän kuukautta sitten|kahdeksan kuukautta sitten|yhdeksän kuukautta sitten|%d kuukautta sitten", pick: "00123456789" },
+            Relative { forms: "yhden kuukauden päästä|kahden kuukauden päästä|kolmen kuukauden päästä|neljän kuukauden päästä|viiden kuukauden päästä|kuuden kuukauden päästä|seitsemän kuukauden päästä|kahdeksan kuukauden päästä|yhdeksän kuukauden päästä|%d kuukauden päästä", pick: "00123456789" },
+            Relative { forms: "vuosi sitten", pick: "" },
+            Relative { forms: "vuoden päästä", pick: "" },
+            Relative { forms: "yksi vuotta sitten|kaksi vuotta sitten|kolme vuotta sitten|neljä vuotta sitten|viisi vuotta sitten|kuusi vuotta sitten|seitsemän vuotta sitten|kahdeksan vuotta sitten|yhdeksän vuotta sitten|%d vuotta sitten", pick: "00123456789999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" },
+            Relative { forms: "yhden vuoden päästä|kahden vuoden päästä|kolmen vuoden päästä|neljän vuoden päästä|viiden vuoden päästä|kuuden vuoden päästä|seitsemän vuoden päästä|kahdeksan vuoden päästä|yhdeksän vuoden päästä|%d vuoden päästä", pick: "00123456789999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" },
+        ]
+    },
+    DateWords {
+        name: "fr"
+        months: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+        months_after_day: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+        months_short: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+        months_short_after_day: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+        month_rule: .Never
+        weekdays: ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]
+        weekdays_short: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."]
+        weekdays_min: ["di", "lu", "ma", "me", "je", "ve", "sa"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD/MM/YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd D MMMM YYYY HH:mm", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "il y a quelques secondes", pick: "" },
+            Relative { forms: "dans quelques secondes", pick: "" },
+            Relative { forms: "il y a une minute", pick: "" },
+            Relative { forms: "dans une minute", pick: "" },
+            Relative { forms: "il y a %d minutes", pick: "" },
+            Relative { forms: "dans %d minutes", pick: "" },
+            Relative { forms: "il y a une heure", pick: "" },
+            Relative { forms: "dans une heure", pick: "" },
+            Relative { forms: "il y a %d heures", pick: "" },
+            Relative { forms: "dans %d heures", pick: "" },
+            Relative { forms: "il y a un jour", pick: "" },
+            Relative { forms: "dans un jour", pick: "" },
+            Relative { forms: "il y a %d jours", pick: "" },
+            Relative { forms: "dans %d jours", pick: "" },
+            Relative { forms: "il y a un mois", pick: "" },
+            Relative { forms: "dans un mois", pick: "" },
+            Relative { forms: "il y a %d mois", pick: "" },
+            Relative { forms: "dans %d mois", pick: "" },
+            Relative { forms: "il y a un an", pick: "" },
+            Relative { forms: "dans un an", pick: "" },
+            Relative { forms: "il y a %d ans", pick: "" },
+            Relative { forms: "dans %d ans", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "he"
+        months: ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"]
+        months_after_day: ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"]
+        months_short: ["ינו", "פבר", "מרץ", "אפר", "מאי", "יונ", "יול", "אוג", "ספט", "אוק", "נוב", "דצמ"]
+        months_short_after_day: ["ינו", "פבר", "מרץ", "אפר", "מאי", "יונ", "יול", "אוג", "ספט", "אוק", "נוב", "דצמ"]
+        month_rule: .Never
+        weekdays: ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
+        weekdays_short: ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"]
+        weekdays_min: ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו", "ש׳"]
+        week_start: 0
+        formats: ["HH:mm", "HH:mm:ss", "DD/MM/YYYY", "D [ב]MMMM YYYY", "D [ב]MMMM YYYY HH:mm", "dddd, D [ב]MMMM YYYY HH:mm", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd, D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "לפני מספר שניות", pick: "" },
+            Relative { forms: "בעוד מספר שניות", pick: "" },
+            Relative { forms: "לפני דקה", pick: "" },
+            Relative { forms: "בעוד דקה", pick: "" },
+            Relative { forms: "לפני %d דקות", pick: "" },
+            Relative { forms: "בעוד %d דקות", pick: "" },
+            Relative { forms: "לפני שעה", pick: "" },
+            Relative { forms: "בעוד שעה", pick: "" },
+            Relative { forms: "לפני %d שעות|לפני שעתיים", pick: "0010000000000000000000" },
+            Relative { forms: "בעוד %d שעות|בעוד שעתיים", pick: "0010000000000000000000" },
+            Relative { forms: "לפני יום", pick: "" },
+            Relative { forms: "בעוד יום", pick: "" },
+            Relative { forms: "לפני %d ימים|לפני יומיים", pick: "00100000000000000000000000" },
+            Relative { forms: "בעוד %d ימים|בעוד יומיים", pick: "00100000000000000000000000" },
+            Relative { forms: "לפני חודש", pick: "" },
+            Relative { forms: "בעוד חודש", pick: "" },
+            Relative { forms: "לפני %d חודשים|לפני חודשיים", pick: "00100000000" },
+            Relative { forms: "בעוד %d חודשים|בעוד חודשיים", pick: "00100000000" },
+            Relative { forms: "לפני שנה", pick: "" },
+            Relative { forms: "בעוד שנה", pick: "" },
+            Relative { forms: "לפני %d שנים|לפני שנתיים", pick: "00100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+            Relative { forms: "בעוד %d שנים|בעוד שנתיים", pick: "00100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+        ]
+    },
+    DateWords {
+        name: "hi"
+        months: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"]
+        months_after_day: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"]
+        months_short: ["जन.", "फ़र.", "मार्च", "अप्रै.", "मई", "जून", "जुल.", "अग.", "सित.", "अक्टू.", "नव.", "दिस."]
+        months_short_after_day: ["जन.", "फ़र.", "मार्च", "अप्रै.", "मई", "जून", "जुल.", "अग.", "सित.", "अक्टू.", "नव.", "दिस."]
+        month_rule: .Never
+        weekdays: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरूवार", "शुक्रवार", "शनिवार"]
+        weekdays_short: ["रवि", "सोम", "मंगल", "बुध", "गुरू", "शुक्र", "शनि"]
+        weekdays_min: ["र", "सो", "मं", "बु", "गु", "शु", "श"]
+        week_start: 0
+        formats: ["A h:mm बजे", "A h:mm:ss बजे", "DD/MM/YYYY", "D MMMM YYYY", "D MMMM YYYY, A h:mm बजे", "dddd, D MMMM YYYY, A h:mm बजे", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY, A h:mm बजे", "ddd, D MMM YYYY, A h:mm बजे"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "कुछ ही क्षण पहले", pick: "" },
+            Relative { forms: "कुछ ही क्षण में", pick: "" },
+            Relative { forms: "एक मिनट पहले", pick: "" },
+            Relative { forms: "एक मिनट में", pick: "" },
+            Relative { forms: "%d मिनट पहले", pick: "" },
+            Relative { forms: "%d मिनट में", pick: "" },
+            Relative { forms: "एक घंटा पहले", pick: "" },
+            Relative { forms: "एक घंटा में", pick: "" },
+            Relative { forms: "%d घंटे पहले", pick: "" },
+            Relative { forms: "%d घंटे में", pick: "" },
+            Relative { forms: "एक दिन पहले", pick: "" },
+            Relative { forms: "एक दिन में", pick: "" },
+            Relative { forms: "%d दिन पहले", pick: "" },
+            Relative { forms: "%d दिन में", pick: "" },
+            Relative { forms: "एक महीने पहले", pick: "" },
+            Relative { forms: "एक महीने में", pick: "" },
+            Relative { forms: "%d महीने पहले", pick: "" },
+            Relative { forms: "%d महीने में", pick: "" },
+            Relative { forms: "एक वर्ष पहले", pick: "" },
+            Relative { forms: "एक वर्ष में", pick: "" },
+            Relative { forms: "%d वर्ष पहले", pick: "" },
+            Relative { forms: "%d वर्ष में", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "hu"
+        months: ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"]
+        months_after_day: ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"]
+        months_short: ["jan", "feb", "márc", "ápr", "máj", "jún", "júl", "aug", "szept", "okt", "nov", "dec"]
+        months_short_after_day: ["jan", "feb", "márc", "ápr", "máj", "jún", "júl", "aug", "szept", "okt", "nov", "dec"]
+        month_rule: .Never
+        weekdays: ["vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat"]
+        weekdays_short: ["vas", "hét", "kedd", "sze", "csüt", "pén", "szo"]
+        weekdays_min: ["v", "h", "k", "sze", "cs", "p", "szo"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "YYYY.MM.DD.", "YYYY. MMMM D.", "YYYY. MMMM D. H:mm", "YYYY. MMMM D., dddd H:mm", "YYYY.M.D.", "YYYY. MMM D.", "YYYY. MMM D. H:mm", "YYYY. MMM D., ddd H:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "néhány másodperce", pick: "" },
+            Relative { forms: "néhány másodperc múlva", pick: "" },
+            Relative { forms: "egy perce", pick: "" },
+            Relative { forms: "egy perc múlva", pick: "" },
+            Relative { forms: "%d perce", pick: "" },
+            Relative { forms: "%d perc múlva", pick: "" },
+            Relative { forms: "egy órája", pick: "" },
+            Relative { forms: "egy óra múlva", pick: "" },
+            Relative { forms: "%d órája", pick: "" },
+            Relative { forms: "%d óra múlva", pick: "" },
+            Relative { forms: "egy napja", pick: "" },
+            Relative { forms: "egy nap múlva", pick: "" },
+            Relative { forms: "%d napja", pick: "" },
+            Relative { forms: "%d nap múlva", pick: "" },
+            Relative { forms: "egy hónapja", pick: "" },
+            Relative { forms: "egy hónap múlva", pick: "" },
+            Relative { forms: "%d hónapja", pick: "" },
+            Relative { forms: "%d hónap múlva", pick: "" },
+            Relative { forms: "egy éve", pick: "" },
+            Relative { forms: "egy év múlva", pick: "" },
+            Relative { forms: "%d éve", pick: "" },
+            Relative { forms: "%d év múlva", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "id"
+        months: ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+        months_after_day: ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+        months_short: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"]
+        months_short_after_day: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"]
+        month_rule: .Never
+        weekdays: ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"]
+        weekdays_short: ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
+        weekdays_min: ["Mg", "Sn", "Sl", "Rb", "Km", "Jm", "Sb"]
+        week_start: 1
+        formats: ["HH.mm", "HH.mm.ss", "DD/MM/YYYY", "D MMMM YYYY", "D MMMM YYYY [pukul] HH.mm", "dddd, D MMMM YYYY [pukul] HH.mm", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY [pukul] HH.mm", "ddd, D MMM YYYY [pukul] HH.mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "beberapa detik yang lalu", pick: "" },
+            Relative { forms: "dalam beberapa detik", pick: "" },
+            Relative { forms: "semenit yang lalu", pick: "" },
+            Relative { forms: "dalam semenit", pick: "" },
+            Relative { forms: "%d menit yang lalu", pick: "" },
+            Relative { forms: "dalam %d menit", pick: "" },
+            Relative { forms: "sejam yang lalu", pick: "" },
+            Relative { forms: "dalam sejam", pick: "" },
+            Relative { forms: "%d jam yang lalu", pick: "" },
+            Relative { forms: "dalam %d jam", pick: "" },
+            Relative { forms: "sehari yang lalu", pick: "" },
+            Relative { forms: "dalam sehari", pick: "" },
+            Relative { forms: "%d hari yang lalu", pick: "" },
+            Relative { forms: "dalam %d hari", pick: "" },
+            Relative { forms: "sebulan yang lalu", pick: "" },
+            Relative { forms: "dalam sebulan", pick: "" },
+            Relative { forms: "%d bulan yang lalu", pick: "" },
+            Relative { forms: "dalam %d bulan", pick: "" },
+            Relative { forms: "setahun yang lalu", pick: "" },
+            Relative { forms: "dalam setahun", pick: "" },
+            Relative { forms: "%d tahun yang lalu", pick: "" },
+            Relative { forms: "dalam %d tahun", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "it"
+        months: ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+        months_after_day: ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+        months_short: ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+        months_short_after_day: ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+        month_rule: .Never
+        weekdays: ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"]
+        weekdays_short: ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
+        weekdays_min: ["do", "lu", "ma", "me", "gi", "ve", "sa"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD/MM/YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd D MMMM YYYY HH:mm", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "qualche secondo fa", pick: "" },
+            Relative { forms: "tra qualche secondo", pick: "" },
+            Relative { forms: "un minuto fa", pick: "" },
+            Relative { forms: "tra un minuto", pick: "" },
+            Relative { forms: "%d minuti fa", pick: "" },
+            Relative { forms: "tra %d minuti", pick: "" },
+            Relative { forms: "un'ora fa", pick: "" },
+            Relative { forms: "tra un'ora", pick: "" },
+            Relative { forms: "%d ore fa", pick: "" },
+            Relative { forms: "tra %d ore", pick: "" },
+            Relative { forms: "un giorno fa", pick: "" },
+            Relative { forms: "tra un giorno", pick: "" },
+            Relative { forms: "%d giorni fa", pick: "" },
+            Relative { forms: "tra %d giorni", pick: "" },
+            Relative { forms: "un mese fa", pick: "" },
+            Relative { forms: "tra un mese", pick: "" },
+            Relative { forms: "%d mesi fa", pick: "" },
+            Relative { forms: "tra %d mesi", pick: "" },
+            Relative { forms: "un anno fa", pick: "" },
+            Relative { forms: "tra un anno", pick: "" },
+            Relative { forms: "%d anni fa", pick: "" },
+            Relative { forms: "tra %d anni", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "ja"
+        months: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        months_after_day: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        months_short: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        months_short_after_day: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        month_rule: .Never
+        weekdays: ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"]
+        weekdays_short: ["日", "月", "火", "水", "木", "金", "土"]
+        weekdays_min: ["日", "月", "火", "水", "木", "金", "土"]
+        week_start: 0
+        formats: ["HH:mm", "HH:mm:ss", "YYYY/MM/DD", "YYYY年M月D日", "YYYY年M月D日 HH:mm", "YYYY年M月D日 dddd HH:mm", "YYYY/MM/DD", "YYYY年M月D日", "YYYY年M月D日 HH:mm", "YYYY年M月D日(ddd) HH:mm"]
+        meridiems: [(0, "午前"), (720, "午後"), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "数秒前", pick: "" },
+            Relative { forms: "数秒後", pick: "" },
+            Relative { forms: "1分前", pick: "" },
+            Relative { forms: "1分後", pick: "" },
+            Relative { forms: "%d分前", pick: "" },
+            Relative { forms: "%d分後", pick: "" },
+            Relative { forms: "1時間前", pick: "" },
+            Relative { forms: "1時間後", pick: "" },
+            Relative { forms: "%d時間前", pick: "" },
+            Relative { forms: "%d時間後", pick: "" },
+            Relative { forms: "1日前", pick: "" },
+            Relative { forms: "1日後", pick: "" },
+            Relative { forms: "%d日前", pick: "" },
+            Relative { forms: "%d日後", pick: "" },
+            Relative { forms: "1ヶ月前", pick: "" },
+            Relative { forms: "1ヶ月後", pick: "" },
+            Relative { forms: "%dヶ月前", pick: "" },
+            Relative { forms: "%dヶ月後", pick: "" },
+            Relative { forms: "1年前", pick: "" },
+            Relative { forms: "1年後", pick: "" },
+            Relative { forms: "%d年前", pick: "" },
+            Relative { forms: "%d年後", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "ko"
+        months: ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"]
+        months_after_day: ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"]
+        months_short: ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"]
+        months_short_after_day: ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"]
+        month_rule: .Never
+        weekdays: ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"]
+        weekdays_short: ["일", "월", "화", "수", "목", "금", "토"]
+        weekdays_min: ["일", "월", "화", "수", "목", "금", "토"]
+        week_start: 0
+        formats: ["A h:mm", "A h:mm:ss", "YYYY.MM.DD.", "YYYY년 MMMM D일", "YYYY년 MMMM D일 A h:mm", "YYYY년 MMMM D일 dddd A h:mm", "YYYY.MM.DD.", "YYYY년 MMMM D일", "YYYY년 MMMM D일 A h:mm", "YYYY년 MMMM D일 dddd A h:mm"]
+        meridiems: [(0, "오전"), (720, "오후"), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "몇 초 전", pick: "" },
+            Relative { forms: "몇 초 후", pick: "" },
+            Relative { forms: "1분 전", pick: "" },
+            Relative { forms: "1분 후", pick: "" },
+            Relative { forms: "%d분 전", pick: "" },
+            Relative { forms: "%d분 후", pick: "" },
+            Relative { forms: "한 시간 전", pick: "" },
+            Relative { forms: "한 시간 후", pick: "" },
+            Relative { forms: "%d시간 전", pick: "" },
+            Relative { forms: "%d시간 후", pick: "" },
+            Relative { forms: "하루 전", pick: "" },
+            Relative { forms: "하루 후", pick: "" },
+            Relative { forms: "%d일 전", pick: "" },
+            Relative { forms: "%d일 후", pick: "" },
+            Relative { forms: "한 달 전", pick: "" },
+            Relative { forms: "한 달 후", pick: "" },
+            Relative { forms: "%d달 전", pick: "" },
+            Relative { forms: "%d달 후", pick: "" },
+            Relative { forms: "일 년 전", pick: "" },
+            Relative { forms: "일 년 후", pick: "" },
+            Relative { forms: "%d년 전", pick: "" },
+            Relative { forms: "%d년 후", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "nb"
+        months: ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
+        months_after_day: ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"]
+        months_short: ["jan.", "feb.", "mars", "april", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des."]
+        months_short_after_day: ["jan.", "feb.", "mars", "april", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des."]
+        month_rule: .Never
+        weekdays: ["søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"]
+        weekdays_short: ["sø.", "ma.", "ti.", "on.", "to.", "fr.", "lø."]
+        weekdays_min: ["sø", "ma", "ti", "on", "to", "fr", "lø"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD.MM.YYYY", "D. MMMM YYYY", "D. MMMM YYYY [kl.] HH:mm", "dddd D. MMMM YYYY [kl.] HH:mm", "D.M.YYYY", "D. MMM YYYY", "D. MMM YYYY [kl.] HH:mm", "ddd D. MMM YYYY [kl.] HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "noen sekunder siden", pick: "" },
+            Relative { forms: "om noen sekunder", pick: "" },
+            Relative { forms: "ett minutt siden", pick: "" },
+            Relative { forms: "om ett minutt", pick: "" },
+            Relative { forms: "%d minutter siden", pick: "" },
+            Relative { forms: "om %d minutter", pick: "" },
+            Relative { forms: "en time siden", pick: "" },
+            Relative { forms: "om en time", pick: "" },
+            Relative { forms: "%d timer siden", pick: "" },
+            Relative { forms: "om %d timer", pick: "" },
+            Relative { forms: "en dag siden", pick: "" },
+            Relative { forms: "om en dag", pick: "" },
+            Relative { forms: "%d dager siden", pick: "" },
+            Relative { forms: "om %d dager", pick: "" },
+            Relative { forms: "en måned siden", pick: "" },
+            Relative { forms: "om en måned", pick: "" },
+            Relative { forms: "%d måneder siden", pick: "" },
+            Relative { forms: "om %d måneder", pick: "" },
+            Relative { forms: "ett år siden", pick: "" },
+            Relative { forms: "om ett år", pick: "" },
+            Relative { forms: "%d år siden", pick: "" },
+            Relative { forms: "om %d år", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "nl"
+        months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+        months_after_day: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"]
+        months_short: ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+        months_short_after_day: ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+        month_rule: .Never
+        weekdays: ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"]
+        weekdays_short: ["zo.", "ma.", "di.", "wo.", "do.", "vr.", "za."]
+        weekdays_min: ["zo", "ma", "di", "wo", "do", "vr", "za"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD-MM-YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd D MMMM YYYY HH:mm", "D-M-YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "een paar seconden geleden", pick: "" },
+            Relative { forms: "over een paar seconden", pick: "" },
+            Relative { forms: "een minuut geleden", pick: "" },
+            Relative { forms: "over een minuut", pick: "" },
+            Relative { forms: "%d minuten geleden", pick: "" },
+            Relative { forms: "over %d minuten", pick: "" },
+            Relative { forms: "een uur geleden", pick: "" },
+            Relative { forms: "over een uur", pick: "" },
+            Relative { forms: "%d uur geleden", pick: "" },
+            Relative { forms: "over %d uur", pick: "" },
+            Relative { forms: "een dag geleden", pick: "" },
+            Relative { forms: "over een dag", pick: "" },
+            Relative { forms: "%d dagen geleden", pick: "" },
+            Relative { forms: "over %d dagen", pick: "" },
+            Relative { forms: "een maand geleden", pick: "" },
+            Relative { forms: "over een maand", pick: "" },
+            Relative { forms: "%d maanden geleden", pick: "" },
+            Relative { forms: "over %d maanden", pick: "" },
+            Relative { forms: "een jaar geleden", pick: "" },
+            Relative { forms: "over een jaar", pick: "" },
+            Relative { forms: "%d jaar geleden", pick: "" },
+            Relative { forms: "over %d jaar", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "pl"
+        months: ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
+        months_after_day: ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]
+        months_short: ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"]
+        months_short_after_day: ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"]
+        month_rule: .DaySpace
+        weekdays: ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"]
+        weekdays_short: ["ndz", "pon", "wt", "śr", "czw", "pt", "sob"]
+        weekdays_min: ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "So"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD.MM.YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd, D MMMM YYYY HH:mm", "D.M.YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd, D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "kilka sekund temu", pick: "" },
+            Relative { forms: "za kilka sekund", pick: "" },
+            Relative { forms: "minutę temu", pick: "" },
+            Relative { forms: "za minutę", pick: "" },
+            Relative { forms: "%d minut temu|%d minuty temu", pick: "001110000000000000000011100000001110000000111" },
+            Relative { forms: "za %d minut|za %d minuty", pick: "001110000000000000000011100000001110000000111" },
+            Relative { forms: "godzinę temu", pick: "" },
+            Relative { forms: "za godzinę", pick: "" },
+            Relative { forms: "%d godzin temu|%d godziny temu", pick: "0011100000000000000000" },
+            Relative { forms: "za %d godzin|za %d godziny", pick: "0011100000000000000000" },
+            Relative { forms: "1 dzień temu", pick: "" },
+            Relative { forms: "za 1 dzień", pick: "" },
+            Relative { forms: "%d dni temu", pick: "" },
+            Relative { forms: "za %d dni", pick: "" },
+            Relative { forms: "miesiąc temu", pick: "" },
+            Relative { forms: "za miesiąc", pick: "" },
+            Relative { forms: "%d miesięcy temu|%d miesiące temu", pick: "00111000000" },
+            Relative { forms: "za %d miesięcy|za %d miesiące", pick: "00111000000" },
+            Relative { forms: "rok temu", pick: "" },
+            Relative { forms: "za rok", pick: "" },
+            Relative { forms: "%d lat temu|%d lata temu", pick: "00111000000000000000001110000000111000000011100000001110000000111000000011100000001110000000111000000011100000000000000000111000000011100000001110000000111000000011100000001110000000111000000011100000" },
+            Relative { forms: "za %d lat|za %d lata", pick: "00111000000000000000001110000000111000000011100000001110000000111000000011100000001110000000111000000011100000000000000000111000000011100000001110000000111000000011100000001110000000111000000011100000" },
+        ]
+    },
+    DateWords {
+        name: "pt"
+        months: ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+        months_after_day: ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+        months_short: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+        months_short_after_day: ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+        month_rule: .Never
+        weekdays: ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"]
+        weekdays_short: ["dom", "seg", "ter", "qua", "qui", "sex", "sab"]
+        weekdays_min: ["Do", "2ª", "3ª", "4ª", "5ª", "6ª", "Sa"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD/MM/YYYY", "D [de] MMMM [de] YYYY", "D [de] MMMM [de] YYYY [às] HH:mm", "dddd, D [de] MMMM [de] YYYY [às] HH:mm", "D/M/YYYY", "D [de] MMM [de] YYYY", "D [de] MMM [de] YYYY [às] HH:mm", "ddd, D [de] MMM [de] YYYY [às] HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "há alguns segundos", pick: "" },
+            Relative { forms: "em alguns segundos", pick: "" },
+            Relative { forms: "há um minuto", pick: "" },
+            Relative { forms: "em um minuto", pick: "" },
+            Relative { forms: "há %d minutos", pick: "" },
+            Relative { forms: "em %d minutos", pick: "" },
+            Relative { forms: "há uma hora", pick: "" },
+            Relative { forms: "em uma hora", pick: "" },
+            Relative { forms: "há %d horas", pick: "" },
+            Relative { forms: "em %d horas", pick: "" },
+            Relative { forms: "há um dia", pick: "" },
+            Relative { forms: "em um dia", pick: "" },
+            Relative { forms: "há %d dias", pick: "" },
+            Relative { forms: "em %d dias", pick: "" },
+            Relative { forms: "há um mês", pick: "" },
+            Relative { forms: "em um mês", pick: "" },
+            Relative { forms: "há %d meses", pick: "" },
+            Relative { forms: "em %d meses", pick: "" },
+            Relative { forms: "há um ano", pick: "" },
+            Relative { forms: "em um ano", pick: "" },
+            Relative { forms: "há %d anos", pick: "" },
+            Relative { forms: "em %d anos", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "ro"
+        months: ["Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie", "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie"]
+        months_after_day: ["Ianuarie", "Februarie", "Martie", "Aprilie", "Mai", "Iunie", "Iulie", "August", "Septembrie", "Octombrie", "Noiembrie", "Decembrie"]
+        months_short: ["Ian.", "Febr.", "Mart.", "Apr.", "Mai", "Iun.", "Iul.", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."]
+        months_short_after_day: ["Ian.", "Febr.", "Mart.", "Apr.", "Mai", "Iun.", "Iul.", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."]
+        month_rule: .Never
+        weekdays: ["Duminică", "Luni", "Marți", "Miercuri", "Joi", "Vineri", "Sâmbătă"]
+        weekdays_short: ["Dum", "Lun", "Mar", "Mie", "Joi", "Vin", "Sâm"]
+        weekdays_min: ["Du", "Lu", "Ma", "Mi", "Jo", "Vi", "Sâ"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "DD.MM.YYYY", "D MMMM YYYY", "D MMMM YYYY H:mm", "dddd, D MMMM YYYY H:mm", "D.M.YYYY", "D MMM YYYY", "D MMM YYYY H:mm", "ddd, D MMM YYYY H:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "acum câteva secunde", pick: "" },
+            Relative { forms: "peste câteva secunde", pick: "" },
+            Relative { forms: "acum un minut", pick: "" },
+            Relative { forms: "peste un minut", pick: "" },
+            Relative { forms: "acum %d minute", pick: "" },
+            Relative { forms: "peste %d minute", pick: "" },
+            Relative { forms: "acum o oră", pick: "" },
+            Relative { forms: "peste o oră", pick: "" },
+            Relative { forms: "acum %d ore", pick: "" },
+            Relative { forms: "peste %d ore", pick: "" },
+            Relative { forms: "acum o zi", pick: "" },
+            Relative { forms: "peste o zi", pick: "" },
+            Relative { forms: "acum %d zile", pick: "" },
+            Relative { forms: "peste %d zile", pick: "" },
+            Relative { forms: "acum o lună", pick: "" },
+            Relative { forms: "peste o lună", pick: "" },
+            Relative { forms: "acum %d luni", pick: "" },
+            Relative { forms: "peste %d luni", pick: "" },
+            Relative { forms: "acum un an", pick: "" },
+            Relative { forms: "peste un an", pick: "" },
+            Relative { forms: "acum %d ani", pick: "" },
+            Relative { forms: "peste %d ani", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "ru"
+        months: ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+        months_after_day: ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+        months_short: ["янв.", "февр.", "март", "апр.", "май", "июнь", "июль", "авг.", "сент.", "окт.", "нояб.", "дек."]
+        months_short_after_day: ["янв.", "февр.", "мар.", "апр.", "мая", "июня", "июля", "авг.", "сент.", "окт.", "нояб.", "дек."]
+        month_rule: .DayThenAny
+        weekdays: ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"]
+        weekdays_short: ["вск", "пнд", "втр", "срд", "чтв", "птн", "сбт"]
+        weekdays_min: ["вс", "пн", "вт", "ср", "чт", "пт", "сб"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "DD.MM.YYYY", "D MMMM YYYY г.", "D MMMM YYYY г., H:mm", "dddd, D MMMM YYYY г., H:mm", "D.M.YYYY", "D MMM YYYY г.", "D MMM YYYY г., H:mm", "ddd, D MMM YYYY г., H:mm"]
+        meridiems: [(0, "ночи"), (240, "утра"), (720, "дня"), (1020, "вечера"), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "несколько секунд назад", pick: "" },
+            Relative { forms: "через несколько секунд", pick: "" },
+            Relative { forms: "минуту назад", pick: "" },
+            Relative { forms: "через минуту", pick: "" },
+            Relative { forms: "%d минуту назад|%d минуты назад|%d минут назад", pick: "001112222222222222222011122222201112222220111" },
+            Relative { forms: "через %d минуту|через %d минуты|через %d минут", pick: "001112222222222222222011122222201112222220111" },
+            Relative { forms: "час назад", pick: "" },
+            Relative { forms: "через час", pick: "" },
+            Relative { forms: "%d час назад|%d часа назад|%d часов назад", pick: "0011122222222222222220" },
+            Relative { forms: "через %d час|через %d часа|через %d часов", pick: "0011122222222222222220" },
+            Relative { forms: "день назад", pick: "" },
+            Relative { forms: "через день", pick: "" },
+            Relative { forms: "%d день назад|%d дня назад|%d дней назад", pick: "00111222222222222222201112" },
+            Relative { forms: "через %d день|через %d дня|через %d дней", pick: "00111222222222222222201112" },
+            Relative { forms: "месяц назад", pick: "" },
+            Relative { forms: "через месяц", pick: "" },
+            Relative { forms: "%d месяц назад|%d месяца назад|%d месяцев назад", pick: "00111222222" },
+            Relative { forms: "через %d месяц|через %d месяца|через %d месяцев", pick: "00111222222" },
+            Relative { forms: "год назад", pick: "" },
+            Relative { forms: "через год", pick: "" },
+            Relative { forms: "%d год назад|%d года назад|%d лет назад", pick: "00111222222222222222201112222220111222222011122222201112222220111222222011122222201112222220111222222011122222222222222220111222222011122222201112222220111222222011122222201112222220111222222011122222" },
+            Relative { forms: "через %d год|через %d года|через %d лет", pick: "00111222222222222222201112222220111222222011122222201112222220111222222011122222201112222220111222222011122222222222222220111222222011122222201112222220111222222011122222201112222220111222222011122222" },
+        ]
+    },
+    DateWords {
+        name: "sq"
+        months: ["Janar", "Shkurt", "Mars", "Prill", "Maj", "Qershor", "Korrik", "Gusht", "Shtator", "Tetor", "Nëntor", "Dhjetor"]
+        months_after_day: ["Janar", "Shkurt", "Mars", "Prill", "Maj", "Qershor", "Korrik", "Gusht", "Shtator", "Tetor", "Nëntor", "Dhjetor"]
+        months_short: ["Jan", "Shk", "Mar", "Pri", "Maj", "Qer", "Kor", "Gus", "Sht", "Tet", "Nën", "Dhj"]
+        months_short_after_day: ["Jan", "Shk", "Mar", "Pri", "Maj", "Qer", "Kor", "Gus", "Sht", "Tet", "Nën", "Dhj"]
+        month_rule: .Never
+        weekdays: ["E Diel", "E Hënë", "E Martë", "E Mërkurë", "E Enjte", "E Premte", "E Shtunë"]
+        weekdays_short: ["Die", "Hën", "Mar", "Mër", "Enj", "Pre", "Sht"]
+        weekdays_min: ["D", "H", "Ma", "Më", "E", "P", "Sh"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD/MM/YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd, D MMMM YYYY HH:mm", "D/M/YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd, D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "disa sekonda më parë", pick: "" },
+            Relative { forms: "në disa sekonda", pick: "" },
+            Relative { forms: "një minutë më parë", pick: "" },
+            Relative { forms: "në një minutë", pick: "" },
+            Relative { forms: "%d minuta më parë", pick: "" },
+            Relative { forms: "në %d minuta", pick: "" },
+            Relative { forms: "një orë më parë", pick: "" },
+            Relative { forms: "në një orë", pick: "" },
+            Relative { forms: "%d orë më parë", pick: "" },
+            Relative { forms: "në %d orë", pick: "" },
+            Relative { forms: "një ditë më parë", pick: "" },
+            Relative { forms: "në një ditë", pick: "" },
+            Relative { forms: "%d ditë më parë", pick: "" },
+            Relative { forms: "në %d ditë", pick: "" },
+            Relative { forms: "një muaj më parë", pick: "" },
+            Relative { forms: "në një muaj", pick: "" },
+            Relative { forms: "%d muaj më parë", pick: "" },
+            Relative { forms: "në %d muaj", pick: "" },
+            Relative { forms: "një vit më parë", pick: "" },
+            Relative { forms: "në një vit", pick: "" },
+            Relative { forms: "%d vite më parë", pick: "" },
+            Relative { forms: "në %d vite", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "sr"
+        months: ["Januar", "Februar", "Mart", "April", "Maj", "Jun", "Jul", "Avgust", "Septembar", "Oktobar", "Novembar", "Decembar"]
+        months_after_day: ["Januar", "Februar", "Mart", "April", "Maj", "Jun", "Jul", "Avgust", "Septembar", "Oktobar", "Novembar", "Decembar"]
+        months_short: ["Jan.", "Feb.", "Mar.", "Apr.", "Maj", "Jun", "Jul", "Avg.", "Sep.", "Okt.", "Nov.", "Dec."]
+        months_short_after_day: ["Jan.", "Feb.", "Mar.", "Apr.", "Maj", "Jun", "Jul", "Avg.", "Sep.", "Okt.", "Nov.", "Dec."]
+        month_rule: .Never
+        weekdays: ["Nedelja", "Ponedeljak", "Utorak", "Sreda", "Četvrtak", "Petak", "Subota"]
+        weekdays_short: ["Ned.", "Pon.", "Uto.", "Sre.", "Čet.", "Pet.", "Sub."]
+        weekdays_min: ["ne", "po", "ut", "sr", "če", "pe", "su"]
+        week_start: 1
+        formats: ["H:mm", "H:mm:ss", "D. M. YYYY.", "D. MMMM YYYY.", "D. MMMM YYYY. H:mm", "dddd, D. MMMM YYYY. H:mm", "D. M. YYYY.", "D. MMM YYYY.", "D. MMM YYYY. H:mm", "ddd, D. MMM YYYY. H:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "pre nekoliko sekundi", pick: "" },
+            Relative { forms: "za nekoliko sekundi", pick: "" },
+            Relative { forms: "pre jednog minuta", pick: "" },
+            Relative { forms: "za jedan minut", pick: "" },
+            Relative { forms: "pre %d minut|pre %d minuta", pick: "001111111111111111111011111111101111111110111" },
+            Relative { forms: "za %d minut|za %d minuta", pick: "001111111111111111111011111111101111111110111" },
+            Relative { forms: "pre jednog sata", pick: "" },
+            Relative { forms: "za jedan sat", pick: "" },
+            Relative { forms: "pre %d sat|pre %d sata|pre %d sati", pick: "0011122222222222222220" },
+            Relative { forms: "za %d sat|za %d sata|za %d sati", pick: "0011122222222222222220" },
+            Relative { forms: "pre jednog dana", pick: "" },
+            Relative { forms: "za jedan dan", pick: "" },
+            Relative { forms: "pre %d dan|pre %d dana", pick: "00111111111111111111101111" },
+            Relative { forms: "za %d dan|za %d dana", pick: "00111111111111111111101111" },
+            Relative { forms: "pre jednog meseca", pick: "" },
+            Relative { forms: "za jedan mesec", pick: "" },
+            Relative { forms: "pre %d mesec|pre %d meseca|pre %d meseci", pick: "00111222222" },
+            Relative { forms: "za %d mesec|za %d meseca|za %d meseci", pick: "00111222222" },
+            Relative { forms: "pre jedne godine", pick: "" },
+            Relative { forms: "za jednu godinu", pick: "" },
+            Relative { forms: "pre %d godinu|pre %d godine|pre %d godina", pick: "00111222222222222222201112222220111222222011122222201112222220111222222011122222201112222220111222222011122222222222222220111222222011122222201112222220111222222011122222201112222220111222222011122222" },
+            Relative { forms: "za %d godinu|za %d godine|za %d godina", pick: "00111222222222222222201112222220111222222011122222201112222220111222222011122222201112222220111222222011122222222222222220111222222011122222201112222220111222222011122222201112222220111222222011122222" },
+        ]
+    },
+    DateWords {
+        name: "sv"
+        months: ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"]
+        months_after_day: ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"]
+        months_short: ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+        months_short_after_day: ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+        month_rule: .Never
+        weekdays: ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"]
+        weekdays_short: ["sön", "mån", "tis", "ons", "tor", "fre", "lör"]
+        weekdays_min: ["sö", "må", "ti", "on", "to", "fr", "lö"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "YYYY-MM-DD", "D MMMM YYYY", "D MMMM YYYY [kl.] HH:mm", "dddd D MMMM YYYY [kl.] HH:mm", "YYYY-M-D", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "för några sekunder sedan", pick: "" },
+            Relative { forms: "om några sekunder", pick: "" },
+            Relative { forms: "för en minut sedan", pick: "" },
+            Relative { forms: "om en minut", pick: "" },
+            Relative { forms: "för %d minuter sedan", pick: "" },
+            Relative { forms: "om %d minuter", pick: "" },
+            Relative { forms: "för en timme sedan", pick: "" },
+            Relative { forms: "om en timme", pick: "" },
+            Relative { forms: "för %d timmar sedan", pick: "" },
+            Relative { forms: "om %d timmar", pick: "" },
+            Relative { forms: "för en dag sedan", pick: "" },
+            Relative { forms: "om en dag", pick: "" },
+            Relative { forms: "för %d dagar sedan", pick: "" },
+            Relative { forms: "om %d dagar", pick: "" },
+            Relative { forms: "för en månad sedan", pick: "" },
+            Relative { forms: "om en månad", pick: "" },
+            Relative { forms: "för %d månader sedan", pick: "" },
+            Relative { forms: "om %d månader", pick: "" },
+            Relative { forms: "för ett år sedan", pick: "" },
+            Relative { forms: "om ett år", pick: "" },
+            Relative { forms: "för %d år sedan", pick: "" },
+            Relative { forms: "om %d år", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "tr"
+        months: ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+        months_after_day: ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+        months_short: ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+        months_short_after_day: ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
+        month_rule: .Never
+        weekdays: ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"]
+        weekdays_short: ["Paz", "Pts", "Sal", "Çar", "Per", "Cum", "Cts"]
+        weekdays_min: ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD.MM.YYYY", "D MMMM YYYY", "D MMMM YYYY HH:mm", "dddd, D MMMM YYYY HH:mm", "D.M.YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd, D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "birkaç saniye önce", pick: "" },
+            Relative { forms: "birkaç saniye sonra", pick: "" },
+            Relative { forms: "bir dakika önce", pick: "" },
+            Relative { forms: "bir dakika sonra", pick: "" },
+            Relative { forms: "%d dakika önce", pick: "" },
+            Relative { forms: "%d dakika sonra", pick: "" },
+            Relative { forms: "bir saat önce", pick: "" },
+            Relative { forms: "bir saat sonra", pick: "" },
+            Relative { forms: "%d saat önce", pick: "" },
+            Relative { forms: "%d saat sonra", pick: "" },
+            Relative { forms: "bir gün önce", pick: "" },
+            Relative { forms: "bir gün sonra", pick: "" },
+            Relative { forms: "%d gün önce", pick: "" },
+            Relative { forms: "%d gün sonra", pick: "" },
+            Relative { forms: "bir ay önce", pick: "" },
+            Relative { forms: "bir ay sonra", pick: "" },
+            Relative { forms: "%d ay önce", pick: "" },
+            Relative { forms: "%d ay sonra", pick: "" },
+            Relative { forms: "bir yıl önce", pick: "" },
+            Relative { forms: "bir yıl sonra", pick: "" },
+            Relative { forms: "%d yıl önce", pick: "" },
+            Relative { forms: "%d yıl sonra", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "uk"
+        months: ["січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень"]
+        months_after_day: ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"]
+        months_short: ["січ", "лют", "бер", "квіт", "трав", "черв", "лип", "серп", "вер", "жовт", "лист", "груд"]
+        months_short_after_day: ["січ", "лют", "бер", "квіт", "трав", "черв", "лип", "серп", "вер", "жовт", "лист", "груд"]
+        month_rule: .DayThenAny
+        weekdays: ["неділя", "понеділок", "вівторок", "середа", "четвер", "п’ятниця", "субота"]
+        weekdays_short: ["ндл", "пнд", "втр", "срд", "чтв", "птн", "сбт"]
+        weekdays_min: ["нд", "пн", "вт", "ср", "чт", "пт", "сб"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD.MM.YYYY", "D MMMM YYYY р.", "D MMMM YYYY р., HH:mm", "dddd, D MMMM YYYY р., HH:mm", "D.M.YYYY", "D MMM YYYY р.", "D MMM YYYY р., HH:mm", "ddd, D MMM YYYY р., HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "декілька секунд тому", pick: "" },
+            Relative { forms: "за декілька секунд", pick: "" },
+            Relative { forms: "хвилину тому", pick: "" },
+            Relative { forms: "за хвилину", pick: "" },
+            Relative { forms: "%d хвилину тому|%d хвилини тому|%d хвилин тому", pick: "001112222222222222222011122222201112222220111" },
+            Relative { forms: "за %d хвилину|за %d хвилини|за %d хвилин", pick: "001112222222222222222011122222201112222220111" },
+            Relative { forms: "годину тому", pick: "" },
+            Relative { forms: "за годину", pick: "" },
+            Relative { forms: "%d годину тому|%d години тому|%d годин тому", pick: "0011122222222222222220" },
+            Relative { forms: "за %d годину|за %d години|за %d годин", pick: "0011122222222222222220" },
+            Relative { forms: "день тому", pick: "" },
+            Relative { forms: "за день", pick: "" },
+            Relative { forms: "%d день тому|%d дні тому|%d днів тому", pick: "00111222222222222222201112" },
+            Relative { forms: "за %d день|за %d дні|за %d днів", pick: "00111222222222222222201112" },
+            Relative { forms: "місяць тому", pick: "" },
+            Relative { forms: "за місяць", pick: "" },
+            Relative { forms: "%d місяць тому|%d місяці тому|%d місяців тому", pick: "00111222222" },
+            Relative { forms: "за %d місяць|за %d місяці|за %d місяців", pick: "00111222222" },
+            Relative { forms: "рік тому", pick: "" },
+            Relative { forms: "за рік", pick: "" },
+            Relative { forms: "%d рік тому|%d роки тому|%d років тому", pick: "00111222222222222222201112222220111222222011122222201112222220111222222011122222201112222220111222222011122222222222222220111222222011122222201112222220111222222011122222201112222220111222222011122222" },
+            Relative { forms: "за %d рік|за %d роки|за %d років", pick: "00111222222222222222201112222220111222222011122222201112222220111222222011122222201112222220111222222011122222222222222220111222222011122222201112222220111222222011122222201112222220111222222011122222" },
+        ]
+    },
+    DateWords {
+        name: "vi"
+        months: ["tháng 1", "tháng 2", "tháng 3", "tháng 4", "tháng 5", "tháng 6", "tháng 7", "tháng 8", "tháng 9", "tháng 10", "tháng 11", "tháng 12"]
+        months_after_day: ["tháng 1", "tháng 2", "tháng 3", "tháng 4", "tháng 5", "tháng 6", "tháng 7", "tháng 8", "tháng 9", "tháng 10", "tháng 11", "tháng 12"]
+        months_short: ["Th01", "Th02", "Th03", "Th04", "Th05", "Th06", "Th07", "Th08", "Th09", "Th10", "Th11", "Th12"]
+        months_short_after_day: ["Th01", "Th02", "Th03", "Th04", "Th05", "Th06", "Th07", "Th08", "Th09", "Th10", "Th11", "Th12"]
+        month_rule: .Never
+        weekdays: ["chủ nhật", "thứ hai", "thứ ba", "thứ tư", "thứ năm", "thứ sáu", "thứ bảy"]
+        weekdays_short: ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+        weekdays_min: ["CN", "T2", "T3", "T4", "T5", "T6", "T7"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "DD/MM/YYYY", "D MMMM [năm] YYYY", "D MMMM [năm] YYYY HH:mm", "dddd, D MMMM [năm] YYYY HH:mm", "DD/M/YYYY", "D MMM YYYY", "D MMM YYYY HH:mm", "ddd, D MMM YYYY HH:mm"]
+        meridiems: [(1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, ""), (1440, "")]
+        relative: [
+            Relative { forms: "vài giây trước", pick: "" },
+            Relative { forms: "vài giây tới", pick: "" },
+            Relative { forms: "một phút trước", pick: "" },
+            Relative { forms: "một phút tới", pick: "" },
+            Relative { forms: "%d phút trước", pick: "" },
+            Relative { forms: "%d phút tới", pick: "" },
+            Relative { forms: "một giờ trước", pick: "" },
+            Relative { forms: "một giờ tới", pick: "" },
+            Relative { forms: "%d giờ trước", pick: "" },
+            Relative { forms: "%d giờ tới", pick: "" },
+            Relative { forms: "một ngày trước", pick: "" },
+            Relative { forms: "một ngày tới", pick: "" },
+            Relative { forms: "%d ngày trước", pick: "" },
+            Relative { forms: "%d ngày tới", pick: "" },
+            Relative { forms: "một tháng trước", pick: "" },
+            Relative { forms: "một tháng tới", pick: "" },
+            Relative { forms: "%d tháng trước", pick: "" },
+            Relative { forms: "%d tháng tới", pick: "" },
+            Relative { forms: "một năm trước", pick: "" },
+            Relative { forms: "một năm tới", pick: "" },
+            Relative { forms: "%d năm trước", pick: "" },
+            Relative { forms: "%d năm tới", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "zh-cn"
+        months: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
+        months_after_day: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
+        months_short: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        months_short_after_day: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        month_rule: .Never
+        weekdays: ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"]
+        weekdays_short: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        weekdays_min: ["日", "一", "二", "三", "四", "五", "六"]
+        week_start: 1
+        formats: ["HH:mm", "HH:mm:ss", "YYYY/MM/DD", "YYYY年M月D日", "YYYY年M月D日Ah点mm分", "YYYY年M月D日ddddAh点mm分", "YYYY/M/D", "YYYY年M月D日", "YYYY年M月D日 HH:mm", "YYYY年M月D日dddd HH:mm"]
+        meridiems: [(0, "凌晨"), (360, "早上"), (540, "上午"), (660, "中午"), (780, "下午"), (1080, "晚上"), (1440, "")]
+        relative: [
+            Relative { forms: "几秒前", pick: "" },
+            Relative { forms: "几秒内", pick: "" },
+            Relative { forms: "1 分钟前", pick: "" },
+            Relative { forms: "1 分钟内", pick: "" },
+            Relative { forms: "%d 分钟前", pick: "" },
+            Relative { forms: "%d 分钟内", pick: "" },
+            Relative { forms: "1 小时前", pick: "" },
+            Relative { forms: "1 小时内", pick: "" },
+            Relative { forms: "%d 小时前", pick: "" },
+            Relative { forms: "%d 小时内", pick: "" },
+            Relative { forms: "1 天前", pick: "" },
+            Relative { forms: "1 天内", pick: "" },
+            Relative { forms: "%d 天前", pick: "" },
+            Relative { forms: "%d 天内", pick: "" },
+            Relative { forms: "1 个月前", pick: "" },
+            Relative { forms: "1 个月内", pick: "" },
+            Relative { forms: "%d 个月前", pick: "" },
+            Relative { forms: "%d 个月内", pick: "" },
+            Relative { forms: "1 年前", pick: "" },
+            Relative { forms: "1 年内", pick: "" },
+            Relative { forms: "%d 年前", pick: "" },
+            Relative { forms: "%d 年内", pick: "" },
+        ]
+    },
+    DateWords {
+        name: "zh-tw"
+        months: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
+        months_after_day: ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"]
+        months_short: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        months_short_after_day: ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"]
+        month_rule: .Never
+        weekdays: ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"]
+        weekdays_short: ["週日", "週一", "週二", "週三", "週四", "週五", "週六"]
+        weekdays_min: ["日", "一", "二", "三", "四", "五", "六"]
+        week_start: 0
+        formats: ["HH:mm", "HH:mm:ss", "YYYY/MM/DD", "YYYY年M月D日", "YYYY年M月D日 HH:mm", "YYYY年M月D日dddd HH:mm", "YYYY/M/D", "YYYY年M月D日", "YYYY年M月D日 HH:mm", "YYYY年M月D日dddd HH:mm"]
+        meridiems: [(0, "凌晨"), (360, "早上"), (540, "上午"), (660, "中午"), (780, "下午"), (1080, "晚上"), (1440, "")]
+        relative: [
+            Relative { forms: "幾秒前", pick: "" },
+            Relative { forms: "幾秒內", pick: "" },
+            Relative { forms: "1 分鐘前", pick: "" },
+            Relative { forms: "1 分鐘內", pick: "" },
+            Relative { forms: "%d 分鐘前", pick: "" },
+            Relative { forms: "%d 分鐘內", pick: "" },
+            Relative { forms: "1 小時前", pick: "" },
+            Relative { forms: "1 小時內", pick: "" },
+            Relative { forms: "%d 小時前", pick: "" },
+            Relative { forms: "%d 小時內", pick: "" },
+            Relative { forms: "1 天前", pick: "" },
+            Relative { forms: "1 天內", pick: "" },
+            Relative { forms: "%d 天前", pick: "" },
+            Relative { forms: "%d 天內", pick: "" },
+            Relative { forms: "1 個月前", pick: "" },
+            Relative { forms: "1 個月內", pick: "" },
+            Relative { forms: "%d 個月前", pick: "" },
+            Relative { forms: "%d 個月內", pick: "" },
+            Relative { forms: "1 年前", pick: "" },
+            Relative { forms: "1 年內", pick: "" },
+            Relative { forms: "%d 年前", pick: "" },
+            Relative { forms: "%d 年內", pick: "" },
+        ]
+    },
+]
