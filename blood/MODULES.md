@@ -28,7 +28,7 @@ Work that is not a part has its own place too:
 
 | Folder                               | Owns                                                                                                                                             |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `measure/`                           | Recordings of the original LNReader and the runner that compares this app with them. Made by that work, not here yet                             |
+| `measure/`                           | Recordings of the original LNReader, synthetic multilingual fixture, and the full-diff runner that compares rows against a target                |
 | `app/`                               | The library's entry points and the first screen. `parts/look` replaces the checks screen with navigation, and owns `app/main.blood` from then on |
 | `bridge/`, `jni/`, `shell/`          | The two doors between Blood and Java, and the Android shell                                                                                      |
 | `tools/`, `build.sh`, `versions.env` | The build                                                                                                                                        |
@@ -54,3 +54,4 @@ Only these:
 - `app/package.blood`: a capability a part adds to its own `package.blood` must be granted here too, one line each.
 - `package.lock`: run `blood pkg lock` after changing any `package.blood`.
 - `BLOOD-ISSUES.md`: add your own section at the end when you meet a problem in Blood itself. When two parts add one at the same time, keep both.
+- `measure/parts/<part>.jsonl`: per-part baseline recordings loaded directly by `measure/run_parity.py` (never merged into `measure/baseline/rows.jsonl`).

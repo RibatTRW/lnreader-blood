@@ -1,0 +1,4448 @@
+{
+  "APP-24": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "royalroad",
+          "name": "Royal Road",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://www.royalroad.com/"
+        },
+        {
+          "id": "dup-a",
+          "name": "Dup A",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "dup-b",
+          "name": "Dup B",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "single",
+          "name": "Single",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://single.invalid/novels"
+        }
+      ],
+      "urls": [
+        "https://unknown.invalid/book/1",
+        "https://shared.invalid/book/1",
+        "https://single.invalid/novels",
+        "https://single.invalid/novels/book",
+        "not-a-url"
+      ]
+    },
+    "expected": {
+      "https://unknown.invalid/book/1": {
+        "kind": "search",
+        "searchText": "https://unknown.invalid/book/1"
+      },
+      "https://shared.invalid/book/1": {
+        "kind": "search",
+        "searchText": "https://shared.invalid/book/1"
+      },
+      "https://single.invalid/novels": {
+        "kind": "search",
+        "searchText": "https://single.invalid/novels"
+      },
+      "https://single.invalid/novels/book": {
+        "kind": "novel",
+        "pluginId": "single",
+        "path": "book"
+      },
+      "not-a-url": null
+    }
+  },
+  "APP-25": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "royalroad",
+          "name": "Royal Road",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://www.royalroad.com/"
+        },
+        {
+          "id": "dup-a",
+          "name": "Dup A",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "dup-b",
+          "name": "Dup B",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "single",
+          "name": "Single",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://single.invalid/novels"
+        }
+      ],
+      "savedNovels": [
+        {
+          "pluginId": "royalroad",
+          "path": "fiction/12345/saved-long-slug"
+        },
+        {
+          "pluginId": "royalroad",
+          "path": "fiction/678900/other-novel"
+        }
+      ],
+      "urls": [
+        "https://www.royalroad.com/fiction/12345/some-title/chapter/999/ch-1",
+        "https://royalroad.com/fiction/67890/new-title?src=share",
+        "https://www.royalroad.com/profile/42"
+      ]
+    },
+    "expected": {
+      "https://www.royalroad.com/fiction/12345/some-title/chapter/999/ch-1": {
+        "kind": "novel",
+        "pluginId": "royalroad",
+        "path": "fiction/12345/saved-long-slug"
+      },
+      "https://royalroad.com/fiction/67890/new-title?src=share": {
+        "kind": "novel",
+        "pluginId": "royalroad",
+        "path": "fiction/67890"
+      },
+      "https://www.royalroad.com/profile/42": {
+        "kind": "search",
+        "searchText": "https://www.royalroad.com/profile/42"
+      }
+    }
+  },
+  "BG-58": {
+    "inputs": {
+      "generatedAt": "2026-03-15T12:00:00.000Z",
+      "application": {
+        "packageName": "com.rajarsheechatterjee.LNReader",
+        "version": "2.1.5",
+        "buildNumber": "42",
+        "buildType": "preRelease",
+        "commitSha": "40443a6c",
+        "releaseDate": "2026-03-01",
+        "jsEngine": "hermes"
+      },
+      "device": {
+        "systemName": "Android",
+        "systemVersion": "15",
+        "apiLevel": 35,
+        "buildId": "AP3A.240905.015",
+        "brand": "Android",
+        "manufacturer": "Google",
+        "model": "sdk_gphone64_x86_64",
+        "deviceId": "emu64xa",
+        "supportedAbis": ["x86_64"],
+        "webViewVersion": "133.0.0"
+      },
+      "problematicPlugins": [
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "language": "English",
+          "installedVersion": "1.0.0",
+          "availableVersion": "1.2.0",
+          "statuses": ["Outdated"]
+        }
+      ],
+      "exception": "TypeError: Cannot read property name of undefined",
+      "pendingCrash": "Error: Previous fatal crash",
+      "recentErrors": ["Warn 1", "Warn 2"]
+    },
+    "expected": "LNReader diagnostic report\nGenerated: 2026-03-15T12:00:00.000Z\n\n[Application]\nPackage: com.rajarsheechatterjee.LNReader\nVersion: 2.1.5 (42)\nBuild type: preRelease\nCommit: 40443a6c\nRelease date: 2026-03-01\nJavaScript engine: hermes\n\n[Device]\nOperating system: Android 15 (SDK 35; build AP3A.240905.015)\nBrand: Android\nManufacturer: Google\nModel: sdk_gphone64_x86_64 (emu64xa)\nABIs: x86_64\nWebView: 133.0.0\n\n[Problematic plugins]\n- Alpha English (alpha-en, English)\n  Installed: 1.0.0 / Available: 1.2.0\n  Status: Outdated\n\n[Current exception]\nTypeError: Cannot read property name of undefined\n\n[Previous fatal crash]\nError: Previous fatal crash\n\n[Recent non-fatal errors]\nWarn 1\n\nWarn 2\n\n[Privacy notice]\nThis report does not intentionally include library data, cookies, plugin settings, or browsing history. Logcat may still contain data written by app or system components; review the file before sending it."
+  },
+  "TRK-08": {
+    "inputs": {
+      "no_old_tracker": {
+        "currentTrackers": {
+          "MyAnimeList": {
+            "name": "MyAnimeList",
+            "auth": {
+              "accessToken": "mal-1"
+            }
+          }
+        }
+      },
+      "migrates_into_existing": {
+        "oldTracker": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-1"
+          }
+        },
+        "currentTrackers": {
+          "MyAnimeList": {
+            "name": "MyAnimeList",
+            "auth": {
+              "accessToken": "mal-1"
+            }
+          }
+        }
+      },
+      "migrates_empty": {
+        "oldTracker": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-2"
+          }
+        }
+      }
+    },
+    "expected": {
+      "no_old_tracker": {
+        "MyAnimeList": {
+          "name": "MyAnimeList",
+          "auth": {
+            "accessToken": "mal-1"
+          }
+        }
+      },
+      "migrates_into_existing": {
+        "MyAnimeList": {
+          "name": "MyAnimeList",
+          "auth": {
+            "accessToken": "mal-1"
+          }
+        },
+        "AniList": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-1"
+          }
+        }
+      },
+      "migrates_empty": {
+        "AniList": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-2"
+          }
+        }
+      }
+    }
+  },
+  "NOV-17": {
+    "inputs": {
+      "parsed_multi": " Fantasy , Sci-Fi , , Adventure ",
+      "parsed_empty": "",
+      "parsed_non_string": null,
+      "genre_keys": ["Sci-Fi", "scifi", "Slice of Life"]
+    },
+    "expected": {
+      "parsed_multi": ["Fantasy", "Sci-Fi", "Adventure"],
+      "parsed_empty": [],
+      "parsed_non_string": [],
+      "genre_keys": {
+        "Sci-Fi": "scifi",
+        "scifi": "scifi",
+        "Slice of Life": "sliceoflife"
+      }
+    }
+  },
+  "NOV-12": {
+    "inputs": {
+      "png": "89504e470d0a1a0a",
+      "jpg": "ffd8ffe0",
+      "gif": "474946383961",
+      "webp": "524946460000000057454250",
+      "avif": "000000186674797061766966",
+      "bmp": "424d0000",
+      "svg": "3c73766720786d6c6e733d22687474703a2f2f7777772e77332e6f72672f323030302f737667223e3c2f7376673e",
+      "unknown": "010203"
+    },
+    "expected": {
+      "png": "png",
+      "jpg": "jpg",
+      "gif": "gif",
+      "webp": "webp",
+      "avif": "avif",
+      "bmp": "bmp",
+      "svg": "svg",
+      "unknown": null
+    }
+  },
+  "DAT-18": {
+    "inputs": {
+      "basic": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 42"
+      },
+      "decimal": {
+        "novelName": "My Novel",
+        "chapterName": "Ch. 12.5 Title"
+      },
+      "alpha": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 7a"
+      },
+      "extra": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 5 extra"
+      },
+      "omake": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 5 omake"
+      },
+      "special": {
+        "novelName": "My Novel",
+        "chapterName": "Chapter 5 special"
+      },
+      "volume_stripped": {
+        "novelName": "My Novel",
+        "chapterName": "Vol. 3 Chapter 19"
+      },
+      "explicit_override": {
+        "novelName": "My Novel",
+        "chapterName": "Prologue",
+        "explicit": 0
+      },
+      "no_number": {
+        "novelName": "My Novel",
+        "chapterName": "Prologue"
+      }
+    },
+    "expected": {
+      "basic": 42,
+      "decimal": 12.5,
+      "alpha": 7,
+      "extra": 5.99,
+      "omake": 5.98,
+      "special": 5.97,
+      "volume_stripped": 19,
+      "explicit_override": 0,
+      "no_number": -1
+    }
+  },
+  "LIB-18": {
+    "inputs": {
+      "built_genres": [
+        {
+          "genres": "Fantasy, Sci-Fi"
+        },
+        {
+          "genres": "scifi, Drama"
+        },
+        {
+          "genres": null
+        }
+      ],
+      "novels": [
+        {
+          "id": 1,
+          "genres": "Fantasy, Adventure"
+        },
+        {
+          "id": 2,
+          "genres": "Fantasy, Drama"
+        },
+        {
+          "id": 3,
+          "genres": "Sci-Fi, Adventure"
+        }
+      ],
+      "filter": {
+        "included": ["fantasy"],
+        "excluded": ["drama"]
+      }
+    },
+    "expected": {
+      "built_genres": [
+        {
+          "name": "drama",
+          "label": "Drama"
+        },
+        {
+          "name": "fantasy",
+          "label": "Fantasy"
+        },
+        {
+          "name": "scifi",
+          "label": "Sci-Fi"
+        }
+      ],
+      "filtered_include_exclude": [
+        {
+          "id": 1,
+          "genres": "Fantasy, Adventure"
+        }
+      ]
+    }
+  },
+  "LIB-50": {
+    "inputs": {
+      "novels": [
+        {
+          "id": 4
+        },
+        {
+          "id": 2
+        },
+        {
+          "id": 3
+        },
+        {
+          "id": 1
+        }
+      ],
+      "pinned_ids": [1, 2],
+      "pin_targets_mixed": {
+        "selected": [1, 2, 99],
+        "visible": [1, 2, 3],
+        "pinned": [1]
+      },
+      "pin_targets_all_pinned": {
+        "selected": [1, 3],
+        "visible": [1, 2, 3],
+        "pinned": [1, 3]
+      }
+    },
+    "expected": {
+      "pinned_first": [
+        {
+          "id": 2
+        },
+        {
+          "id": 1
+        },
+        {
+          "id": 4
+        },
+        {
+          "id": 3
+        }
+      ],
+      "pin_targets_mixed": {
+        "targets": [1, 2],
+        "allPinned": false
+      },
+      "pin_targets_all_pinned": {
+        "targets": [1, 3],
+        "allPinned": true
+      }
+    }
+  },
+  "BRW-04": {
+    "inputs": {
+      "matched": {
+        "installedPlugins": [
+          {
+            "id": "zeta-en",
+            "name": "Zeta English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://zeta.invalid",
+            "hasUpdate": false
+          },
+          {
+            "id": "alpha-en",
+            "name": "Alpha English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://alpha.invalid",
+            "hasUpdate": true
+          },
+          {
+            "id": "ar-src",
+            "name": "Arabic Source",
+            "lang": "العربية",
+            "version": "1.0.0",
+            "site": "https://ar.invalid",
+            "hasUpdate": false
+          }
+        ],
+        "pinnedPluginIds": [],
+        "searchText": "alpha",
+        "showAniList": true,
+        "showMyAnimeList": true
+      },
+      "no_match": {
+        "installedPlugins": [
+          {
+            "id": "zeta-en",
+            "name": "Zeta English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://zeta.invalid",
+            "hasUpdate": false
+          },
+          {
+            "id": "alpha-en",
+            "name": "Alpha English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://alpha.invalid",
+            "hasUpdate": true
+          },
+          {
+            "id": "ar-src",
+            "name": "Arabic Source",
+            "lang": "العربية",
+            "version": "1.0.0",
+            "site": "https://ar.invalid",
+            "hasUpdate": false
+          }
+        ],
+        "pinnedPluginIds": [],
+        "searchText": "nonexistent-source",
+        "showAniList": true,
+        "showMyAnimeList": true
+      }
+    },
+    "expected": {
+      "matched": [
+        {
+          "key": "search-results-header",
+          "type": "header",
+          "title": "Search results"
+        },
+        {
+          "isPinned": false,
+          "key": "search-alpha-en",
+          "plugin": {
+            "id": "alpha-en",
+            "name": "Alpha English",
+            "lang": "English",
+            "version": "1.0.0",
+            "site": "https://alpha.invalid",
+            "hasUpdate": true
+          },
+          "type": "source"
+        }
+      ],
+      "no_match": []
+    }
+  },
+  "BRW-06": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "p-last",
+          "name": "Last ES",
+          "lang": "Español",
+          "version": "1.0.0",
+          "site": "https://es.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "p-pin",
+          "name": "Pinned DE",
+          "lang": "Deutsch",
+          "version": "1.0.0",
+          "site": "https://de.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "a-fr",
+          "name": "Alpha FR",
+          "lang": "Français",
+          "version": "1.0.0",
+          "site": "https://af.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "m-en",
+          "name": "Middle EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://m.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "z-en",
+          "name": "Zebra EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://z.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "a-en",
+          "name": "Alpha EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://a.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "b-ar",
+          "name": "Beta AR",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ba.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "lastUsedPluginId": "p-last",
+      "pinnedPluginIds": ["p-pin"],
+      "searchText": "",
+      "showAniList": true,
+      "showMyAnimeList": true
+    },
+    "expected": [
+      {
+        "key": "discover-header",
+        "type": "header",
+        "title": "Discover"
+      },
+      {
+        "key": "discover-anilist",
+        "tracker": "AniList",
+        "type": "discover"
+      },
+      {
+        "key": "discover-mal",
+        "tracker": "MyAnimeList",
+        "type": "discover"
+      },
+      {
+        "key": "last-used-header",
+        "type": "header",
+        "title": "Last used"
+      },
+      {
+        "isPinned": false,
+        "key": "last-used-p-last",
+        "plugin": {
+          "id": "p-last",
+          "name": "Last ES",
+          "lang": "Español",
+          "version": "1.0.0",
+          "site": "https://es.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "pinned-header",
+        "type": "header",
+        "title": "Pinned"
+      },
+      {
+        "isPinned": true,
+        "key": "pinned-p-pin",
+        "plugin": {
+          "id": "p-pin",
+          "name": "Pinned DE",
+          "lang": "Deutsch",
+          "version": "1.0.0",
+          "site": "https://de.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-English",
+        "type": "header",
+        "title": "English"
+      },
+      {
+        "isPinned": false,
+        "key": "source-a-en",
+        "plugin": {
+          "id": "a-en",
+          "name": "Alpha EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://a.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "isPinned": false,
+        "key": "source-m-en",
+        "plugin": {
+          "id": "m-en",
+          "name": "Middle EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://m.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "isPinned": false,
+        "key": "source-z-en",
+        "plugin": {
+          "id": "z-en",
+          "name": "Zebra EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://z.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-Français",
+        "type": "header",
+        "title": "Français"
+      },
+      {
+        "isPinned": false,
+        "key": "source-a-fr",
+        "plugin": {
+          "id": "a-fr",
+          "name": "Alpha FR",
+          "lang": "Français",
+          "version": "1.0.0",
+          "site": "https://af.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-العربية",
+        "type": "header",
+        "title": "العربية"
+      },
+      {
+        "isPinned": false,
+        "key": "source-b-ar",
+        "plugin": {
+          "id": "b-ar",
+          "name": "Beta AR",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ba.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      }
+    ]
+  },
+  "BRW-07": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "languagesFilter": ["English"]
+    },
+    "expected": [
+      {
+        "id": "zeta-en",
+        "name": "Zeta English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://zeta.invalid",
+        "hasUpdate": false
+      },
+      {
+        "id": "alpha-en",
+        "name": "Alpha English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://alpha.invalid",
+        "hasUpdate": true
+      }
+    ]
+  },
+  "PLG-01": {
+    "inputs": {
+      "availablePlugins": [
+        {
+          "id": "beta-ja",
+          "name": "Beta Japanese",
+          "lang": "日本語",
+          "version": "1.0.0",
+          "site": "https://beta.invalid"
+        }
+      ],
+      "installedPlugins": [
+        {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "searchText": ""
+    },
+    "expected": [
+      {
+        "action": "updateAll",
+        "key": "updates-header",
+        "title": "Updates pending",
+        "type": "header"
+      },
+      {
+        "key": "update-alpha-en",
+        "plugin": {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        "status": "update",
+        "type": "plugin"
+      },
+      {
+        "key": "installed-plugins-header",
+        "title": "Installed",
+        "type": "header"
+      },
+      {
+        "key": "installed-ar-src",
+        "plugin": {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        },
+        "status": "installed",
+        "type": "plugin"
+      },
+      {
+        "key": "installed-zeta-en",
+        "plugin": {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        "status": "installed",
+        "type": "plugin"
+      },
+      {
+        "key": "available-language-日本語",
+        "title": "日本語",
+        "type": "header"
+      },
+      {
+        "key": "available-beta-ja",
+        "plugin": {
+          "id": "beta-ja",
+          "name": "Beta Japanese",
+          "lang": "日本語",
+          "version": "1.0.0",
+          "site": "https://beta.invalid"
+        },
+        "status": "available",
+        "type": "plugin"
+      }
+    ]
+  },
+  "PLG-02": {
+    "inputs": {
+      "availablePlugins": [
+        {
+          "id": "beta-ja",
+          "name": "Beta Japanese",
+          "lang": "日本語",
+          "version": "1.0.0",
+          "site": "https://beta.invalid"
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://alpha.invalid"
+        },
+        {
+          "id": "new-en",
+          "name": "New English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://new.invalid"
+        }
+      ],
+      "installedPlugins": [
+        {
+          "id": "zeta-en",
+          "name": "Zeta English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://zeta.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        {
+          "id": "ar-src",
+          "name": "Arabic Source",
+          "lang": "العربية",
+          "version": "1.0.0",
+          "site": "https://ar.invalid",
+          "hasUpdate": false
+        }
+      ],
+      "languagesFilter": ["English"]
+    },
+    "expected": [
+      {
+        "id": "new-en",
+        "name": "New English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://new.invalid"
+      }
+    ]
+  },
+  "PLG-13": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "up-me",
+          "name": "Update Me",
+          "lang": "English",
+          "version": "1.2.0",
+          "site": "https://u.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "same-me",
+          "name": "Same",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://s.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "stale-me",
+          "name": "Stale Flag",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://st.invalid",
+          "hasUpdate": true
+        }
+      ],
+      "availablePlugins": [
+        {
+          "id": "up-me",
+          "name": "Update Me",
+          "lang": "English",
+          "version": "1.10.0",
+          "site": "https://u.invalid",
+          "iconUrl": "https://u.invalid/icon.png",
+          "url": "https://u.invalid/plugin.js"
+        },
+        {
+          "id": "same-me",
+          "name": "Same",
+          "lang": "English",
+          "version": "2.0.0",
+          "site": "https://s.invalid"
+        }
+      ],
+      "clearUnavailableUpdates": true
+    },
+    "expected": [
+      {
+        "id": "up-me",
+        "name": "Update Me",
+        "lang": "English",
+        "version": "1.2.0",
+        "site": "https://u.invalid",
+        "hasUpdate": true,
+        "iconUrl": "https://u.invalid/icon.png",
+        "url": "https://u.invalid/plugin.js"
+      },
+      {
+        "id": "same-me",
+        "name": "Same",
+        "lang": "English",
+        "version": "2.0.0",
+        "site": "https://s.invalid",
+        "hasUpdate": false
+      },
+      {
+        "id": "stale-me",
+        "name": "Stale Flag",
+        "lang": "English",
+        "version": "2.0.0",
+        "site": "https://st.invalid",
+        "hasUpdate": false
+      }
+    ]
+  },
+  "MIG-11": {
+    "inputs": {
+      "fromNovelName": "Chronicle",
+      "fromChapters": [
+        {
+          "name": "Prologue",
+          "chapterNumber": 0
+        },
+        {
+          "name": "Chapter 1",
+          "chapterNumber": null
+        },
+        {
+          "name": "Chapter 2.5 Bonus",
+          "chapterNumber": null
+        },
+        {
+          "name": "Author Note",
+          "chapterNumber": null
+        },
+        {
+          "name": "Chapter 4",
+          "chapterNumber": 4
+        }
+      ],
+      "toNovelName": "Chronicle Remake",
+      "toChapters": [
+        {
+          "name": "Ch 0",
+          "chapterNumber": 0
+        },
+        {
+          "name": "Ch. 1",
+          "chapterNumber": null
+        },
+        {
+          "name": "Ch 3",
+          "chapterNumber": 3
+        },
+        {
+          "name": "Ch 2.5",
+          "chapterNumber": 2.5
+        },
+        {
+          "name": "Final Note",
+          "chapterNumber": null
+        },
+        {
+          "name": "Vol 1 Ch 4",
+          "chapterNumber": null
+        }
+      ]
+    },
+    "expected": [
+      {
+        "from": {
+          "name": "Prologue",
+          "chapterNumber": 0
+        },
+        "to": {
+          "name": "Ch 0",
+          "chapterNumber": 0
+        }
+      },
+      {
+        "from": {
+          "name": "Chapter 1",
+          "chapterNumber": null
+        },
+        "to": {
+          "name": "Ch. 1",
+          "chapterNumber": null
+        }
+      },
+      {
+        "from": {
+          "name": "Chapter 2.5 Bonus",
+          "chapterNumber": null
+        },
+        "to": {
+          "name": "Ch 2.5",
+          "chapterNumber": 2.5
+        }
+      },
+      {
+        "from": {
+          "name": "Chapter 4",
+          "chapterNumber": 4
+        },
+        "to": {
+          "name": "Vol 1 Ch 4",
+          "chapterNumber": null
+        }
+      }
+    ]
+  },
+  "BG-53": {
+    "inputs": {
+      "today": "2026-03-15",
+      "daily_1_day": [
+        {
+          "releaseTime": "2026-03-14"
+        },
+        {
+          "releaseTime": "2026-03-13"
+        },
+        {
+          "releaseTime": "2026-03-12"
+        },
+        {
+          "releaseTime": "2026-03-11"
+        },
+        {
+          "releaseTime": "2026-03-10"
+        },
+        {
+          "releaseTime": "2026-03-09"
+        },
+        {
+          "releaseTime": "2026-03-08"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-03-06"
+        },
+        {
+          "releaseTime": "2026-03-05"
+        },
+        {
+          "releaseTime": "2026-03-04"
+        },
+        {
+          "releaseTime": "2026-03-03"
+        },
+        {
+          "releaseTime": "2026-03-02"
+        },
+        {
+          "releaseTime": "2026-03-01"
+        },
+        {
+          "releaseTime": "2026-02-28"
+        },
+        {
+          "releaseTime": "2026-02-27"
+        },
+        {
+          "releaseTime": "2026-02-26"
+        },
+        {
+          "releaseTime": "2026-02-25"
+        },
+        {
+          "releaseTime": "2026-02-24"
+        },
+        {
+          "releaseTime": "2026-02-23"
+        }
+      ],
+      "every_2_days": [
+        {
+          "releaseTime": "2026-03-13"
+        },
+        {
+          "releaseTime": "2026-03-11"
+        },
+        {
+          "releaseTime": "2026-03-09"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-03-05"
+        },
+        {
+          "releaseTime": "2026-03-03"
+        },
+        {
+          "releaseTime": "2026-03-01"
+        },
+        {
+          "releaseTime": "2026-02-27"
+        },
+        {
+          "releaseTime": "2026-02-25"
+        },
+        {
+          "releaseTime": "2026-02-23"
+        },
+        {
+          "releaseTime": "2026-02-21"
+        },
+        {
+          "releaseTime": "2026-02-19"
+        },
+        {
+          "releaseTime": "2026-02-17"
+        },
+        {
+          "releaseTime": "2026-02-15"
+        },
+        {
+          "releaseTime": "2026-02-13"
+        },
+        {
+          "releaseTime": "2026-02-11"
+        },
+        {
+          "releaseTime": "2026-02-09"
+        },
+        {
+          "releaseTime": "2026-02-07"
+        },
+        {
+          "releaseTime": "2026-02-05"
+        },
+        {
+          "releaseTime": "2026-02-03"
+        }
+      ],
+      "weekly": [
+        {
+          "releaseTime": "2026-03-14"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-02-28"
+        },
+        {
+          "releaseTime": "2026-02-21"
+        },
+        {
+          "releaseTime": "2026-02-14"
+        }
+      ],
+      "sparse_few_chapters": [
+        {
+          "releaseTime": "2026-03-10"
+        },
+        {
+          "releaseTime": "2026-03-01"
+        }
+      ],
+      "hiatus_gap": [
+        {
+          "releaseTime": "2026-03-14"
+        },
+        {
+          "releaseTime": "2026-03-07"
+        },
+        {
+          "releaseTime": "2026-02-28"
+        },
+        {
+          "releaseTime": "2025-12-01"
+        },
+        {
+          "releaseTime": "2025-11-24"
+        }
+      ]
+    },
+    "expected": {
+      "daily_1_day": {
+        "schedule": {
+          "interval": 1,
+          "lastRelease": 20526,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 1,
+            "onSchedule": 20526
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
+        },
+        "next_check": "2026-03-15"
+      },
+      "every_2_days": {
+        "schedule": {
+          "interval": 2,
+          "lastRelease": 20525,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 2,
+            "onSchedule": 20525
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
+        },
+        "next_check": "2026-03-15"
+      },
+      "weekly_estimate": {
+        "schedule": {
+          "interval": 7,
+          "lastRelease": 20526,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 7,
+            "onSchedule": 20526
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
+        },
+        "next_check": "2026-03-21"
+      },
+      "sparse_few_chapters": {
+        "schedule": {
+          "interval": 7,
+          "lastRelease": 20522,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 7,
+            "onSchedule": 20522
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
+        },
+        "next_check": "2026-03-17"
+      },
+      "hiatus_gap": {
+        "schedule": {
+          "interval": 7,
+          "lastRelease": 20526,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 7,
+            "onSchedule": 20526
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": [89]
+        },
+        "next_check": "2026-03-21"
+      }
+    }
+  },
+  "BG-54": {
+    "inputs": {
+      "weekdays": {
+        "recent": [
+          "2026-03-13",
+          "2026-03-11",
+          "2026-03-09",
+          "2026-03-06",
+          "2026-03-04",
+          "2026-03-02"
+        ],
+        "all": [
+          "2026-03-13",
+          "2026-03-11",
+          "2026-03-09",
+          "2026-03-06",
+          "2026-03-04",
+          "2026-03-02"
+        ],
+        "median": 2
+      },
+      "monthly": {
+        "recent": ["2026-03-15", "2026-02-15", "2026-01-15", "2025-12-15"],
+        "all": ["2026-03-15", "2026-02-15", "2026-01-15", "2025-12-15"],
+        "median": 30
+      },
+      "twice_monthly": {
+        "recent": ["2026-03-15", "2026-03-01", "2026-02-15", "2026-02-01"],
+        "all": ["2026-03-15", "2026-03-01", "2026-02-15", "2026-02-01"],
+        "median": 15
+      },
+      "batches": {
+        "recent": [
+          "2026-03-12",
+          "2026-03-11",
+          "2026-03-10",
+          "2026-02-26",
+          "2026-02-25",
+          "2026-02-24"
+        ],
+        "all": [
+          "2026-03-12",
+          "2026-03-11",
+          "2026-03-10",
+          "2026-02-26",
+          "2026-02-25",
+          "2026-02-24",
+          "2026-02-12",
+          "2026-02-11",
+          "2026-02-10"
+        ],
+        "median": 1
+      }
+    },
+    "expected": {
+      "weekdays": {
+        "kind": "weekdays",
+        "days": [1, 3, 5]
+      },
+      "monthly": {
+        "kind": "daysOfMonth",
+        "days": [15]
+      },
+      "twice_monthly": {
+        "kind": "daysOfMonth",
+        "days": [1, 15]
+      },
+      "batches": {
+        "kind": "batches",
+        "every": 14,
+        "onSchedule": 20522,
+        "length": 3
+      }
+    }
+  },
+  "BG-55": {
+    "inputs": {
+      "today": "2026-03-15",
+      "silent_60_days_chapters": [
+        {
+          "releaseTime": "2026-01-14"
+        },
+        {
+          "releaseTime": "2026-01-07"
+        },
+        {
+          "releaseTime": "2025-12-31"
+        },
+        {
+          "releaseTime": "2025-12-24"
+        }
+      ],
+      "fixed_interval_days": 7,
+      "fixed_last_release": "2026-01-14"
+    },
+    "expected": {
+      "silent_60_days_next_check": "2026-04-08",
+      "fixed_never_backs_off": "2026-03-18"
+    }
+  },
+  "BAK-02": {
+    "inputs": {
+      "no_library_selection": {
+        "library": false,
+        "settings": true,
+        "plugins": false,
+        "downloadedFiles": true
+      },
+      "empty_selection": {
+        "library": false,
+        "settings": false,
+        "plugins": false,
+        "downloadedFiles": false
+      }
+    },
+    "expected": {
+      "defaults": {
+        "library": true,
+        "settings": true,
+        "plugins": true,
+        "downloadedFiles": true
+      },
+      "no_library_clears_downloads": {
+        "library": false,
+        "settings": true,
+        "plugins": false,
+        "downloadedFiles": false
+      },
+      "has_any_false": false,
+      "all_selected_true": true
+    }
+  },
+  "BAK-23": {
+    "inputs": {
+      "locale": "en",
+      "cases": {
+        "all_ok": {
+          "failedNovelCount": 0,
+          "failedSectionCount": 0
+        },
+        "one_novel": {
+          "failedNovelCount": 1,
+          "failedSectionCount": 0
+        },
+        "two_novels": {
+          "failedNovelCount": 2,
+          "failedSectionCount": 0
+        },
+        "one_section": {
+          "failedNovelCount": 0,
+          "failedSectionCount": 1
+        },
+        "both_failed": {
+          "failedNovelCount": 2,
+          "failedSectionCount": 3
+        }
+      }
+    },
+    "expected": {
+      "all_ok": "Backup created successfully",
+      "one_novel": "Backup created with warnings: 1 novel failed",
+      "two_novels": "Backup created with warnings: 2 novels failed",
+      "one_section": "Backup created with warnings: 1 backup section failed",
+      "both_failed": "Backup created with warnings: 2 novels failed; 3 backup sections failed"
+    }
+  },
+  "RDS-38": {
+    "inputs": {
+      "css": "body{color:red;margin:0}",
+      "js": "const x=1+2;console.log(\"hi\")"
+    },
+    "expected": {
+      "css": "body {\n  color: red;\n  margin: 0;\n}",
+      "js": "const x = 1 + 2;\nconsole.log('hi');"
+    }
+  },
+  "RDS-42": {
+    "inputs": {
+      "css_snippets": [
+        {
+          "name": "a",
+          "code": "p { color: red; }",
+          "lang": "css",
+          "active": true
+        },
+        {
+          "name": "b",
+          "code": "p { color: blue; }",
+          "lang": "css",
+          "active": false
+        }
+      ],
+      "js_snippets": [
+        {
+          "name": "active-js",
+          "code": "window.test = 1;",
+          "lang": "js",
+          "active": true
+        },
+        {
+          "name": "off-js",
+          "code": "window.off = 2;",
+          "lang": "js",
+          "active": false
+        }
+      ]
+    },
+    "expected": {
+      "css": "p { color: red; }",
+      "js": "\n        try {\n          window.test = 1;\n        } catch (error) {\n          alert(`Error executing \"active-js\":\n` + error);\n        }\n        "
+    }
+  },
+  "RDS-48": {
+    "inputs": {
+      "modified": {
+        "html": "<p>Hello foo 123 ؟ ।</p>",
+        "literals": ["foo "],
+        "regexes": {
+          "/\\d+/g": "#"
+        }
+      },
+      "invalid_regex_flags_safe": {
+        "html": "keep me",
+        "literals": [],
+        "regexes": {
+          "/keep/z": "gone"
+        }
+      }
+    },
+    "expected": {
+      "modified": "<p>Hello # ؟ ।</p>",
+      "invalid_regex_flags_safe": "keep me"
+    }
+  },
+  "TTS-15": {
+    "inputs": {
+      "en_html_file": "fixture_pages/chapter_en.html",
+      "ar_html_file": "fixture_pages/chapter_ar.html"
+    },
+    "expected": {
+      "en_queue": [
+        "The Synthetic 5000-Chapter Chronicle — Chapter 1",
+        "Chapter 1",
+        "Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.",
+        "Synthetic emphasis and bold text with a placeholder link."
+      ],
+      "ar_queue": [
+        "حكاية الفانوس البعيد؟ — الفصل 1",
+        "الفصل 1",
+        "هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟ وهل يحافظ المحرك على الاتجاه الصحيح؟",
+        "سطر ثانٍ لاختبار المسافات بين الأسطر والأقواس 123."
+      ]
+    }
+  },
+  "TTS-16": {
+    "inputs": {
+      "texts": [
+        "Hello...   world!!",
+        "“Quoted line” [note] (paren) *italic*",
+        "---",
+        "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟",
+        "Hindi sentence with danda। Next sentence.",
+        "🎉 Emoji line 🚀"
+      ]
+    },
+    "expected": {
+      "Hello...   world!!": "Hello… world! !",
+      "“Quoted line” [note] (paren) *italic*": "Quoted line” note paren italic",
+      "---": "",
+      "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟": "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟",
+      "Hindi sentence with danda। Next sentence.": "Hindi sentence with danda। Next sentence.",
+      "🎉 Emoji line 🚀": "Emoji line"
+    }
+  },
+  "RDR-02": {
+    "inputs": {
+      "pluginId": "synthetic-fixture",
+      "novelName": "Chronicle",
+      "chapterName": "Ch 1",
+      "en_html_file": "fixture_pages/chapter_en.html",
+      "stripped_script_html": "<p onclick=\"evil()\">Safe?</p><script>alert(1)</script><a href=\"javascript:alert(2)\">bad</a>",
+      "empty_html": ""
+    },
+    "expected": {
+      "sanitized_en": "\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\" /><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n",
+      "stripped_script": "<p>Safe?</p><a>bad</a>",
+      "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
+    }
+  },
+  "LOC-03": {
+    "inputs": {
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "missing_everywhere_key": "nonexistent.missingKeyForFallbackTest",
+      "en_only_key": "appLock.unlock"
+    },
+    "expected": {
+      "af": {
+        "missing_everywhere": "[missing \"af.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "ar": {
+        "missing_everywhere": "[missing \"ar.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "as": {
+        "missing_everywhere": "[missing \"as.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "ca": {
+        "missing_everywhere": "[missing \"ca.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "cs": {
+        "missing_everywhere": "[missing \"cs.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "da": {
+        "missing_everywhere": "[missing \"da.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "de": {
+        "missing_everywhere": "[missing \"de.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "el": {
+        "missing_everywhere": "[missing \"el.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "en": {
+        "missing_everywhere": "[missing \"en.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "es": {
+        "missing_everywhere": "[missing \"es.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "fi": {
+        "missing_everywhere": "[missing \"fi.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "fr": {
+        "missing_everywhere": "[missing \"fr.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "he": {
+        "missing_everywhere": "[missing \"he.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "hi": {
+        "missing_everywhere": "[missing \"hi.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "hu": {
+        "missing_everywhere": "[missing \"hu.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "id": {
+        "missing_everywhere": "[missing \"id.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "it": {
+        "missing_everywhere": "[missing \"it.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "ja": {
+        "missing_everywhere": "[missing \"ja.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "ko": {
+        "missing_everywhere": "[missing \"ko.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "nl": {
+        "missing_everywhere": "[missing \"nl.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "no": {
+        "missing_everywhere": "[missing \"no.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "or": {
+        "missing_everywhere": "[missing \"or.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "pl": {
+        "missing_everywhere": "[missing \"pl.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "pt": {
+        "missing_everywhere": "[missing \"pt.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "pt-BR": {
+        "missing_everywhere": "[missing \"pt-BR.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "ro": {
+        "missing_everywhere": "[missing \"ro.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "ru": {
+        "missing_everywhere": "[missing \"ru.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "sq": {
+        "missing_everywhere": "[missing \"sq.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "sr": {
+        "missing_everywhere": "[missing \"sr.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "sv": {
+        "missing_everywhere": "[missing \"sv.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "tr": {
+        "missing_everywhere": "[missing \"tr.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "uk": {
+        "missing_everywhere": "[missing \"uk.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "vi": {
+        "missing_everywhere": "[missing \"vi.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "zh-CN": {
+        "missing_everywhere": "[missing \"zh-CN.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      },
+      "zh-TW": {
+        "missing_everywhere": "[missing \"zh-TW.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "Unlock"
+      }
+    }
+  },
+  "LOC-04": {
+    "inputs": {
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "keys": [
+        "backupScreen.novelsBackupFailedSummary",
+        "backupScreen.sectionsBackupFailedSummary"
+      ],
+      "counts": [0, 1, 2, 5]
+    },
+    "expected": {
+      "af": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ar": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "as": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ca": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "cs": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "da": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "de": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "el": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "en": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "es": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "fi": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "fr": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "he": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "hi": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "hu": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "id": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novel gagal dicadangkan",
+          "1": "1 novel gagal dicadangkan",
+          "2": "2 novel gagal dicadangkan",
+          "5": "5 novel gagal dicadangkan"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 bagian cadangan gagal",
+          "1": "1 bagian cadangan gagal",
+          "2": "2 bagian cadangan gagal",
+          "5": "5 bagian cadangan gagal"
+        }
+      },
+      "it": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ja": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0作品の処理に失敗しました",
+          "1": "1作品の処理に失敗しました",
+          "2": "2作品の処理に失敗しました",
+          "5": "5作品の処理に失敗しました"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "バックアップの0項目の処理に失敗しました",
+          "1": "バックアップの1項目の処理に失敗しました",
+          "2": "バックアップの2項目の処理に失敗しました",
+          "5": "バックアップの5項目の処理に失敗しました"
+        }
+      },
+      "ko": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "nl": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "no": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "or": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "pl": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "pt": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "pt-BR": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ro": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ru": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "Не удалось восстановить новелл: 0",
+          "1": "Не удалось восстановить новелл: 1",
+          "2": "Не удалось восстановить новелл: 2",
+          "5": "Не удалось восстановить новелл: 5"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "Не удалось восстановить разделов резервной копии: 0",
+          "1": "Не удалось восстановить раздел резервной копии: 1",
+          "2": "Не удалось восстановить разделов резервной копии: 2",
+          "5": "Не удалось восстановить разделов резервной копии: 5"
+        }
+      },
+      "sq": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "sr": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "sv": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 romaner misslyckades",
+          "1": "1 roman misslyckades",
+          "2": "2 romaner misslyckades",
+          "5": "5 romaner misslyckades"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 säkerhetskopieringsavsnitt misslyckades",
+          "1": "1 säkerhetskopia misslyckades",
+          "2": "2 säkerhetskopieringsavsnitt misslyckades",
+          "5": "5 säkerhetskopieringsavsnitt misslyckades"
+        }
+      },
+      "tr": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "uk": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "vi": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 truyện thất bại",
+          "1": "1 truyện thất bại",
+          "2": "2 truyện thất bại",
+          "5": "5 truyện thất bại"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 mục sao lưu thất bại",
+          "1": "1 mục sao lưu thất bại",
+          "2": "2 mục sao lưu thất bại",
+          "5": "5 mục sao lưu thất bại"
+        }
+      },
+      "zh-CN": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "zh-TW": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      }
+    }
+  },
+  "LOC-06": {
+    "inputs": {
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "now_iso": "2026-03-15T12:00:00.000Z",
+      "dates": {
+        "today": "2026-03-15T09:00:00.000Z",
+        "yesterday": "2026-03-14T12:00:00.000Z",
+        "tomorrow": "2026-03-16T12:00:00.000Z",
+        "three_days_ago": "2026-03-12T12:00:00.000Z",
+        "three_days_ahead": "2026-03-18T12:00:00.000Z",
+        "two_weeks_ago": "2026-03-01T12:00:00.000Z"
+      },
+      "date_format": "YYYY-MM-DD",
+      "relative": true
+    },
+    "expected": {
+      "af": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ar": {
+        "today": "اليوم",
+        "yesterday": "بالأمس",
+        "tomorrow": "الغد",
+        "three_days_ago": "الأسبوع الماضي",
+        "three_days_ahead": "الأربعاء",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "as": {
+        "today": "আজি",
+        "yesterday": "কালিৰ",
+        "tomorrow": "কাইলৈ",
+        "three_days_ago": "শেষ Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ca": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Dijous",
+        "three_days_ahead": "Dimecres",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "cs": {
+        "today": "Dnes",
+        "yesterday": "Včera",
+        "tomorrow": "Zítra",
+        "three_days_ago": "poslední čtvrtek",
+        "three_days_ahead": "středa",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "da": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last torsdag",
+        "three_days_ahead": "onsdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "de": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Donnerstag",
+        "three_days_ahead": "Mittwoch",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "el": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Πέμπτη",
+        "three_days_ahead": "Τετάρτη",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "en": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "es": {
+        "today": "Hoy",
+        "yesterday": "Ayer",
+        "tomorrow": "Mañana",
+        "three_days_ago": "El jueves pasado",
+        "three_days_ahead": "miércoles",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "fi": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last torstai",
+        "three_days_ahead": "keskiviikko",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "fr": {
+        "today": "Aujourd'hui",
+        "yesterday": "Hier",
+        "tomorrow": "Demain",
+        "three_days_ago": "Derniers jeudi",
+        "three_days_ahead": "mercredi",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "he": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last חמישי",
+        "three_days_ahead": "רביעי",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "hi": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last गुरूवार",
+        "three_days_ahead": "बुधवार",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "hu": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last csütörtök",
+        "three_days_ahead": "szerda",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "id": {
+        "today": "Hari ini",
+        "yesterday": "Kemarin",
+        "tomorrow": "Besok",
+        "three_days_ago": "Minggu lalu Kamis",
+        "three_days_ahead": "Rabu",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "it": {
+        "today": "Oggi",
+        "yesterday": "Ieri",
+        "tomorrow": "Domani",
+        "three_days_ago": "Ultimi giovedì",
+        "three_days_ahead": "mercoledì",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ja": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "tomorrow": "明日",
+        "three_days_ago": "先週の木曜日",
+        "three_days_ahead": "水曜日",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ko": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last 목요일",
+        "three_days_ahead": "수요일",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "nl": {
+        "today": "Today",
+        "yesterday": "Gisteren",
+        "tomorrow": "Morgen",
+        "three_days_ago": "Last donderdag",
+        "three_days_ahead": "woensdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "no": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last torsdag",
+        "three_days_ahead": "onsdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "or": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Thursday",
+        "three_days_ahead": "Wednesday",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "pl": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last czwartek",
+        "three_days_ahead": "środa",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "pt": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last quinta-feira",
+        "three_days_ahead": "quarta-feira",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "pt-BR": {
+        "today": "Hoje",
+        "yesterday": "Ontem",
+        "tomorrow": "Amanhã",
+        "three_days_ago": "Último quinta-feira",
+        "three_days_ahead": "quarta-feira",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ro": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Joi",
+        "three_days_ahead": "Miercuri",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "ru": {
+        "today": "Сегодня",
+        "yesterday": "Вчера",
+        "tomorrow": "Завтра",
+        "three_days_ago": "В прошлый четверг",
+        "three_days_ahead": "среда",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "sq": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last E Enjte",
+        "three_days_ahead": "E Mërkurë",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "sr": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "three_days_ago": "Last Četvrtak",
+        "three_days_ahead": "Sreda",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "sv": {
+        "today": "Idag",
+        "yesterday": "Igår",
+        "tomorrow": "Imorgon",
+        "three_days_ago": "Senast torsdag",
+        "three_days_ahead": "onsdag",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "tr": {
+        "today": "Bugün",
+        "yesterday": "Dün",
+        "tomorrow": "Yarın",
+        "three_days_ago": "Geçen Perşembe",
+        "three_days_ahead": "Çarşamba",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "uk": {
+        "today": "Сьогодні",
+        "yesterday": "Вчора",
+        "tomorrow": "Завтра",
+        "three_days_ago": "У минулий четвер",
+        "three_days_ahead": "середа",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "vi": {
+        "today": "Hôm nay",
+        "yesterday": "Hôm qua",
+        "tomorrow": "Ngày mai",
+        "three_days_ago": "Gần nhất thứ năm",
+        "three_days_ahead": "thứ tư",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "zh-CN": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "tomorrow": "明天",
+        "three_days_ago": "最近 星期四",
+        "three_days_ahead": "星期三",
+        "two_weeks_ago": "2026-03-01"
+      },
+      "zh-TW": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "tomorrow": "明日",
+        "three_days_ago": "上次 星期四",
+        "three_days_ahead": "星期三",
+        "two_weeks_ago": "2026-03-01"
+      }
+    }
+  },
+  "LOC-07": {
+    "inputs": {
+      "date_iso": "2026-03-15T12:00:00.000Z",
+      "now_iso": "2026-03-15T12:00:00.000Z",
+      "relative": false,
+      "invalid_date": "not-a-date",
+      "invalid_format": "YYYY-MM-DD"
+    },
+    "expected": {
+      "formatted_fixed_date": {
+        "default": "3/15/26",
+        "MM/DD/YY": "03/15/26",
+        "DD/MM/YY": "15/03/26",
+        "YYYY-MM-DD": "2026-03-15",
+        "DD MMM YYYY": "15 Mar 2026",
+        "MMM DD, YYYY": "Mar 15, 2026"
+      },
+      "invalid_date_passthrough": "not-a-date"
+    }
+  },
+  "LOC-08": {
+    "inputs": {
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "statuses": [
+        "Unknown",
+        "Ongoing",
+        "Completed",
+        "Licensed",
+        "Publishing Finished",
+        "Cancelled",
+        "On Hiatus",
+        "STUB",
+        "Inactive"
+      ]
+    },
+    "expected": {
+      "af": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ar": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "as": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ca": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "cs": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "da": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "de": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "el": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "en": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "es": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "fi": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "fr": {
+        "Unknown": "Inconnu",
+        "Ongoing": "En cours",
+        "Completed": "Complet",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Annulé",
+        "On Hiatus": "En pause",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "he": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "hi": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "hu": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "id": {
+        "Unknown": "Tidak diketahui",
+        "Ongoing": "Berjalan",
+        "Completed": "Selesai",
+        "Licensed": "Berlisensi",
+        "Publishing Finished": "Selesai Terbit",
+        "Cancelled": "Dibatalkan",
+        "On Hiatus": "Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Tidak aktif"
+      },
+      "it": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ja": {
+        "Unknown": "不明",
+        "Ongoing": "連載中",
+        "Completed": "完結",
+        "Licensed": "ライセンス取得済み",
+        "Publishing Finished": "刊行終了",
+        "Cancelled": "打ち切り",
+        "On Hiatus": "休載中",
+        "STUB": "一部のみ公開",
+        "Inactive": "停止中"
+      },
+      "ko": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "nl": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "no": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "or": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "pl": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "pt": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "pt-BR": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ro": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "ru": {
+        "Unknown": "Неизвестно",
+        "Ongoing": "Выпускается",
+        "Completed": "Завершено",
+        "Licensed": "Лицензировано",
+        "Publishing Finished": "Публикация завершена",
+        "Cancelled": "Отменено",
+        "On Hiatus": "Приостановлено",
+        "STUB": "STUB",
+        "Inactive": "Неактивна"
+      },
+      "sq": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "sr": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "sv": {
+        "Unknown": "Okänd",
+        "Ongoing": "Pågående",
+        "Completed": "Slutförd",
+        "Licensed": "Licensierad",
+        "Publishing Finished": "Publicering slutförd",
+        "Cancelled": "Avbruten",
+        "On Hiatus": "På uppehåll",
+        "STUB": "STUB",
+        "Inactive": "Inaktiv"
+      },
+      "tr": {
+        "Unknown": "Bilinmiyor",
+        "Ongoing": "Devam ediyor",
+        "Completed": "Tamamlandı",
+        "Licensed": "Lisanslı",
+        "Publishing Finished": "Yayınlama Bitti",
+        "Cancelled": "İptal edildi",
+        "On Hiatus": "Ara verdi",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "uk": {
+        "Unknown": "Невідомо",
+        "Ongoing": "Триває",
+        "Completed": "Завершено",
+        "Licensed": "Ліцензовано",
+        "Publishing Finished": "Публікацію завершено",
+        "Cancelled": "Скасовано",
+        "On Hiatus": "На паузі",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "vi": {
+        "Unknown": "Không rõ",
+        "Ongoing": "Đang tiến hành",
+        "Completed": "Đã hoàn thành",
+        "Licensed": "Đã có bản quyền",
+        "Publishing Finished": "Đã xuất bản xong",
+        "Cancelled": "Đã dừng",
+        "On Hiatus": "Tạm dừng",
+        "STUB": "STUB",
+        "Inactive": "Không hoạt động"
+      },
+      "zh-CN": {
+        "Unknown": "未知",
+        "Ongoing": "连载",
+        "Completed": "完结",
+        "Licensed": "已授权",
+        "Publishing Finished": "出版完成",
+        "Cancelled": "取消",
+        "On Hiatus": "停更",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      },
+      "zh-TW": {
+        "Unknown": "Unknown",
+        "Ongoing": "Ongoing",
+        "Completed": "Completed",
+        "Licensed": "Licensed",
+        "Publishing Finished": "Publishing Finished",
+        "Cancelled": "Cancelled",
+        "On Hiatus": "On Hiatus",
+        "STUB": "STUB",
+        "Inactive": "Inactive"
+      }
+    }
+  },
+  "LOC-09": {
+    "inputs": {
+      "sample_names": ["Multi", "English"]
+    },
+    "expected": {
+      "mapping": {
+        "id": "Bahasa Indonesia",
+        "en": "English",
+        "es": "Español",
+        "fr": "Français",
+        "pl": "Polski",
+        "pt": "Português",
+        "vi": "Tiếng Việt",
+        "tr": "Türkçe",
+        "ru": "Русский",
+        "uk": "Українська",
+        "ab": "‎العربية",
+        "th": "ไทย",
+        "zh": "中文, 汉语, 漢語",
+        "ja": "日本語",
+        "ko": "조선말, 한국어",
+        "multi": "Multi"
+      },
+      "multi_display": "Multi",
+      "en_display": "English"
+    }
+  },
+  "SET-13": {
+    "inputs": {
+      "date_iso": "2026-03-15T12:00:00.000Z",
+      "now_iso": "2026-03-15T12:00:00.000Z",
+      "relative": false
+    },
+    "expected": {
+      "formats": [
+        "default",
+        "MM/DD/YY",
+        "DD/MM/YY",
+        "YYYY-MM-DD",
+        "DD MMM YYYY",
+        "MMM DD, YYYY"
+      ],
+      "formatted_fixed_date": {
+        "default": "3/15/26",
+        "MM/DD/YY": "03/15/26",
+        "DD/MM/YY": "15/03/26",
+        "YYYY-MM-DD": "2026-03-15",
+        "DD MMM YYYY": "15 Mar 2026",
+        "MMM DD, YYYY": "Mar 15, 2026"
+      }
+    }
+  },
+  "LIB-20": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "downloaded",
+          "legacyFilter": "(chaptersDownloaded > 0 OR isLocal = 1)"
+        },
+        {
+          "label": "unread",
+          "legacyFilter": "lastReadAt IS NULL"
+        },
+        {
+          "label": "completed",
+          "legacyFilter": "status LIKE 'Completed'"
+        },
+        {
+          "label": "downloaded_only",
+          "legacyFilter": "AND chaptersDownloaded > 0"
+        },
+        {
+          "label": "started",
+          "legacyFilter": "lastReadAt IS NOT NULL"
+        },
+        {
+          "label": "custom_update_frequency",
+          "legacyFilter": "fetchInterval < 0"
+        },
+        {
+          "label": "unknown",
+          "legacyFilter": "unknown SQL fragment"
+        },
+        {
+          "label": "explicit_filters_override",
+          "filters": {
+            "unread": "exclude",
+            "completed": "include"
+          },
+          "legacyFilter": "(chaptersDownloaded > 0 OR isLocal = 1)"
+        }
+      ]
+    },
+    "expected": {
+      "downloaded": {
+        "downloaded": "include"
+      },
+      "unread": {
+        "unread": "include"
+      },
+      "completed": {
+        "completed": "include"
+      },
+      "downloaded_only": {
+        "downloaded": "include"
+      },
+      "started": {
+        "started": "include"
+      },
+      "custom_update_frequency": {
+        "customUpdateFrequency": "include"
+      },
+      "unknown": {},
+      "explicit_filters_override": {
+        "unread": "exclude",
+        "completed": "include"
+      }
+    }
+  },
+  "EPB-18": {
+    "inputs": {
+      "names": [
+        "My/Novel: Part * 1?.epub",
+        "a\\b/c:d*e?f\"g<h>i|j",
+        "Trailing dots and spaces...   ",
+        "///:::***",
+        "  Clean Title  "
+      ]
+    },
+    "expected": {
+      "My/Novel: Part * 1?.epub": "MyNovel Part  1",
+      "a\\b/c:d*e?f\"g<h>i|j": "abcdefghij",
+      "Trailing dots and spaces...   ": "Trailing dots and spaces",
+      "///:::***": "novel",
+      "  Clean Title  ": "Clean Title"
+    }
+  },
+  "NOV-48": {
+    "inputs": {
+      "chapters": [
+        {
+          "id": 1,
+          "novelId": 1,
+          "path": "c1",
+          "name": "Ch 1",
+          "chapterNumber": 1,
+          "releaseTime": "2026-03-15T12:00:00.000Z",
+          "unread": true,
+          "bookmark": false,
+          "isDownloaded": true,
+          "progress": 50
+        },
+        {
+          "id": 2,
+          "novelId": 1,
+          "path": "c2",
+          "name": "Ch 2",
+          "chapterNumber": 0,
+          "releaseTime": "3 days ago",
+          "unread": false,
+          "bookmark": true,
+          "isDownloaded": false,
+          "progress": null,
+          "scanlator": "Team A"
+        },
+        {
+          "id": 3,
+          "novelId": 1,
+          "path": "c3",
+          "name": "Prologue",
+          "chapterNumber": null,
+          "releaseTime": null,
+          "unread": true,
+          "bookmark": false,
+          "isDownloaded": false
+        },
+        {
+          "id": 4,
+          "novelId": 1,
+          "path": "c4",
+          "name": "Ch 4",
+          "chapterNumber": 4.5,
+          "releaseTime": "March 10, 2026",
+          "unread": false,
+          "bookmark": false,
+          "isDownloaded": false
+        }
+      ]
+    },
+    "expected": [
+      {
+        "id": 1,
+        "name": "Ch 1",
+        "numberText": "1",
+        "releaseTime": 1773576000000,
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 50,
+        "unread": true,
+        "bookmarked": false,
+        "downloaded": true
+      },
+      {
+        "id": 2,
+        "name": "Ch 2",
+        "numberText": "0",
+        "releaseText": "3 days ago",
+        "scanlator": "Team A",
+        "progress": 0,
+        "unread": false,
+        "bookmarked": true,
+        "downloaded": false
+      },
+      {
+        "id": 3,
+        "name": "Prologue",
+        "numberText": "",
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 0,
+        "unread": true,
+        "bookmarked": false,
+        "downloaded": false
+      },
+      {
+        "id": 4,
+        "name": "Ch 4",
+        "numberText": "4.5",
+        "releaseTime": 1773100800000,
+        "releaseText": "",
+        "scanlator": "",
+        "progress": 0,
+        "unread": false,
+        "bookmarked": false,
+        "downloaded": false
+      }
+    ]
+  },
+  "APP-50": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "null_background",
+          "backgroundedAt": null,
+          "now": 10000,
+          "delayMs": 0
+        },
+        {
+          "label": "on_launch_only",
+          "backgroundedAt": 1000,
+          "now": 9999999,
+          "delayMs": -1
+        },
+        {
+          "label": "immediate_relock",
+          "backgroundedAt": 1000,
+          "now": 1000,
+          "delayMs": 0
+        },
+        {
+          "label": "before_delay",
+          "backgroundedAt": 1000,
+          "now": 59999,
+          "delayMs": 60000
+        },
+        {
+          "label": "exact_delay",
+          "backgroundedAt": 1000,
+          "now": 61000,
+          "delayMs": 60000
+        },
+        {
+          "label": "after_delay",
+          "backgroundedAt": 1000,
+          "now": 61001,
+          "delayMs": 60000
+        }
+      ]
+    },
+    "expected": {
+      "null_background": false,
+      "on_launch_only": false,
+      "immediate_relock": true,
+      "before_delay": false,
+      "exact_delay": true,
+      "after_delay": true
+    }
+  },
+  "APP-46": {
+    "inputs": {
+      "assets": [
+        {
+          "name": "LNReader-v2.0.0-arm64-v8a.apk",
+          "browser_download_url": "https://example.invalid/arm64.apk"
+        },
+        {
+          "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+          "browser_download_url": "https://example.invalid/armv7.apk"
+        },
+        {
+          "name": "LNReader-v2.0.0-universal.apk",
+          "browser_download_url": "https://example.invalid/universal.apk"
+        },
+        {
+          "name": "checksums.txt",
+          "browser_download_url": "https://example.invalid/checksums.txt"
+        }
+      ],
+      "cases": [
+        {
+          "label": "arm64_match",
+          "abis": ["arm64-v8a", "armeabi-v7a"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-arm64-v8a.apk",
+              "browser_download_url": "https://example.invalid/arm64.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-universal.apk",
+              "browser_download_url": "https://example.invalid/universal.apk"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        },
+        {
+          "label": "armv7_match",
+          "abis": ["armeabi-v7a"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-arm64-v8a.apk",
+              "browser_download_url": "https://example.invalid/arm64.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-universal.apk",
+              "browser_download_url": "https://example.invalid/universal.apk"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        },
+        {
+          "label": "unknown_abi_universal_fallback",
+          "abis": ["x86_64"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-arm64-v8a.apk",
+              "browser_download_url": "https://example.invalid/arm64.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            },
+            {
+              "name": "LNReader-v2.0.0-universal.apk",
+              "browser_download_url": "https://example.invalid/universal.apk"
+            },
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        },
+        {
+          "label": "first_apk_fallback",
+          "abis": ["x86_64"],
+          "assets": [
+            {
+              "name": "LNReader-v2.0.0-armeabi-v7a.apk",
+              "browser_download_url": "https://example.invalid/armv7.apk"
+            }
+          ]
+        },
+        {
+          "label": "no_apk_assets",
+          "abis": ["arm64-v8a"],
+          "assets": [
+            {
+              "name": "checksums.txt",
+              "browser_download_url": "https://example.invalid/checksums.txt"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "arm64_match": "https://example.invalid/arm64.apk",
+      "armv7_match": "https://example.invalid/armv7.apk",
+      "unknown_abi_universal_fallback": "https://example.invalid/universal.apk",
+      "first_apk_fallback": "https://example.invalid/armv7.apk",
+      "no_apk_assets": null
+    }
+  },
+  "STAT-05": {
+    "inputs": {
+      "normalize": ["sci-fi", "sci fi", "SCIFI", "  ", "Slice of Life"],
+      "novels": [
+        {
+          "id": 1,
+          "genres": "Action, Sci-Fi, Cyberpunk"
+        },
+        {
+          "id": 2,
+          "genres": "action, scifi, Fantasy"
+        },
+        {
+          "id": 3,
+          "genres": "Romance, Slice of Life"
+        },
+        {
+          "id": 4,
+          "genres": ""
+        },
+        {
+          "id": 5,
+          "genres": "UniqueCustom, Unique-Custom"
+        }
+      ]
+    },
+    "expected": {
+      "normalized": {
+        "sci-fi": "Scifi",
+        "sci fi": "Scifi",
+        "SCIFI": "Scifi",
+        "  ": "Unknown",
+        "Slice of Life": "Sliceoflife"
+      },
+      "tree": [
+        {
+          "name": "Action",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Sci-Fi",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Fantasy",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [2],
+          "isCategory": true
+        },
+        {
+          "name": "Romance",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Cyberpunk",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [1],
+          "isCategory": true
+        },
+        {
+          "name": "Slice of Life",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Unknown",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [4],
+          "isCategory": true
+        },
+        {
+          "name": "UniqueCustom",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [5],
+          "isCategory": true
+        }
+      ]
+    }
+  },
+  "STAT-09": {
+    "inputs": {
+      "novels": [
+        {
+          "id": 1,
+          "genres": "Action, Sci-Fi, Cyberpunk"
+        },
+        {
+          "id": 2,
+          "genres": "action, scifi, Fantasy"
+        },
+        {
+          "id": 3,
+          "genres": "Romance, Slice of Life"
+        },
+        {
+          "id": 4,
+          "genres": ""
+        },
+        {
+          "id": 5,
+          "genres": "UniqueCustom, Unique-Custom"
+        }
+      ],
+      "customTaxonomy": [
+        {
+          "parent": "Speculative",
+          "children": ["Sci-Fi", "Cyberpunk", "Fantasy"]
+        },
+        {
+          "parent": "Drama",
+          "children": ["Romance"]
+        }
+      ]
+    },
+    "expected": {
+      "default_tree": [
+        {
+          "name": "Action",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Sci-Fi",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Fantasy",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [2],
+          "isCategory": true
+        },
+        {
+          "name": "Romance",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Cyberpunk",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [1],
+          "isCategory": true
+        },
+        {
+          "name": "Slice of Life",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Unknown",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [4],
+          "isCategory": true
+        },
+        {
+          "name": "UniqueCustom",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [5],
+          "isCategory": true
+        }
+      ],
+      "custom_tree": [
+        {
+          "name": "Speculative",
+          "count": 0,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "children": [
+            {
+              "name": "Sci-Fi",
+              "count": 2,
+              "categoryTotal": 2,
+              "novelIds": [1, 2],
+              "isCategory": false
+            },
+            {
+              "name": "Cyberpunk",
+              "count": 1,
+              "categoryTotal": 1,
+              "novelIds": [1],
+              "isCategory": false
+            },
+            {
+              "name": "Fantasy",
+              "count": 1,
+              "categoryTotal": 1,
+              "novelIds": [2],
+              "isCategory": false
+            }
+          ],
+          "isCategory": true
+        },
+        {
+          "name": "Action",
+          "count": 2,
+          "categoryTotal": 2,
+          "novelIds": [1, 2],
+          "isCategory": true
+        },
+        {
+          "name": "Drama",
+          "count": 0,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "children": [
+            {
+              "name": "Romance",
+              "count": 1,
+              "categoryTotal": 1,
+              "novelIds": [3],
+              "isCategory": false
+            }
+          ],
+          "isCategory": true
+        },
+        {
+          "name": "Slice of Life",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [3],
+          "isCategory": true
+        },
+        {
+          "name": "Unknown",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [4],
+          "isCategory": true
+        },
+        {
+          "name": "UniqueCustom",
+          "count": 1,
+          "categoryTotal": 1,
+          "novelIds": [5],
+          "isCategory": true
+        }
+      ]
+    }
+  },
+  "BRW-21": {
+    "inputs": {
+      "pageNo": 0,
+      "html": "\n    <table>\n      <tr class=\"ranking-list\">\n        <td><img data-src=\"https://cdn.myanimelist.net/r/50x70/images/manga/1/12345.jpg?s=abc\" /></td>\n        <td><h3>Alpha Light Novel</h3><div class=\"information\">Light Novel (12 vols)  Jan 2020 -</div></td>\n        <td class=\"js-top-ranking-score-col\"><span class=\"score-label\">8.95</span></td>\n      </tr>\n      <tr class=\"ranking-list\">\n        <td><img data-src=\"https://cdn.myanimelist.net/r/50x70/images/manga/2/67890.jpg?s=def\" /></td>\n        <td><h3>Beta Chronicles</h3><div class=\"information\">Light Novel (? vols)  Mar 2022 -</div></td>\n        <td class=\"js-top-ranking-score-col\"><span class=\"score-label\">8.10</span></td>\n      </tr>\n    </table>\n  "
+    },
+    "expected": [
+      {
+        "novelName": "Alpha Light Novel",
+        "novelCover": "https://cdn.myanimelist.net/images/manga/1/12345.jpg",
+        "score": "8.95",
+        "info": ["Light Novel (12 vols)", "Jan 2020 -"]
+      },
+      {
+        "novelName": "Beta Chronicles",
+        "novelCover": "https://cdn.myanimelist.net/images/manga/2/67890.jpg",
+        "score": "8.10",
+        "info": ["Light Novel (? vols)", "Mar 2022 -"]
+      }
+    ]
+  },
+  "BRW-23": {
+    "inputs": {
+      "searchTerm": "gamma",
+      "html": "\n    <div class=\"list\">\n      <table>\n        <tr><th>Header</th></tr>\n        <tr>\n          <td><img data-src=\"https://cdn.myanimelist.net/r/50x70/images/manga/3/11111.jpg?s=xyz\" /></td>\n          <td><a href=\"/manga/11111\"><strong>Gamma Search Hit</strong></a></td>\n          <td>LN</td>\n          <td>5</td>\n          <td> 7.80 </td>\n        </tr>\n      </table>\n    </div>\n  "
+    },
+    "expected": [
+      {
+        "novelName": "Gamma Search Hit",
+        "novelCover": "https://cdn.myanimelist.net/images/manga/3/11111.jpg",
+        "score": "7.80"
+      }
+    ]
+  },
+  "PLG-23": {
+    "inputs": {
+      "pluginId": "lnb-plg-23",
+      "pluginCode": "const { Parser } = require('htmlparser2');\nexports.default = {\n  id: 'lnb-plg-23',\n  run() {\n    const html = '<div class=\"title\">Hello <b>World</b></div>';\n    const events = [];\n    const parser = new Parser({\n      onopentag: name => events.push(['open', name]),\n      ontext: text => events.push(['text', text]),\n      onclosetag: name => events.push(['close', name]),\n    });\n    parser.write(html);\n    parser.end();\n    return events;\n  },\n};"
+    },
+    "expected": [
+      ["open", "div"],
+      ["text", "Hello "],
+      ["open", "b"],
+      ["text", "World"],
+      ["close", "b"],
+      ["close", "div"]
+    ]
+  },
+  "PLG-24": {
+    "inputs": {
+      "pluginId": "lnb-plg-24",
+      "pluginCode": "const { load } = require('cheerio');\nexports.default = {\n  id: 'lnb-plg-24',\n  run() {\n    const $ = load('<ul class=\"items\"><li data-id=\"1\">One</li><li data-id=\"2\">Two</li></ul>');\n    return $('li').map((_i, el) => ({ id: $(el).attr('data-id'), text: $(el).text() })).get();\n  },\n};"
+    },
+    "expected": [
+      {
+        "id": "1",
+        "text": "One"
+      },
+      {
+        "id": "2",
+        "text": "Two"
+      }
+    ]
+  },
+  "PLG-25": {
+    "inputs": {
+      "pluginId": "lnb-plg-25",
+      "pluginCode": "const dayjs = require('dayjs');\nexports.default = {\n  id: 'lnb-plg-25',\n  run() {\n    return dayjs('2026-03-15T12:00:00.000Z').format('YYYY-MM-DD HH:mm');\n  },\n};"
+    },
+    "expected": "2026-03-15 12:00"
+  },
+  "PLG-26": {
+    "inputs": {
+      "pluginId": "lnb-plg-26",
+      "pluginCode": "const { encode, decode } = require('urlencode');\nexports.default = {\n  id: 'lnb-plg-26',\n  run() {\n    const encoded = encode('light novel café & test');\n    return { encoded, decoded: decode(encoded) };\n  },\n};"
+    },
+    "expected": {
+      "encoded": "light%20novel%20caf%C3%A9%20%26%20test",
+      "decoded": "light novel café & test"
+    }
+  },
+  "PLG-27": {
+    "inputs": {
+      "pluginId": "lnb-plg-27",
+      "pluginCode": "const { NovelStatus } = require('@libs/novelStatus');\nexports.default = {\n  id: 'lnb-plg-27',\n  run() {\n    return NovelStatus;\n  },\n};"
+    },
+    "expected": {
+      "Unknown": "Unknown",
+      "Ongoing": "Ongoing",
+      "Completed": "Completed",
+      "Licensed": "Licensed",
+      "PublishingFinished": "Publishing Finished",
+      "Cancelled": "Cancelled",
+      "OnHiatus": "On Hiatus",
+      "STUB": "STUB",
+      "Inactive": "Inactive"
+    }
+  },
+  "PLG-28": {
+    "inputs": {
+      "pluginId": "lnb-plg-28",
+      "pluginCode": "const pe = require('@libs/pluginError');\nexports.default = {\n  id: 'lnb-plg-28',\n  run() {\n    const created = pe.createPluginError(pe.PluginError.RateLimited, { message: 'rate limit', status: 429 });\n    return {\n      isPluginError: pe.isPluginError(created),\n      isPlainError: pe.isPluginError(new Error('x')),\n      code: created.code,\n      message: created.message,\n      status: created.status,\n      isChallengeTrue: pe.isChallengeHtml('<title>Just a moment...</title>'),\n      isChallengeFalse: pe.isChallengeHtml('<title>Chapter 1</title>'),\n    };\n  },\n};"
+    },
+    "expected": {
+      "isPluginError": true,
+      "isPlainError": false,
+      "code": "Too many requests (429). Please try again later.",
+      "message": "rate limit",
+      "status": 429,
+      "isChallengeTrue": true,
+      "isChallengeFalse": false
+    }
+  },
+  "PLG-29": {
+    "inputs": {
+      "pluginId": "lnb-plg-29",
+      "pluginCode": "const { isUrlAbsolute } = require('@libs/isAbsoluteUrl');\nexports.default = {\n  id: 'lnb-plg-29',\n  run() {\n    const urls = ['https://example.invalid/a', 'http://example.invalid/b', '/relative/path', 'novels/1'];\n    return Object.fromEntries(urls.map(u => [u, isUrlAbsolute(u)]));\n  },\n};"
+    },
+    "expected": {
+      "https://example.invalid/a": true,
+      "http://example.invalid/b": true,
+      "/relative/path": false,
+      "novels/1": false
+    }
+  },
+  "PLG-30": {
+    "inputs": {
+      "pluginId": "lnb-plg-30",
+      "pluginCode": "const { FilterTypes } = require('@libs/filterInputs');\nexports.default = {\n  id: 'lnb-plg-30',\n  run() {\n    return FilterTypes;\n  },\n};"
+    },
+    "expected": {
+      "TextInput": "Text",
+      "Picker": "Picker",
+      "CheckboxGroup": "Checkbox",
+      "Switch": "Switch",
+      "ExcludableCheckboxGroup": "XCheckbox",
+      "MultiText": "MultiText"
+    }
+  },
+  "PLG-31": {
+    "inputs": {
+      "pluginId": "lnb-plg-31",
+      "pluginCode": "const { defaultCover } = require('@libs/defaultCover');\nexports.default = {\n  id: 'lnb-plg-31',\n  run() {\n    return defaultCover;\n  },\n};"
+    },
+    "expected": "https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true"
+  },
+  "PLG-32": {
+    "inputs": {
+      "pluginId": "lnb-plg-32",
+      "pluginCode": "const { gcm } = require('@libs/aes');\nconst { utf8ToBytes, bytesToUtf8 } = require('@libs/utils');\nexports.default = {\n  id: 'lnb-plg-32',\n  run() {\n    const key = new Uint8Array(16).fill(1);\n    const nonce = new Uint8Array(12).fill(2);\n    const plain = utf8ToBytes('lnreader-aes-fixture');\n    const cipher = gcm(key, nonce).encrypt(plain);\n    const decrypted = bytesToUtf8(gcm(key, nonce).decrypt(cipher));\n    return {\n      cipherBytes: Array.from(cipher),\n      decrypted,\n    };\n  },\n};"
+    },
+    "expected": {
+      "cipherBytes": [
+        63, 138, 98, 6, 167, 74, 35, 14, 186, 129, 107, 71, 159, 135, 19, 35,
+        47, 56, 59, 88, 41, 158, 80, 198, 48, 202, 152, 128, 181, 237, 104, 28,
+        17, 41, 199, 126
+      ],
+      "decrypted": "lnreader-aes-fixture"
+    }
+  },
+  "PLG-33": {
+    "inputs": {
+      "pluginId": "lnb-plg-33",
+      "pluginCode": "const { utf8ToBytes, bytesToUtf8 } = require('@libs/utils');\nexports.default = {\n  id: 'lnb-plg-33',\n  run() {\n    const bytes = Array.from(utf8ToBytes('LNReader 日本語 العربية'));\n    return { bytes, roundTrip: bytesToUtf8(Uint8Array.from(bytes)) };\n  },\n};"
+    },
+    "expected": {
+      "bytes": [
+        76, 78, 82, 101, 97, 100, 101, 114, 32, 230, 151, 165, 230, 156, 172,
+        232, 170, 158, 32, 216, 167, 217, 132, 216, 185, 216, 177, 216, 168,
+        217, 138, 216, 169
+      ],
+      "roundTrip": "LNReader 日本語 العربية"
+    }
+  },
+  "PLG-41": {
+    "inputs": {
+      "pluginId": "demo-plugin",
+      "startMs": 1773576000000,
+      "operations": [
+        {
+          "op": "set",
+          "key": "plain",
+          "value": {
+            "a": 1
+          }
+        },
+        {
+          "op": "set",
+          "key": "ttl_alive",
+          "value": "ok",
+          "expiresAtMs": 1773576060000
+        },
+        {
+          "op": "set",
+          "key": "ttl_expired",
+          "value": "gone",
+          "expiresAtMs": 1773576001000
+        },
+        {
+          "op": "snapshot",
+          "label": "beforeExpiry",
+          "nowMs": 1773576000000,
+          "getKeys": ["plain", "ttl_alive", "ttl_expired"]
+        },
+        {
+          "op": "snapshot",
+          "label": "afterExpiry",
+          "nowMs": 1773576002000,
+          "getKeys": ["ttl_alive", "ttl_expired"]
+        },
+        {
+          "op": "delete",
+          "key": "plain"
+        },
+        {
+          "op": "keys",
+          "label": "afterDelete"
+        },
+        {
+          "op": "clearAll"
+        },
+        {
+          "op": "keys",
+          "label": "afterClear"
+        }
+      ]
+    },
+    "expected": {
+      "beforeExpiry": {
+        "plain": {
+          "a": 1
+        },
+        "ttl_alive": "ok",
+        "ttl_expired": "gone",
+        "keys": ["plain", "ttl_alive", "ttl_expired"]
+      },
+      "afterExpiry": {
+        "ttl_alive": "ok",
+        "ttl_expired": null,
+        "keys": ["plain", "ttl_alive"]
+      },
+      "afterDelete": ["ttl_alive"],
+      "afterClear": []
+    }
+  },
+  "PLG-45": {
+    "inputs": {
+      "pluginId": "scanlator_demo",
+      "novelPath": "novels/sample",
+      "sourceNovel": {
+        "path": "novels/sample",
+        "name": "Sample Novel",
+        "chapters": [
+          {
+            "name": "Ch 1",
+            "path": "c1",
+            "scanlator": ["Group A", "Group B"]
+          },
+          {
+            "name": "Ch 2",
+            "path": "c2",
+            "scanlator": "Solo"
+          },
+          {
+            "name": "Ch 3",
+            "path": "c3"
+          }
+        ]
+      }
+    },
+    "expected": {
+      "path": "novels/sample",
+      "name": "Sample Novel",
+      "chapters": [
+        {
+          "name": "Ch 1",
+          "path": "c1",
+          "scanlator": "Group A, Group B"
+        },
+        {
+          "name": "Ch 2",
+          "path": "c2",
+          "scanlator": "Solo"
+        },
+        {
+          "name": "Ch 3",
+          "path": "c3"
+        }
+      ]
+    }
+  },
+  "PLG-44": {
+    "inputs": {
+      "plugins": [
+        {
+          "id": "basic",
+          "site": "https://basic.invalid/"
+        },
+        {
+          "id": "custom",
+          "site": "https://custom.invalid/",
+          "resolveUrlBehavior": "prefix_n_or_c"
+        },
+        {
+          "id": "throwing",
+          "site": "https://throw.invalid/",
+          "resolveUrlBehavior": "throw_error"
+        }
+      ],
+      "cases": [
+        {
+          "label": "absolute",
+          "pluginId": "basic",
+          "path": "https://other.invalid/x",
+          "isNovel": true
+        },
+        {
+          "label": "unknown_plugin",
+          "pluginId": "missing",
+          "path": "book/1",
+          "isNovel": true
+        },
+        {
+          "label": "basic_site_prefix",
+          "pluginId": "basic",
+          "path": "book/1",
+          "isNovel": true
+        },
+        {
+          "label": "custom_novel",
+          "pluginId": "custom",
+          "path": "slug",
+          "isNovel": true
+        },
+        {
+          "label": "custom_chapter",
+          "pluginId": "custom",
+          "path": "ch1",
+          "isNovel": false
+        },
+        {
+          "label": "throwing_fallback",
+          "pluginId": "throwing",
+          "path": "slug",
+          "isNovel": true
+        }
+      ]
+    },
+    "expected": {
+      "absolute": "https://other.invalid/x",
+      "unknown_plugin": "book/1",
+      "basic_site_prefix": "https://basic.invalid/book/1",
+      "custom_novel": "https://custom.invalid/n/slug",
+      "custom_chapter": "https://custom.invalid/c/ch1",
+      "throwing_fallback": "slug"
+    }
+  },
+  "PLG-49": {
+    "inputs": {
+      "cases": [
+        {
+          "label": "cf_mitigated_header",
+          "status": 403,
+          "headers": {
+            "cf-mitigated": "challenge"
+          },
+          "body": "<html>ok</html>"
+        },
+        {
+          "label": "cf_403_challenge_html",
+          "status": 403,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Just a moment...</title>"
+        },
+        {
+          "label": "cf_429_challenge_html",
+          "status": 429,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Attention Required! | Cloudflare</title>"
+        },
+        {
+          "label": "cf_503_ordinary_html",
+          "status": 503,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Maintenance</title>"
+        },
+        {
+          "label": "non_cf_403_challenge_html",
+          "status": 403,
+          "headers": {
+            "server": "nginx"
+          },
+          "body": "<title>Just a moment...</title>"
+        },
+        {
+          "label": "ok_200",
+          "status": 200,
+          "headers": {
+            "server": "cloudflare"
+          },
+          "body": "<title>Just a moment...</title>"
+        }
+      ]
+    },
+    "expected": {
+      "cf_mitigated_header": true,
+      "cf_403_challenge_html": true,
+      "cf_429_challenge_html": true,
+      "cf_503_ordinary_html": false,
+      "non_cf_403_challenge_html": false,
+      "ok_200": false
+    }
+  },
+  "PLG-51": {
+    "inputs": {
+      "startMs": 1773576000000,
+      "cooldownMs": 300000,
+      "steps": [
+        {
+          "label": "firstResult",
+          "atMs": 1773576000000,
+          "url": "https://site.invalid/ch1",
+          "userAgent": "UA/1",
+          "completePassed": false
+        },
+        {
+          "label": "duringCooldown",
+          "atMs": 1773576299999,
+          "url": "https://site.invalid/ch2",
+          "userAgent": "UA/1",
+          "completePassed": null
+        },
+        {
+          "label": "afterCooldown",
+          "atMs": 1773576300000,
+          "url": "https://site.invalid/ch3",
+          "userAgent": "UA/1",
+          "completePassed": true
+        }
+      ]
+    },
+    "expected": {
+      "firstResult": false,
+      "duringCooldown": false,
+      "afterCooldown": true,
+      "promptCount": 2
+    }
+  },
+  "BAK-48": {
+    "inputs": {
+      "config": {
+        "endpoint": "https://s3.example.invalid",
+        "bucket": "lnreader-test",
+        "region": "us-east-1",
+        "accessKeyId": "TESTKEY",
+        "secretAccessKey": "TESTSECRET",
+        "forcePathStyle": true
+      },
+      "signingDateIso": "2026-03-15T12:00:00.000Z",
+      "requests": [
+        {
+          "label": "put_backup",
+          "method": "PUT",
+          "objectKey": "backups/latest.zip"
+        },
+        {
+          "label": "list_prefix",
+          "method": "GET",
+          "query": {
+            "list-type": "2",
+            "prefix": "backups/"
+          }
+        }
+      ]
+    },
+    "expected": {
+      "put_backup": {
+        "url": "https://s3.example.invalid/lnreader-test/backups/latest.zip",
+        "headers": {
+          "host": "s3.example.invalid",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "x-amz-date": "20260315T120000Z",
+          "authorization": "AWS4-HMAC-SHA256 Credential=TESTKEY/20260315/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=8fb7411048ec3ec073921696b76c3db3a7c0f6cf91f943ad9d7e2c4151c5b932"
+        }
+      },
+      "list_prefix": {
+        "url": "https://s3.example.invalid/lnreader-test?list-type=2&prefix=backups%2F",
+        "headers": {
+          "host": "s3.example.invalid",
+          "x-amz-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "x-amz-date": "20260315T120000Z",
+          "authorization": "AWS4-HMAC-SHA256 Credential=TESTKEY/20260315/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=ca61cdae51a1458d10094d2f11a7cb61fc195eafb2ba32e2af9d2d61b24f10d7"
+        }
+      }
+    }
+  },
+  "THM-09": {
+    "inputs": {
+      "light_ids": [1, 8, 9, 10, 12, 14, 16, 18, 20, 100, 999],
+      "dark_ids": [2, 9, 10, 11, 13, 15, 17, 19, 21, 100, 999]
+    },
+    "expected": {
+      "light": {
+        "1": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "8": {
+          "transformed_id": 102,
+          "selected_id": 102
+        },
+        "9": {
+          "transformed_id": 108,
+          "selected_id": 108
+        },
+        "10": {
+          "transformed_id": 101,
+          "selected_id": 101
+        },
+        "12": {
+          "transformed_id": 103,
+          "selected_id": 103
+        },
+        "14": {
+          "transformed_id": 104,
+          "selected_id": 104
+        },
+        "16": {
+          "transformed_id": 105,
+          "selected_id": 105
+        },
+        "18": {
+          "transformed_id": 106,
+          "selected_id": 106
+        },
+        "20": {
+          "transformed_id": 107,
+          "selected_id": 107
+        },
+        "100": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "999": {
+          "transformed_id": 999,
+          "selected_id": 100
+        }
+      },
+      "dark": {
+        "2": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "9": {
+          "transformed_id": 102,
+          "selected_id": 102
+        },
+        "10": {
+          "transformed_id": 108,
+          "selected_id": 108
+        },
+        "11": {
+          "transformed_id": 101,
+          "selected_id": 101
+        },
+        "13": {
+          "transformed_id": 103,
+          "selected_id": 103
+        },
+        "15": {
+          "transformed_id": 104,
+          "selected_id": 104
+        },
+        "17": {
+          "transformed_id": 105,
+          "selected_id": 105
+        },
+        "19": {
+          "transformed_id": 106,
+          "selected_id": 106
+        },
+        "21": {
+          "transformed_id": 107,
+          "selected_id": 107
+        },
+        "100": {
+          "transformed_id": 100,
+          "selected_id": 100
+        },
+        "999": {
+          "transformed_id": 999,
+          "selected_id": 100
+        }
+      }
+    }
+  }
+}

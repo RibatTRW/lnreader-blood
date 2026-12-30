@@ -1,0 +1,62 @@
+{
+  "baseline_commit": "40443a6c",
+  "by_part": {
+    "backup": 29,
+    "browse": 63,
+    "cloud_backup": 27,
+    "data": 22,
+    "downloads": 27,
+    "epub": 32,
+    "foundation": 4,
+    "library": 100,
+    "look": 25,
+    "network": 18,
+    "novel": 76,
+    "plugins": 45,
+    "reader": 58,
+    "reader_settings": 53,
+    "settings": 73,
+    "speech": 18,
+    "system": 30,
+    "tasks": 34,
+    "trackers": 10,
+    "words": 9
+  },
+  "by_proof": {
+    "same-flow": 529,
+    "same-input": 224
+  },
+  "by_status": {
+    "recorded": 91,
+    "unrecorded": 662
+  },
+  "files_sha256": {
+    "db_rows.json": "f0aa0842a59db643a25fbd26cdc0521c8de1d27d5114443d5a75fd9294d139de",
+    "fixture_queries.json": "891cfc2de189045e9279414448141fb8bbaf5bf271b6eda3e339428609ae2926",
+    "i18n_baseline.json": "3ad68c06b0155421cf48f91441098cc3ed6b5d358fa50e2ea365c847835584ec",
+    "rows.jsonl": "6a5ff7bf7f8eca08e922473e0ef15d87a5631a73f3fd3d24a32548347f8777b3",
+    "settings_baseline.json": "f7c4f6a8b45ecff42b148323f920bd07b9e3275d88804c3ee01ce66c59cc6e4c",
+    "ts_rows.json": "8df14a163615e0da84703c55121feab7f19e93be230f0df7b59451e4bc44a5ac"
+  },
+  "fixture_manifest": {
+    "counts": {
+      "categories": 5,
+      "chapters": 5043,
+      "migrations_applied": 10,
+      "novel_5000_chapters": 5000,
+      "novel_categories": 8,
+      "novels": 6,
+      "repositories": 2
+    },
+    "db_sha256": "29fc81bdc19034b52e7fad171eda5207f4f6a5e6d94805eb15ee8deaa89ad106",
+    "scripts_present": ["ar", "zh", "ja", "ko", "en"],
+    "settings_sha256": "0c79e64be6072771319bb30f9a68a3e622e963c7a67740a1ecef9aa695fe7fa3"
+  },
+  "i18n_language_count": 35,
+  "notes": [
+    "Only rows whose complete check ran (full table column types/defaults/unique indexes, real insert/update/delete/sort triggers, hidden empty Default tab, and include+exclude filters) are marked status=recorded.",
+    "Remaining rows are honestly marked status=unrecorded until their owning part runs their full check against LNReader/Blood.",
+    "No recorded novel text or covers from public sites are stored in this repository."
+  ],
+  "total_same_input_and_flow_rows": 753
+}

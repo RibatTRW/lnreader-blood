@@ -1,0 +1,142 @@
+{
+  "af_ZA": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "ar_SA": {
+    "full_sha256": "a8cd923e7c9759acabef56d84c424786229f126ef4168c355cd708ab4b80f382",
+    "key_count": 853
+  },
+  "as_IN": {
+    "full_sha256": "c1de90a8f9d08cd2790bbc885611000102005b6f140e4ea10954ba2f30eee3c5",
+    "key_count": 853
+  },
+  "ca_ES": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "cs_CZ": {
+    "full_sha256": "f3d297fb83975b8150a065140c8065fe199bdb541724c6d528c46a10c7309e60",
+    "key_count": 853
+  },
+  "da_DK": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "de_DE": {
+    "full_sha256": "017966710b946546a560a0a41f367e7d2af75a1b2be76453556cdf22a58f0d40",
+    "key_count": 853
+  },
+  "el_GR": {
+    "full_sha256": "89e811c80dd53710be4bbdeea980c31473d0e380da179333b6596393e6ab0103",
+    "key_count": 853
+  },
+  "en": {
+    "full_sha256": "80a186740811c6a4aca11ff4258ef964bd246bfb2ab029b3f4e45d1d7ecd0477",
+    "key_count": 927
+  },
+  "es_ES": {
+    "full_sha256": "5a687a27bf0961a70e7020aac43a57e80317893a336fe1354aa4f9c09e18fcf7",
+    "key_count": 853
+  },
+  "fi_FI": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "fr_FR": {
+    "full_sha256": "2dfc7e52fc00263e49bdf6b09a8cd2e6d07fdd37736af12c2b7f7bd0489c4926",
+    "key_count": 853
+  },
+  "he_IL": {
+    "full_sha256": "d29e5c4cf6edb76ffb80311acd04b361c9f3275ea52b3cd538f41423cd797772",
+    "key_count": 853
+  },
+  "hi_IN": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "hu_HU": {
+    "full_sha256": "7ee7f26530743f0c00a974bf53762f04c43f16116a45e59ded2f4fb5c5034a20",
+    "key_count": 853
+  },
+  "id_ID": {
+    "full_sha256": "04d54b3774e2bf244ec886bcce821ed72fa07f36975125cfe98e2081243ca2eb",
+    "key_count": 853
+  },
+  "it_IT": {
+    "full_sha256": "2ec4f0e3d124d6c3535714eb066d60bda7b9ccd6096711d15e7daea84dcff2d9",
+    "key_count": 853
+  },
+  "ja_JP": {
+    "full_sha256": "88b3e679bb6d3511407d670c691439f081e5cee0ffc323446b769c4970e70d86",
+    "key_count": 853
+  },
+  "ko_KR": {
+    "full_sha256": "43c5978a70ca43d64364146951e3206e888afea531cd0a209acaf2a0d17561cc",
+    "key_count": 853
+  },
+  "nl_NL": {
+    "full_sha256": "ed0156c55e36fac6ebd319d2e8de4489df86da583a079ffaba0427c34d4e43a4",
+    "key_count": 853
+  },
+  "no_NO": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "or_IN": {
+    "full_sha256": "26d005fb52df9790c512bbdb54e7425b53768b430a354128bba47ea29d00bf4e",
+    "key_count": 853
+  },
+  "pl_PL": {
+    "full_sha256": "6ef3a0a7b039936566302e740e7a9607963161130f5ca9d718b38089d2ccc1fa",
+    "key_count": 853
+  },
+  "pt_BR": {
+    "full_sha256": "c3506ff165457bb2d81db22a17495b70cd4b611a8d6cfa5aaa893487b6f9bd18",
+    "key_count": 853
+  },
+  "pt_PT": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "ro_RO": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "ru_RU": {
+    "full_sha256": "b6aea5f1bcf8cb35202163592b711a0606ef0a373264d1cd74d76f0724cb17ad",
+    "key_count": 853
+  },
+  "sq_AL": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "sr_SP": {
+    "full_sha256": "8b5af15e6e8633a6f0f9c30e218f7e897bd91a7593744f9967d506b7b5a2c3fb",
+    "key_count": 853
+  },
+  "sv_SE": {
+    "full_sha256": "14f59552b83601b392c66b399b5f49b8edf9c777be8c2a13416c30bf4ed1aa38",
+    "key_count": 853
+  },
+  "tr_TR": {
+    "full_sha256": "9867e69881a20d24d93326c28bb6f2fb7c2c82ec2b69a2dbe801c69920964bb4",
+    "key_count": 853
+  },
+  "uk_UA": {
+    "full_sha256": "ea89045f30cd741d0443c25c6a43ef7b2064933c09faa21b5931b55bab762e5a",
+    "key_count": 853
+  },
+  "vi_VN": {
+    "full_sha256": "5680801ec9dba9749b6e9f9b7bbd7e7bae978d85bab40923a8cd199d4875da3e",
+    "key_count": 853
+  },
+  "zh_CN": {
+    "full_sha256": "8137b73cdb6247077ef4eb37952430e2d9281f1115b2143167af6ec89e55a497",
+    "key_count": 853
+  },
+  "zh_TW": {
+    "full_sha256": "6aaf98d4fea074f0b78bfc265b3445d7912927cbe3c1e4febfe5714d3e914ace",
+    "key_count": 853
+  }
+}
