@@ -458,6 +458,19 @@ const loc08Inputs = {
   locales: i18nLocales,
   statuses: allNovelStatuses,
 };
+const loc03Inputs = {
+  locales: i18nLocales,
+  missing_everywhere_key: 'nonexistent.missingKeyForFallbackTest',
+  en_only_key: 'novelScreen.status.stub',
+};
+const loc04Inputs = {
+  locales: i18nLocales,
+  keys: [
+    'backupScreen.novelsBackupFailedSummary',
+    'backupScreen.sectionsBackupFailedSummary',
+  ],
+  counts: [0, 1, 2, 5],
+};
 
 const results = {
   'NOV-17': {
@@ -714,6 +727,43 @@ const results = {
         rdr02Inputs.empty_html,
       ),
     },
+  },
+  'LOC-03': {
+    inputs: loc03Inputs,
+    expected: Object.fromEntries(
+      loc03Inputs.locales.map(locale => {
+        const mods = loadLocaleModules(locale);
+        return [
+          locale,
+          {
+            missing_everywhere: mods.translations.getString(loc03Inputs.missing_everywhere_key),
+            en_fallback_key: mods.translations.getString(loc03Inputs.en_only_key),
+          },
+        ];
+      }),
+    ),
+  },
+  'LOC-04': {
+    inputs: loc04Inputs,
+    expected: Object.fromEntries(
+      loc04Inputs.locales.map(locale => {
+        const mods = loadLocaleModules(locale);
+        return [
+          locale,
+          Object.fromEntries(
+            loc04Inputs.keys.map(key => [
+              key,
+              Object.fromEntries(
+                loc04Inputs.counts.map(count => [
+                  String(count),
+                  mods.translations.getString(key, { count }),
+                ]),
+              ),
+            ]),
+          ),
+        ];
+      }),
+    ),
   },
   'LOC-06': {
     inputs: loc06Inputs,

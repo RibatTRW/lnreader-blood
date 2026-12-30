@@ -1421,6 +1421,729 @@
       "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
     }
   },
+  "LOC-03": {
+    "inputs": {
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "missing_everywhere_key": "nonexistent.missingKeyForFallbackTest",
+      "en_only_key": "novelScreen.status.stub"
+    },
+    "expected": {
+      "af": {
+        "missing_everywhere": "[missing \"af.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "ar": {
+        "missing_everywhere": "[missing \"ar.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "as": {
+        "missing_everywhere": "[missing \"as.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "ca": {
+        "missing_everywhere": "[missing \"ca.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "cs": {
+        "missing_everywhere": "[missing \"cs.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "da": {
+        "missing_everywhere": "[missing \"da.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "de": {
+        "missing_everywhere": "[missing \"de.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "el": {
+        "missing_everywhere": "[missing \"el.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "en": {
+        "missing_everywhere": "[missing \"en.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "es": {
+        "missing_everywhere": "[missing \"es.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "fi": {
+        "missing_everywhere": "[missing \"fi.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "fr": {
+        "missing_everywhere": "[missing \"fr.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "he": {
+        "missing_everywhere": "[missing \"he.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "hi": {
+        "missing_everywhere": "[missing \"hi.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "hu": {
+        "missing_everywhere": "[missing \"hu.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "id": {
+        "missing_everywhere": "[missing \"id.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "it": {
+        "missing_everywhere": "[missing \"it.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "ja": {
+        "missing_everywhere": "[missing \"ja.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "一部のみ公開"
+      },
+      "ko": {
+        "missing_everywhere": "[missing \"ko.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "nl": {
+        "missing_everywhere": "[missing \"nl.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "no": {
+        "missing_everywhere": "[missing \"no.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "or": {
+        "missing_everywhere": "[missing \"or.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "pl": {
+        "missing_everywhere": "[missing \"pl.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "pt": {
+        "missing_everywhere": "[missing \"pt.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "pt-BR": {
+        "missing_everywhere": "[missing \"pt-BR.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "ro": {
+        "missing_everywhere": "[missing \"ro.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "ru": {
+        "missing_everywhere": "[missing \"ru.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "sq": {
+        "missing_everywhere": "[missing \"sq.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "sr": {
+        "missing_everywhere": "[missing \"sr.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "sv": {
+        "missing_everywhere": "[missing \"sv.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "tr": {
+        "missing_everywhere": "[missing \"tr.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "uk": {
+        "missing_everywhere": "[missing \"uk.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "vi": {
+        "missing_everywhere": "[missing \"vi.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "zh-CN": {
+        "missing_everywhere": "[missing \"zh-CN.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      },
+      "zh-TW": {
+        "missing_everywhere": "[missing \"zh-TW.nonexistent.missingKeyForFallbackTest\" translation]",
+        "en_fallback_key": "STUB"
+      }
+    }
+  },
+  "LOC-04": {
+    "inputs": {
+      "locales": [
+        "af",
+        "ar",
+        "as",
+        "ca",
+        "cs",
+        "da",
+        "de",
+        "el",
+        "en",
+        "es",
+        "fi",
+        "fr",
+        "he",
+        "hi",
+        "hu",
+        "id",
+        "it",
+        "ja",
+        "ko",
+        "nl",
+        "no",
+        "or",
+        "pl",
+        "pt",
+        "pt-BR",
+        "ro",
+        "ru",
+        "sq",
+        "sr",
+        "sv",
+        "tr",
+        "uk",
+        "vi",
+        "zh-CN",
+        "zh-TW"
+      ],
+      "keys": [
+        "backupScreen.novelsBackupFailedSummary",
+        "backupScreen.sectionsBackupFailedSummary"
+      ],
+      "counts": [0, 1, 2, 5]
+    },
+    "expected": {
+      "af": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ar": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "as": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ca": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "cs": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "da": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "de": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "el": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "en": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "es": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "fi": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "fr": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "he": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "hi": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "hu": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "id": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novel gagal dicadangkan",
+          "1": "1 novel gagal dicadangkan",
+          "2": "2 novel gagal dicadangkan",
+          "5": "5 novel gagal dicadangkan"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 bagian cadangan gagal",
+          "1": "1 bagian cadangan gagal",
+          "2": "2 bagian cadangan gagal",
+          "5": "5 bagian cadangan gagal"
+        }
+      },
+      "it": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ja": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0作品の処理に失敗しました",
+          "1": "1作品の処理に失敗しました",
+          "2": "2作品の処理に失敗しました",
+          "5": "5作品の処理に失敗しました"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "バックアップの0項目の処理に失敗しました",
+          "1": "バックアップの1項目の処理に失敗しました",
+          "2": "バックアップの2項目の処理に失敗しました",
+          "5": "バックアップの5項目の処理に失敗しました"
+        }
+      },
+      "ko": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "nl": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "no": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "or": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "pl": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "pt": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "pt-BR": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ro": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "ru": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "Не удалось восстановить новелл: 0",
+          "1": "Не удалось восстановить новелл: 1",
+          "2": "Не удалось восстановить новелл: 2",
+          "5": "Не удалось восстановить новелл: 5"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "Не удалось восстановить разделов резервной копии: 0",
+          "1": "Не удалось восстановить раздел резервной копии: 1",
+          "2": "Не удалось восстановить разделов резервной копии: 2",
+          "5": "Не удалось восстановить разделов резервной копии: 5"
+        }
+      },
+      "sq": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "sr": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "sv": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 romaner misslyckades",
+          "1": "1 roman misslyckades",
+          "2": "2 romaner misslyckades",
+          "5": "5 romaner misslyckades"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 säkerhetskopieringsavsnitt misslyckades",
+          "1": "1 säkerhetskopia misslyckades",
+          "2": "2 säkerhetskopieringsavsnitt misslyckades",
+          "5": "5 säkerhetskopieringsavsnitt misslyckades"
+        }
+      },
+      "tr": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "uk": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "vi": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 truyện thất bại",
+          "1": "1 truyện thất bại",
+          "2": "2 truyện thất bại",
+          "5": "5 truyện thất bại"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 mục sao lưu thất bại",
+          "1": "1 mục sao lưu thất bại",
+          "2": "2 mục sao lưu thất bại",
+          "5": "5 mục sao lưu thất bại"
+        }
+      },
+      "zh-CN": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      },
+      "zh-TW": {
+        "backupScreen.novelsBackupFailedSummary": {
+          "0": "0 novels failed",
+          "1": "1 novel failed",
+          "2": "2 novels failed",
+          "5": "5 novels failed"
+        },
+        "backupScreen.sectionsBackupFailedSummary": {
+          "0": "0 backup sections failed",
+          "1": "1 backup section failed",
+          "2": "2 backup sections failed",
+          "5": "5 backup sections failed"
+        }
+      }
+    }
+  },
   "LOC-06": {
     "inputs": {
       "locales": [
