@@ -98,9 +98,9 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 ## Right-to-left layout does not reach the native text field
 
 - **Blood:** 0.0.28, `BloodEditor`
-- **What happened:** in a box with `direction: .RightToLeft`, the text field itself stands in the right place, but what is typed starts by the phone's language and the script typed: Latin letters at the left on an English phone. The field's gravity is `START`, and nothing gives it the box's direction.
+- **What happened:** in a box with `direction: .RightToLeft`, the text field itself stands in the right place, but what is typed starts by the phone's language and the script typed: Latin letters at the left on an English phone. The field's gravity is `START`, and nothing gives it the box's direction. Read from the code and not seen on a phone: when the `BloodView` itself is turned around, as it is on a phone in Arabic when the manifest has `supportsRtl`, Android places the field from the right edge while `setX` counts from the left, so a field that changes its width lands beside its box until the next frame.
 - **Reproduce:** put an `Editor` in a right-to-left box on an English phone and type a word.
-- **What we do:** `look.direction` sets the direction of the `BloodView` and the field's text alignment to its start.
+- **What we do:** `look.direction` keeps the `BloodView` left to right on every phone, and gives the field inside it the app's direction and a text alignment to its start.
 
 ## A drawn line reads by its first letter, not by the box's direction
 

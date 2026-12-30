@@ -121,12 +121,44 @@ test "in Arabic a menu opens across the screen from its button" {
     assert face.y == 64.0
 }
 
-/// Seen in LNReader's Arabic: Android's alert puts its message at the side the message's first letter reads from.
-test "a message goes to the side of its first letter" {
-    assert !starts_rtl("1. «Keep» احتفظ", true)
-    assert starts_rtl("1. «احتفظ» Keep", false)
-    assert starts_rtl("שמור", false)
-    assert starts_rtl("123", true) && !starts_rtl("123", false)
+/// A shell that notes the side each text of a frame is drawn at.
+struct Sides { texts: Vec<(ui.Id, ui.TextAlign)> = [] }
+
+impl ui.engine.Backend for Sides {
+    fn present(mut sh: Sides, decl: ui.engine.Decl, shown: ui.engine.Shown, _out: ui.engine.Projected, _kind: ui.engine.FrameKind) {
+        sh.texts.clear()
+        for i in 0..shown.id.len() { if decl.text_len[i] > 0 { sh.texts.push((shown.id[i], shown.style[i].text_align ?? decl.font[i].align)) } }
+    }
+    fn access(mut _sh: Sides, _a: ui.engine.Access) {}
+    fn fullscreen(mut _sh: Sides) {}
+    fn projects_paint() -> bool { true }
+}
+
+/// Seen in LNReader's Arabic: Android's alert puts its message at the side the message's first letter reads from,
+/// and its title at the app's.
+test "an alert draws its message at the side of its first letter" {
+    let cases: [(str, str, ui.TextAlign, ui.TextAlign); 6] = [
+        ("ar", "1. «Keep» احتفظ", .Right, .Left)
+        ("ar", "1. «احتفظ» Keep", .Right, .Right)
+        ("ar", "123", .Right, .Right)
+        ("", "123", .Left, .Left)
+        ("", "Keep احتفظ", .Left, .Left)
+        ("", "שמור", .Left, .Right)
+    ]
+    for (saved, detail, title_at, detail_at) in cases {
+        let r = stage(1, saved)
+        r.s.detail = detail.clone()
+        r.w.invalidate()
+        r.t += 16_000_000
+        r.w.input(mut r.s, .Tick { now_ns: r.t })
+        let seen = Sides {}
+        let _ = r.w.step(r.s, mut seen, ui.OutlineText {})
+        let face = ui.key("root").child("ask").child("viewport").child("face")
+        let (title, message) = (face.child("head").child("title"), face.child("body").child("edge").child("detail"))
+        let sides = [t.1 for t in seen.texts if t.0 == title || t.0 == message]
+        assert sides == [title_at, detail_at]
+        assert (r.w.rect_of(message) ?? ui.Rect.zero()).w == (r.w.rect_of(title) ?? ui.Rect.zero()).w
+    }
 }
 
 /// Android names the place of the first touch for the whole pan, though the sheet slides from under it.

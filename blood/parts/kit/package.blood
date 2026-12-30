@@ -1,5 +1,5 @@
 /// The colours and controls every screen is drawn with. It never asks Java for anything, so it is tested off a phone.
-/// It uses no clock, file or chance itself either: `words` holds them for its dates, and Blood wants them named by whoever uses it.
+/// It uses no clock, file or chance itself either: `words` names them because it builds on `data`, and Blood wants them named by whoever uses it.
 Package {
     name: "kit"
     caps: [.Clock, .Fs, .Random]

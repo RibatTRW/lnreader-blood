@@ -104,11 +104,15 @@ public final class Calls {
         MAIN.post(() -> {
             ViewGroup view = Shell.screen();
             if (view == null) return;
-            view.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            // Blood counts a field's place from the left. Turned around, as a phone in Arabic would have it, this view
+            // places its children from the right, and the field would land beside its box.
+            view.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             for (int i = 0; i < view.getChildCount(); i++) {
                 View child = view.getChildAt(i);
-                // Blood's one field sets its gravity again and again, but never this.
-                if (child instanceof EditText) child.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+                if (!(child instanceof EditText)) continue;
+                child.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                // Blood sets the field's gravity again and again, but never this.
+                child.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             }
         });
     }
