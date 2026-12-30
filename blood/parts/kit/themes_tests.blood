@@ -1,0 +1,61 @@
+namespace kit.themes_tests
+
+priv fn hex32(s: str) -> u32 {
+    let n: u32 = 0
+    for c in std.bytes.of_str(s) { n = n << 4 | (if c <= 57 { c - 48 } else { c - 87 }).to_u32() }
+    n
+}
+
+priv fn number(s: str) -> Option<i64> {
+    let at: u64 = 0
+    let n: Option<i64> = try std.bytes.parse_i64(std.bytes.of_str(s), 10, mut at)
+    n
+}
+
+priv fn colours(t: kit.Theme) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in t.p.list() { out.push(c.bits()) }
+    for c in [t.surface_container_low, t.surface_container_high, t.surface2, t.overlay3, t.ripple, t.surface_reader] { out.push(c.bits()) }
+    out
+}
+
+/// Compares every line written by reference/themes.mjs and answers how many it compared.
+priv fn compare(text: str) -> u64 needs { std.test.Asserts } {
+    let phones: Vec<kit.Phone> = []
+    let own: Vec<kit.Rgba> = []
+    let done: u64 = 0
+    for line in std.text.lines(text) {
+        if line.starts_with("#") || line.len == 0 { continue }
+        let w = std.text.split(line, " ")
+        if w[0] == "phone" {
+            for i in 3..w.len() { own.push(kit.accent(w[i]) ?? kit.Rgba.of(0)) }
+            if w[2] == "dark" {
+                phones.push(kit.Phone.of(own.view_of()) ?? kit.Phone.fallback())
+                own.clear()
+            }
+            continue
+        }
+        let id: Option<i64> = if w[2] == "-" { .None } else { number(w[2]) }
+        let choice = kit.Choice {
+            mode: if w[1] == "-" { .System } else { kit.Mode.of(w[1]) }
+            id
+            black: w[3] == "1"
+            accent: if w[4] == "-" { .None } else { .Some(w[4].clone()) }
+        }
+        let phone = if w.len() > 46 { phones[(number(w[46]) ?? 0).to_u64()] } else { kit.Phone.fallback() }
+        let t = kit.theme(choice, w[0] == "dark", .Some(phone))
+        std.test.assert_eq(line, "${t.id}", w[6])
+        let got = colours(t)
+        for i in 0..38u64 { std.test.assert_eq("colour $i of $line", got[i], hex32(w[7 + i])) }
+        done += 1
+    }
+    done
+}
+
+// The captain's ask, 1:1 parity (rows THM-02, THM-04, THM-05, THM-09): every colour equals the one
+// LNReader's own code gave for the same saved choice.
+test "every theme has LNReader's colours" {
+    provide { std.sys.SystemFs } {
+        assert compare(std.sys.Fs.read_text("parts/kit/reference/themes.txt")?) == 202
+    }
+}
