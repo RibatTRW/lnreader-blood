@@ -17,7 +17,7 @@ Start both apps without cookies and cache: a cookie left from an earlier run cha
 | Save the plugin's two files | add the repository `http://10.0.2.2:18300/plugins.min.json` and install "Compare"                   | `/downloads`                                                        |
 | Run all calls               | open "Compare" and wait for the server's last `group plan` line                                     | `/plan`                                                             |
 | A check that never passes   | search `closing` in "Compare", and close the check when it opens                                    | `/closing`, the same                                                |
-| User agent of the phone     | search `agent-default`, then open the globe in "Compare" and in the novel "Second"                  | `/agent-default`, `/open`, `/open-novel`                            |
+| User agent of the phone     | search `agent-default`, then open the globe in "Compare" and in the novel "Third"                   | `/agent-default`, `/open`, `/open-novel`                            |
 | User agent of the person    | set `Mine/1.0` under Settings > Advanced, start the app again, search `agent-own`, open both globes | `/set-agent`, start again, `/agent-own`, `/open`, `/open-novel`     |
 | Back to the phone's         | reset it there, start again, search `agent-reset`, open both globes                                 | `/reset-agent`, start again, `/agent-reset`, `/open`, `/open-novel` |
 
@@ -40,9 +40,10 @@ More paths for this app alone:
 
 `packets.py` reads what the emulator's `-tcpdump` option captured, and names the plain DNS questions and the addresses called. Turn the emulator's Wi-Fi off first, because the capture holds only its other connection.
 
-One difference stays:
+Two differences stay:
 
-LNReader's fault text for JSON that is not JSON comes from its JavaScript engine. This app names the same fault in other words.
+- LNReader's fault text for JSON that is not JSON comes from its JavaScript engine. This app names the same fault in other words.
+- A brotli body that breaks off is empty here. In LNReader it is empty too until more has come than the window its server packed it with (512 KiB to 16 MiB as a rule); past that, LNReader hands over the windows that came whole. The recorded page is smaller than its window, so `/cut-br` is equal in both. Blood's brotli package has no decoder that gives a part. Broken gzip and zstd bodies are handed over in both.
 
 Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` arrives once or twice, in either app; `compare.py` counts equal ones once.
 

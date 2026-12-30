@@ -98,16 +98,20 @@ const runAll = async path => {
 const plugin = {
   id: 'compare',
   name: 'Compare',
-  version: '1.0.0',
+  version: '1.1.0',
   site: 'SITE',
   icon: '',
   webStorageUtilized: true,
   popularNovels: async page => {
     if (page > 1) return [];
     await runAll('/plan');
-    return [{ name: 'Second', path: '/two?n=novel' }];
+    return [{ name: 'Third', path: '/three?n=novel' }];
   },
-  parseNovel: async path => ({ name: 'Second', path, chapters: [] }),
+  parseNovel: async path => ({
+    name: 'Third',
+    path,
+    chapters: [{ name: 'One', path: '/two' }],
+  }),
   parseChapter: async () => '',
   searchNovels: async (list, page) => {
     if (page === 1) await runAll('/' + list);

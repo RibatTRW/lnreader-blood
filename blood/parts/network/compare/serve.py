@@ -304,7 +304,7 @@ SHARED = {
 # The ones after the two plugin files are for this app alone.
 STATIC = {
     **{f"/{name}": json.dumps(groups).encode() for name, groups in SHARED.items()},
-    "/plugins.min.json": json.dumps([{"id": "compare", "name": "Compare", "site": site, "lang": "English", "version": "1.0.0",
+    "/plugins.min.json": json.dumps([{"id": "compare", "name": "Compare", "site": site, "lang": "English", "version": "1.1.0",
                                 "url": site + "/plugin.js", "iconUrl": "", "customJS": site + "/plain-page?n=js", "customCSS": site + "/style.css?n=css"}]).encode(),
     "/downloads": json.dumps([[{"call": "download_file", "url": site + "/plain-page?n=js", "path": "FILES/custom.js"}],
                               [{"call": "download_file", "url": site + "/style.css?n=css", "path": "FILES/custom.css"}],
@@ -312,7 +312,7 @@ STATIC = {
                                   "FILES", "/data/user/0/io.github.ribattrw.lnreaderblood.debug/cache").encode(),
     # LNReader opens the same screen from the plugin's globe button.
     "/open": json.dumps([[{"call": "open_web_page", "url": site, "site": "Compare", "keep_for": "compare"}]]).encode(),
-    "/open-novel": json.dumps([[{"call": "open_web_page", "url": site + "/two?n=novel", "site": "Second"}]]).encode(),
+    "/open-novel": json.dumps([[{"call": "open_web_page", "url": site + "/three?n=novel", "site": "Third"}]]).encode(),
     "/set-agent": json.dumps([[{"call": "set_user_agent", "method": "Mine/1.0"}]]).encode(),
     "/reset-agent": json.dumps([[{"call": "set_user_agent", "method": ""}]]).encode(),
     "/named": json.dumps([[{"call": "fetch", "url": "https://example.com/"}]]).encode(),

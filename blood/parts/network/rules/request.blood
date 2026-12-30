@@ -32,8 +32,9 @@ pub struct Init {
     /// Cookies travel only with `include` and `same-origin`.
     pub credentials: str = "include"
     pub redirect: str = "follow"
-    /// How long one sending may take, body included, in milliseconds; 0 is no limit. A request repeated
-    /// after a site check starts its time again, so what the person spends on the check costs it nothing.
+    /// How long one sending may take, body included, in milliseconds; 0 is no limit. A body cut short by it is
+    /// handed over as far as it came, as in LNReader. A request repeated after a site check starts its time
+    /// again, so what the person spends on the check costs it nothing.
     pub timeout_ms: u64 = 0
 }
 
@@ -179,8 +180,6 @@ pub struct Wire { url: str, method: str, headers: Vec<Header>, cookies: bool, re
 @derive(std.Json)
 pub struct Answer {
     error: Option<str>
-    /// The time ran out after the answer had begun.
-    cut: bool = false
     status: u64 = 0
     status_text: str = ""
     url: str = ""
@@ -193,7 +192,6 @@ pub struct Answer {
 pub fn read_answer(raw: Vec<u8>) -> Response fails { Failed } {
     let .Some((head, at)) = unframed(raw) else { fail Failed { why: "fetch failed: an unreadable answer" } }
     let a: Answer = std.json.decode(head) catch { _ => fail Failed { why: "fetch failed: an unreadable answer" } }
-    if a.cut { fail Failed { why: "The operation was aborted." } }
     if a.error is .Some(why) { fail Failed { why: "fetch failed: $why" } }
     let r = Response {
         status: a.status, status_text: a.status_text.clone(), url: a.url.clone(), redirected: a.redirected
@@ -222,7 +220,7 @@ priv fn decoded(move r: Response) -> Response {
 /// These two keep in `out` what a broken body held up to its fault, which LNReader hands over. The
 /// library's brotli has no such decoder, so a broken brotli body is empty here.
 priv fn gunzip(body: Vec<u8>, mut out: Vec<u8>) fails { std.compress.gzip.Error } {
-    let d = std.compress.gzip.Decoder.new()
+    let d = std.compress.gzip.Decoder.with_options(std.compress.gzip.Options { max_out: std.u64.MAX })
     loop (at: u64 = 0) {
         let (taken, made) = d.push_bounded(body[at..], 0, mut out)?
         if taken == 0 && made == 0 { break }
@@ -232,7 +230,8 @@ priv fn gunzip(body: Vec<u8>, mut out: Vec<u8>) fails { std.compress.gzip.Error 
 }
 
 priv fn unzstd(body: Vec<u8>, mut out: Vec<u8>) fails { std.compress.zstd.Error } {
-    let d = std.compress.zstd.Decoder.new()
+    // The window is the largest that LNReader's library accepts.
+    let d = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions { max_out: std.u64.MAX, max_window: 134_217_728 })
     d.push(body, mut out)?
     let _ = d.finish_reuse(mut out)?
 }

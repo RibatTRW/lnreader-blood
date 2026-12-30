@@ -139,8 +139,6 @@ final class Http {
                 try {
                     copy(r.body().byteStream(), out);
                 } catch (IOException e) {
-                    // Only its deadline cancels a call from here, and then half an answer is none.
-                    if (call.isCanceled()) return Frame.of(new JSONObject().put("cut", true), new byte[0]);
                     told.put("broken", e.toString());
                 }
                 body = out.toByteArray();

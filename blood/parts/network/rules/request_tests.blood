@@ -64,6 +64,42 @@ test "a body cut short is handed over as far as it came, and says so" {
     std.test.assert_eq("what zlib reads from the same bytes", std.text.from_utf8_lossy(r.body), "Chapter")
 }
 
+/// What LNReader answered to `/stall` with a 600 ms limit: the bytes that came before it.
+test "an answer that breaks off after it began keeps the bytes that came" {
+    let r = read_answer(framed("{\"status\":200,\"has_body\":true,\"headers\":[],\"broken\":\"java.io.InterruptedIOException: timeout\"}", std.bytes.of_str("begun and ")))?
+    std.test.assert_eq("bytes", std.text.from_utf8_lossy(r.body), "begun and ")
+    std.test.assert_eq("why", r.broken ?? "", "java.io.InterruptedIOException: timeout")
+}
+
+/// zstd 1.6.0 made these bytes from 200,000 letters a and "end\n". Its first block holds 131,072 letters,
+/// which is what `zstd -dc` gives for them without their last byte.
+test "a cut zstd body keeps the blocks that came whole" {
+    let whole = std.text.from_hex("28b52ffd00585400001061610100fbff39c0026d00002861656e640a01003c0d391002")?
+    std.test.assert_eq("whole", answered("zstd", whole)?.body.len(), 200_004u64)
+    let r = answered("zstd", whole.slice(0, whole.len() - 1))?
+    assert r.broken.is_some()
+    std.test.assert_eq("letters", r.body.len(), 131_072u64)
+}
+
+/// The library's decoders stop at 64 MiB when they are not told otherwise, and LNReader's do not.
+test "a packed body over 64 MiB arrives whole" {
+    let page: Vec<u8> = [97u8 for _ in 0u64..70_000_000]
+    for p in [("gzip", std.compress.gzip.compress(page)), ("zstd", std.compress.zstd.compress(page))] {
+        let r = answered(p.0, p.1)?
+        assert r.broken.is_none()
+        std.test.assert_eq(p.0, r.body.len(), 70_000_000u64)
+    }
+}
+
+/// `zstd -19 --long=27` made these bytes from 64 random bytes, 9,000,000 zeros and the same 64 bytes. The
+/// last 64 are only a pointer to the first, further back than the 8 MiB the library keeps by default.
+test "a zstd body may point back as far as LNReader's library allows" {
+    let r = answered("zstd", std.text.from_hex("28b52ffd008854020014044420823cfde6f1c26b30f90ec7dd01e4887534a20f0b0d04c36ed80e71e0fd77b07670eb940bd5335f973daad8619b91ffc911f57cced458bbbf2ce03753c9bd00010001ef7f0ea202001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000020010000200100002001000750000084402001ca44a2449faa8720004")?)?
+    assert r.broken.is_none()
+    std.test.assert_eq("length", r.body.len(), 9_000_128u64)
+    std.test.assert_eq("the end", std.text.to_hex(r.body.slice(9_000_064, 9_000_128)), std.text.to_hex(r.body.slice(0, 64)))
+}
+
 test "a request without site checks carries only its caller's headers" {
     std.test.assert_eq("none", lines(own_headers(.Absent)), "")
     std.test.assert_eq("plain", lines(own_headers(.Plain([Header { name: "Pragma", value: "no-cache" }]))), "Pragma: no-cache")
