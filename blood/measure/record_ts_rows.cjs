@@ -117,6 +117,16 @@ const results = {
       ]),
     ),
   },
+  // LOC-07: formatDate outputs using chosen format or locale short format (non-relative)
+  'LOC-07': {
+    formatted_fixed_date: Object.fromEntries(
+      dateFormat.DATE_FORMATS.map(fmt => [
+        fmt,
+        dateFormat.formatDate('2026-03-15T12:00:00.000Z', fmt, false, '2026-03-15T12:00:00.000Z'),
+      ]),
+    ),
+    invalid_date_passthrough: dateFormat.formatDate('not-a-date', 'YYYY-MM-DD', false),
+  },
 };
 
 const outPath = process.argv[2] || path.join(__dirname, 'baseline', 'ts_rows.json');

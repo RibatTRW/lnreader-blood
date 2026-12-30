@@ -267,7 +267,11 @@ def _flatten_strings(obj: Any, prefix: str = "") -> dict[str, Any]:
 
 
 def record_i18n_strings() -> dict[str, dict[str, Any]]:
-    """Record full per-language key count and canonical SHA-256 of EVERY flattened string."""
+    """Record full per-language key count and canonical SHA-256 of EVERY flattened string.
+
+    For full key-by-key diffs (naming each differing locale, key, expected and actual
+    string), use `load_full_i18n_strings()` which reads src/i18n/languages/ directly.
+    """
     import hashlib
 
     out: dict[str, dict[str, Any]] = {}
@@ -284,6 +288,19 @@ def record_i18n_strings() -> dict[str, dict[str, Any]]:
             "key_count": len(flat),
             "full_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         }
+    return out
+
+
+def load_full_i18n_strings() -> dict[str, dict[str, Any]]:
+    """Load the complete flattened key->string map for all 35 language files."""
+    out: dict[str, dict[str, Any]] = {}
+    if not I18N_DIR.is_dir():
+        return out
+    for lang_dir in sorted(I18N_DIR.iterdir()):
+        sfile = lang_dir / "strings.json"
+        if not (lang_dir.is_dir() and sfile.is_file()):
+            continue
+        out[lang_dir.name] = _flatten_strings(json.loads(sfile.read_text(encoding="utf-8")))
     return out
 
 

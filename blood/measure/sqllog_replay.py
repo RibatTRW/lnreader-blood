@@ -98,9 +98,12 @@ def replay_reference_sqlite(entries: list[tuple[int, dict[str, Any]]]) -> list[d
 
 # Exact fields whose recorded op-sqlite results differ when replayed later:
 # - clock columns: datetime('now') / updatedTime / lastReadAt / date filter
+#   (masked only when both sides hold an ISO date string)
+# - statement 1302 (`clock_row`): excused whenever actual succeeds with matching
+#   column names, regardless of rows returned (wall-clock date filter)
 # - page text-cast: JS op-sqlite binds float 2.0 into text column `page` as '2.0'
-# Only the specific named column/index is masked; every other column and row
-# of each statement is still compared strictly.
+# Only the specific named column is masked on the other 13 statements; every
+# other column and row of those statements is compared strictly.
 MASKED_REPLAY_FIELDS: dict[int, tuple[str, str]] = {
     1301: ("col", "6"),          # nextUpdate CASE WHEN date vs replay date
     1302: ("clock_row", "0"),    # row filtered out by wall-clock date comparison

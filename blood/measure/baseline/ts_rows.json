@@ -75,5 +75,16 @@
       "DD MMM YYYY": "15 Mar 2026",
       "MMM DD, YYYY": "Mar 15, 2026"
     }
+  },
+  "LOC-07": {
+    "formatted_fixed_date": {
+      "default": "3/15/26",
+      "MM/DD/YY": "03/15/26",
+      "DD/MM/YY": "15/03/26",
+      "YYYY-MM-DD": "2026-03-15",
+      "DD MMM YYYY": "15 Mar 2026",
+      "MMM DD, YYYY": "Mar 15, 2026"
+    },
+    "invalid_date_passthrough": "not-a-date"
   }
 }
