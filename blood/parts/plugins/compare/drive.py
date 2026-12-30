@@ -319,6 +319,15 @@ def unreachable(p: Phone) -> dict:
     p.tap("Couldn't reach plugin repositories*")
     time.sleep(4)
     out["banner tapped"] = {"asked": s.paths(before), "available": listed(), "banner": [w for w in p.words() if "reach" in w]}
+    p.repositories(f"{s.site}/one", f"{s.site}/two", f"{s.site}/three")
+    s.up["three"] = False
+    p.plugins()
+    p.refresh()
+    p.picture("never-reached")
+    out["one that was never reached"] = {"available": listed(), "installed": p.installed(), "banner": [w for w in p.words() if "reach" in w]}
+    p.repositories(f"{s.site}/one", f"{s.site}/two")
+    p.plugins()
+    p.refresh()
     return out
 
 
@@ -393,6 +402,26 @@ def modules(p: Phone) -> dict:
 
 
 @step
+def posted_picture(p: Phone) -> dict:
+    """The cover of a plugin that wants its pictures asked for with a method and a body of its own."""
+    s = p.shop
+    since = len(s.asked)
+    if p.app == "lnreader":
+        p.stop()
+        p.open()
+        p.tap("Browse*")
+        p.tap("Gamma")
+        s.wait(lambda: any(r["path"] == "/cover-posted.png" for r in s.asked[since:]))
+        p.picture("posted-cover")
+        p.back()
+    else:
+        through_app(p.serial, [{"id": "gamma", "code": "", "flow": "image", "args": f"{s.site}/cover-posted.png", "reqs": []}])
+    r = [r for r in s.asked[since:] if r["path"] == "/cover-posted.png"][-1]
+    headers = sorted(f"{k}: {v}".replace(s.site.split("//")[1], "HOST") for k, v in r["headers"])
+    return {"method": r["method"], "headers": headers, "body": base64.b64decode(r["body"]).decode()}
+
+
+@step
 def web_storage(p: Phone) -> dict:
     p.stop()
     p.plugins()
@@ -434,10 +463,18 @@ def uninstall(p: Phone) -> dict:
 def missing_code(p: Phone) -> dict:
     p.stop()
     p.sh(f"rm {p.files}/Plugins/alpha/index.js")
+    p.shop.slow["one/alpha.js"] = 40
+    p.open()
+    out = {"first screen shows while the download stalls": bool(p.find("Browse*", 6))}
+    p.picture("stalled-start")
+    time.sleep(16)
+    out |= {"code after it gave up": p.code(), "installed after it gave up": p.installed()}
+    p.shop.slow.clear()
+    p.stop()
     before = len(p.shop.asked)
     p.open()
     time.sleep(8)
-    return {"asked": [x for x in p.shop.paths(before) if x.endswith(".js")], "code": p.code(), "installed": p.installed()}
+    return out | {"asked": [x for x in p.shop.paths(before) if x.endswith(".js")], "code": p.code(), "installed": p.installed()}
 
 
 @step

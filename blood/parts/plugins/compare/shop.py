@@ -14,10 +14,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).parent
+# Its picture is asked for in its own way, which not every picture library can.
+POSTS = """
+  popularNovels: async () => [{ name: 'Asks with a body', path: 'novel/1', cover: 'SITE/cover-posted.png' }],
+  imageRequestInit: { method: 'POST', headers: { Referer: 'SITE/', 'Content-Type': 'text/plain' }, body: 'cover=1' },"""
 PLAIN = """exports.default = {{
   id: '{id}', name: '{name}', site: '{site}/site/{id}', version: '{version}', icon: 'icon.png',
   popularNovels: async () => [], parseNovel: async path => ({{ path, name: path, chapters: [] }}),
-  parseChapter: async () => '', searchNovels: async () => [],
+  parseChapter: async () => '', searchNovels: async () => [],{more}
 }};
 """
 # Offered by the first repository, then by the second: "shared" is in both, with another name and version.
@@ -76,7 +80,7 @@ class Shop:
         if id == "tester":
             return (HERE / "tester.js").read_text().replace("SITE", self.site)
         title = dict((r[0], r[1]) for r in (ONE if repository == "one" else TWO)).get(id, id)
-        return PLAIN.format(id=id, name=title, site=self.site, version=self.version(id, repository))
+        return PLAIN.format(id=id, name=title, site=self.site, version=self.version(id, repository), more=POSTS.replace("SITE", self.site) if id == "gamma" else "")
 
     def page(self, path: str, headers) -> tuple[int, dict, bytes]:
         kind = {"Content-Type": "text/html; charset=utf-8"}
@@ -85,6 +89,8 @@ class Shop:
             return 200, {"Content-Type": "application/json"}, json.dumps(self.listing(name), ensure_ascii=False).encode()
         if name == "icon.png":
             return 200, {"Content-Type": "image/png", "Cache-Control": "no-store"}, png(80, 120, 200)
+        if name == "cover-posted.png":
+            return 200, {"Content-Type": "image/png", "Cache-Control": "no-store"}, png(80, 200, 80)
         if name == "cover.png":
             allowed = headers.get("Referer") == f"{self.site}/"
             return (200 if allowed else 403), {"Content-Type": "image/png", "Cache-Control": "no-store"}, png(200, 80, 80) if allowed else b""
