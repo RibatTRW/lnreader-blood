@@ -55,6 +55,7 @@
 - A control that a finger drags up or down sets `Look.grab` while it handles the touch down, so that the page under it does not scroll.
 - Pages list the covers in sight with `Covers.show` every frame. The host holds 16 MiB of pictures; covers get 13.
 - Open a page with `kit.Go.Open`, and answer Back in the topmost layer as the Escape key.
+- `MainActivity` is `singleTop`, so the app's icon brings back the screen the person left, such as a site check. `singleTask` would close every screen above the main one. An intent that must reach `MainActivity` needs `FLAG_ACTIVITY_CLEAR_TOP`, and closes those screens.
 
 ## Storage
 

@@ -45,6 +45,8 @@ Two differences stay:
 - LNReader's fault text for JSON that is not JSON comes from its JavaScript engine. This app names the same fault in other words.
 - A brotli body that breaks off is empty here. In LNReader it is empty too until more has come than the window its server packed it with (512 KiB to 16 MiB as a rule); past that, LNReader hands over the windows that came whole. The recorded page is smaller than its window, so `/cut-br` is equal in both. Blood's brotli package has no decoder that gives a part. Broken gzip and zstd bodies are handed over in both.
 
+`compare.py` also shows one request of this app alone, `/404?n=none`: its `/downloads` list saves a missing file, which LNReader's plugin has no call for. Give both apps the same DNS provider, because the fault text for an unknown host comes from it.
+
 Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` arrives once or twice, in either app; `compare.py` counts equal ones once.
 
 ## Decisions
