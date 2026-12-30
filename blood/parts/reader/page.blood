@@ -1,0 +1,266 @@
+/// The reader's web page: LNReader's own document with the chapter, the theme and the person's settings in it,
+/// and the scripts that change a loaded page. LNReader's page scripts and custom code read all of this, so every
+/// element, name and value stands as LNReader writes it.
+namespace reader
+
+const ASSETS: str = "file:///android_asset"
+
+/// The document. A name in double braces is a slot that `Page.slot` fills.
+const DOCUMENT: str = r##"
+        <!DOCTYPE html>
+          <html dir="{{dir}}" class="{{still}}">
+            <head>
+              <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+              <link rel="stylesheet" href="{{assets}}/css/index.css">
+              <link rel="stylesheet" href="{{assets}}/css/pageReader.css">
+              <link rel="stylesheet" href="{{assets}}/css/toolWrapper.css">
+              <link rel="stylesheet" href="{{assets}}/css/tts.css">
+              <style>
+              :root {
+                --StatusBar-currentHeight: {{statusBar}}px;
+                --readerSettings-theme: {{theme}};
+                --readerSettings-padding: {{padding}}px;
+                --readerSettings-textSize: {{textSize}}px;
+                --readerSettings-textColor: {{textColor}};
+                --readerSettings-textAlign: {{textAlign}};
+                --readerSettings-lineHeight: {{lineHeight}};
+                --readerSettings-fontFamily: {{fontFamily}};
+                --theme-primary: {{primary}};
+                --theme-onPrimary: {{onPrimary}};
+                --theme-secondary: {{secondary}};
+                --theme-tertiary: {{tertiary}};
+                --theme-onTertiary: {{onTertiary}};
+                --theme-onSecondary: {{onSecondary}};
+                --theme-surface: {{surface}};
+                --theme-surface-0-9: {{surface-0-9}};
+                --theme-onSurface: {{onSurface}};
+                --theme-surfaceVariant: {{surfaceVariant}};
+                --theme-onSurfaceVariant: {{onSurfaceVariant}};
+                --theme-outline: {{outline}};
+                --theme-outlineVariant: {{outlineVariant}};
+                --theme-rippleColor: {{rippleColor}};
+                }
+                </style>
+                <style id="ln-font">
+                @font-face {
+                  font-family: {{fontFamily}};
+                  src: url("file:///android_asset/fonts/{{fontFamily}}.ttf");
+                }
+				</style>
+              <link rel="stylesheet" href="{{plugin}}/custom.css">
+              <style id="ln-custom-css">{{customCSS}}</style>
+            </head>
+            <body class="{{paged}} {{still}}">
+              <div class="transition-chapter" style="transform: {{move}};
+              {{hidden}}"
+              ">{{chapterName}}</div>
+              <div id="LNReader-chapter">
+                {{chapter}}
+              </div>
+              <div id="reader-ui"></div>
+              </body>
+              <script>
+                var initialPageReaderConfig = {{pageConfig}};
+
+
+                var initialReaderConfig = {{readerConfig}}
+              </script>
+              <script src="{{assets}}/js/polyfill-onscrollend.js"></script>
+              <script src="{{assets}}/js/icons.js"></script>
+              <script src="{{assets}}/js/van.js"></script>
+              <script src="{{assets}}/js/text-vibe.js"></script>
+              <script src="{{assets}}/js/core.js"></script>
+              <script src="{{assets}}/js/search.js"></script>
+              <script src="{{assets}}/js/index.js"></script>
+              <script src="{{assets}}/js/textRemover.js"></script>
+              <script src="{{plugin}}/custom.js"></script>
+              {{customScript}}
+          </html>
+          "##
+
+/// What a loaded page cannot change, so that another value needs a new page.
+@derive(Eq)
+pub struct Base {
+    pub plugin: Option<str>
+    /// The address the page counts as its own. A downloaded chapter has none.
+    pub site: Option<str>
+    /// The plugin's request settings for pictures, as JSON.
+    pub request: str = "null"
+    pub rtl: bool = false
+    pub theme: kit.Theme
+    pub js: str = ""
+    pub css: str = ""
+    /// The plugin has a script of its own for the page.
+    pub plugin_js: bool = false
+}
+
+/// The app's words that the page shows.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+struct Strings {
+    finished: str
+    no_next_chapter: str
+    loading_next_chapter: str
+    next_chapter_load_failed: str
+    retry: str
+    remove_text: str
+    replace_text: str
+    save_image: str
+    close: str
+}
+
+/// One chapter for the page.
+@derive(Eq)
+pub struct Shown {
+    pub chapter: data.Chapter
+    pub novel: data.Novel
+    pub html: str
+    /// The person came by turning past the last page of the chapter before.
+    pub turned: bool = false
+}
+
+/// Everything a new page is made of.
+pub struct Page {
+    pub base: Base
+    pub shown: Shown
+    pub ways: Ways
+    pub face: Face
+    /// From 0 to 1.
+    pub battery: f64 = 0.0
+    /// CSS pixels.
+    pub status_bar: f64 = 0.0
+    /// The folder of installed plugins.
+    pub plugins: str = ""
+}
+
+fn strings(w: words.Words, chapter: data.Chapter) -> Strings {
+    Strings {
+        finished: "${w.get(.ReaderScreen_Finished)}: ${chapter.name.trim()}"
+        no_next_chapter: w.get(.ReaderScreen_NoNextChapter)
+        loading_next_chapter: w.get(.ReaderScreen_LoadingNextChapter)
+        next_chapter_load_failed: w.get(.ReaderScreen_NextChapterLoadFailed)
+        retry: w.get(.Common_Retry)
+        remove_text: w.get(.Common_Remove)
+        replace_text: w.get(.CustomCodeSettings_Replace)
+        save_image: w.get(.ReaderScreen_SaveImage)
+        close: w.get(.Common_Close)
+    }
+}
+
+/// A number as JavaScript writes it.
+fn js_number(x: f64) -> str {
+    let out = ""
+    if x == x.floor() && std.f64.abs(x) < 1e15 { std.text.push_f64(mut out, x, 0) } else { std.text.push_f64_shortest(mut out, x) }
+    out
+}
+
+/// JSON inside a script element, where a "</script>" in a chapter would end the script.
+fn in_script(json: str) -> str { json.replace("<", "\\u003c") }
+
+/// The colours of a theme that its file writes as codes and not as "rgb(...)"; custom code can read either.
+fn coded(t: kit.Theme, name: str) -> bool {
+    let black = t.dark && t.p.surface == kit.Rgba { r: 0, g: 0, b: 0, a: 255 }
+    match t.id {
+        108 | 109 => true
+        106 => name == "primary" || name == "surface" || name == "onSurface" && !t.dark
+        104 => name == "surface" || name == "onSurface" && !t.dark
+        _ => black && name == "surface"
+    }
+}
+
+fn ink(t: kit.Theme, name: str, c: kit.Rgba) -> str { if coded(t, name) { c.hex() } else { "rgb(${c.r}, ${c.g}, ${c.b})" } }
+
+fn faint(c: kit.Rgba, share: str) -> str { "rgba(${c.r}, ${c.g}, ${c.b}, $share)" }
+
+/// The document as the WebView loads it.
+pub fn Page.write(p: Page, w: words.Words) -> str {
+    let out = ""
+    let at: u64 = 0
+    loop {
+        let open = DOCUMENT.find_from("{{", at) catch { std.NotFound { .. } => break }
+        let close = DOCUMENT.find_from("}}", open) catch { std.NotFound { .. } => break }
+        out.push(DOCUMENT[at..open])
+        out.push(p.slot(DOCUMENT[open + 2..close], w))
+        at = close + 2
+    }
+    out.push(DOCUMENT[at..DOCUMENT.len()])
+    out
+}
+
+fn Page.slot(p: Page, name: str, w: words.Words) -> str {
+    let (t, c) = (p.base.theme, p.base.theme.p)
+    match name {
+        "assets" => ASSETS.clone()
+        "dir" => if p.base.rtl { "rtl" } else { "ltr" }
+        "still" => if p.ways.calm { "no-animation" } else { "" }
+        "paged" => if p.ways.paged { "page-reader" } else { "" }
+        "hidden" => if p.ways.paged { "" } else { "display: none" }
+        "move" => if p.shown.turned { "translateX(-100%)" } else { "translateX(0%)" }
+        "statusBar" => js_number(p.status_bar)
+        "theme" => p.face.theme.clone()
+        "padding" => p.face.padding.clone()
+        "textSize" => p.face.text_size.clone()
+        "textColor" => p.face.ink.clone()
+        "textAlign" => p.face.align.clone()
+        "lineHeight" => p.face.line_height.clone()
+        "fontFamily" => p.face.font.clone()
+        "primary" => ink(t, name, c.primary)
+        "onPrimary" => ink(t, name, c.on_primary)
+        "secondary" => ink(t, name, c.secondary)
+        "onSecondary" => ink(t, name, c.on_secondary)
+        "tertiary" => ink(t, name, c.tertiary)
+        "onTertiary" => ink(t, name, c.on_tertiary)
+        "surface" => ink(t, name, c.surface)
+        "surface-0-9" => faint(c.surface, "0.9")
+        "onSurface" => ink(t, name, c.on_surface)
+        "surfaceVariant" => ink(t, name, c.surface_variant)
+        "onSurfaceVariant" => ink(t, name, c.on_surface_variant)
+        "outline" => ink(t, name, c.outline)
+        "outlineVariant" => ink(t, name, c.outline_variant)
+        "rippleColor" => faint(c.primary, "0.12")
+        "plugin" => "file://${p.plugins}/${p.base.plugin ?? "undefined"}"
+        "customCSS" => p.base.css.clone()
+        "customScript" => custom_script(p.base.js)
+        "chapterName" => p.shown.chapter.name.clone()
+        "chapter" => p.shown.html.clone()
+        "pageConfig" => in_script("{\"nextChapterScreenVisible\":${p.shown.turned}}")
+        "readerConfig" => in_script("{\"readerSettings\":${p.face.json},\"chapterGeneralSettings\":${p.ways.json},\"novel\":${std.json.encode(p.shown.novel)},\"chapter\":${std.json.encode(p.shown.chapter)},\"batteryLevel\":${js_number(p.battery)},\"autoSaveInterval\":2222,\"DEBUG\":false,\"strings\":${std.json.encode(strings(w, p.shown.chapter))}}")
+        _ => ""
+    }
+}
+
+/// The person's own script. It runs on the chapter of a new page, and `lnApplyCustomJS` runs it on each later one.
+fn custom_script(js: str) -> str {
+    if js.is_empty() { return "" }
+    r##"<script id="ln-custom-js">
+      function fn(lnTarget = document.querySelector('#LNReader-chapter'), lnChapter = window.reader.chapter) {
+        let chapterName = lnChapter.name;
+        let html = lnTarget.innerHTML;
+        {{js}}
+        lnTarget.innerHTML = html;
+      }
+      window.lnApplyCustomJS = fn;
+      document.addEventListener('DOMContentLoaded', () => fn());
+      </script>"##.replace("{{js}}", js)
+}
+
+/// Puts another chapter into a loaded page.
+pub fn Shown.script(s: Shown, w: words.Words) -> str {
+    let payload = in_script("{\"chapter\":${std.json.encode(s.chapter)},\"novel\":${std.json.encode(s.novel)},\"html\":${std.json.encode(s.html)},\"strings\":${std.json.encode(strings(w, s.chapter))},\"nextChapterScreenVisible\":${s.turned}}")
+    let failed = std.json.encode("{\"type\":\"chapter-swap-failed\",\"chapterId\":${s.chapter.id}}")
+    "\n  (function () {\n    if (window.reader && window.reader.setChapter) {\n      window.reader.setChapter($payload);\n    } else {\n      window.ReactNativeWebView.postMessage($failed);\n    }\n  })();\n  true;\n"
+}
+
+/// Tells the page which chapters come before and after, which are found once the chapter itself is in sight.
+/// `reading` names the chapter being read, which infinite scrolling changes.
+pub fn neighbours(w: words.Words, reading: str, next: Option<data.Chapter>, before: Option<data.Chapter>) -> str {
+    let out = "{"
+    if next is .Some(c) { out.push("\"nextChapter\":${std.json.encode(c)},") }
+    if before is .Some(c) { out.push("\"prevChapter\":${std.json.encode(c)},") }
+    out.push("\"strings\":{")
+    if !reading.is_empty() { out.push("\"finished\":${std.json.encode("${w.get(.ReaderScreen_Finished)}: ${reading.trim()}")},") }
+    // The placeholder without a name is what LNReader's own text library writes.
+    let name = match next { .Some(c) => c.name.clone(), .None => "[missing \"%{name}\" value]" }
+    out.push("\"nextChapter\":${std.json.encode(w.with(.ReaderScreen_NextChapter, [("name", name)]))}}}")
+    "\n  window.reader?.setAdjacentChapters?.($out);\n  true;\n"
+}

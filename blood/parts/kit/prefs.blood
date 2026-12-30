@@ -15,7 +15,7 @@ pub const READER_LOOK: str = "CHAPTER_READER_SETTINGS"
 pub const READER_WAYS: str = "CHAPTER_GENERAL_SETTINGS"
 
 /// What LNReader writes into an object of settings the first time one of them changes.
-fn first(key: str) -> view str {
+pub fn first(key: str) -> view str {
     if key == APP {
         return r#"{"incognitoMode":false,"disableHapticFeedback":false,"showHistoryTab":true,"showUpdatesTab":true,"showLabelsInNav":true,"useFabForContinueReading":false,"disableLoadingAnimations":false,"reduceAppAnimations":false,"ePaperOptimizations":false,"dateFormat":"default","relativeTimestamps":true,"useLibraryFAB":false,"smartUpdateSkipCompleted":false,"smartUpdateSkipUnstarted":false,"smartUpdateSkipWithUnread":false,"smartUpdateSkipNotDue":false,"automaticLibraryUpdateIntervalHours":0,"automaticBackupIntervalHours":0,"updateLibraryOnLaunch":false,"downloadNewChapters":false,"refreshNovelMetadata":false,"hideBackdrop":false,"defaultChapterSort":"positionAsc","timeTrackingEnabled":true,"inactivityTimeoutMs":300000,"appLockEnabled":false,"appLockDelayMs":0,"secureScreen":false}"#
     }

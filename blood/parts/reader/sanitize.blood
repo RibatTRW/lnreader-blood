@@ -608,8 +608,7 @@ fn size(words: [str]) -> Option<str> {
     for (x, unit) in [(w, "w"), (h, "h"), (d, "x")] {
         if x == 0.0 { continue }
         out.push(" ")
-        if x == x.floor() && x < 1e15 { std.text.push_f64(mut out, x, 0) } else { std.text.push_f64_shortest(mut out, x) }
-        out.push(unit)
+        out.push("${js_number(x)}$unit")
     }
     .Some(out)
 }
