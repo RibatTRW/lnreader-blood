@@ -1,0 +1,412 @@
+[
+  {
+    "id": "BG-01",
+    "area": "Background work",
+    "function": "Widgets resync after chapter or novel writes (3 s debounce), app start and backgrounding.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:163",
+    "needs": ["sqlite"],
+    "proof": "same-flow",
+    "check": "Read a chapter, go home, and confirm widget content updates.",
+    "status": "open"
+  },
+  {
+    "id": "BG-57",
+    "area": "Background work",
+    "function": "Records uncaught native and fatal JS crashes to a file.",
+    "source": "modules/native-crash-logs/android/src/main/java/expo/modules/nativecrashlogs/CrashExceptionHandler.kt:14",
+    "needs": ["files"],
+    "proof": "same-flow",
+    "check": "Force a crash and inspect the pending crash file.",
+    "status": "open"
+  },
+  {
+    "id": "BG-58",
+    "area": "Background work",
+    "function": "Crash report includes app, device, WebView, problem plugins and recent errors.",
+    "source": "src/services/crashLogs/buildCrashReport.ts:49",
+    "needs": ["share-intent", "files"],
+    "proof": "same-input",
+    "check": "Compare reports generated from identical inputs.",
+    "status": "open"
+  },
+  {
+    "id": "BG-59",
+    "area": "Background work",
+    "function": "Shared crash log appends logcat, redacting cookies, auth headers and URL queries.",
+    "source": "modules/native-crash-logs/android/src/main/java/expo/modules/nativecrashlogs/CrashLogRedactor.kt:12",
+    "needs": ["files", "share-intent"],
+    "proof": "same-input",
+    "check": "Redact sample lines in both and compare.",
+    "status": "open"
+  },
+  {
+    "id": "APP-21",
+    "area": "App shell",
+    "function": "Asks Android 13+ notification permission before queuing tasks or scheduling jobs.",
+    "source": "src/utils/askForPostNoftificationsPermission.ts:6",
+    "needs": ["notification"],
+    "proof": "same-flow",
+    "check": "Fresh install, start a download, confirm the permission prompt.",
+    "status": "open"
+  },
+  {
+    "id": "APP-22",
+    "area": "App shell",
+    "function": "Deep link lnreader://repo/add opens repository settings to add a repository.",
+    "source": "src/navigators/Main.tsx:125",
+    "needs": ["deep-link", "ui"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://repo/add?url=X with adb and compare the resulting screen.",
+    "status": "open"
+  },
+  {
+    "id": "APP-23",
+    "area": "App shell",
+    "function": "Share a novel web link into the app to open that novel via matching plugin.",
+    "source": "src/navigators/ShareIntentHandler.tsx:28",
+    "needs": ["share-intent", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Share a source site novel URL from a browser and compare the opened novel.",
+    "status": "open"
+  },
+  {
+    "id": "APP-24",
+    "area": "App shell",
+    "function": "Shared link without a unique plugin match opens global search with that URL.",
+    "source": "src/services/share/resolveSharedUrl.ts:96",
+    "needs": ["share-intent"],
+    "proof": "same-input",
+    "check": "Feed URLs to both resolvers and compare kind, plugin and path.",
+    "status": "open"
+  },
+  {
+    "id": "APP-25",
+    "area": "App shell",
+    "function": "Royal Road shared chapter or slug URLs reduce to the fiction/<id> novel.",
+    "source": "src/services/share/resolveSharedUrl.ts:16",
+    "needs": ["share-intent", "sqlite"],
+    "proof": "same-input",
+    "check": "Feed Royal Road URL variants and compare resolved path, reusing saved novels.",
+    "status": "open"
+  },
+  {
+    "id": "APP-26",
+    "area": "App shell",
+    "function": "Shared text arriving before navigation is ready is queued, then handled.",
+    "source": "src/navigators/ShareIntentHandler.tsx:48",
+    "needs": ["share-intent"],
+    "proof": "same-flow",
+    "check": "Share to a force-stopped app and confirm the target opens.",
+    "status": "open"
+  },
+  {
+    "id": "APP-28",
+    "area": "App shell",
+    "function": "Widget deep link chapter opens that chapter, or Library if it was deleted.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:62",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/chapter?novelId=&chapterId= for existing and deleted ids.",
+    "status": "open"
+  },
+  {
+    "id": "APP-29",
+    "area": "App shell",
+    "function": "Widget deep link updates opens Updates tab, or Library if hidden.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:77",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/updates with the tab shown and hidden.",
+    "status": "open"
+  },
+  {
+    "id": "APP-30",
+    "area": "App shell",
+    "function": "Widget deep link history opens History tab, or Library if hidden.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:79",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/history with the tab shown and hidden.",
+    "status": "open"
+  },
+  {
+    "id": "APP-31",
+    "area": "App shell",
+    "function": "Widget deep link browse opens the Browse tab.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:81",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/browse.",
+    "status": "open"
+  },
+  {
+    "id": "APP-32",
+    "area": "App shell",
+    "function": "Widget deep link search opens global search.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:83",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/search.",
+    "status": "open"
+  },
+  {
+    "id": "APP-33",
+    "area": "App shell",
+    "function": "Widget deep link downloads opens the Downloads screen.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:85",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/downloads.",
+    "status": "open"
+  },
+  {
+    "id": "APP-34",
+    "area": "App shell",
+    "function": "Widget deep link random opens a random library novel.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:87",
+    "needs": ["deep-link", "sqlite"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/random with a filled and an empty library.",
+    "status": "open"
+  },
+  {
+    "id": "APP-35",
+    "area": "App shell",
+    "function": "Unknown widget links, including library, open the Library tab.",
+    "source": "src/navigators/WidgetIntentHandler.tsx:99",
+    "needs": ["deep-link"],
+    "proof": "same-flow",
+    "check": "Fire lnreader://widget/library and an unknown target.",
+    "status": "open"
+  },
+  {
+    "id": "APP-36",
+    "area": "App shell",
+    "function": "Home widget Continue Reading in 2x2, 4x2 and 4x3 sizes, resizable.",
+    "source": "modules/native-widgets/android/src/main/AndroidManifest.xml:5",
+    "needs": ["ui", "sqlite", "image-decode"],
+    "proof": "phone",
+    "check": "Place each size and compare content with the same data.",
+    "status": "open"
+  },
+  {
+    "id": "APP-37",
+    "area": "App shell",
+    "function": "Small and medium Continue Reading show cover, progress and tap-to-resume.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/ContinueReadingWidget.kt:155",
+    "needs": ["ui", "image-decode"],
+    "proof": "phone",
+    "check": "Compare widget screenshots and tap through to the chapter.",
+    "status": "open"
+  },
+  {
+    "id": "APP-38",
+    "area": "App shell",
+    "function": "Large Continue Reading lists up to four recent novels; header opens History.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/ContinueReadingWidget.kt:209",
+    "needs": ["ui"],
+    "proof": "phone",
+    "check": "Read four novels and compare list order and taps.",
+    "status": "open"
+  },
+  {
+    "id": "APP-39",
+    "area": "App shell",
+    "function": "New Chapters widget lists unread updated chapters with count, two sizes.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/NewChaptersWidget.kt:60",
+    "needs": ["ui", "sqlite"],
+    "proof": "phone",
+    "check": "After an update compare rows, count, \"more\" footer and taps.",
+    "status": "open"
+  },
+  {
+    "id": "APP-40",
+    "area": "App shell",
+    "function": "New Chapters widget refresh button starts a library update without opening app.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/WidgetActions.kt:52",
+    "needs": ["ui", "foreground-service", "network"],
+    "proof": "phone",
+    "check": "Tap refresh with app closed and confirm an update notification.",
+    "status": "open"
+  },
+  {
+    "id": "APP-41",
+    "area": "App shell",
+    "function": "Widgets show library update spinner and done/total; stale after 20 minutes.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/WidgetRepository.kt:51",
+    "needs": ["ui"],
+    "proof": "phone",
+    "check": "Watch a running update; kill the app and confirm the spinner clears.",
+    "status": "open"
+  },
+  {
+    "id": "APP-42",
+    "area": "App shell",
+    "function": "Reading Stats widget shows weekly chapters, seven day dots and reading streak.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/ReadingStatsWidget.kt:59",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Feed identical read dates and compare chapters, dots and streak.",
+    "status": "open"
+  },
+  {
+    "id": "APP-43",
+    "area": "App shell",
+    "function": "Quick Actions widget: search, random novel, downloads, update library.",
+    "source": "modules/native-widgets/android/src/main/java/expo/modules/nativewidgets/QuickActionsWidget.kt:51",
+    "needs": ["ui"],
+    "proof": "phone",
+    "check": "Tap each of the four buttons.",
+    "status": "open"
+  },
+  {
+    "id": "APP-44",
+    "area": "App shell",
+    "function": "Incognito mode blanks history and library content on all widgets.",
+    "source": "src/services/widgets/index.ts:150",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable incognito and inspect widgets and stored snapshot.",
+    "status": "open"
+  },
+  {
+    "id": "APP-45",
+    "area": "App shell",
+    "function": "Checks GitHub latest release at most daily and shows dialog with release notes.",
+    "source": "src/components/AppUpdateChecker/useAppUpdateChecker.ts:33",
+    "needs": ["network", "app-update", "ui"],
+    "proof": "same-input",
+    "check": "Mock the release JSON and compare when the dialog appears.",
+    "status": "open"
+  },
+  {
+    "id": "APP-46",
+    "area": "App shell",
+    "function": "Update dialog Install opens the APK URL matching device ABI, else universal.",
+    "source": "src/components/AppUpdateChecker/useAppUpdateChecker.ts:38",
+    "needs": ["app-update", "deep-link"],
+    "proof": "same-input",
+    "check": "Feed asset lists and ABIs and compare chosen URL.",
+    "status": "open"
+  },
+  {
+    "id": "APP-47",
+    "area": "App shell",
+    "function": "Update dialog Later dismisses for this session.",
+    "source": "src/components/AppUpdateChecker/AppUpdateDialog.tsx:44",
+    "needs": ["ui", "app-update"],
+    "proof": "same-flow",
+    "check": "Press Later and confirm it returns only after restart and recheck.",
+    "status": "open"
+  },
+  {
+    "id": "APP-48",
+    "area": "App shell",
+    "function": "Update dialog Skip version never offers that release again.",
+    "source": "src/components/AppUpdateChecker/AppUpdateDialog.tsx:46",
+    "needs": ["ui", "app-update", "settings-store"],
+    "proof": "same-flow",
+    "check": "Skip and relaunch with the same mocked release.",
+    "status": "open"
+  },
+  {
+    "id": "APP-49",
+    "area": "App shell",
+    "function": "App lock requires device biometrics or PIN at launch.",
+    "source": "src/components/AppLock/AppLockGate.tsx:41",
+    "needs": ["biometrics", "ui"],
+    "proof": "phone",
+    "check": "Enable lock, cold start and authenticate.",
+    "status": "open"
+  },
+  {
+    "id": "APP-50",
+    "area": "App shell",
+    "function": "App relocks after the chosen delay in background; launch-only option never relocks.",
+    "source": "src/components/AppLock/AppLockGate.tsx:32",
+    "needs": ["biometrics"],
+    "proof": "same-input",
+    "check": "Compare relock decision for identical timestamps and delays.",
+    "status": "open"
+  },
+  {
+    "id": "APP-51",
+    "area": "App shell",
+    "function": "Lock screen covers dialogs and sheets; Back exits the app.",
+    "source": "src/components/AppLock/AppLockGate.tsx:141",
+    "needs": ["biometrics", "ui"],
+    "proof": "phone",
+    "check": "Leave with a sheet open, return and confirm it is covered.",
+    "status": "open"
+  },
+  {
+    "id": "APP-52",
+    "area": "App shell",
+    "function": "App lock turns itself off if the device lock was removed.",
+    "source": "src/components/AppLock/AppLockGate.tsx:64",
+    "needs": ["biometrics", "settings-store"],
+    "proof": "phone",
+    "check": "Remove device PIN and reopen.",
+    "status": "open"
+  },
+  {
+    "id": "APP-53",
+    "area": "App shell",
+    "function": "Secure screen setting blocks screenshots and recent-apps preview.",
+    "source": "src/hooks/common/useSecureScreen.ts:16",
+    "needs": ["screen-capture-block", "settings-store"],
+    "proof": "phone",
+    "check": "Enable and attempt a screenshot.",
+    "status": "open"
+  },
+  {
+    "id": "APP-54",
+    "area": "App shell",
+    "function": "Unexpected UI errors show a fallback screen with error details and version.",
+    "source": "src/components/AppErrorBoundary/AppErrorBoundary.tsx:40",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Inject a render error and compare the screen.",
+    "status": "open"
+  },
+  {
+    "id": "APP-55",
+    "area": "App shell",
+    "function": "Fallback screen shares crash logs, copying the stack trace if sharing fails.",
+    "source": "src/components/AppErrorBoundary/AppErrorBoundary.tsx:62",
+    "needs": ["share-intent", "clipboard", "files"],
+    "proof": "same-flow",
+    "check": "Press Share crash logs and inspect the shared file.",
+    "status": "open"
+  },
+  {
+    "id": "APP-56",
+    "area": "App shell",
+    "function": "Fallback screen restarts the application.",
+    "source": "src/components/AppErrorBoundary/AppErrorBoundary.tsx:84",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Press restart and confirm a fresh launch.",
+    "status": "open"
+  },
+  {
+    "id": "APP-57",
+    "area": "App shell",
+    "function": "After a native or fatal JS crash, next launch shows the crash report first.",
+    "source": "src/components/AppErrorBoundary/CrashRecoveryGate.tsx:11",
+    "needs": ["files", "ui"],
+    "proof": "same-flow",
+    "check": "Force a crash and relaunch.",
+    "status": "open"
+  },
+  {
+    "id": "APP-59",
+    "area": "App shell",
+    "function": "Toast messages report outcomes and errors throughout the app.",
+    "source": "src/utils/showToast.ts:15",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Trigger common actions and compare toast text.",
+    "status": "open"
+  }
+]

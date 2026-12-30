@@ -1,0 +1,542 @@
+[
+  {
+    "id": "RDS-01",
+    "area": "Reader settings",
+    "function": "Setting: reader text size 12 to 50 px, default 16.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TextSizeSlider.tsx:9",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change textSize and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-02",
+    "area": "Reader settings",
+    "function": "Setting: line height 1.3 to 2.0 step 0.1, default 1.5.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:60",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change lineHeight and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-03",
+    "area": "Reader settings",
+    "function": "Setting: page padding 0 to 50 px step 2, default 16.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:64",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change padding and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-04",
+    "area": "Reader settings",
+    "function": "Setting: text alignment left, center, justify or right, default left.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderTextAlignSelector.tsx:48",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change textAlign and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-05",
+    "area": "Reader settings",
+    "function": "Setting: font among Original (default) and nine bundled fonts.",
+    "source": "src/utils/constants/readerConstants.ts:20",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change fontFamily and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-06",
+    "area": "Reader settings",
+    "function": "Setting: six preset color themes; default #292832 background, #CCCCCC text.",
+    "source": "src/utils/constants/readerConstants.ts:3",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change theme and textColor and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-07",
+    "area": "Reader settings",
+    "function": "Setting: custom reader background color, default #292832.",
+    "source": "src/screens/settings/SettingsReaderScreen/tabs/ThemeTab.tsx:109",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change theme and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-08",
+    "area": "Reader settings",
+    "function": "Setting: custom reader text color, default #CCCCCC.",
+    "source": "src/screens/settings/SettingsReaderScreen/tabs/ThemeTab.tsx:119",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change textColor and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-09",
+    "area": "Reader settings",
+    "function": "Setting: save current colors as custom theme; list default empty.",
+    "source": "src/hooks/persisted/useSettings.ts:551",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change customThemes and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-10",
+    "area": "Reader settings",
+    "function": "Setting: delete the selected custom theme.",
+    "source": "src/hooks/persisted/useSettings.ts:557",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change customThemes and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-11",
+    "area": "Reader settings",
+    "function": "Setting: fullscreen (hide system bars), default on.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:85",
+    "needs": ["settings-store", "ui", "brightness-or-orientation"],
+    "proof": "same-flow",
+    "check": "Change fullScreenMode and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-12",
+    "area": "Reader settings",
+    "function": "Setting: show battery and time footer, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:90",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change showBatteryAndTime and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-13",
+    "area": "Reader settings",
+    "function": "Setting: show scroll percentage footer, default on.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:95",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change showScrollPercentage and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-14",
+    "area": "Reader settings",
+    "function": "Setting: vertical seekbar (off means horizontal), default on.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:100",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change verticalSeekbar and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-15",
+    "area": "Reader settings",
+    "function": "Setting: remove extra paragraph spacing, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:105",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-input",
+    "check": "Apply to identical HTML fixtures and compare transformed output.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-16",
+    "area": "Reader settings",
+    "function": "Setting: bionic reading bolds word beginnings, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:110",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-input",
+    "check": "Apply to identical HTML and compare bold tag placement.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-17",
+    "area": "Reader settings",
+    "function": "Setting: keep screen on while reading, default on.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:114",
+    "needs": ["settings-store", "keep-awake"],
+    "proof": "phone",
+    "check": "Wait past screen timeout with setting on and off.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-18",
+    "area": "Reader settings",
+    "function": "Setting: auto scroll, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:119",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change autoScroll and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-19",
+    "area": "Reader settings",
+    "function": "Setting: auto scroll interval in seconds, default 10.",
+    "source": "src/screens/settings/SettingsReaderScreen/tabs/NavigationTab.tsx:202",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change autoScrollInterval and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-20",
+    "area": "Reader settings",
+    "function": "Setting: auto scroll distance in px, default one screen height.",
+    "source": "src/screens/settings/SettingsReaderScreen/tabs/NavigationTab.tsx:222",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change autoScrollOffset and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-21",
+    "area": "Reader settings",
+    "function": "Setting: reset auto scroll interval and distance to defaults.",
+    "source": "src/screens/settings/SettingsReaderScreen/tabs/NavigationTab.tsx:234",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change auto scroll reset and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-22",
+    "area": "Reader settings",
+    "function": "Setting: swipe gestures change chapter, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:124",
+    "needs": ["settings-store", "gestures", "webview"],
+    "proof": "same-flow",
+    "check": "Change swipeGestures and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-23",
+    "area": "Reader settings",
+    "function": "Setting: volume buttons scroll, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:129",
+    "needs": ["settings-store", "volume-keys"],
+    "proof": "same-flow",
+    "check": "Change useVolumeButtons and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-24",
+    "area": "Reader settings",
+    "function": "Setting: invert volume buttons, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:152",
+    "needs": ["settings-store", "volume-keys"],
+    "proof": "same-flow",
+    "check": "Change invertVolumeButtons and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-25",
+    "area": "Reader settings",
+    "function": "Setting: volume button scroll distance, default 0.75 screen heights.",
+    "source": "src/screens/settings/SettingsReaderScreen/tabs/NavigationTab.tsx:92",
+    "needs": ["settings-store", "volume-keys", "ui"],
+    "proof": "same-flow",
+    "check": "Change volumeButtonsOffset and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-26",
+    "area": "Reader settings",
+    "function": "Setting: paged reader mode, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:134",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change pageReader and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-27",
+    "area": "Reader settings",
+    "function": "Setting: infinite scrolling, offered only outside paged mode, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:160",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change infiniteScroll and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-28",
+    "area": "Reader settings",
+    "function": "Setting: tap top or bottom third to scroll, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:139",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change tapToScroll and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-29",
+    "area": "Reader settings",
+    "function": "Setting: disable reader animations, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:144",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change pageReaderDisableAnimation and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-30",
+    "area": "Reader settings",
+    "function": "Settings screen: live preview chapter with Display, Theme, Navigation, Accessibility tabs.",
+    "source": "src/screens/settings/SettingsReaderScreen/components/SettingsReaderWebView.tsx:40",
+    "needs": ["ui", "webview", "settings-store", "tts"],
+    "proof": "same-flow",
+    "check": "Change settings and confirm the preview updates identically.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-31",
+    "area": "Reader settings",
+    "function": "Reader: bottom sheet with reader, general and TTS tabs applies changes live.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/ReaderBottomSheet.tsx:239",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change settings while reading; page updates without losing position.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-32",
+    "area": "Reader settings",
+    "function": "Custom code: add CSS or JavaScript snippet with name; default none.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/SnippetEditor.tsx:103",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change codeSnippetsCSS/JS and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-33",
+    "area": "Reader settings",
+    "function": "Custom code: edit existing snippet code.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/SnippetEditor.tsx:89",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change snippet code and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-34",
+    "area": "Reader settings",
+    "function": "Custom code: enable or disable each snippet (new ones enabled).",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/index.tsx:53",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change snippet active and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-35",
+    "area": "Reader settings",
+    "function": "Custom code: long-press snippet to rename.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/Components/Snippet.tsx:46",
+    "needs": ["settings-store", "gestures", "ui"],
+    "proof": "same-flow",
+    "check": "Change snippet name and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-36",
+    "area": "Reader settings",
+    "function": "Custom code: delete snippet.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/index.tsx:68",
+    "needs": ["settings-store", "ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change snippet list and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-37",
+    "area": "Reader settings",
+    "function": "Custom code: import snippet code from a CSS or JS file.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/CodeSnippetsScreen.tsx:114",
+    "needs": ["saf-picker", "files", "ui"],
+    "proof": "same-flow",
+    "check": "Change import and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-38",
+    "area": "Reader settings",
+    "function": "Custom code: beautify snippet with Prettier.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/formatSnippet.ts:13",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Format identical snippets and compare output.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-39",
+    "area": "Reader settings",
+    "function": "Setting: snippet editor highlighting mode off, combined (default) or on.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/SnippetEditor.tsx:58",
+    "needs": ["settings-store", "ui"],
+    "proof": "same-flow",
+    "check": "Change highlight mode and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-40",
+    "area": "Reader settings",
+    "function": "Custom code: editor shows JS syntax errors with line numbers.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/Components/CodeInput.tsx:114",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Type a broken snippet and compare the error banner.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-41",
+    "area": "Reader settings",
+    "function": "Custom code: Example tab previews unsaved snippet on sample chapter.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/CodeSnippetsScreen.tsx:174",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Change preview and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-42",
+    "area": "Reader settings",
+    "function": "Reader: active CSS snippets are concatenated and injected into chapter page.",
+    "source": "src/utils/customCode.ts:18",
+    "needs": ["webview", "settings-store"],
+    "proof": "same-input",
+    "check": "Compose the same snippet set and compare resulting page CSS.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-43",
+    "area": "Reader settings",
+    "function": "Reader: active JS snippets run per chapter with html, chapterName, try/catch alert.",
+    "source": "src/screens/reader/utils/readerShell.ts:142",
+    "needs": ["webview", "settings-store"],
+    "proof": "same-input",
+    "check": "Run representative snippets and compare resulting DOM, including a throwing one.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-44",
+    "area": "Reader settings",
+    "function": "Reader: legacy customCSS/customJS values migrate into \"Legacy\" snippets.",
+    "source": "src/hooks/persisted/useSettings.ts:569",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Seed old settings and compare migrated snippet arrays.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-45",
+    "area": "Reader settings",
+    "function": "Custom code: add or edit text-removal rules, literal or /regex/flags; default none.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/Modals/ReplaceItemModal.tsx:49",
+    "needs": ["settings-store", "ui"],
+    "proof": "same-flow",
+    "check": "Change removeText and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-46",
+    "area": "Reader settings",
+    "function": "Custom code: add or edit text-replacement rules; default none.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/Modals/ReplaceItemModal.tsx:63",
+    "needs": ["settings-store", "ui"],
+    "proof": "same-flow",
+    "check": "Change replaceText and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-47",
+    "area": "Reader settings",
+    "function": "Custom code: delete a removal or replacement rule.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/Modals/ReplaceItemModal.tsx:81",
+    "needs": ["settings-store", "ui"],
+    "proof": "same-flow",
+    "check": "Change rule list and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-48",
+    "area": "Reader settings",
+    "function": "Reader: removal and replacement rules are applied to chapter HTML.",
+    "source": "src/utils/customCode.ts:84",
+    "needs": ["webview", "settings-store"],
+    "proof": "same-input",
+    "check": "Apply identical literal and regex rules to fixtures and compare.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-49",
+    "area": "Reader settings",
+    "function": "Reader: select text to Remove it, saving a rule.",
+    "source": "assets/reader/js/textRemover.js:136",
+    "needs": ["gestures", "webview", "ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Change selection remove and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "RDS-50",
+    "area": "Reader settings",
+    "function": "Reader: select text to Replace it via dialog, saving a rule.",
+    "source": "assets/reader/js/textRemover.js:148",
+    "needs": ["gestures", "webview", "ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Change selection replace and compare reader behaviour and persisted value in both apps.",
+    "status": "open"
+  },
+  {
+    "id": "SET-65",
+    "area": "Settings",
+    "function": "Custom code: list CSS and JS snippets, default none, with active count.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/index.tsx:49",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Compare counts after toggling snippets.",
+    "status": "open"
+  },
+  {
+    "id": "SET-67",
+    "area": "Settings",
+    "function": "Custom code: rename a snippet by long press.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/index.tsx:94",
+    "needs": ["ui", "gestures", "settings-store"],
+    "proof": "same-flow",
+    "check": "Long-press, rename, compare list.",
+    "status": "open"
+  },
+  {
+    "id": "SET-70",
+    "area": "Settings",
+    "function": "Custom code: syntax-highlighted code editor.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/Components/SimpleCodeEditor.tsx:26",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Type the same code and compare highlighting.",
+    "status": "open"
+  },
+  {
+    "id": "SET-73",
+    "area": "Settings",
+    "function": "Custom code: editor offers an example tab for CSS and JS.",
+    "source": "src/screens/settings/SettingsCustomCodeScreen/CodeSnippetsScreen.tsx:30",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open tab and compare sample text.",
+    "status": "open"
+  }
+]

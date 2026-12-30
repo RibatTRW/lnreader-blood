@@ -1,0 +1,50 @@
+# Contract between the parts
+
+## Java asks Blood
+
+`Native.call("part.name", bytes)` runs `part.call("name", bytes)` in Blood on the calling thread and returns its bytes. `Native.ask` is the same for text.
+
+- `.None` from a part's `call` means it has no such operation, and Java gets an exception.
+- An operation that can fail says so inside its answer. Structured answers are JSON made with `@derive(std.Json)`.
+- Never call from the main thread. Use `Native.start`, which gives the thread a 64 MB stack: Blood keeps large values on the stack, and Android's usual 1 MB overflows.
+
+## Blood asks Java
+
+`bridge.call("part.name", bytes)` runs `Calls.call(String name, byte[] arg)` in Java package `io.github.ribattrw.lnreaderblood.<part>`. `bridge.ask` is the same for text. A Java exception becomes `bridge.Refused { why }`.
+
+- `Calls` is found by name, so a part adds it without editing the shell.
+- It runs on the thread that called. A thread Blood started itself is unknown to Java and is refused; start work from Java.
+- Operations named `app.*` belong to the shell.
+- There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.class.getPackageName())`; the installed package ID differs between kinds.
+
+## The screen
+
+- `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.
+- `App.on` may not call out. Push the operation's name to `App.outbox`; it is sent after the message is handled.
+- News for the screen arrives with `BloodView.postEvent(code, bytes)` from any thread. Codes are in `Shell.java` and `app/main.blood`, and must match.
+- The splash stays until Blood presents its first frame. The view's surface is black before that.
+- Android's text size setting reaches Blood as `ui.android.EV_TEXT_SCALE`. Nothing applies it yet; `parts/look` does.
+
+## Storage
+
+- `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.
+- `Db.run` is for fixed statements. Text from a person, a site or a file needs bound parameters, which `parts/data` adds with the real queries.
+- Databases use write-ahead logging. A commit survives the app being killed.
+- `app.files_dir` names the app's own folder. Keep everything under it: Android's backup covers it.
+
+## Parity
+
+- The reference is LNReader `40443a6c`. Match its behavior, including what looks odd.
+- Fix a fault only when it loses or changes a person's data, and mark that row `differs` with the reason.
+- A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a lost row.
+- Third-party plugins and people's custom CSS and JS run unchanged.
+- Never commit novel text or covers from public sites. Make up pages of the same shape.
+
+## Permissions
+
+The shell declares only what LNReader itself declares. LNReader's libraries add more: vibration, start after boot, biometrics, storage up to Android 12. The part that needs one adds it in its own `shell/manifest.xml`.
+`READ_MEDIA_IMAGES` and `DETECT_SCREEN_CAPTURE` stay out.
+
+## Versions
+
+Blood is pinned to 0.0.28 in `workspace.blood` and `versions.env`, and `build.sh` refuses any other. `jni/` is a copy from that release, which offers it only inside its own workspace.

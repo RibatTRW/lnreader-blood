@@ -1,0 +1,222 @@
+[
+  {
+    "id": "DAT-01",
+    "area": "Data",
+    "function": "SQLite database files/SQLite/lnreader.db with WAL and foreign keys enabled.",
+    "source": "src/database/db.ts:30",
+    "needs": ["sqlite", "files"],
+    "proof": "same-input",
+    "check": "Open the old database file with the new app and compare reads.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-02",
+    "area": "Data",
+    "function": "Novel table stores metadata, library flag, counters and schedule; unique path plus plugin.",
+    "source": "src/database/schema/novel.ts:10",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare schema dumps and unique constraint behaviour.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-03",
+    "area": "Data",
+    "function": "Chapter table stores read, bookmark, download, progress, time spent; unique per novel path.",
+    "source": "src/database/schema/chapter.ts:12",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare schema dumps.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-04",
+    "area": "Data",
+    "function": "Category table with unique name and sort order.",
+    "source": "src/database/schema/category.ts:10",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare schema and duplicate-name insert.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-05",
+    "area": "Data",
+    "function": "NovelCategory links novels to categories with a per-category pinned flag.",
+    "source": "src/database/schema/novelCategory.ts:4",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare schema and pinned rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-06",
+    "area": "Data",
+    "function": "Repository table stores plugin repository URLs with enabled flag.",
+    "source": "src/database/schema/repository.ts:9",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare schema.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-07",
+    "area": "Data",
+    "function": "Inserting chapters updates novel total, downloaded, unread and last-updated counters.",
+    "source": "src/database/queryStrings/triggers.ts:1",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Apply identical inserts and compare Novel rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-08",
+    "area": "Data",
+    "function": "Chapter state changes recompute downloaded, unread, last-read and last-updated values.",
+    "source": "src/database/queryStrings/triggers.ts:22",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Apply identical updates and compare Novel rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-09",
+    "area": "Data",
+    "function": "Deleting chapters recomputes all novel counters.",
+    "source": "src/database/queryStrings/triggers.ts:40",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Delete chapters and compare Novel rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-10",
+    "area": "Data",
+    "function": "New categories get a sort order automatically.",
+    "source": "src/database/queryStrings/triggers.ts:60",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Insert a category and compare sort.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-11",
+    "area": "Data",
+    "function": "Built-in Default and Local categories are created, repairing a blank Default name.",
+    "source": "src/database/queryStrings/populate.ts:6",
+    "needs": ["sqlite", "i18n"],
+    "proof": "same-input",
+    "check": "Initialize an empty and a blank-name database and compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-12",
+    "area": "Data",
+    "function": "Existing databases upgrade through ten schema migrations without data loss.",
+    "source": "src/database/db.ts:297",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Upgrade fixtures from each version and compare final schema and rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-13",
+    "area": "Data",
+    "function": "Repairs migrations interrupted after the Novel table was dropped or snapshotted.",
+    "source": "src/database/db.ts:88",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run repair on the interrupted-state fixtures.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-14",
+    "area": "Data",
+    "function": "Repairs stale migration snapshots so later-added novels and columns survive.",
+    "source": "src/database/db.ts:158",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run stale-snapshot fixtures and compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-15",
+    "area": "Data",
+    "function": "Repairs legacy migration history missing names or already-added chapter columns.",
+    "source": "src/database/db.ts:244",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run legacy history fixtures and compare.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-16",
+    "area": "Data",
+    "function": "Database writes are serialized and retried twice when SQLite is busy.",
+    "source": "src/database/manager/queue.ts:14",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run concurrent writes from foreground and task; none fail.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-17",
+    "area": "Data",
+    "function": "New library novels get the preferred default category, else Default.",
+    "source": "src/database/queries/NovelQueries.ts:61",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Add novels with each preference and compare NovelCategory rows.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-18",
+    "area": "Data",
+    "function": "Missing chapter numbers are parsed from chapter names.",
+    "source": "src/utils/parseChapterNumber.ts:3",
+    "needs": [],
+    "proof": "same-input",
+    "check": "Feed a corpus of chapter names to both and compare numbers.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-21",
+    "area": "Data",
+    "function": "Novels and covers live in external app storage; plugins in private storage.",
+    "source": "src/utils/Storages.ts:9",
+    "needs": ["files"],
+    "proof": "same-input",
+    "check": "Compare file tree after install, download and add.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-22",
+    "area": "Data",
+    "function": "Settings and app state persist as MMKV key-values, objects as JSON.",
+    "source": "src/utils/mmkv/mmkv.ts:3",
+    "needs": ["settings-store"],
+    "proof": "same-flow",
+    "check": "Upgrade in place from the old app and confirm settings survive.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-23",
+    "area": "Data",
+    "function": "Background tasks persist in their own Room database with a v1-to-v2 migration.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/BackgroundTaskDatabase.kt:22",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Upgrade with queued tasks and confirm they survive.",
+    "status": "open"
+  },
+  {
+    "id": "DAT-24",
+    "area": "Data",
+    "function": "Replacing a file in a picked folder stages and renames, keeping the old on failure.",
+    "source": "modules/native-file/android/src/main/java/expo/modules/nativefile/NativeFileModule.kt:312",
+    "needs": ["saf-picker", "files"],
+    "proof": "same-flow",
+    "check": "Overwrite an existing export, interrupt it, and confirm the original survives.",
+    "status": "open"
+  }
+]

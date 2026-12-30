@@ -1,0 +1,8 @@
+Package {
+    name: "cloud_backup"
+    caps: [.Clock, .Fs, .Random]
+    deps: [
+        Dep { name: "bridge", allow_ffi: true },
+        Dep { name: "data", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+    ]
+}

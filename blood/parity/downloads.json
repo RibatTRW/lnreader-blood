@@ -1,0 +1,282 @@
+[
+  {
+    "id": "DLQ-01",
+    "area": "Downloads",
+    "function": "Downloads screen: downloaded chapters grouped by novel with counts, expandable.",
+    "source": "src/screens/more/DownloadsScreen.tsx:74",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Compare overview query output on a fixture database.",
+    "status": "open"
+  },
+  {
+    "id": "DLQ-02",
+    "area": "Downloads",
+    "function": "Downloads screen: delete one downloaded chapter.",
+    "source": "src/screens/more/DownloadsScreen.tsx:133",
+    "needs": ["ui", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete and compare files and database.",
+    "status": "open"
+  },
+  {
+    "id": "DLQ-03",
+    "area": "Downloads",
+    "function": "Downloads screen: delete all downloads after confirmation, keeping imported local novels.",
+    "source": "src/screens/more/DownloadsScreen.tsx:210",
+    "needs": ["ui", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete all with a local EPUB present and compare filesystem.",
+    "status": "open"
+  },
+  {
+    "id": "DLQ-04",
+    "area": "Downloads",
+    "function": "Downloads screen: tap chapter to read, cover to open the novel.",
+    "source": "src/screens/more/DownloadsScreen.tsx:188",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tap a row and a cover.",
+    "status": "open"
+  },
+  {
+    "id": "DLQ-05",
+    "area": "Downloads",
+    "function": "Downloads screen: storage info note, loading skeleton, empty view and Retry on error.",
+    "source": "src/screens/more/DownloadsScreen.tsx:168",
+    "needs": ["ui", "i18n"],
+    "proof": "same-flow",
+    "check": "Compare each state.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-01",
+    "area": "Downloads",
+    "function": "More: downloaded-only mode switch, default off.",
+    "source": "src/screens/more/MoreScreen.tsx:24",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and confirm library and persisted value.",
+    "status": "open"
+  },
+  {
+    "id": "DL-01",
+    "area": "Downloads",
+    "function": "Tap a row's download icon to queue that chapter.",
+    "source": "src/screens/novel/components/NovelScreenList.tsx:310",
+    "needs": ["ui", "sqlite", "network"],
+    "proof": "same-flow",
+    "check": "Tap icon; compare queue entry.",
+    "status": "open"
+  },
+  {
+    "id": "DL-02",
+    "area": "Downloads",
+    "function": "Row shows spinner while chapter is queued or downloading.",
+    "source": "src/services/backgroundTasks/taskDefinitions.ts:98",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Queue several and watch spinners clear one by one.",
+    "status": "open"
+  },
+  {
+    "id": "DL-03",
+    "area": "Downloads",
+    "function": "Chapter list downloaded icons update as downloads finish, fail or cancel.",
+    "source": "src/screens/novel/hooks/useDownloadReconciliation.ts:14",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Download with the screen open.",
+    "status": "open"
+  },
+  {
+    "id": "DL-04",
+    "area": "Downloads",
+    "function": "Download menu: next 1, 5 or 10 undownloaded chapters.",
+    "source": "src/screens/novel/components/NovelAppbar.tsx:158",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Each option queues the same chapter ids.",
+    "status": "open"
+  },
+  {
+    "id": "DL-05",
+    "area": "Downloads",
+    "function": "Next-N downloads respect current page, sort, filters and excluded scanlators.",
+    "source": "src/screens/novel/NovelScreen.tsx:67",
+    "needs": ["sqlite"],
+    "proof": "same-flow",
+    "check": "Filter then Next 5; compare ids.",
+    "status": "open"
+  },
+  {
+    "id": "DL-06",
+    "area": "Downloads",
+    "function": "Download menu: custom number of next unread chapters.",
+    "source": "src/screens/novel/components/DownloadCustomChapterModal.tsx:41",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enter 12; compare queued ids.",
+    "status": "open"
+  },
+  {
+    "id": "DL-07",
+    "area": "Downloads",
+    "function": "Download menu: all unread undownloaded chapters.",
+    "source": "src/database/queries/ChapterQueries.ts:678",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare queued ids.",
+    "status": "open"
+  },
+  {
+    "id": "DL-08",
+    "area": "Downloads",
+    "function": "Download menu: all undownloaded chapters.",
+    "source": "src/database/queries/ChapterQueries.ts:662",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare queued ids.",
+    "status": "open"
+  },
+  {
+    "id": "DL-09",
+    "area": "Downloads",
+    "function": "Download menu: delete all downloads of this novel.",
+    "source": "src/screens/novel/hooks/useNovelScreenActions.ts:85",
+    "needs": ["ui", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete and compare files and flags.",
+    "status": "open"
+  },
+  {
+    "id": "DL-10",
+    "area": "Downloads",
+    "function": "Local novels' downloaded content is never deleted by delete actions.",
+    "source": "src/database/queries/ChapterQueries.ts:346",
+    "needs": ["files", "sqlite"],
+    "proof": "same-input",
+    "check": "Run delete on a local novel; files remain.",
+    "status": "open"
+  },
+  {
+    "id": "DL-11",
+    "area": "Downloads",
+    "function": "Downloading parses the chapter through the plugin and writes index.html.",
+    "source": "src/services/download/downloadChapter.ts:83",
+    "needs": ["plugin-js", "network", "files", "sqlite"],
+    "proof": "same-input",
+    "check": "Download same chapter; diff index.html.",
+    "status": "open"
+  },
+  {
+    "id": "DL-12",
+    "area": "Downloads",
+    "function": "Chapter images saved as <index>.b64.png with src rewritten to file URI.",
+    "source": "src/services/download/downloadChapter.ts:48",
+    "needs": ["network", "files"],
+    "proof": "same-input",
+    "check": "Diff folder contents and HTML.",
+    "status": "open"
+  },
+  {
+    "id": "DL-13",
+    "area": "Downloads",
+    "function": "Failed image download keeps going and records error in image alt.",
+    "source": "src/services/download/downloadChapter.ts:56",
+    "needs": ["network", "files"],
+    "proof": "same-input",
+    "check": "Serve a 404 image and diff HTML.",
+    "status": "open"
+  },
+  {
+    "id": "DL-14",
+    "area": "Downloads",
+    "function": "Each downloaded chapter folder gets a .nomedia file.",
+    "source": "src/services/download/downloadChapter.ts:31",
+    "needs": ["files"],
+    "proof": "same-input",
+    "check": "List the folder.",
+    "status": "open"
+  },
+  {
+    "id": "DL-15",
+    "area": "Downloads",
+    "function": "Already downloaded chapters are skipped.",
+    "source": "src/services/download/downloadChapter.ts:72",
+    "needs": ["sqlite"],
+    "proof": "same-flow",
+    "check": "Re-queue a downloaded chapter; no request made.",
+    "status": "open"
+  },
+  {
+    "id": "DL-16",
+    "area": "Downloads",
+    "function": "Empty chapter or missing plugin fails with a specific message.",
+    "source": "src/services/download/downloadChapter.ts:79",
+    "needs": ["i18n", "plugin-js"],
+    "proof": "same-input",
+    "check": "Use plugin returning empty text.",
+    "status": "open"
+  },
+  {
+    "id": "DL-17",
+    "area": "Downloads",
+    "function": "Wait the configured cooldown after each downloaded chapter.",
+    "source": "src/services/download/downloadChapter.ts:94",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Time requests in a multi-chapter download.",
+    "status": "open"
+  },
+  {
+    "id": "DL-18",
+    "area": "Downloads",
+    "function": "Rate-limited chapter waits at least 3.5s and retries once.",
+    "source": "src/services/download/downloadChapter.ts:149",
+    "needs": ["network", "plugin-js"],
+    "proof": "same-input",
+    "check": "Mock HTTP 429 once; chapter succeeds.",
+    "status": "open"
+  },
+  {
+    "id": "DL-19",
+    "area": "Downloads",
+    "function": "Chapter failures post a warning notification; task reports all failures at end.",
+    "source": "src/services/download/downloadChapter.ts:172",
+    "needs": ["notification"],
+    "proof": "same-flow",
+    "check": "Fail two of five; compare notifications.",
+    "status": "open"
+  },
+  {
+    "id": "DL-20",
+    "area": "Downloads",
+    "function": "Interrupted download task resumes from saved chapter index.",
+    "source": "src/services/download/downloadCheckpoint.ts:6",
+    "needs": ["background-schedule", "sqlite"],
+    "proof": "phone",
+    "check": "Kill app mid-download; it resumes where it stopped.",
+    "status": "open"
+  },
+  {
+    "id": "DL-21",
+    "area": "Downloads",
+    "function": "Download progress text shows n/total and chapter name.",
+    "source": "src/services/download/downloadChapter.ts:139",
+    "needs": ["notification"],
+    "proof": "same-flow",
+    "check": "Compare notification during a download.",
+    "status": "open"
+  },
+  {
+    "id": "DL-22",
+    "area": "Downloads",
+    "function": "Downloads queue per source, up to three sources in parallel.",
+    "source": "src/services/backgroundTasks/taskDefinitions.ts:126",
+    "needs": ["background-schedule", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Queue four sources; three run, fourth waits.",
+    "status": "open"
+  }
+]

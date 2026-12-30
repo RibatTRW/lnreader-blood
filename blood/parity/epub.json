@@ -1,0 +1,332 @@
+[
+  {
+    "id": "BG-02",
+    "area": "Background work",
+    "function": "Background task: import EPUB files.",
+    "source": "src/services/backgroundTasks/executeTask.ts:27",
+    "needs": ["epub", "files", "zip", "foreground-service", "notification"],
+    "proof": "same-flow",
+    "check": "Queue an import, background the app, compare resulting novel.",
+    "status": "open"
+  },
+  {
+    "id": "BG-03",
+    "area": "Background work",
+    "function": "Background task: export a novel to EPUB.",
+    "source": "src/services/backgroundTasks/executeTask.ts:29",
+    "needs": ["epub", "files", "zip", "foreground-service", "notification"],
+    "proof": "same-input",
+    "check": "Export the same downloaded novel and compare EPUB contents.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-01",
+    "area": "EPUB import/export",
+    "function": "Import one or more EPUB files picked from the library screen, as a task.",
+    "source": "src/hooks/persisted/useImport.ts:25",
+    "needs": ["saf-picker", "files", "sqlite"],
+    "proof": "same-flow",
+    "check": "Import two EPUBs; compare novels.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-02",
+    "area": "EPUB import/export",
+    "function": "Imported novel is local, in library, in the Local category.",
+    "source": "src/services/epub/import.ts:41",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Compare Novel and NovelCategory rows.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-03",
+    "area": "EPUB import/export",
+    "function": "Import copies title, author, contributor, description and cover.",
+    "source": "src/services/epub/import.ts:144",
+    "needs": ["epub", "files", "sqlite"],
+    "proof": "same-input",
+    "check": "Import fixture EPUBs; compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-04",
+    "area": "EPUB import/export",
+    "function": "Untitled EPUB takes its file name as title.",
+    "source": "src/services/epub/import.ts:141",
+    "needs": ["epub"],
+    "proof": "same-input",
+    "check": "Import EPUB without dc:title.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-05",
+    "area": "EPUB import/export",
+    "function": "Import saves each chapter as downloaded index.html with rewritten asset links.",
+    "source": "src/services/epub/import.ts:103",
+    "needs": ["epub", "files"],
+    "proof": "same-input",
+    "check": "Diff stored HTML for fixtures.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-06",
+    "area": "EPUB import/export",
+    "function": "Import moves EPUB images and CSS into the novel folder.",
+    "source": "src/services/epub/import.ts:172",
+    "needs": ["epub", "files"],
+    "proof": "same-input",
+    "check": "List novel folder.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-07",
+    "area": "EPUB import/export",
+    "function": "A failed EPUB shows a toast; the batch continues with the other files.",
+    "source": "src/services/epub/import.ts:214",
+    "needs": ["i18n", "notification"],
+    "proof": "same-flow",
+    "check": "Import one corrupt and one good EPUB.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-08",
+    "area": "EPUB import/export",
+    "function": "Import progress shows file n/total and chapter title, throttled.",
+    "source": "src/services/epub/importProgress.ts:11",
+    "needs": ["notification"],
+    "proof": "same-flow",
+    "check": "Watch notification during import.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-09",
+    "area": "EPUB import/export",
+    "function": "Library refreshes when an import finishes.",
+    "source": "src/hooks/persisted/useImport.ts:19",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Imported novel appears without pull.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-10",
+    "area": "EPUB import/export",
+    "function": "Parser reads container.xml and OPF, chapters in spine order.",
+    "source": "modules/nitro-epub/cpp/import/EpubParser.cpp:450",
+    "needs": ["epub", "zip"],
+    "proof": "same-input",
+    "check": "Parse fixture corpus; compare chapter list.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-11",
+    "area": "EPUB import/export",
+    "function": "Parser takes chapter titles from NCX or EPUB3 nav TOC.",
+    "source": "modules/nitro-epub/cpp/import/EpubParser.cpp:301",
+    "needs": ["epub"],
+    "proof": "same-input",
+    "check": "Parse both TOC kinds.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-12",
+    "area": "EPUB import/export",
+    "function": "Untitled spine items are named from file or previous title (2), (3).",
+    "source": "modules/nitro-epub/cpp/import/EpubParser.cpp:413",
+    "needs": ["epub"],
+    "proof": "same-input",
+    "check": "Parse EPUB with split chapters.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-13",
+    "area": "EPUB import/export",
+    "function": "Parser finds cover via meta, cover-image property, id, or cover page image.",
+    "source": "modules/nitro-epub/cpp/import/EpubParser.cpp:370",
+    "needs": ["epub", "image-decode"],
+    "proof": "same-input",
+    "check": "Parse one fixture per cover style.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-14",
+    "area": "EPUB import/export",
+    "function": "Import converts SVG image wrappers into plain img tags.",
+    "source": "modules/nitro-epub/cpp/import/EpubChapterNormalizer.cpp:60",
+    "needs": ["epub"],
+    "proof": "same-input",
+    "check": "Import an SVG cover page and diff HTML.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-15",
+    "area": "EPUB import/export",
+    "function": "Malformed EPUB (missing package, manifest, spine, chapters) is rejected.",
+    "source": "modules/nitro-epub/cpp/import/EpubParser.cpp:444",
+    "needs": ["epub"],
+    "proof": "same-input",
+    "check": "Parse broken fixtures; all fail.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-16",
+    "area": "EPUB import/export",
+    "function": "Export downloaded chapters of a novel to EPUB from the app bar.",
+    "source": "src/screens/novel/components/ExportNovelAsEpubButton.tsx:115",
+    "needs": ["epub", "zip", "files", "saf-picker"],
+    "proof": "same-flow",
+    "check": "Export and unzip-diff both outputs.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-17",
+    "area": "EPUB import/export",
+    "function": "Export dialog: destination folder, remembered; default empty.",
+    "source": "src/screens/novel/components/ExportEpubModal.tsx:164",
+    "needs": ["saf-picker", "settings-store", "files"],
+    "proof": "same-flow",
+    "check": "Reopen dialog; folder prefilled.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-18",
+    "area": "EPUB import/export",
+    "function": "Export dialog: file name, default novel name, sanitised, .epub appended.",
+    "source": "src/services/epub/export.ts:10",
+    "needs": ["files"],
+    "proof": "same-input",
+    "check": "Use name with slashes; compare file name.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-19",
+    "area": "EPUB import/export",
+    "function": "Export dialog: export all (default) or a start-end chapter range.",
+    "source": "src/screens/novel/components/ExportEpubModal.tsx:87",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Export 2-4; compare contents and validation errors.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-20",
+    "area": "EPUB import/export",
+    "function": "Export option include chapter number in titles; default off.",
+    "source": "src/screens/novel/components/ExportEpubModal.tsx:230",
+    "needs": ["epub", "settings-store"],
+    "proof": "same-input",
+    "check": "Compare TOC titles.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-21",
+    "area": "EPUB import/export",
+    "function": "Export option apply reader theme as stylesheet; default off.",
+    "source": "src/screens/novel/components/ExportNovelAsEpubButton.tsx:42",
+    "needs": ["epub", "settings-store"],
+    "proof": "same-input",
+    "check": "Diff styles.css.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-22",
+    "area": "EPUB import/export",
+    "function": "Export option include custom CSS; default off.",
+    "source": "src/screens/novel/components/ExportNovelAsEpubButton.tsx:80",
+    "needs": ["epub", "settings-store"],
+    "proof": "same-input",
+    "check": "Diff styles.css with sourceId rules.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-23",
+    "area": "EPUB import/export",
+    "function": "Export option include custom JS, with warning; default off.",
+    "source": "src/screens/novel/components/ExportNovelAsEpubButton.tsx:90",
+    "needs": ["epub", "settings-store"],
+    "proof": "same-input",
+    "check": "Diff script.js and body onload.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-24",
+    "area": "EPUB import/export",
+    "function": "Export with no downloaded chapters shows a toast.",
+    "source": "src/screens/novel/components/ExportNovelAsEpubButton.tsx:121",
+    "needs": ["i18n"],
+    "proof": "same-flow",
+    "check": "Export a novel without downloads.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-25",
+    "area": "EPUB import/export",
+    "function": "EPUB 3 output has mimetype, nav, NCX, OPF, metadata and cover.",
+    "source": "modules/nitro-epub/cpp/export/EpubExporter.cpp:49",
+    "needs": ["epub", "zip", "image-decode"],
+    "proof": "same-input",
+    "check": "Run epubcheck and diff entries.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-26",
+    "area": "EPUB import/export",
+    "function": "Export embeds local images once and drops missing or remote images.",
+    "source": "modules/nitro-epub/cpp/export/EpubContentProcessor.cpp:151",
+    "needs": ["epub", "files"],
+    "proof": "same-input",
+    "check": "Export chapter with shared and remote images.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-27",
+    "area": "EPUB import/export",
+    "function": "Export strips scripts, iframes, objects, embeds and on* attributes, fixing XHTML.",
+    "source": "modules/nitro-epub/cpp/export/EpubContentProcessor.cpp:120",
+    "needs": ["epub"],
+    "proof": "same-input",
+    "check": "Export hostile HTML fixture and diff.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-28",
+    "area": "EPUB import/export",
+    "function": "Export runs as a task with progress; writes to folder, removes temp file.",
+    "source": "src/services/epub/export.ts:75",
+    "needs": ["notification", "files", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Export and watch notification; temp file gone.",
+    "status": "open"
+  },
+  {
+    "id": "EPB-29",
+    "area": "EPUB import/export",
+    "function": "Unzip refuses entries that escape the destination folder.",
+    "source": "modules/native-zip-archive/android/src/main/java/expo/modules/nativeziparchive/NativeZipArchiveModule.kt:206",
+    "needs": ["zip", "files"],
+    "proof": "same-input",
+    "check": "Unzip a path-traversal archive; it fails.",
+    "status": "open"
+  },
+  {
+    "id": "APP-27",
+    "area": "App shell",
+    "function": "Open an .epub file with LNReader to stage it and queue an import.",
+    "source": "src/navigators/ShareIntentHandler.tsx:102",
+    "needs": ["share-intent", "files", "epub"],
+    "proof": "same-flow",
+    "check": "Open an EPUB from a file manager, cold and warm, and compare the imported novel.",
+    "status": "open"
+  },
+  {
+    "id": "APP-60",
+    "area": "App shell",
+    "function": "Opened EPUBs are copied to cache so queued imports outlive the URI grant.",
+    "source": "modules/native-share-receiver/android/src/main/java/expo/modules/nativesharereceiver/NativeShareReceiverModule.kt:39",
+    "needs": ["share-intent", "files"],
+    "proof": "phone",
+    "check": "Open an EPUB, delay the import behind another, and confirm it succeeds.",
+    "status": "open"
+  }
+]

@@ -1,0 +1,312 @@
+[
+  {
+    "id": "TTS-01",
+    "area": "TTS",
+    "function": "Setting: enable TTS and floating controller, default on.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:360",
+    "needs": ["settings-store", "tts", "ui"],
+    "proof": "same-flow",
+    "check": "Toggle and check controller visibility and speech stops.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-02",
+    "area": "TTS",
+    "function": "Setting: TTS engine, default system; changing it resets voice.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:330",
+    "needs": ["settings-store", "tts"],
+    "proof": "phone",
+    "check": "Pick another installed engine and confirm voice used.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-03",
+    "area": "TTS",
+    "function": "Setting: TTS voice with language filter, default system.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:30",
+    "needs": ["settings-store", "tts", "ui"],
+    "proof": "phone",
+    "check": "Filter by language, pick a voice, listen.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-04",
+    "area": "TTS",
+    "function": "Setting: TTS speed 0.1 to 5, default 1.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:399",
+    "needs": ["settings-store", "tts"],
+    "proof": "phone",
+    "check": "Change speed during speech; compare audio rate.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-05",
+    "area": "TTS",
+    "function": "Setting: TTS pitch 0.1 to 5, default 1.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:417",
+    "needs": ["settings-store", "tts"],
+    "proof": "phone",
+    "check": "Change pitch during speech.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-06",
+    "area": "TTS",
+    "function": "Setting: TTS auto page advance to next chapter, default off.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:426",
+    "needs": ["settings-store", "tts"],
+    "proof": "same-flow",
+    "check": "Let a chapter finish with setting on and off.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-07",
+    "area": "TTS",
+    "function": "Setting: TTS scroll spoken paragraph to top (else center), default on.",
+    "source": "src/screens/reader/components/ReaderBottomSheet/TTSTab.tsx:443",
+    "needs": ["settings-store", "webview"],
+    "proof": "same-flow",
+    "check": "Compare highlighted paragraph position both ways.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-08",
+    "area": "TTS",
+    "function": "TTS: floating button expands to controller and can be minimized.",
+    "source": "assets/reader/js/index.js:397",
+    "needs": ["webview", "ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Tap bubble and minimize.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-09",
+    "area": "TTS",
+    "function": "TTS: drag floating button to move it; position is remembered.",
+    "source": "assets/reader/js/index.js:479",
+    "needs": ["gestures", "webview", "settings-store"],
+    "proof": "same-flow",
+    "check": "Drag, reopen chapter, compare position.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-10",
+    "area": "TTS",
+    "function": "TTS: drag controller handle onto a paragraph to start reading there.",
+    "source": "assets/reader/js/index.js:589",
+    "needs": ["gestures", "webview", "tts"],
+    "proof": "same-flow",
+    "check": "Drop handle on a middle paragraph.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-11",
+    "area": "TTS",
+    "function": "TTS: play, pause and resume from controller.",
+    "source": "assets/reader/js/index.js:719",
+    "needs": ["tts", "webview"],
+    "proof": "same-flow",
+    "check": "Start, pause, resume; check same paragraph.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-12",
+    "area": "TTS",
+    "function": "TTS: previous and next paragraph buttons.",
+    "source": "assets/reader/js/index.js:714",
+    "needs": ["tts", "webview"],
+    "proof": "same-flow",
+    "check": "Step both directions.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-13",
+    "area": "TTS",
+    "function": "TTS: controller shows current paragraph number of total.",
+    "source": "assets/reader/js/core.js:519",
+    "needs": ["webview"],
+    "proof": "same-flow",
+    "check": "Compare counter on same chapter.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-14",
+    "area": "TTS",
+    "function": "TTS: highlights and scrolls to the spoken paragraph or page.",
+    "source": "assets/reader/js/core.js:498",
+    "needs": ["webview", "tts"],
+    "proof": "same-flow",
+    "check": "Watch highlight follow speech in both reader modes.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-15",
+    "area": "TTS",
+    "function": "TTS: splits chapter into readable paragraphs for speech.",
+    "source": "src/screens/reader/utils/ttsQueue.ts:85",
+    "needs": ["tts"],
+    "proof": "same-input",
+    "check": "Compare queue arrays from identical HTML.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-16",
+    "area": "TTS",
+    "function": "TTS: normalizes spoken text, dropping brackets, symbols, emoji and dash separators.",
+    "source": "src/screens/reader/utils/ttsQueue.ts:34",
+    "needs": ["tts"],
+    "proof": "same-input",
+    "check": "Compare normalized strings for a symbol-heavy fixture.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-17",
+    "area": "TTS",
+    "function": "TTS: after chapter end, loads next chapter and continues, even with screen off.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:395",
+    "needs": ["tts", "foreground-service", "network", "sqlite"],
+    "proof": "phone",
+    "check": "Lock phone near chapter end and listen for continuation.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-18",
+    "area": "TTS",
+    "function": "TTS: saves reading progress from spoken position, 100% at end.",
+    "source": "src/screens/reader/utils/ttsQueue.ts:101",
+    "needs": ["tts", "sqlite"],
+    "proof": "same-input",
+    "check": "Stop mid-chapter with screen off and compare progress.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-19",
+    "area": "TTS",
+    "function": "TTS: manual chapter change or leaving reader stops speech.",
+    "source": "src/screens/reader/components/WebViewReader.tsx:286",
+    "needs": ["tts"],
+    "proof": "same-flow",
+    "check": "Change chapter and exit reader while speaking.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-20",
+    "area": "TTS",
+    "function": "TTS: opening linked novel stops speech; only the front reader controls it.",
+    "source": "src/screens/reader/hooks/useTtsSession.ts:33",
+    "needs": ["tts"],
+    "proof": "same-flow",
+    "check": "Follow a novel link while speaking, open another chapter.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-21",
+    "area": "TTS",
+    "function": "TTS: sleep timer by hours and minutes, 1 minute to 23h59, default 30 minutes.",
+    "source": "src/screens/reader/components/TtsSleepTimerDialog.tsx:59",
+    "needs": ["tts", "ui"],
+    "proof": "phone",
+    "check": "Set one minute; speech pauses; paused time not counted.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-22",
+    "area": "TTS",
+    "function": "TTS: sleep timer by chapter count 1 to 999, default 1.",
+    "source": "src/screens/reader/components/TtsSleepTimerDialog.tsx:70",
+    "needs": ["tts", "ui"],
+    "proof": "same-flow",
+    "check": "Set one chapter and verify speech stops at boundary.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-23",
+    "area": "TTS",
+    "function": "TTS: cancel active sleep timer.",
+    "source": "src/screens/reader/components/TtsSleepTimerDialog.tsx:170",
+    "needs": ["tts", "ui"],
+    "proof": "same-flow",
+    "check": "Cancel and confirm speech continues.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-24",
+    "area": "TTS",
+    "function": "TTS: controller shows sleep timer countdown or chapters left.",
+    "source": "assets/reader/js/core.js:544",
+    "needs": ["webview"],
+    "proof": "same-flow",
+    "check": "Start a timer and compare label.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-25",
+    "area": "TTS",
+    "function": "TTS: foreground service keeps speaking in background.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsPlaybackService.kt:15",
+    "needs": ["tts", "foreground-service"],
+    "proof": "phone",
+    "check": "Background app and lock screen; speech continues.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-26",
+    "area": "TTS",
+    "function": "TTS: media notification with chapter, novel, paragraph count and timer.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsMediaNotification.kt:29",
+    "needs": ["tts", "media-notification", "notification"],
+    "proof": "phone",
+    "check": "Compare notification text while speaking.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-27",
+    "area": "TTS",
+    "function": "TTS: notification previous, play/pause, next; swiping it away stops.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsMediaNotification.kt:58",
+    "needs": ["tts", "media-notification"],
+    "proof": "phone",
+    "check": "Use every notification action.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-28",
+    "area": "TTS",
+    "function": "TTS: notification tap returns to the app.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsMediaNotification.kt:57",
+    "needs": ["media-notification"],
+    "proof": "phone",
+    "check": "Tap notification from home screen.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-29",
+    "area": "TTS",
+    "function": "TTS: lock screen and headset media buttons control playback.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsMediaSessionCallback.kt:6",
+    "needs": ["tts", "media-notification"],
+    "proof": "phone",
+    "check": "Use headset play, pause, skip.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-30",
+    "area": "TTS",
+    "function": "TTS: pauses on calls or audio focus loss and resumes after transient loss.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsPlaybackStore.kt:293",
+    "needs": ["tts"],
+    "proof": "phone",
+    "check": "Receive a call and play other media while speaking.",
+    "status": "open"
+  },
+  {
+    "id": "TTS-31",
+    "area": "TTS",
+    "function": "TTS: shows engine errors (init, focus, rejected text) as error state.",
+    "source": "modules/nitro-tts/android/src/main/java/com/margelo/nitro/nitrotts/TtsPlaybackStore.kt:504",
+    "needs": ["tts"],
+    "proof": "phone",
+    "check": "Select a broken engine and press play.",
+    "status": "open"
+  }
+]

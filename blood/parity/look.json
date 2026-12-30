@@ -1,0 +1,282 @@
+[
+  {
+    "id": "ONB-02",
+    "area": "Theme and look",
+    "function": "Onboarding: choose system, light or dark mode, default system.",
+    "source": "src/screens/onboarding/ThemeSelectionStep.tsx:96",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Pick each mode and compare colours.",
+    "status": "open"
+  },
+  {
+    "id": "ONB-03",
+    "area": "Theme and look",
+    "function": "Onboarding: pick a colour theme, including dynamic system colours when available.",
+    "source": "src/screens/onboarding/ThemeSelectionStep.tsx:66",
+    "needs": ["ui", "settings-store"],
+    "proof": "phone",
+    "check": "Pick themes on an Android 12+ phone and compare.",
+    "status": "open"
+  },
+  {
+    "id": "ONB-04",
+    "area": "Theme and look",
+    "function": "Onboarding: pure black dark mode toggle, default off.",
+    "source": "src/screens/onboarding/ThemeSelectionStep.tsx:34",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle in dark mode.",
+    "status": "open"
+  },
+  {
+    "id": "ONB-05",
+    "area": "Theme and look",
+    "function": "Onboarding: e-paper theme applies optimizations; leaving asks keep or restore settings.",
+    "source": "src/screens/onboarding/ThemeSelectionStep.tsx:100",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select e-paper then another theme and compare settings.",
+    "status": "open"
+  },
+  {
+    "id": "THM-01",
+    "area": "Theme and look",
+    "function": "Theme mode: system (default), light or dark.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:159",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select each mode and toggle system dark mode.",
+    "status": "open"
+  },
+  {
+    "id": "THM-02",
+    "area": "Theme and look",
+    "function": "Ten built-in app colour themes, each with light and dark palettes; default theme first.",
+    "source": "src/theme/md3/index.ts:21",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Screenshot each theme in both modes and compare colours.",
+    "status": "open"
+  },
+  {
+    "id": "THM-03",
+    "area": "Theme and look",
+    "function": "Dynamic (Material You) theme from system wallpaper colours, offered where supported.",
+    "source": "src/theme/dynamic.ts:18",
+    "needs": ["ui", "settings-store"],
+    "proof": "phone",
+    "check": "Change wallpaper, reopen app, compare colours.",
+    "status": "open"
+  },
+  {
+    "id": "THM-04",
+    "area": "Theme and look",
+    "function": "Pure black dark mode toggle, default off, shown only in dark themes.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:257",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable in dark mode and sample background colour.",
+    "status": "open"
+  },
+  {
+    "id": "THM-05",
+    "area": "Theme and look",
+    "function": "Custom accent colour picker generates a Material 3 palette; unavailable for dynamic and e-paper.",
+    "source": "src/hooks/persisted/useTheme.ts:152",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-input",
+    "check": "Enter the same hex in both apps and compare palette.",
+    "status": "open"
+  },
+  {
+    "id": "THM-06",
+    "area": "Theme and look",
+    "function": "Selecting e-paper theme offers to apply e-paper optimizations or theme only.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:168",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select e-paper and compare both dialog outcomes.",
+    "status": "open"
+  },
+  {
+    "id": "THM-07",
+    "area": "Theme and look",
+    "function": "E-paper optimizations set white/black reader, paged mode, volume keys, no animations or auto-scroll.",
+    "source": "src/hooks/persisted/useEPaperOptimizations.ts:21",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Apply and compare each affected setting value.",
+    "status": "open"
+  },
+  {
+    "id": "THM-08",
+    "area": "Theme and look",
+    "function": "Leaving e-paper theme offers to keep or restore previous settings not changed since.",
+    "source": "src/hooks/persisted/useEPaperOptimizations.ts:55",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Change one preset value, restore, and compare settings.",
+    "status": "open"
+  },
+  {
+    "id": "THM-09",
+    "area": "Theme and look",
+    "function": "Previously saved legacy theme ids are mapped to current theme ids.",
+    "source": "src/hooks/persisted/useTheme.ts:92",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Load old id values and compare selected theme.",
+    "status": "open"
+  },
+  {
+    "id": "THM-10",
+    "area": "Theme and look",
+    "function": "Status and navigation bar icon colours follow the background drawn behind them.",
+    "source": "src/theme/utils/setBarColor.ts:14",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Switch themes and inspect system bar icons.",
+    "status": "open"
+  },
+  {
+    "id": "ONB-01",
+    "area": "App shell",
+    "function": "Onboarding: first launch shows welcome theme step until Complete is pressed.",
+    "source": "src/screens/onboarding/OnboardingScreen.tsx:65",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Fresh install, complete, restart and confirm it is skipped.",
+    "status": "open"
+  },
+  {
+    "id": "APP-01",
+    "area": "App shell",
+    "function": "Splash screen stays until library loads, then fades, with 2.5 s fallback.",
+    "source": "src/utils/splashScreen.ts:8",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Cold-start both apps and confirm splash hands directly to a populated library.",
+    "status": "open"
+  },
+  {
+    "id": "APP-02",
+    "area": "App shell",
+    "function": "Startup runs database migration and plugin loading before showing any screen.",
+    "source": "App.tsx:85",
+    "needs": ["sqlite", "plugin-js", "files"],
+    "proof": "same-flow",
+    "check": "Cold-start with installed plugins and data; first screen shows both without errors.",
+    "status": "open"
+  },
+  {
+    "id": "APP-03",
+    "area": "App shell",
+    "function": "Plugin loading and task-queue refresh each time out after 10 seconds at startup.",
+    "source": "src/hooks/common/useInitializeAppServices.ts:17",
+    "needs": ["plugin-js", "network"],
+    "proof": "same-input",
+    "check": "Stall a plugin load and confirm startup proceeds or errors after 10 seconds.",
+    "status": "open"
+  },
+  {
+    "id": "APP-04",
+    "area": "App shell",
+    "function": "Database or service startup failure shows full-screen error with crash-log sharing.",
+    "source": "App.tsx:99",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Corrupt the database file and launch; compare the error screen.",
+    "status": "open"
+  },
+  {
+    "id": "APP-05",
+    "area": "App shell",
+    "function": "First launch shows onboarding until completed, before any navigation.",
+    "source": "src/navigators/Main.tsx:75",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Clear app data, launch, and confirm onboarding appears once.",
+    "status": "open"
+  },
+  {
+    "id": "APP-06",
+    "area": "App shell",
+    "function": "Bottom tabs: Library, Updates, History, Browse, More with icons.",
+    "source": "src/navigators/BottomNavigator.tsx:96",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Compare tab bar order, icons and destinations.",
+    "status": "open"
+  },
+  {
+    "id": "APP-07",
+    "area": "App shell",
+    "function": "Updates and History tabs can be hidden according to their settings.",
+    "source": "src/navigators/BottomNavigator.tsx:102",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Disable each tab setting and confirm the tab disappears.",
+    "status": "open"
+  },
+  {
+    "id": "APP-08",
+    "area": "App shell",
+    "function": "Bottom tab labels shown when the show-labels setting is on; default on.",
+    "source": "src/navigators/BottomNavigator.tsx:29",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle the setting and compare the tab bar.",
+    "status": "open"
+  },
+  {
+    "id": "APP-09",
+    "area": "App shell",
+    "function": "Browse tab badge shows number of installed plugins with available updates.",
+    "source": "src/navigators/BottomNavigator.tsx:126",
+    "needs": ["ui", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Install an outdated plugin and compare the badge number.",
+    "status": "open"
+  },
+  {
+    "id": "APP-10",
+    "area": "App shell",
+    "function": "App launch refreshes plugin repository listings once onboarded.",
+    "source": "src/navigators/Main.tsx:86",
+    "needs": ["network", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Publish a new plugin version, relaunch, confirm update appears without manual refresh.",
+    "status": "open"
+  },
+  {
+    "id": "APP-11",
+    "area": "App shell",
+    "function": "Reduce animations setting disables navigation, tab, Paper and Reanimated animations.",
+    "source": "App.tsx:112",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable it and record navigation; no transitions occur.",
+    "status": "open"
+  },
+  {
+    "id": "APP-12",
+    "area": "App shell",
+    "function": "Status and navigation bar colors follow the app theme after splash.",
+    "source": "src/navigators/Main.tsx:64",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Switch light and dark themes and screenshot system bars.",
+    "status": "open"
+  },
+  {
+    "id": "APP-13",
+    "area": "App shell",
+    "function": "Android 12+ system bold-text setting is ignored to prevent clipped text.",
+    "source": "plugins/withAndroidCustomizations.js:274",
+    "needs": ["ui"],
+    "proof": "phone",
+    "check": "Enable system bold text and check labels are not clipped.",
+    "status": "open"
+  }
+]

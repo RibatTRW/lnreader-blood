@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> This repository is **LNReader Blood**, an unofficial port of LNReader to the Blood language. It is under construction and is not made or supported by the LNReader team.
+> The port is in [`blood/`](./blood/README.md). Everything else is LNReader's own source, kept as the reference, and the text below is LNReader's.
+
 <p align="center">
   <a href="https://lnreader.app">
     <img src="./.github/readme-images/icon_new.png" align="center" width="128" />

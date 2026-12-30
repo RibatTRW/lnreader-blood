@@ -1,0 +1,460 @@
+[
+  {
+    "id": "TASK-01",
+    "area": "Background work",
+    "function": "Task queue: list queued tasks with name, progress text and progress bar.",
+    "source": "src/screens/more/TaskQueueScreen.tsx:89",
+    "needs": ["ui", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Queue downloads and updates and compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "TASK-02",
+    "area": "Background work",
+    "function": "Task queue: cancel a single task after confirmation.",
+    "source": "src/screens/more/TaskQueueScreen.tsx:158",
+    "needs": ["ui", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Cancel one of several tasks.",
+    "status": "open"
+  },
+  {
+    "id": "TASK-03",
+    "area": "Background work",
+    "function": "Task queue: cancel all tasks from the overflow menu.",
+    "source": "src/screens/more/TaskQueueScreen.tsx:69",
+    "needs": ["ui", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Cancel all and confirm empty queue and toast.",
+    "status": "open"
+  },
+  {
+    "id": "TASK-04",
+    "area": "Background work",
+    "function": "Task queue: pause and resume all tasks with a floating button.",
+    "source": "src/screens/more/TaskQueueScreen.tsx:139",
+    "needs": ["ui", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Pause mid-download, confirm no progress, then resume.",
+    "status": "open"
+  },
+  {
+    "id": "BG-04",
+    "area": "Background work",
+    "function": "Background task: update the library or one category.",
+    "source": "src/services/backgroundTasks/executeTask.ts:31",
+    "needs": [
+      "network",
+      "plugin-js",
+      "sqlite",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-flow",
+    "check": "Queue an update and compare database changes.",
+    "status": "open"
+  },
+  {
+    "id": "BG-05",
+    "area": "Background work",
+    "function": "Background task: download chapters.",
+    "source": "src/services/backgroundTasks/executeTask.ts:67",
+    "needs": [
+      "network",
+      "plugin-js",
+      "files",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-flow",
+    "check": "Queue downloads, background the app, compare files and flags.",
+    "status": "open"
+  },
+  {
+    "id": "BG-06",
+    "area": "Background work",
+    "function": "Background task: migrate a novel to another source.",
+    "source": "src/services/backgroundTasks/executeTask.ts:65",
+    "needs": [
+      "network",
+      "plugin-js",
+      "sqlite",
+      "foreground-service",
+      "notification"
+    ],
+    "proof": "same-flow",
+    "check": "Migrate the same novel in both and compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "BG-17",
+    "area": "Background work",
+    "function": "Task queue persists and survives app restart, showing queued, running and paused tasks.",
+    "source": "src/services/backgroundTasks/BackgroundTaskQueue.ts:84",
+    "needs": ["settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Queue several tasks, force-stop, relaunch and compare the task list.",
+    "status": "open"
+  },
+  {
+    "id": "BG-18",
+    "area": "Background work",
+    "function": "Only download, import, export and migration tasks may be queued more than once.",
+    "source": "src/services/backgroundTasks/taskDefinitions.ts:17",
+    "needs": [],
+    "proof": "same-input",
+    "check": "Enqueue duplicates of each kind and compare queue contents.",
+    "status": "open"
+  },
+  {
+    "id": "BG-19",
+    "area": "Background work",
+    "function": "Downloads run in one lane per plugin, at most three lanes concurrently.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/LNReaderTaskWorker.kt:188",
+    "needs": ["network", "foreground-service"],
+    "proof": "same-flow",
+    "check": "Queue downloads from four sources and observe three running.",
+    "status": "open"
+  },
+  {
+    "id": "BG-20",
+    "area": "Background work",
+    "function": "Backup and restore tasks never run concurrently; restores never overtake earlier ones.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/BackgroundTaskDao.kt:139",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Queue backup then restore and compare execution order.",
+    "status": "open"
+  },
+  {
+    "id": "BG-21",
+    "area": "Background work",
+    "function": "Network tasks wait for connectivity before running.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/BackgroundTaskScheduler.kt:27",
+    "needs": ["network", "background-schedule"],
+    "proof": "phone",
+    "check": "Queue offline, reconnect and confirm they start.",
+    "status": "open"
+  },
+  {
+    "id": "BG-22",
+    "area": "Background work",
+    "function": "A toast says a newly added task is queued when it must wait.",
+    "source": "src/services/backgroundTasks/BackgroundTaskQueue.ts:268",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Start two same-lane tasks and compare toasts.",
+    "status": "open"
+  },
+  {
+    "id": "BG-23",
+    "area": "Background work",
+    "function": "Each task shows an ongoing progress notification; tapping it opens the app.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskNotificationFactory.kt:40",
+    "needs": ["notification", "foreground-service"],
+    "proof": "phone",
+    "check": "Compare notification title, text and progress during a task.",
+    "status": "open"
+  },
+  {
+    "id": "BG-24",
+    "area": "Background work",
+    "function": "Library update notification lists all novels currently being checked.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskNotificationFactory.kt:99",
+    "needs": ["notification"],
+    "proof": "phone",
+    "check": "Update multiple sources and expand the notification.",
+    "status": "open"
+  },
+  {
+    "id": "BG-25",
+    "area": "Background work",
+    "function": "Finished or failed tasks post a separate dismissible result notification.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskNotificationFactory.kt:113",
+    "needs": ["notification"],
+    "proof": "phone",
+    "check": "Let one task succeed and one fail; compare notifications.",
+    "status": "open"
+  },
+  {
+    "id": "BG-26",
+    "area": "Background work",
+    "function": "Running tasks can post a separate warning notification.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskNotificationFactory.kt:120",
+    "needs": ["notification"],
+    "proof": "phone",
+    "check": "Trigger a download warning condition and compare notification.",
+    "status": "open"
+  },
+  {
+    "id": "BG-27",
+    "area": "Background work",
+    "function": "Pause or resume a task from its notification.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskActionReceiver.kt:19",
+    "needs": ["notification", "foreground-service"],
+    "proof": "phone",
+    "check": "Tap Pause then Resume during a download and compare progress.",
+    "status": "open"
+  },
+  {
+    "id": "BG-28",
+    "area": "Background work",
+    "function": "Cancel a task from its notification.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/TaskActionReceiver.kt:33",
+    "needs": ["notification"],
+    "proof": "phone",
+    "check": "Tap Cancel and confirm the task stops and leaves the queue.",
+    "status": "open"
+  },
+  {
+    "id": "BG-29",
+    "area": "Background work",
+    "function": "Pause all queued and running tasks.",
+    "source": "src/services/backgroundTasks/BackgroundTaskQueue.ts:115",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Press pause all and compare task states.",
+    "status": "open"
+  },
+  {
+    "id": "BG-30",
+    "area": "Background work",
+    "function": "Resume all paused tasks.",
+    "source": "src/services/backgroundTasks/BackgroundTaskQueue.ts:124",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Press resume all and compare task states.",
+    "status": "open"
+  },
+  {
+    "id": "BG-31",
+    "area": "Background work",
+    "function": "Cancel tasks of one kind or all tasks.",
+    "source": "src/services/backgroundTasks/BackgroundTaskQueue.ts:137",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Cancel and confirm the queue and notifications clear.",
+    "status": "open"
+  },
+  {
+    "id": "BG-32",
+    "area": "Background work",
+    "function": "Paused downloads resume from a saved checkpoint.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/NativeBackgroundTasksModule.kt:130",
+    "needs": ["sqlite", "files"],
+    "proof": "same-flow",
+    "check": "Pause mid-download, resume and confirm finished chapters are not refetched.",
+    "status": "open"
+  },
+  {
+    "id": "BG-33",
+    "area": "Background work",
+    "function": "One-at-a-time tasks running when app was killed are marked failed and reported.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/InterruptedTaskRecovery.kt:29",
+    "needs": ["sqlite", "notification"],
+    "proof": "phone",
+    "check": "Kill the process during a backup, reopen, compare notification and queue.",
+    "status": "open"
+  },
+  {
+    "id": "BG-34",
+    "area": "Background work",
+    "function": "Finished task records older than 24 hours are purged.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/NativeBackgroundTasksModule.kt:224",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Age rows and list tasks; compare remaining records.",
+    "status": "open"
+  },
+  {
+    "id": "BG-35",
+    "area": "Background work",
+    "function": "Tasks run headless with no UI after loading database and installed plugins.",
+    "source": "src/services/backgroundTasks/headlessTask.ts:22",
+    "needs": ["plugin-js", "sqlite", "foreground-service"],
+    "proof": "phone",
+    "check": "Swipe app away mid-task and confirm it completes.",
+    "status": "open"
+  },
+  {
+    "id": "BG-36",
+    "area": "Background work",
+    "function": "Scheduled library update every 12, 24, 48, 72 or 168 hours when connected.",
+    "source": "modules/native-background-tasks/android/src/main/java/expo/modules/nativebackgroundtasks/LibraryUpdateScheduler.kt:19",
+    "needs": ["background-schedule", "network"],
+    "proof": "phone",
+    "check": "Inspect scheduled work and force-run it on a device.",
+    "status": "open"
+  },
+  {
+    "id": "BG-40",
+    "area": "Background work",
+    "function": "Optional library update on app launch.",
+    "source": "src/navigators/Main.tsx:81",
+    "needs": ["settings-store", "network"],
+    "proof": "same-flow",
+    "check": "Enable the setting and relaunch; an update task appears.",
+    "status": "open"
+  },
+  {
+    "id": "BG-41",
+    "area": "Background work",
+    "function": "Library update checks up to three sources in parallel, one novel each, 1 s apart.",
+    "source": "src/services/updates/index.ts:27",
+    "needs": ["network"],
+    "proof": "same-input",
+    "check": "Log request order and timing against stub sources.",
+    "status": "open"
+  },
+  {
+    "id": "BG-42",
+    "area": "Background work",
+    "function": "Global update honors included and excluded category filters.",
+    "source": "src/services/updates/index.ts:123",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Same database and filters; compare the set of novels checked.",
+    "status": "open"
+  },
+  {
+    "id": "BG-43",
+    "area": "Background work",
+    "function": "Global update can skip completed, unstarted or partly unread novels.",
+    "source": "src/services/updates/index.ts:105",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Toggle each skip setting and compare checked novels.",
+    "status": "open"
+  },
+  {
+    "id": "BG-44",
+    "area": "Background work",
+    "function": "Optionally skips novels not due by predicted release date, with a count toast.",
+    "source": "src/services/updates/index.ts:126",
+    "needs": ["sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Set next-update dates and compare skipped count.",
+    "status": "open"
+  },
+  {
+    "id": "BG-45",
+    "area": "Background work",
+    "function": "Updating a single category checks every novel in it, ignoring skip filters.",
+    "source": "src/services/updates/index.ts:120",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Update a category with skips enabled and compare checked novels.",
+    "status": "open"
+  },
+  {
+    "id": "BG-46",
+    "area": "Background work",
+    "function": "Per-novel update errors show a toast and do not stop the run.",
+    "source": "src/services/updates/index.ts:169",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Break one source and confirm others still update.",
+    "status": "open"
+  },
+  {
+    "id": "BG-47",
+    "area": "Background work",
+    "function": "Local (imported) novels are skipped by updates.",
+    "source": "src/services/updates/LibraryUpdateQueries.ts:198",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Update a library containing a local novel; no fetch occurs.",
+    "status": "open"
+  },
+  {
+    "id": "BG-48",
+    "area": "Background work",
+    "function": "Update inserts new chapters and marks renamed existing ones as updated.",
+    "source": "src/database/queries/ChapterQueries.ts:91",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Apply identical fetched lists and compare Chapter rows.",
+    "status": "open"
+  },
+  {
+    "id": "BG-49",
+    "area": "Background work",
+    "function": "Optionally refreshes novel metadata and re-downloads the cover during updates.",
+    "source": "src/services/updates/LibraryUpdateQueries.ts:210",
+    "needs": ["network", "files", "sqlite", "settings-store"],
+    "proof": "same-input",
+    "check": "Change source metadata, update with setting on and off, compare rows.",
+    "status": "open"
+  },
+  {
+    "id": "BG-50",
+    "area": "Background work",
+    "function": "Optionally queues downloads of newly found chapters.",
+    "source": "src/services/updates/LibraryUpdateQueries.ts:121",
+    "needs": ["network", "settings-store"],
+    "proof": "same-flow",
+    "check": "Enable and update; only new chapters download.",
+    "status": "open"
+  },
+  {
+    "id": "BG-51",
+    "area": "Background work",
+    "function": "Automatic download tasks are split into batches of 100 chapters.",
+    "source": "src/services/updates/index.ts:43",
+    "needs": [],
+    "proof": "same-input",
+    "check": "Feed 250 new chapters and compare queued tasks.",
+    "status": "open"
+  },
+  {
+    "id": "BG-52",
+    "area": "Background work",
+    "function": "Paged novels refetch the last known page and all new pages.",
+    "source": "src/services/updates/LibraryUpdateQueries.ts:225",
+    "needs": ["network", "plugin-js"],
+    "proof": "same-input",
+    "check": "Stub a paged plugin and compare page requests.",
+    "status": "open"
+  },
+  {
+    "id": "BG-53",
+    "area": "Background work",
+    "function": "Predicts each novel release interval and next check date from chapter dates.",
+    "source": "src/services/updates/releaseSchedule.ts:485",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Port the unit inputs and compare interval and next date.",
+    "status": "open"
+  },
+  {
+    "id": "BG-54",
+    "area": "Background work",
+    "function": "Release prediction detects weekday, monthly, twice-monthly and batch patterns.",
+    "source": "src/services/updates/releaseSchedule.ts:333",
+    "needs": [],
+    "proof": "same-input",
+    "check": "Compare detected pattern for identical date lists.",
+    "status": "open"
+  },
+  {
+    "id": "BG-55",
+    "area": "Background work",
+    "function": "Stalled novels back off up to 28 days between expected checks.",
+    "source": "src/services/updates/releaseSchedule.ts:376",
+    "needs": [],
+    "proof": "same-input",
+    "check": "Compare next check for long-silent histories.",
+    "status": "open"
+  },
+  {
+    "id": "BG-56",
+    "area": "Background work",
+    "function": "User-fixed update interval overrides the prediction; zero restores it.",
+    "source": "src/services/updates/novelSchedule.ts:76",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Set an interval and compare stored fetchInterval and nextUpdate.",
+    "status": "open"
+  }
+]

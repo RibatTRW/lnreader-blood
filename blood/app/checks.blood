@@ -1,0 +1,123 @@
+/// The checks a phone must pass before the parts build on it.
+namespace app
+
+/// One line on the checks screen.
+@derive(std.Json, Eq)
+pub struct Check { pub id: str, pub ok: bool, pub detail: str }
+
+fn folders(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Wrong } {
+    let deep = "$root/novels/12/chapters"
+    std.sys.Fs.make_dir_all(deep)?
+    for i in 0..3u64 { std.sys.Fs.write("$deep/$i.html", std.bytes.of_str("<p>第$i章 الفصل</p>"))? }
+    let names = [e.name.clone() for e in std.sys.Fs.list(deep)?]
+    names.sort()
+    let seen = std.text.join(names, " ")
+    if seen != "0.html 1.html 2.html" { fail Wrong { why: "listed: $seen" } }
+    for i in 0..3u64 {
+        let text = std.sys.Fs.read_text("$deep/$i.html")?
+        if text != "<p>第$i章 الفصل</p>" { fail Wrong { why: "$i.html read back as $text" } }
+    }
+    let missing = match try std.sys.Fs.list("$root/absent") {
+        .Ok(_) => fail Wrong { why: "a missing folder opened" }
+        .Err(e) => "${e.kind}"
+    }
+    let file = match try std.sys.Fs.list("$deep/0.html") {
+        .Ok(_) => fail Wrong { why: "a file opened as a folder" }
+        .Err(e) => "${e.kind}"
+    }
+    "listed $seen; missing folder: $missing; file as folder: $file"
+}
+
+pub struct Wrong { why: str }
+
+fn wal(root: str) -> str needs { data.Sqlite } fails { data.SqlError, Wrong } {
+    let db = data.Db.open("$root/checks.db")?
+    defer db.close()
+    let mode = db.run("PRAGMA journal_mode = WAL")?
+    if mode != "wal" { fail Wrong { why: "journal_mode is $mode" } }
+    let _ = db.run("DROP TABLE IF EXISTS row; CREATE TABLE row(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
+    let _ = db.run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO row SELECT i, 'Chapter ' || i FROM n")?
+    // A second connection sees the rows only if the shared WAL index works on this file system.
+    let other = data.Db.open("$root/checks.db")?
+    let told = try other.run("SELECT count(*), sum(id), (SELECT name FROM row WHERE id = 5000) FROM row")
+    other.close()
+    let rows = told?
+    if rows != "5000|12502500|Chapter 5000" { fail Wrong { why: "second connection read $rows" } }
+    let version = db.run("SELECT sqlite_version()")?
+    "SQLite $version in $mode mode; second connection read $rows"
+}
+
+/// Commits numbered rows one by one, logging every fiftieth, until the process is killed.
+fn endless(root: str) needs { data.Sqlite, bridge.Java } fails { data.SqlError, bridge.Refused } {
+    let db = data.Db.open("$root/killed.db")?
+    defer db.close()
+    let _ = db.run("PRAGMA journal_mode = WAL; DROP TABLE IF EXISTS row; CREATE TABLE row(id INTEGER PRIMARY KEY, body TEXT)")?
+    for i in 1..=1_000_000u64 {
+        let _ = db.run("BEGIN; INSERT INTO row VALUES($i, hex(zeroblob(50))); COMMIT")?
+        if i % 50 == 0 { let _ = bridge.ask("app.log", "committed $i")? }
+    }
+}
+
+fn after_kill(root: str) -> str needs { data.Sqlite } fails { data.SqlError } {
+    let db = data.Db.open("$root/killed.db")?
+    let told = try db.run("PRAGMA integrity_check; SELECT count(*), max(id) FROM row")
+    db.close()
+    told?.replace("\n", "; ")
+}
+
+fn web(url: str) -> str needs { bridge.Java } fails { bridge.Refused, Wrong } {
+    let body = bridge.call("app.get", std.bytes.of_str(url))?
+    if body.len() == 0 { fail Wrong { why: "empty body" } }
+    "${body.len()} bytes, SHA-256 ${std.enc.hex_str(std.crypto.sha256(body))}"
+}
+
+/// Passes only when Android rejects the site's certificate.
+fn refused(url: str) -> str needs { bridge.Java } fails { Wrong } {
+    let why = web(url) catch {
+        bridge.Refused { why } => why
+        Wrong { why } => why
+    }
+    if !why.contains("SSL") && !why.contains("CertPath") { fail Wrong { why: "expected a certificate error, got: $why" } }
+    "refused: $why"
+}
+
+/// Records that a scheduled job ran, and in which process.
+fn job(root: str, process: str) -> str needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let db = data.Db.open("$root/jobs.db")?
+    let told = try db.run("CREATE TABLE IF NOT EXISTS job(id INTEGER PRIMARY KEY, process INTEGER, at TEXT DEFAULT CURRENT_TIMESTAMP); INSERT INTO job(process) VALUES(CAST('${process.replace("'", "")}' AS INTEGER)); SELECT id, process, at FROM job ORDER BY id DESC LIMIT 1")
+    db.close()
+    told?
+}
+
+fn run_check(name: str, arg: str) -> str
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock }
+    fails { bridge.Refused, data.SqlError, std.sys.IoError, std.Malformed, Wrong, Unknown } {
+    let root = bridge.ask("app.files_dir", "")?
+    match name {
+        "folders" => folders(root)?
+        "wal" => wal(root)?
+        "endless" => { endless(root)?; "stopped by itself" }
+        "after_kill" => after_kill(root)?
+        "https" | "http" => web(arg)?
+        "refused_https" => refused(arg)?
+        "job" => job(root, arg)?
+        _ => fail Unknown {}
+    }
+}
+
+@derive(Copy)
+pub struct Unknown {}
+
+/// Answers `app.name` calls from Java. Each answer is one `Check` in JSON.
+pub fn check(name: str, arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let ok = true
+    let detail = run_check(name, std.text.from_utf8_slice(arg) ?? "") catch {
+        Unknown { .. } => return .None
+        bridge.Refused { why } => { ok = false; why }
+        data.SqlError { code, why } => { ok = false; "SQLite error $code: $why" }
+        std.sys.IoError { kind, path } => { ok = false; "$kind at $path" }
+        std.Malformed { at } => { ok = false; "unreadable text at byte $at" }
+        Wrong { why } => { ok = false; why }
+    }
+    .Some(std.bytes.of_str(std.json.encode(Check { id: name.clone(), ok, detail })))
+}

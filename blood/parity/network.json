@@ -1,0 +1,202 @@
+[
+  {
+    "id": "PLG-37",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/fetch fetchViaWebview loads a same-origin page hidden and returns HTML.",
+    "source": "src/plugins/pluginManager.ts:81",
+    "needs": ["plugin-js", "webview", "network", "cookies"],
+    "proof": "same-input",
+    "check": "JS-rendered test page; compare html, ok, url, title.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-38",
+    "area": "Plugins",
+    "function": "Hidden WebView: queued one at a time, wait-for-selector, settle delay, 15s default timeout.",
+    "source": "src/plugins/helpers/hiddenWebview.ts:35",
+    "needs": ["webview", "plugin-js"],
+    "proof": "same-input",
+    "check": "Concurrent calls with selectors and slow pages; compare results and errors.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-39",
+    "area": "Plugins",
+    "function": "Hidden WebView: rejects other origins and non-HTTP URLs, including redirects.",
+    "source": "src/plugins/helpers/hiddenWebview.ts:147",
+    "needs": ["webview"],
+    "proof": "same-input",
+    "check": "Request cross-origin and redirecting URLs; compare errors.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-40",
+    "area": "Plugins",
+    "function": "Hidden WebView: HTTP errors fail the request unless page is a site check.",
+    "source": "src/components/HiddenWebViewHost.tsx:196",
+    "needs": ["webview", "network"],
+    "proof": "same-input",
+    "check": "Serve 404 and challenge 403; compare.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-49",
+    "area": "Plugins",
+    "function": "Site check: detect Cloudflare challenge responses from plugin requests.",
+    "source": "src/plugins/helpers/challengeVerification.ts:185",
+    "needs": ["network", "plugin-js"],
+    "proof": "same-input",
+    "check": "Replay challenge and ordinary 403/429/503 responses; compare decisions.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-50",
+    "area": "Plugins",
+    "function": "Site check: full-screen page lets user pass the challenge, then retries the request.",
+    "source": "src/components/ChallengeVerificationHost.tsx:60",
+    "needs": ["ui", "webview", "cookies", "network"],
+    "proof": "phone",
+    "check": "Real Cloudflare-protected source: pass check, request succeeds.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-51",
+    "area": "Plugins",
+    "function": "Site check: closing or 5-minute timeout silences that site for 5 minutes.",
+    "source": "src/plugins/helpers/challengeVerification.ts:26",
+    "needs": ["ui"],
+    "proof": "same-input",
+    "check": "Fake clock: close, re-request, compare prompting.",
+    "status": "open"
+  },
+  {
+    "id": "BG-60",
+    "area": "Background work",
+    "function": "Hidden 1px WebView loads pages for plugins and returns rendered HTML.",
+    "source": "src/components/HiddenWebViewHost.tsx:89",
+    "needs": ["webview", "plugin-js", "cookies", "network"],
+    "proof": "same-input",
+    "check": "Call the helper on a JS-rendered test page and compare HTML.",
+    "status": "open"
+  },
+  {
+    "id": "BG-61",
+    "area": "Background work",
+    "function": "DNS over HTTPS with 12 providers, applied to all native requests at startup.",
+    "source": "modules/native-doh/android/src/main/java/expo/modules/nativedoh/DohProviders.kt:127",
+    "needs": ["network", "settings-store"],
+    "proof": "phone",
+    "check": "Select each provider and capture DNS traffic; restart required.",
+    "status": "open"
+  },
+  {
+    "id": "BG-62",
+    "area": "Background work",
+    "function": "Native HTTP requests share cookies with the WebView.",
+    "source": "modules/native-doh/android/src/main/java/expo/modules/nativedoh/WebViewCookieJar.kt:22",
+    "needs": ["cookies", "network", "webview"],
+    "proof": "same-input",
+    "check": "Set a cookie in WebView and confirm plugin fetch sends it.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-01",
+    "area": "WebView screen",
+    "function": "WebView: open a source or novel URL with the app user agent.",
+    "source": "src/screens/WebviewScreen/WebviewScreen.tsx:119",
+    "needs": ["webview", "network", "cookies"],
+    "proof": "same-flow",
+    "check": "Open from novel and plugin; check user agent.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-02",
+    "area": "WebView screen",
+    "function": "WebView: show page title, current URL and load progress.",
+    "source": "src/screens/WebviewScreen/WebviewScreen.tsx:45",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Navigate and compare header.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-03",
+    "area": "WebView screen",
+    "function": "WebView: close button exits the screen.",
+    "source": "src/screens/WebviewScreen/components/Appbar.tsx:41",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap close.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-04",
+    "area": "WebView screen",
+    "function": "WebView: back and forward buttons navigate page history.",
+    "source": "src/screens/WebviewScreen/components/Appbar.tsx:63",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Follow links; use buttons.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-05",
+    "area": "WebView screen",
+    "function": "WebView: system back closes menu, then goes back in history, then exits.",
+    "source": "src/screens/WebviewScreen/WebviewScreen.tsx:79",
+    "needs": ["ui", "webview", "gestures"],
+    "proof": "same-flow",
+    "check": "Press system back repeatedly.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-06",
+    "area": "WebView screen",
+    "function": "WebView: save localStorage and sessionStorage on exit for plugins that request it.",
+    "source": "src/screens/WebviewScreen/WebviewScreen.tsx:66",
+    "needs": ["webview", "settings-store", "plugin-js"],
+    "proof": "same-flow",
+    "check": "webStorageUtilized plugin: log in, close, inspect storage.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-07",
+    "area": "WebView screen",
+    "function": "WebView: menu Refresh reloads the page.",
+    "source": "src/screens/WebviewScreen/components/Menu.tsx:37",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Tap Refresh.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-08",
+    "area": "WebView screen",
+    "function": "WebView: menu Share shares the current URL.",
+    "source": "src/screens/WebviewScreen/components/Menu.tsx:45",
+    "needs": ["share-intent", "ui"],
+    "proof": "same-flow",
+    "check": "Tap Share; compare sheet text.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-09",
+    "area": "WebView screen",
+    "function": "WebView: menu Open in browser opens the URL externally.",
+    "source": "src/screens/WebviewScreen/components/Menu.tsx:57",
+    "needs": ["ui", "deep-link"],
+    "proof": "same-flow",
+    "check": "Tap item.",
+    "status": "open"
+  },
+  {
+    "id": "WEB-10",
+    "area": "WebView screen",
+    "function": "WebView: menu Clear data clears the WebView cache and reloads.",
+    "source": "src/screens/WebviewScreen/components/Menu.tsx:69",
+    "needs": ["webview", "ui"],
+    "proof": "same-flow",
+    "check": "Tap; see toast and reload.",
+    "status": "open"
+  }
+]

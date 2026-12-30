@@ -1,0 +1,782 @@
+[
+  {
+    "id": "SET-01",
+    "area": "Settings",
+    "function": "Settings menu opens General, Appearance, Library, Reader, Repositories, Custom Code, Tracking sections.",
+    "source": "src/screens/settings/SettingsScreen.tsx:22",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open each menu entry and compare the screen reached.",
+    "status": "open"
+  },
+  {
+    "id": "SET-02",
+    "area": "Settings",
+    "function": "Settings menu also opens Backup, Advanced and Genre taxonomy sections.",
+    "source": "src/screens/settings/SettingsScreen.tsx:88",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open each entry and compare the screen reached.",
+    "status": "open"
+  },
+  {
+    "id": "SET-03",
+    "area": "Settings",
+    "function": "General: time tracking toggle, default on, records reading time only while enabled.",
+    "source": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx:80",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Toggle off, read a chapter, confirm no reading time is added.",
+    "status": "open"
+  },
+  {
+    "id": "SET-04",
+    "area": "Settings",
+    "function": "General: inactivity timeout 1, 3, 5, 10, 15, 30 minutes or never; default 5.",
+    "source": "src/screens/settings/SettingsGeneralScreen/modals/InactivityTimeoutModal.tsx:41",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Pick each value, idle in reader, compare recorded reading time.",
+    "status": "open"
+  },
+  {
+    "id": "SET-05",
+    "area": "Settings",
+    "function": "General: app lock toggle, default off, enabling and disabling require device authentication.",
+    "source": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx:43",
+    "needs": ["ui", "settings-store", "biometrics"],
+    "proof": "phone",
+    "check": "Toggle on a phone with and without screen lock; compare prompts and toasts.",
+    "status": "open"
+  },
+  {
+    "id": "SET-06",
+    "area": "Settings",
+    "function": "General: app lock delay, launch only, immediately, or 1/2/5/10/20/30 minutes; default immediately.",
+    "source": "src/screens/settings/SettingsGeneralScreen/modals/AppLockDelayModal.tsx:9",
+    "needs": ["ui", "settings-store", "biometrics"],
+    "proof": "phone",
+    "check": "Background the app for each delay and see whether it locks.",
+    "status": "open"
+  },
+  {
+    "id": "SET-07",
+    "area": "Settings",
+    "function": "General: secure screen toggle, default off, hides recents preview and blocks screenshots.",
+    "source": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx:121",
+    "needs": ["ui", "settings-store", "screen-capture-block"],
+    "proof": "phone",
+    "check": "Enable, attempt screenshot and view recents.",
+    "status": "open"
+  },
+  {
+    "id": "SET-08",
+    "area": "Settings",
+    "function": "General: chapter download cooldown, presets or custom seconds, default 1 second.",
+    "source": "src/screens/settings/SettingsGeneralScreen/modals/DownloadCooldownModal.tsx:43",
+    "needs": ["ui", "settings-store", "network"],
+    "proof": "same-flow",
+    "check": "Set a value, queue chapters, compare gaps between requests.",
+    "status": "open"
+  },
+  {
+    "id": "SET-09",
+    "area": "Settings",
+    "function": "General: disable haptic feedback toggle, default off.",
+    "source": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx:139",
+    "needs": ["ui", "settings-store", "haptics"],
+    "proof": "phone",
+    "check": "Toggle and long-press a list item on a phone.",
+    "status": "open"
+  },
+  {
+    "id": "SET-10",
+    "area": "Settings",
+    "function": "General: reduce app animations toggle, default off.",
+    "source": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx:150",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare tab and screen transitions.",
+    "status": "open"
+  },
+  {
+    "id": "SET-11",
+    "area": "Settings",
+    "function": "General: disable loading animations toggle, default off.",
+    "source": "src/screens/settings/SettingsGeneralScreen/SettingsGeneralScreen.tsx:161",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare loading placeholders.",
+    "status": "open"
+  },
+  {
+    "id": "SET-12",
+    "area": "Settings",
+    "function": "Appearance: app language picker with Default plus 35 languages; needs restart.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/LanguagePickerModal.tsx:22",
+    "needs": ["ui", "settings-store", "i18n"],
+    "proof": "same-flow",
+    "check": "Pick a language, restart, compare strings.",
+    "status": "open"
+  },
+  {
+    "id": "SET-13",
+    "area": "Settings",
+    "function": "Appearance: date format default, MM/DD/YY, DD/MM/YY, YYYY-MM-DD, DD MMM YYYY, MMM DD, YYYY.",
+    "source": "src/utils/dateFormat.ts:18",
+    "needs": ["ui", "settings-store", "i18n"],
+    "proof": "same-input",
+    "check": "Format the same dates under each option and compare.",
+    "status": "open"
+  },
+  {
+    "id": "SET-14",
+    "area": "Settings",
+    "function": "Appearance: relative timestamps toggle, default on.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:287",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare dates in lists.",
+    "status": "open"
+  },
+  {
+    "id": "SET-15",
+    "area": "Settings",
+    "function": "Appearance: hide novel page backdrop image toggle, default off.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:306",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and open a novel.",
+    "status": "open"
+  },
+  {
+    "id": "SET-16",
+    "area": "Settings",
+    "function": "Appearance: use floating button for continue reading on novel page, default off.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:313",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and open a partly read novel.",
+    "status": "open"
+  },
+  {
+    "id": "SET-17",
+    "area": "Settings",
+    "function": "Appearance: show Updates tab in bottom bar, default on.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:327",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare bottom bar and More screen.",
+    "status": "open"
+  },
+  {
+    "id": "SET-18",
+    "area": "Settings",
+    "function": "Appearance: show History tab in bottom bar, default on.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:333",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare bottom bar and More screen.",
+    "status": "open"
+  },
+  {
+    "id": "SET-19",
+    "area": "Settings",
+    "function": "Appearance: always show bottom navigation labels, default on.",
+    "source": "src/screens/settings/SettingsAppearanceScreen/SettingsAppearanceScreen.tsx:339",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare bottom bar labels.",
+    "status": "open"
+  },
+  {
+    "id": "SET-20",
+    "area": "Settings",
+    "function": "Library settings: display mode (compact, comfortable default, cover only, list).",
+    "source": "src/screens/settings/SettingsLibraryScreen/modals/DisplayModeModal.tsx:37",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Choose each mode and compare library layout.",
+    "status": "open"
+  },
+  {
+    "id": "SET-21",
+    "area": "Settings",
+    "function": "Library settings: items per row XL to XS (1 to 5), default 3.",
+    "source": "src/screens/settings/SettingsLibraryScreen/modals/GridSizeModal.tsx:24",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Choose each size and compare grid.",
+    "status": "open"
+  },
+  {
+    "id": "SET-22",
+    "area": "Settings",
+    "function": "Library settings: download badges toggle, default on.",
+    "source": "src/screens/settings/SettingsLibraryScreen/modals/NovelBadgesModal.tsx:35",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare cover badges.",
+    "status": "open"
+  },
+  {
+    "id": "SET-23",
+    "area": "Settings",
+    "function": "Library settings: unread badges toggle, default on.",
+    "source": "src/screens/settings/SettingsLibraryScreen/modals/NovelBadgesModal.tsx:45",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare cover badges.",
+    "status": "open"
+  },
+  {
+    "id": "SET-24",
+    "area": "Settings",
+    "function": "Library settings: show number of items on category tabs, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/modals/NovelBadgesModal.tsx:55",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare category tabs.",
+    "status": "open"
+  },
+  {
+    "id": "SET-25",
+    "area": "Settings",
+    "function": "Library settings: continue reading button on covers, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:294",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and tap the button on a novel.",
+    "status": "open"
+  },
+  {
+    "id": "SET-26",
+    "area": "Settings",
+    "function": "Library settings: default novel sort and direction; default date added descending.",
+    "source": "src/screens/settings/SettingsLibraryScreen/modals/NovelSortModal.tsx:46",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Pick each sort twice and compare library order.",
+    "status": "open"
+  },
+  {
+    "id": "SET-27",
+    "area": "Settings",
+    "function": "Library settings: opens category management and shows category count.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:315",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Tap and compare destination and count.",
+    "status": "open"
+  },
+  {
+    "id": "SET-28",
+    "area": "Settings",
+    "function": "Library settings: default category for new novels, or always ask; default Default category.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:132",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Choose each option, add a novel, compare its categories.",
+    "status": "open"
+  },
+  {
+    "id": "SET-29",
+    "area": "Settings",
+    "function": "Library settings: update library on launch toggle, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:329",
+    "needs": ["ui", "settings-store", "network"],
+    "proof": "same-flow",
+    "check": "Enable, relaunch, confirm an update task starts.",
+    "status": "open"
+  },
+  {
+    "id": "SET-30",
+    "area": "Settings",
+    "function": "Library settings: show floating action button in library, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:338",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare the library screen.",
+    "status": "open"
+  },
+  {
+    "id": "SET-31",
+    "area": "Settings",
+    "function": "Library settings: default chapter sort by source, ascending (default) or descending.",
+    "source": "src/screens/settings/components/DefaultChapterSortModal.tsx:33",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Set descending, open an unopened novel, compare order.",
+    "status": "open"
+  },
+  {
+    "id": "SET-32",
+    "area": "Settings",
+    "function": "Library settings: automatic library updates off (default), 12h, daily, 2 days, 3 days, weekly.",
+    "source": "src/services/backgroundTasks/libraryUpdateSchedule.ts:5",
+    "needs": ["ui", "settings-store", "background-schedule", "notification"],
+    "proof": "phone",
+    "check": "Set each interval and inspect the scheduled job.",
+    "status": "open"
+  },
+  {
+    "id": "SET-33",
+    "area": "Settings",
+    "function": "Library settings: include or exclude categories from global update; default all, none excluded.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:162",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Set tri-state boxes, run update, compare novels checked.",
+    "status": "open"
+  },
+  {
+    "id": "SET-34",
+    "area": "Settings",
+    "function": "Smart update: skip novels with unread chapters, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SmartUpdateDialog.tsx:34",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enable, run update, compare novels checked.",
+    "status": "open"
+  },
+  {
+    "id": "SET-35",
+    "area": "Settings",
+    "function": "Smart update: skip unstarted novels, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SmartUpdateDialog.tsx:45",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enable, run update, compare novels checked.",
+    "status": "open"
+  },
+  {
+    "id": "SET-36",
+    "area": "Settings",
+    "function": "Smart update: skip completed novels, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SmartUpdateDialog.tsx:56",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enable, run update, compare novels checked.",
+    "status": "open"
+  },
+  {
+    "id": "SET-37",
+    "area": "Settings",
+    "function": "Smart update: skip novels not yet due for release, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SmartUpdateDialog.tsx:67",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Enable, run update, compare novels checked.",
+    "status": "open"
+  },
+  {
+    "id": "SET-38",
+    "area": "Settings",
+    "function": "Library settings: refresh novel metadata during updates toggle, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:383",
+    "needs": ["ui", "settings-store", "network", "sqlite"],
+    "proof": "same-flow",
+    "check": "Change source metadata, update, compare database.",
+    "status": "open"
+  },
+  {
+    "id": "SET-39",
+    "area": "Settings",
+    "function": "Library settings: show last update time toggle, default on.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:394",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle and compare the Updates screen header.",
+    "status": "open"
+  },
+  {
+    "id": "SET-40",
+    "area": "Settings",
+    "function": "Library settings: automatically download new chapters found by updates, default off.",
+    "source": "src/screens/settings/SettingsLibraryScreen/SettingsLibraryScreen.tsx:403",
+    "needs": ["ui", "settings-store", "network", "files"],
+    "proof": "same-flow",
+    "check": "Enable, update a novel with new chapters, check downloads queued.",
+    "status": "open"
+  },
+  {
+    "id": "SET-41",
+    "area": "Settings",
+    "function": "Advanced: share crash logs as a diagnostic report.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:112",
+    "needs": ["ui", "files", "share-intent"],
+    "proof": "same-flow",
+    "check": "Trigger an error, share logs, compare report contents.",
+    "status": "open"
+  },
+  {
+    "id": "SET-42",
+    "area": "Settings",
+    "function": "Advanced: clear cached novels not in library, after confirmation.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:198",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Browse novels, clear, compare novel table.",
+    "status": "open"
+  },
+  {
+    "id": "SET-43",
+    "area": "Settings",
+    "function": "Advanced: clear Updates tab history after confirmation.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:56",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Clear and compare chapter update times in database.",
+    "status": "open"
+  },
+  {
+    "id": "SET-44",
+    "area": "Settings",
+    "function": "Advanced: delete all downloaded read chapters after confirmation.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:190",
+    "needs": ["ui", "sqlite", "files"],
+    "proof": "same-flow",
+    "check": "Download and read chapters, delete, compare files and flags.",
+    "status": "open"
+  },
+  {
+    "id": "SET-45",
+    "area": "Settings",
+    "function": "Advanced: clear all cookies and the cookie store.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:34",
+    "needs": ["ui", "cookies"],
+    "proof": "same-flow",
+    "check": "Log into a site, clear, confirm logged out.",
+    "status": "open"
+  },
+  {
+    "id": "SET-46",
+    "area": "Settings",
+    "function": "Advanced: show site check page for challenged plugin requests, default on.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:157",
+    "needs": ["ui", "settings-store", "webview", "network"],
+    "proof": "same-flow",
+    "check": "Request a challenged site with toggle on and off.",
+    "status": "open"
+  },
+  {
+    "id": "SET-47",
+    "area": "Settings",
+    "function": "Advanced: DNS over HTTPS off (default) or one of 12 providers; restart required.",
+    "source": "src/screens/settings/DohProviderDialog.tsx:9",
+    "needs": ["ui", "network", "settings-store"],
+    "proof": "same-flow",
+    "check": "Select provider, restart, inspect DNS traffic.",
+    "status": "open"
+  },
+  {
+    "id": "SET-48",
+    "area": "Settings",
+    "function": "Advanced: edit or reset the user agent; default is the device user agent.",
+    "source": "src/screens/settings/SettingsAdvancedScreen.tsx:247",
+    "needs": ["ui", "settings-store", "network"],
+    "proof": "same-flow",
+    "check": "Set a value and inspect request headers.",
+    "status": "open"
+  },
+  {
+    "id": "SET-49",
+    "area": "Settings",
+    "function": "Repositories: list repositories with an empty state.",
+    "source": "src/screens/settings/SettingsRepositoryScreen/SettingsRepositoryScreen.tsx:126",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Compare screen with zero and several repositories.",
+    "status": "open"
+  },
+  {
+    "id": "SET-50",
+    "area": "Settings",
+    "function": "Repositories: add or edit a repository URL ending plugins.min.json, rejecting duplicates.",
+    "source": "src/screens/settings/SettingsRepositoryScreen/SettingsRepositoryScreen.tsx:47",
+    "needs": ["ui", "sqlite", "network"],
+    "proof": "same-flow",
+    "check": "Enter invalid, duplicate and valid URLs; compare toasts and rows.",
+    "status": "open"
+  },
+  {
+    "id": "SET-52",
+    "area": "Settings",
+    "function": "Repositories: enable or disable a repository, warning before disabling.",
+    "source": "src/screens/settings/SettingsRepositoryScreen/components/RepositoryCard.tsx:55",
+    "needs": ["ui", "sqlite", "settings-store"],
+    "proof": "same-flow",
+    "check": "Disable a repo with installed plugins and compare plugin list.",
+    "status": "open"
+  },
+  {
+    "id": "SET-53",
+    "area": "Settings",
+    "function": "Repositories: open the repository URL in an external app.",
+    "source": "src/screens/settings/SettingsRepositoryScreen/components/RepositoryCard.tsx:107",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap and compare the opened URL.",
+    "status": "open"
+  },
+  {
+    "id": "SET-54",
+    "area": "Settings",
+    "function": "Repositories: copy the repository URL.",
+    "source": "src/screens/settings/SettingsRepositoryScreen/components/RepositoryCard.tsx:115",
+    "needs": ["ui", "clipboard"],
+    "proof": "same-flow",
+    "check": "Tap and paste elsewhere.",
+    "status": "open"
+  },
+  {
+    "id": "SET-55",
+    "area": "Settings",
+    "function": "Repositories: delete a repository after confirmation.",
+    "source": "src/screens/settings/SettingsRepositoryScreen/components/DeleteRepositoryModal.tsx:29",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-flow",
+    "check": "Delete and compare repository table and plugin list.",
+    "status": "open"
+  },
+  {
+    "id": "SET-56",
+    "area": "Settings",
+    "function": "Genre taxonomy: view genre groups; a built-in taxonomy is the default.",
+    "source": "src/hooks/persisted/useGenreTaxonomy.ts:10",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Compare the default group list.",
+    "status": "open"
+  },
+  {
+    "id": "SET-57",
+    "area": "Settings",
+    "function": "Genre taxonomy: create a genre group.",
+    "source": "src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx:88",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Add a group and compare genre statistics.",
+    "status": "open"
+  },
+  {
+    "id": "SET-58",
+    "area": "Settings",
+    "function": "Genre taxonomy: rename a genre group.",
+    "source": "src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx:100",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Rename and compare list.",
+    "status": "open"
+  },
+  {
+    "id": "SET-59",
+    "area": "Settings",
+    "function": "Genre taxonomy: delete a genre group after confirmation.",
+    "source": "src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx:139",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Delete and compare list and statistics.",
+    "status": "open"
+  },
+  {
+    "id": "SET-60",
+    "area": "Settings",
+    "function": "Genre taxonomy: add a genre to a group, typed or from ungrouped library genres.",
+    "source": "src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx:120",
+    "needs": ["ui", "settings-store", "sqlite"],
+    "proof": "same-flow",
+    "check": "Add both ways and compare group contents.",
+    "status": "open"
+  },
+  {
+    "id": "SET-61",
+    "area": "Settings",
+    "function": "Genre taxonomy: remove a genre from a group.",
+    "source": "src/screens/settings/SettingsTaxonomyScreen/SettingsTaxonomyScreen.tsx:144",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Remove and compare group contents.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-03",
+    "area": "App shell",
+    "function": "More: menu links to task queue (with count), downloads, categories, statistics, settings, about.",
+    "source": "src/screens/more/MoreScreen.tsx:75",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap each row and compare destination.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-04",
+    "area": "App shell",
+    "function": "More: tap More tab again to open Settings.",
+    "source": "src/screens/more/MoreScreen.tsx:32",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Tap the active tab.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-05",
+    "area": "App shell",
+    "function": "About: show version, build type, date and commit; tap to copy.",
+    "source": "src/screens/more/About.tsx:49",
+    "needs": ["clipboard", "ui"],
+    "proof": "same-flow",
+    "check": "Tap version and compare clipboard text.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-06",
+    "area": "App shell",
+    "function": "About: open the release notes for this version.",
+    "source": "src/screens/more/About.tsx:56",
+    "needs": ["network", "ui"],
+    "proof": "same-flow",
+    "check": "Tap and compare opened URL.",
+    "status": "open"
+  },
+  {
+    "id": "MORE-07",
+    "area": "App shell",
+    "function": "About: links to website, Discord, GitHub, plugins repository and Crowdin.",
+    "source": "src/screens/more/About.tsx:65",
+    "needs": ["network", "ui"],
+    "proof": "same-flow",
+    "check": "Tap each link and compare URLs.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-01",
+    "area": "App shell",
+    "function": "Statistics: three swipeable tabs, Overview, Plugins and Reading time.",
+    "source": "src/screens/StatsScreen/StatsScreen.tsx:124",
+    "needs": ["ui", "gestures", "sqlite"],
+    "proof": "same-flow",
+    "check": "Open and swipe tabs.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-02",
+    "area": "App shell",
+    "function": "Statistics: library chapter totals with read and downloaded proportions.",
+    "source": "src/screens/StatsScreen/components/ChapterBar.tsx:19",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Compare aggregate query numbers on fixtures.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-03",
+    "area": "App shell",
+    "function": "Statistics: donut chart of novel publication statuses.",
+    "source": "src/screens/StatsScreen/OverviewTab.tsx:82",
+    "needs": ["ui", "sqlite", "i18n"],
+    "proof": "same-input",
+    "check": "Compare status counts.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-04",
+    "area": "App shell",
+    "function": "Statistics: tap chart segments or legend entries to highlight them.",
+    "source": "src/screens/StatsScreen/components/DonutChartWithLegend.tsx:28",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Tap legend entries and compare highlight.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-05",
+    "area": "App shell",
+    "function": "Statistics: genre distribution tree with parent and sub-genre counts.",
+    "source": "src/screens/GenreStatsScreen/utils.tsx:23",
+    "needs": ["sqlite"],
+    "proof": "same-input",
+    "check": "Run tree builder on fixture genres and compare output.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-06",
+    "area": "App shell",
+    "function": "Statistics: expand a genre to see sub-genre bars and its novels.",
+    "source": "src/screens/GenreStatsScreen/components/GenreSection.tsx:50",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "Expand and compare.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-07",
+    "area": "App shell",
+    "function": "Statistics: genre novel carousel shows ten, then See all; tap opens novel.",
+    "source": "src/screens/GenreStatsScreen/components/NovelCarousel.tsx:27",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Use a genre with over ten novels.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-08",
+    "area": "App shell",
+    "function": "Statistics: Customize link opens the genre taxonomy editor.",
+    "source": "src/screens/StatsScreen/OverviewTab.tsx:99",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Tap Customize.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-09",
+    "area": "App shell",
+    "function": "Statistics: default genre taxonomy groups Fantasy, Lead and Romance; overrides persist.",
+    "source": "src/hooks/persisted/useGenreTaxonomy.ts:7",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Compare default and saved taxonomy grouping.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-10",
+    "area": "App shell",
+    "function": "Statistics: per-source donut and counts; expand a source to open its novels.",
+    "source": "src/screens/StatsScreen/PluginsTab.tsx:35",
+    "needs": ["ui", "sqlite", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Compare per-plugin counts and open a novel.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-11",
+    "area": "App shell",
+    "function": "Statistics: total reading time across library novels.",
+    "source": "src/screens/StatsScreen/TimeTab.tsx:125",
+    "needs": ["ui", "sqlite", "i18n"],
+    "proof": "same-input",
+    "check": "Compare sum and formatted duration.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-12",
+    "area": "App shell",
+    "function": "Statistics: top ten novels by reading time, toggle to top categories.",
+    "source": "src/screens/StatsScreen/TimeTab.tsx:135",
+    "needs": ["ui", "sqlite"],
+    "proof": "same-input",
+    "check": "Compare both rankings on fixtures.",
+    "status": "open"
+  },
+  {
+    "id": "STAT-13",
+    "area": "App shell",
+    "function": "Statistics: empty reading time message says when time tracking is off.",
+    "source": "src/screens/StatsScreen/TimeTab.tsx:171",
+    "needs": ["ui", "settings-store"],
+    "proof": "same-flow",
+    "check": "Disable tracking and open the tab.",
+    "status": "open"
+  }
+]

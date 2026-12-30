@@ -1,0 +1,138 @@
+/// The screen the app opens with, until the library part replaces it: the phone checks.
+namespace app
+
+extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
+
+@derive(Copy, Eq) pub enum Msg { Run, Schedule, Row(u64) }
+
+pub struct App {
+    pub dark: bool = true
+    pub tapped: u64 = 0
+    pub checks: Vec<Check> = []
+    /// Operations for Java, sent after the message is handled: `on` may not call out itself.
+    pub outbox: Vec<str> = []
+}
+
+impl ui.App<Msg> for App {
+    fn draw(s: App, mut v: ui.View<Msg>) { app.draw(s, mut v) }
+    fn on(mut s: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg {
+            .Run => { s.checks.clear(); s.outbox.push("app.run_checks") }
+            .Schedule => s.outbox.push("app.schedule_job")
+            .Row(i) => s.tapped = i
+        }
+    }
+}
+
+/// Puts a check's newest result in its own line.
+pub fn App.told(mut s: App, move c: Check) {
+    for i in 0..s.checks.len() {
+        if s.checks[i].id == c.id { s.checks[i] = c; return }
+    }
+    s.checks.push(c)
+}
+
+pub fn draw(s: App, mut v: ui.View<Msg>) {
+    let t = if s.dark { ui.Theme.dark() } else { ui.Theme.light() }
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(16.0) })
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
+        v.spacer("bar", .Fill, .Fixed(32.0))
+        v.text("title", "LNReader Blood", ui.StyleId.none())
+        v.text("tapped", "Last row tapped: ${s.tapped}", ui.StyleId.none())
+        let action = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, bg: .Some(t.accent) })
+        v.row("run", ui.Box { style: action }) { mut v =>
+            v.on_click(.Run)
+            v.label("Run the phone checks")
+        }
+        v.row("schedule", ui.Box { style: action }) { mut v =>
+            v.on_click(.Schedule)
+            v.label("Schedule a background job")
+        }
+        v.scroll("list", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+            let row = v.style(ui.Style { pad: ui.Insets.xy(12.0, 12.0), radius: 12.0, bg: .Some(t.surface) })
+            for c in s.checks {
+                v.row(c.id, ui.Box { style: row, gap: 8.0 }) { mut v =>
+                    v.label("${if c.ok { "Passed" } else { "FAILED" }} ${c.id}: ${c.detail}")
+                }
+            }
+            for i in 1..=200u64 {
+                v.row_ix(i, ui.Box { style: row, gap: 8.0 }) { mut v =>
+                    v.on_click(.Row(i))
+                    v.label("Row $i  第$i章  الفصل $i")
+                }
+            }
+        }
+    }
+}
+
+/// Codes for `BloodView.postEvent`, matched by `Shell.java`.
+const TOLD: i32 = 1
+const DARK: i32 = 2
+
+pub struct Host { pub app: App, pub surface: ui.android.Surface<Msg>, pub drawn: bool = false }
+
+fn theme(dark: bool) -> ui.tokens.Theme { if dark { .Dark } else { .Light } }
+
+/// What Android expects back from a library that loaded, and what `Bridge.register` answers.
+const JNI_VERSION_1_6: i32 = 65542
+
+@export("JNI_OnLoad")
+pub fn load(vm: u64, _reserved: u64) -> i32 needs { Bridge, bridge.Java } {
+    if bridge.Java.attach(vm) != 0 || Bridge.register(vm) != JNI_VERSION_1_6 { return -1 }
+    JNI_VERSION_1_6
+}
+
+@export("blood_android_open")
+pub fn open(_snapshot: [u8]) -> u64 needs { bridge.Java } {
+    let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
+    let h = Host { app: App { dark }, surface: ui.android.Surface.new<Msg>(32768, theme(dark)) }
+    match std.hot.try_box_new<Host>(move h) {
+        .Ok(id) => id
+        .Err(_) => 0
+    }
+}
+
+@export("blood_android_close")
+pub fn close(handle: u64) -> bool { std.hot.try_box_drop<Host>(handle) }
+
+@export("blood_android_snapshot")
+pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }
+
+@export("blood_android_editor")
+pub fn editor(_handle: u64, mut _out: [u8]) -> u64 { 0 }
+
+@export("blood_android_event")
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _reduce: bool, text: [u8]) -> u32
+    needs { ui.WindowHost, bridge.Java } {
+    let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
+    let out = std.hot.try_with_box_mut<Host, u32>(handle, |mut h| {
+        if kind == ui.android.EV_EXTERNAL {
+            if a == TOLD {
+                if (try std.json.decode<Check>(text.to_vec().to_str() ?? "")) is .Ok(c) { h.app.told(c) }
+            }
+            if a == DARK {
+                h.app.dark = text.len() == 1 && text[0] == 1
+                h.surface.inner.shell.core.theme = theme(h.app.dark)
+            }
+            h.surface.inner.window.invalidate()
+            return h.surface.requests(0, false)
+        }
+        ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, ev)
+        for op in std.mem.take(mut h.app.outbox) {
+            if (try bridge.call(op, [])) is .Err(e) { h.app.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
+        }
+        if kind == ui.engine.EV_TICK {
+            h.surface.step(h.app, handle)
+            let drew = h.surface.inner.has_unshown()
+            h.surface.show(handle)
+            if drew && !h.drawn {
+                h.drawn = true
+                if (try bridge.call("app.drawn", [])) is .Err(e) { h.app.told(Check { id: "drawn", ok: false, detail: "$e" }) }
+            }
+        }
+        h.surface.requests(0, false)
+    })
+    out ?? 0
+}
+
+pub fn main() -> u8 { 0 }

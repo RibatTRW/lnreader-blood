@@ -1,0 +1,452 @@
+[
+  {
+    "id": "PLG-01",
+    "area": "Plugins",
+    "function": "Plugins: list updates pending, installed, then available grouped by language.",
+    "source": "src/screens/browse/utils/buildBrowseEntries.ts:196",
+    "needs": ["ui", "i18n"],
+    "proof": "same-input",
+    "check": "Same installed and available lists; compare entries.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-02",
+    "area": "Plugins",
+    "function": "Plugins: available list excludes installed ones and disabled languages.",
+    "source": "src/hooks/persisted/pluginSelectors.ts:27",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Compare filtered output.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-03",
+    "area": "Plugins",
+    "function": "Plugins: fetch plugin lists from all enabled repositories, later entries winning duplicates.",
+    "source": "src/plugins/pluginManager.ts:261",
+    "needs": ["network", "sqlite"],
+    "proof": "same-input",
+    "check": "Two repositories with shared ids; compare merged list.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-04",
+    "area": "Plugins",
+    "function": "Plugins: unreachable repository falls back to its cached listing.",
+    "source": "src/plugins/pluginManager.ts:283",
+    "needs": ["network", "settings-store"],
+    "proof": "same-input",
+    "check": "Refresh, block one repo, refresh; compare list.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-05",
+    "area": "Plugins",
+    "function": "Plugins: pull to refresh the repository listing.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:319",
+    "needs": ["ui", "gestures", "network"],
+    "proof": "same-flow",
+    "check": "Pull down on Plugins tab.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-06",
+    "area": "Plugins",
+    "function": "Plugins: banner reports unreachable repositories; tap to retry.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:335",
+    "needs": ["ui", "network"],
+    "proof": "same-flow",
+    "check": "Refresh offline; tap banner.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-07",
+    "area": "Plugins",
+    "function": "Plugins: empty state links to Repositories and Browse settings.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:365",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Fresh install with no repository.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-08",
+    "area": "Plugins",
+    "function": "Plugins: skeleton placeholder shows while the list mounts.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:414",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open Plugins tab.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-09",
+    "area": "Plugins",
+    "function": "Plugins: globe button on an available plugin opens its website.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:227",
+    "needs": ["ui", "webview"],
+    "proof": "same-flow",
+    "check": "Tap globe.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-10",
+    "area": "Plugins",
+    "function": "Plugins: install a plugin by downloading its code, with 15-second timeout.",
+    "source": "src/plugins/pluginManager.ts:162",
+    "needs": ["network", "files", "plugin-js"],
+    "proof": "same-flow",
+    "check": "Install; compare files and installed list; test stalled URL.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-11",
+    "area": "Plugins",
+    "function": "Plugins: install downloads the plugin's optional custom.js and custom.css.",
+    "source": "src/plugins/pluginManager.ts:196",
+    "needs": ["network", "files"],
+    "proof": "same-flow",
+    "check": "Install a plugin with both; inspect plugin folder.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-12",
+    "area": "Plugins",
+    "function": "Plugins: installing shows success or failure toast and disables the button meanwhile.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:180",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Install good and broken plugins.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-13",
+    "area": "Plugins",
+    "function": "Plugins: available version newer than installed marks an update.",
+    "source": "src/hooks/persisted/pluginSelectors.ts:41",
+    "needs": ["settings-store"],
+    "proof": "same-input",
+    "check": "Version pairs; compare hasUpdate flags.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-14",
+    "area": "Plugins",
+    "function": "Plugins: update one plugin and toast the new version.",
+    "source": "src/hooks/persisted/usePlugins.ts:232",
+    "needs": ["network", "files", "ui"],
+    "proof": "same-flow",
+    "check": "Bump repo version, update, compare toast and files.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-15",
+    "area": "Plugins",
+    "function": "Plugins: Update all updates every pending plugin.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:217",
+    "needs": ["ui", "network"],
+    "proof": "same-flow",
+    "check": "Two pending updates; tap Update all.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-16",
+    "area": "Plugins",
+    "function": "Plugins: details page shows icon, name, id, version, language, website button.",
+    "source": "src/screens/browse/PluginDetailsScreen.tsx:95",
+    "needs": ["ui"],
+    "proof": "same-flow",
+    "check": "Open details of an installed plugin.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-17",
+    "area": "Plugins",
+    "function": "Plugins: uninstall after confirmation removes code, stored data, pin and last-used.",
+    "source": "src/hooks/persisted/usePlugins.ts:206",
+    "needs": ["ui", "files", "settings-store"],
+    "proof": "same-flow",
+    "check": "Uninstall; inspect storage and Browse.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-18",
+    "area": "Plugins",
+    "function": "Plugins: per-plugin switch setting, saved immediately.",
+    "source": "src/screens/browse/components/PluginSettingField.tsx:40",
+    "needs": ["ui", "plugin-js", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle, reopen, check plugin reads value.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-19",
+    "area": "Plugins",
+    "function": "Plugins: per-plugin single-select setting.",
+    "source": "src/screens/browse/components/PluginSettingField.tsx:51",
+    "needs": ["ui", "plugin-js", "settings-store"],
+    "proof": "same-flow",
+    "check": "Choose option; reopen.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-20",
+    "area": "Plugins",
+    "function": "Plugins: per-plugin checkbox group setting.",
+    "source": "src/screens/browse/components/PluginSettingField.tsx:106",
+    "needs": ["ui", "plugin-js", "settings-store"],
+    "proof": "same-flow",
+    "check": "Toggle options; reopen.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-21",
+    "area": "Plugins",
+    "function": "Plugins: per-plugin text setting, saved when editing ends.",
+    "source": "src/screens/browse/components/PluginSettingField.tsx:155",
+    "needs": ["ui", "plugin-js", "settings-store"],
+    "proof": "same-flow",
+    "check": "Type value, leave field, reopen.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-22",
+    "area": "Plugins",
+    "function": "Plugin runtime: evaluate plugin CommonJS code with a restricted require, reading exports.default.",
+    "source": "src/plugins/pluginManager.ts:66",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Load every repository plugin in both; compare exported metadata.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-23",
+    "area": "Plugins",
+    "function": "Plugin module: htmlparser2 Parser.",
+    "source": "src/plugins/pluginManager.ts:44",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling htmlparser2; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-24",
+    "area": "Plugins",
+    "function": "Plugin module: cheerio load (version 1.0.0-rc.12).",
+    "source": "src/plugins/pluginManager.ts:45",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling cheerio; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-25",
+    "area": "Plugins",
+    "function": "Plugin module: dayjs.",
+    "source": "src/plugins/pluginManager.ts:46",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling dayjs; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-26",
+    "area": "Plugins",
+    "function": "Plugin module: urlencode encode and decode.",
+    "source": "src/plugins/pluginManager.ts:47",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling urlencode; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-27",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/novelStatus NovelStatus enum.",
+    "source": "src/plugins/pluginManager.ts:48",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/novelStatus; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-28",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/pluginError: PluginError, create/http errors, response and challenge checks.",
+    "source": "src/plugins/pluginManager.ts:49",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/pluginError; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-29",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/isAbsoluteUrl isUrlAbsolute.",
+    "source": "src/plugins/pluginManager.ts:59",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/isAbsoluteUrl; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-30",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/filterInputs FilterTypes.",
+    "source": "src/plugins/pluginManager.ts:60",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/filterInputs; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-31",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/defaultCover deprecated placeholder cover URL.",
+    "source": "src/plugins/pluginManager.ts:61",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/defaultCover; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-32",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/aes AES-GCM.",
+    "source": "src/plugins/pluginManager.ts:62",
+    "needs": ["plugin-js", "crypto"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/aes; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-33",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/utils utf8ToBytes and bytesToUtf8.",
+    "source": "src/plugins/pluginManager.ts:63",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Run a test plugin calling @libs/utils; compare outputs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-34",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/fetch fetchApi with default browser-like headers and user agent.",
+    "source": "src/plugins/helpers/fetch.ts:94",
+    "needs": ["plugin-js", "network", "cookies"],
+    "proof": "same-input",
+    "check": "Echo server; compare headers, redirects, cookies.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-35",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/fetch fetchText with encoding choice; returns empty string on failure.",
+    "source": "src/plugins/helpers/fetch.ts:127",
+    "needs": ["plugin-js", "network"],
+    "proof": "same-input",
+    "check": "Fetch GBK/Shift-JIS pages and a 500; compare strings.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-36",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/fetch fetchProto sends framed protobuf request and decodes response.",
+    "source": "src/plugins/helpers/fetch.ts:185",
+    "needs": ["plugin-js", "network"],
+    "proof": "same-input",
+    "check": "Same proto and server bytes; compare request bytes and decoded object.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-41",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/storage storage with set, get, delete, clear, keys and expiry.",
+    "source": "src/plugins/helpers/storage.ts:15",
+    "needs": ["plugin-js", "settings-store"],
+    "proof": "same-input",
+    "check": "Script all operations including expiry; compare.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-42",
+    "area": "Plugins",
+    "function": "Plugin module: @libs/storage reads the site's saved localStorage and sessionStorage.",
+    "source": "src/plugins/helpers/storage.ts:94",
+    "needs": ["plugin-js", "settings-store", "webview"],
+    "proof": "same-flow",
+    "check": "Log in via WebView screen, then read from plugin.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-43",
+    "area": "Plugins",
+    "function": "Plugin images load with plugin headers, method or body; default user agent added.",
+    "source": "src/plugins/pluginManager.ts:100",
+    "needs": ["network", "image-decode", "plugin-js"],
+    "proof": "same-input",
+    "check": "Image server requiring Referer; compare requests.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-44",
+    "area": "Plugins",
+    "function": "Plugin URLs: relative paths resolve via plugin resolveUrl or site prefix.",
+    "source": "src/services/plugin/fetch.ts:62",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Table of paths; compare resolved URLs.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-45",
+    "area": "Plugins",
+    "function": "Plugin chapters: array scanlators are joined with commas.",
+    "source": "src/services/plugin/fetch.ts:5",
+    "needs": ["plugin-js"],
+    "proof": "same-input",
+    "check": "Stub parseNovel with array; compare stored value.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-46",
+    "area": "Plugins",
+    "function": "Plugins: load installed plugins at startup and re-download any with missing code.",
+    "source": "src/plugins/pluginManager.ts:342",
+    "needs": ["files", "network"],
+    "proof": "same-flow",
+    "check": "Delete a plugin index.js, relaunch.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-47",
+    "area": "Plugins",
+    "function": "Plugins: move plugin files from legacy external storage to internal storage.",
+    "source": "src/plugins/pluginManager.ts:132",
+    "needs": ["files"],
+    "proof": "same-flow",
+    "check": "Seed legacy folder (upgrade from 2.1.0), launch.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-48",
+    "area": "Plugins",
+    "function": "Plugins: reload after restore and drop installed entries whose code is missing.",
+    "source": "src/plugins/pluginManager.ts:367",
+    "needs": ["files", "settings-store"],
+    "proof": "same-input",
+    "check": "Restore backup with one missing plugin; compare installed list.",
+    "status": "open"
+  },
+  {
+    "id": "PLG-52",
+    "area": "Plugins",
+    "function": "Plugins: draggable fast-scroll thumb on the plugin list.",
+    "source": "src/screens/browse/components/PluginsTab.tsx:405",
+    "needs": ["ui", "gestures"],
+    "proof": "same-flow",
+    "check": "With a long plugin list, drag the thumb in both apps and compare the scrolled position.",
+    "status": "open"
+  }
+]
