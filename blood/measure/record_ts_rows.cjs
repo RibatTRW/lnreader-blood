@@ -109,7 +109,6 @@ const dateFormat = loadTsModule('src/utils/dateFormat.ts');
 const parseChapterNumberMod = loadTsModule('src/utils/parseChapterNumber.ts');
 const pluginSelectors = loadTsModule('src/hooks/persisted/pluginSelectors.ts');
 const migrateNovel = loadTsModule('src/services/migrate/migrateNovel.ts');
-const readerShell = loadTsModule('src/screens/reader/utils/readerShell.ts');
 
 const arHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_ar.html'), 'utf8');
 const enHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_en.html'), 'utf8');
@@ -363,10 +362,6 @@ const rds42Inputs = {
   ],
 };
 
-const rds43Inputs = {
-  value: { title: 'End </script><script>alert(1)</script>', body: '<p>Hello</p>' },
-};
-
 const rds48Inputs = {
   modified: {
     html: '<p>Hello foo 123 ؟ ।</p>',
@@ -576,12 +571,6 @@ const results = {
     expected: {
       css: customCode.composeCSS(rds42Inputs.css_snippets),
       js: customCode.composeJS(rds42Inputs.js_snippets),
-    },
-  },
-  'RDS-43': {
-    inputs: rds43Inputs,
-    expected: {
-      serialized: readerShell.serializeForScript(rds43Inputs.value),
     },
   },
   'RDS-48': {

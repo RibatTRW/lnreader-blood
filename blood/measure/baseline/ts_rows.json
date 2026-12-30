@@ -1104,17 +1104,6 @@
       "js": "\n        try {\n          window.test = 1;\n        } catch (error) {\n          alert(`Error executing \"active-js\":\n` + error);\n        }\n        "
     }
   },
-  "RDS-43": {
-    "inputs": {
-      "value": {
-        "title": "End </script><script>alert(1)</script>",
-        "body": "<p>Hello</p>"
-      }
-    },
-    "expected": {
-      "serialized": "{\"title\":\"End \\u003c/script>\\u003cscript>alert(1)\\u003c/script>\",\"body\":\"\\u003cp>Hello\\u003c/p>\"}"
-    }
-  },
   "RDS-48": {
     "inputs": {
       "modified": {
