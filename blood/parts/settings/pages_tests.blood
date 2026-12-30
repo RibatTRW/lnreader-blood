@@ -142,6 +142,17 @@ test "the lists save LNReader's numbers" {
     }
 }
 
+/// SET-22 to SET-24: LNReader shows the first two badges until told otherwise, and the count only when asked.
+test "the badges start as in LNReader" {
+    let all: Vec<(str, u64, str)> = [("showDownloadBadges", 0, "false"), ("showUnreadBadges", 1, "false"), ("showNumberOfNovels", 2, "true")]
+    for (key, at, want) in all {
+        let r = flow("library settings")
+        r.tap(row("library settings", "badges"))
+        r.tap(tick("badges", at))
+        assert "$key ${r.has(LIBRARY, key)}" == "$key $want"
+    }
+}
+
 /// SET-06: the row comes with the lock, and -1 stands for "only at a new start".
 test "the lock's delay saves LNReader's milliseconds" {
     let r = flow("general settings", [(kit.APP, .Text("{\"appLockEnabled\":true}"))])
@@ -182,6 +193,19 @@ test "a default category ends the question for each new novel" {
         r.tap(choice("category", at))
         assert "${r.has(LIBRARY, "defaultCategoryId")} ${r.has(LIBRARY, "promptForCategoryOnAdd")}" == "$id $asks"
     }
+}
+
+/// SET-28: before anything is saved LNReader puts new novels in Default and does not ask.
+test "new novels start in the Default category" {
+    let r = flow("library settings")
+    assert r.d.p.default_category(r.d.sh.prefs, words.Words.open("en", "")) == "Default"
+}
+
+/// SET-49: LNReader names a repository by the fourth and fifth parts of its address, and the captured rows show
+/// `undefined` where a part is missing.
+test "a repository is named by its owner and its name" {
+    assert short("https://raw.githubusercontent.com/LNReader/lnreader-plugins/plugins/v3.0.0/.dist/plugins.min.json") == "LNReader/lnreader-plugins"
+    assert short("http://localhost:8765/plugins.min.json") == "plugins.min.json/undefined"
 }
 
 /// SET-33: each touch goes from left alone to taken to left out, and nothing is saved before Ok.

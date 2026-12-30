@@ -40,7 +40,7 @@ pub fn Pages.draw_over(s: Pages, sh: kit.Shell, mut v: ui.View<Msg>) {
             let now = p.text("APP_LOCALE") ?? ""
             let all: Vec<Choice> = [Choice { words: w.get(.AppearanceScreen_AppLanguageDefault), on: now == "", pick: .Speak("") }]
             for one in LANGUAGES { all.push(Choice { words: one.1.clone(), on: now == one.0, pick: .Speak(one.0.clone()) }) }
-            choices(l, mut v, "language", w.get(.AppearanceScreen_AppLanguage), w.get(.AppearanceScreen_LanguagePickerModal_RestartNote), all, [], l.h * 0.6 - 160.0)
+            choices(l, mut v, "language", w.get(.AppearanceScreen_AppLanguage), w.get(.AppearanceScreen_LanguagePickerModal_RestartNote), all, [], (l.h - l.edges.top - l.foot - 48.0) * 0.6 - 152.0)
         }
         .Dates => {
             let now = text(p, app, "dateFormat", "default")
@@ -57,10 +57,10 @@ pub fn Pages.draw_over(s: Pages, sh: kit.Shell, mut v: ui.View<Msg>) {
             let all = [Choice { words: GRIDS[i].clone(), on: now == i.to_i64() + 1, pick: .Put(LIBRARY.clone(), "novelsPerRow", "${i + 1}") } for i in 0..GRIDS.len()]
             choices(l, mut v, "grid", w.get(.GeneralSettingsScreen_GridSize), w.with(.GeneralSettingsScreen_GridSizeDesc, [("num", "$now")]), all, [])
         }
-        .Badges => ticks(l, mut v, "badges", w.get(.LibraryScreen_BottomSheet_Display_Badges), "", [(w.get(b.2), if p.on(LIBRARY, b.0, true) { kit.Tick.On } else { .Off }, Msg.Flip(LIBRARY.clone(), b.0.clone(), true)) for b in BADGES], [])
+        .Badges => ticks(l, mut v, "badges", w.get(.LibraryScreen_BottomSheet_Display_Badges), "", [(w.get(b.2), if p.on(LIBRARY, b.0, b.3) { kit.Tick.On } else { .Off }, Msg.Flip(LIBRARY.clone(), b.0.clone(), b.3)) for b in BADGES], [])
         .Order => s.orders(l, w, mut v, text(p, LIBRARY, "sortOrder", "id DESC"))
         .DefaultCategory => {
-            let ask = p.on(LIBRARY, "promptForCategoryOnAdd", true)
+            let ask = p.on(LIBRARY, "promptForCategoryOnAdd", false)
             let now = whole(p, LIBRARY, "defaultCategoryId", 1)
             let all: Vec<Choice> = [Choice { words: w.get(.Categories_AlwaysAsk), on: ask, pick: .Category(.None) }]
             for (id, name) in s.categories { if id != 2 { all.push(Choice { words: name.clone(), on: !ask && now == id, pick: .Category(.Some(id)) }) } }

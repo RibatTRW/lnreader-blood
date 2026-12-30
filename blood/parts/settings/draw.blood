@@ -111,10 +111,11 @@ fn language(w: words.Words, tag: str) -> str {
 /// LNReader's ways to show the library, by the number it saves.
 const MODES: [words.Text; 4] = [.LibraryScreen_BottomSheet_Display_Compact, .LibraryScreen_BottomSheet_Display_Comfortable, .LibraryScreen_BottomSheet_Display_NoTitle, .LibraryScreen_BottomSheet_Display_List]
 
-const BADGES: [(str, words.Text, words.Text); 3] = [
-    ("showDownloadBadges", .LibraryScreen_BottomSheet_Display_Download, .LibraryScreen_BottomSheet_Display_DownloadBadges)
-    ("showUnreadBadges", .LibraryScreen_BottomSheet_Display_Unread, .LibraryScreen_BottomSheet_Display_UnreadBadges)
-    ("showNumberOfNovels", .LibraryScreen_BottomSheet_Display_NumberOfItems, .LibraryScreen_BottomSheet_Display_ShowNoOfItems)
+/// Each badge's key, its names in the row and in the dialog, and whether it shows before anything is saved.
+const BADGES: [(str, words.Text, words.Text, bool); 3] = [
+    ("showDownloadBadges", .LibraryScreen_BottomSheet_Display_Download, .LibraryScreen_BottomSheet_Display_DownloadBadges, true)
+    ("showUnreadBadges", .LibraryScreen_BottomSheet_Display_Unread, .LibraryScreen_BottomSheet_Display_UnreadBadges, true)
+    ("showNumberOfNovels", .LibraryScreen_BottomSheet_Display_NumberOfItems, .LibraryScreen_BottomSheet_Display_ShowNoOfItems, false)
 ]
 
 const ORDERS: [(str, words.Text); 7] = [
@@ -142,12 +143,12 @@ fn Pages.library(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
         asks(sh, mut v, "displayMode", w.get(.GeneralSettingsScreen_DisplayMode), w.get(MODES[mode]), .Mode)
         asks(sh, mut v, "novelsPerRow", w.get(.GeneralSettingsScreen_ItemsPerRowLibrary), "${whole(p, LIBRARY, "novelsPerRow", 3)} ${w.get(.GeneralSettingsScreen_ItemsPerRow)}", .Grid)
         let shown: Vec<str> = []
-        for b in BADGES { if p.on(LIBRARY, b.0, true) { shown.push(w.get(b.1)) } }
+        for b in BADGES { if p.on(LIBRARY, b.0, b.3) { shown.push(w.get(b.1)) } }
         asks(sh, mut v, "badges", w.get(.GeneralSettingsScreen_NovelBadges), std.text.join(shown, ", "), .Badges)
         flip(sh, mut v, LIBRARY, "showContinueReadingButton", w.get(.GeneralSettingsScreen_ShowContinueReadingButton))
         asks(sh, mut v, "sortOrder", w.get(.GeneralSettingsScreen_NovelSort), order(w, text(p, LIBRARY, "sortOrder", "id DESC")), .Order)
         kit.subheader(l, mut v, "library", w.get(.Library))
-        opens(sh, mut v, "categories", w.get(.Categories_Header), "", "${s.categories.len()} ${w.get(.Categories_Header).lower()}")
+        opens(sh, mut v, "categories", w.get(.Categories_Header), "", "${s.categories.len()} ${w.get(.Common_Categories).lower()}")
         asks(sh, mut v, "defaultCategoryId", w.get(.Categories_DefaultCategory), s.default_category(p, w), .DefaultCategory)
         flip(sh, mut v, app, "updateLibraryOnLaunch", w.get(.GeneralSettingsScreen_UpdateLibrary), w.get(.GeneralSettingsScreen_UpdateLibraryDesc))
         flip(sh, mut v, app, "useLibraryFAB", w.get(.GeneralSettingsScreen_UseFAB), w.get(.GeneralSettingsScreen_UseFABDescription))
@@ -182,7 +183,7 @@ fn interval(w: words.Words, hours: i64) -> str {
 }
 
 fn Pages.default_category(s: Pages, p: kit.Prefs, w: words.Words) -> str {
-    if p.on(LIBRARY, "promptForCategoryOnAdd", true) { return w.get(.Categories_AlwaysAsk) }
+    if p.on(LIBRARY, "promptForCategoryOnAdd", false) { return w.get(.Categories_AlwaysAsk) }
     let id = whole(p, LIBRARY, "defaultCategoryId", 1)
     for c in s.categories { if c.0 == id { return c.1.clone() } }
     for c in s.categories { if c.0 == 1 { return c.1.clone() } }
@@ -243,10 +244,11 @@ fn repository(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, r: data.Reposito
     }
 }
 
-/// "owner/name" of an address such as `https://raw.githubusercontent.com/owner/name/...`.
+/// "owner/name" of an address such as `https://raw.githubusercontent.com/owner/name/...`. LNReader writes
+/// `undefined` for a part an address lacks.
 fn short(url: str) -> str {
     let parts = url.split("/")
-    if parts.len() > 4 { "${parts[3]}/${parts[4]}" } else { url.clone() }
+    "${if parts.len() > 3 { parts[3] } else { "undefined" }}/${if parts.len() > 4 { parts[4] } else { "undefined" }}"
 }
 
 /// LNReader's floating button at a page's lower right.
