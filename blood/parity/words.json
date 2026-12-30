@@ -18,7 +18,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-flow",
     "check": "Change device and app language and compare labels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Both apps ran on one Android 15 emulator, with the phone in en-US, ar-EG, he-IL, zh-Hans-CN, de-AT and fr-FR, and then with German, Arabic and Hebrew saved over a French phone. They showed the same five tab names each time. `measure/parts/words.jsonl` holds what LNReader showed. The port has no language picker yet, so its language was saved with the `language` check."
   },
   {
     "id": "LOC-03",
@@ -29,7 +30,7 @@
     "proof": "same-input",
     "check": "Request a missing key in each locale.",
     "status": "passed",
-    "evidence": "The same run counts every key a locale file lacks, which both answer in English. With the port's English fallback taken out, 14,787 answers differ."
+    "evidence": "The same run counts every key a locale file lacks, which both answer in English. With the port's English fallback taken out, 14,787 answers differ. The port cannot ask for a text that no file has, because its text names are checked when it is built."
   },
   {
     "id": "LOC-04",
@@ -50,7 +51,8 @@
     "needs": ["i18n", "ui"],
     "proof": "same-flow",
     "check": "Select Arabic and Hebrew and compare layouts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "In the same run, Arabic and Hebrew, set on the phone or saved, turned both apps around: Library comes first from the right and texts start at the right edge. In the other languages both run from the left. The port has one screen today; the direction is set for the whole app, so later screens take it over."
   },
   {
     "id": "LOC-06",
