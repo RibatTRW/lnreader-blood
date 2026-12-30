@@ -18,18 +18,21 @@ let mockActiveFixtureDb: {
 jest.mock('@database/db', () => ({
   __esModule: true,
   get db() {
-    if (!mockActiveFixtureDb)
-      {throw new Error('mockActiveFixtureDb not initialized');}
+    if (!mockActiveFixtureDb) {
+      throw new Error('mockActiveFixtureDb not initialized');
+    }
     return mockActiveFixtureDb.sqlite;
   },
   get drizzleDb() {
-    if (!mockActiveFixtureDb)
-      {throw new Error('mockActiveFixtureDb not initialized');}
+    if (!mockActiveFixtureDb) {
+      throw new Error('mockActiveFixtureDb not initialized');
+    }
     return mockActiveFixtureDb.drizzleDb;
   },
   get dbManager() {
-    if (!mockActiveFixtureDb)
-      {throw new Error('mockActiveFixtureDb not initialized');}
+    if (!mockActiveFixtureDb) {
+      throw new Error('mockActiveFixtureDb not initialized');
+    }
     return mockActiveFixtureDb.dbManager;
   },
   useInitDatabase: jest.fn(),
@@ -116,7 +119,7 @@ function visibleCategoryTabs(
 
 // Mirrors LibraryScreen.tsx:277-284 search filter on real getLibraryNovelsFromDb() output.
 function filterBySearch(
-  novels: ReturnType<typeof getLibraryNovelsFromDb>,
+  novels: Awaited<ReturnType<typeof getLibraryNovelsFromDb>>,
   searchText: string,
 ) {
   const searchLower = searchText.toLowerCase();
@@ -211,8 +214,8 @@ test('record LNReader DB query baseline rows from fixture DB', async () => {
       await getLibraryNovelsFromDb('id ASC', {}, undefined, true),
     );
 
-    // 6. UPD-17: Upcoming novels ordered by nextUpdate
-    const upcomingStart = '2026-03-15T00:00:00.000Z';
+    // 6. UPD-17: Upcoming novels ordered by nextUpdate (cutoff sits between novel 3 and novels 1/5)
+    const upcomingStart = '2026-12-31T00:00:00.000Z';
     const upcoming = await getUpcomingNovelsQuery(
       { includedCategoryIds: [], excludedCategoryIds: [] },
       upcomingStart,

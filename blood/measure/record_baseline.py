@@ -77,39 +77,16 @@ def load_settings_defaults() -> dict[str, Any]:
 
 
 def record_fixture_queries(db_path: Path) -> dict[str, Any]:
-    """Run check queries matching LNReader's schema, triggers, and filter rules."""
+    """Snapshot raw synthetic fixture DB tables and 5000-chapter counts.
+
+    LNReader query/filter/tab behavior (LIB-02, LIB-07, LIB-12, LIB-13, LIB-55,
+    UPD-17, CAT-06) is recorded exclusively by record_db_rows.test.ts via Jest.
+    """
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
 
     def q(sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
         return [dict(r) for r in conn.execute(sql, params).fetchall()]
-
-    cat_counts = q(
-        "SELECT c.id, c.name, COUNT(nc.novelId) AS novel_count "
-        "FROM Category c LEFT JOIN NovelCategory nc ON nc.categoryId = c.id "
-        "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
-    )
-    # Matches useLibrary.ts:76: hide empty Default category only when len(categories) > 2.
-    def _visible_tabs(rows_in: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        has_custom_categories = len(rows_in) > 2
-        return [
-            {"id": r["id"], "name": r["name"], "novel_count": r["novel_count"]}
-            for r in rows_in
-            if not (has_custom_categories and r["id"] == 1 and r["novel_count"] == 0)
-        ]
-
-    visible_tabs_empty = _visible_tabs(cat_counts)
-    # Record the non-empty Default case from a real DB row inside a scratch transaction.
-    conn.execute("SAVEPOINT lib02_non_empty")
-    conn.execute("INSERT OR IGNORE INTO NovelCategory (novelId, categoryId, pinned) VALUES (1, 1, 0)")
-    cat_counts_non_empty = q(
-        "SELECT c.id, c.name, COUNT(nc.novelId) AS novel_count "
-        "FROM Category c LEFT JOIN NovelCategory nc ON nc.categoryId = c.id "
-        "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
-    )
-    visible_tabs_non_empty = _visible_tabs(cat_counts_non_empty)
-    conn.execute("ROLLBACK TO SAVEPOINT lib02_non_empty")
-    conn.execute("RELEASE SAVEPOINT lib02_non_empty")
 
     out = {
         "categories": q("SELECT id, name, sort FROM Category ORDER BY sort, id"),
@@ -125,26 +102,6 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
             "SELECT novelId, categoryId, pinned FROM NovelCategory ORDER BY categoryId, pinned DESC, novelId"
         ),
         "repositories": q("SELECT id, url, enabled FROM Repository ORDER BY id"),
-        "search_arabic": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (name LIKE ? OR author LIKE ?) ORDER BY id",
-            ("%الفانوس%", "%الفانوس%"),
-        ),
-        "search_chinese": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (name LIKE ? OR author LIKE ?) ORDER BY id",
-            ("%山间%", "%山间%"),
-        ),
-        "search_japanese": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (name LIKE ? OR author LIKE ?) ORDER BY id",
-            ("%時計店%", "%時計店%"),
-        ),
-        "search_korean": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (name LIKE ? OR author LIKE ?) ORDER BY id",
-            ("%도서관%", "%도서관%"),
-        ),
-        "search_5000_author": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (name LIKE ? OR author LIKE ?) ORDER BY id",
-            ("%fixture author%", "%fixture author%"),
-        ),
         "novel_5000_first_5": q(
             "SELECT id, name, chapterNumber, page, position, unread, isDownloaded, bookmark, progress "
             "FROM Chapter WHERE novelId = 5 ORDER BY position ASC, id ASC LIMIT 5"
@@ -161,23 +118,6 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
         ),
         "novel_5000_page_counts": q(
             "SELECT page, COUNT(*) AS cnt FROM Chapter WHERE novelId = 5 GROUP BY page ORDER BY CAST(page AS INTEGER)"
-        ),
-        "visible_category_tabs": {
-            "empty_default": visible_tabs_empty,
-            "non_empty_default": visible_tabs_non_empty,
-        },
-        # Matches LNReader LibraryQueries: downloaded includes local novels; unread checks lastReadAt IS NULL.
-        "filter_downloaded_include": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (chaptersDownloaded > 0 OR isLocal = 1) ORDER BY id"
-        ),
-        "filter_downloaded_exclude": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND NOT (chaptersDownloaded > 0 OR isLocal = 1) ORDER BY id"
-        ),
-        "filter_unread_include": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND lastReadAt IS NULL ORDER BY id"
-        ),
-        "filter_unread_exclude": q(
-            "SELECT id, name FROM Novel WHERE inLibrary = 1 AND lastReadAt IS NOT NULL ORDER BY id"
         ),
     }
     conn.close()

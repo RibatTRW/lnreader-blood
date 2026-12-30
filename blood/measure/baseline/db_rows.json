@@ -192,17 +192,9 @@
         "includedCategoryIds": [],
         "excludedCategoryIds": []
       },
-      "startOfToday": "2026-03-15T00:00:00.000Z"
+      "startOfToday": "2026-12-31T00:00:00.000Z"
     },
     "expected": [
-      {
-        "id": 3,
-        "name": "港町の小さな時計店",
-        "path": "synthetic/japanese-harbor",
-        "pluginId": "synthetic-fixture",
-        "cover": "covers/novel-3.png",
-        "nextUpdate": "2026-12-30T12:00:00.000Z"
-      },
       {
         "id": 1,
         "name": "حكاية الفانوس البعيد؟",
