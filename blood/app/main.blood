@@ -57,7 +57,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
     let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
     v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
         s.shell.draw(mut v, |m| .Go(m.clone()), |mut v, page| {
-            match page {
+            match page.name {
                 "gallery" => {
                     v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
                     v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }

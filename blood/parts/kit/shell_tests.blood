@@ -5,7 +5,11 @@ struct Flow { s: Shell, w: ui.Scene<Go>, sh: ui.FakeShell, t: u64 = 1_000_000_00
 impl ui.App<Go> for Shell {
     fn draw(s: Shell, mut v: ui.View<Go>) {
         v.stack("root", ui.Box { h: .Fill }) { mut v =>
-            s.draw(mut v, |m| m.clone(), |mut _v, _page| false)
+            s.draw(mut v, |m| m.clone(), |mut v, p| {
+                if p.name != "novel" { return false }
+                v.spacer("novel ${p.arg}", .Fill, .Fill)
+                true
+            })
         }
     }
     fn on(mut s: Shell, msg: Go, mut _cmds: ui.Cmds<Go>) { s.on(msg) }
@@ -125,6 +129,19 @@ test "a page over another slides in and out, unless animations are off or it ope
     r.s.settle()
     r.go(.Open(Page { name: "appearance" }), 75)
     assert r.left("appearance", 2, 0.0) && r.w.rect_of(page("settings")) is .None
+}
+
+/// Review: while one page slides over another of the same name, each still shows its own novel.
+test "a page under a slide is drawn with its own argument" {
+    let r = flow(true)
+    r.go(.Open(Page { name: "novel", arg: "1" }), 75)
+    r.go(.Open(Page { name: "novel", arg: "2" }), 75)
+    let one = ROOT.child("page1").child("in").child("novel 1")
+    let two = ROOT.child("page2").child("in").child("novel 2")
+    assert !(r.w.rect_of(one) is .None) && !(r.w.rect_of(two) is .None)
+    r.wait(30)
+    r.go(.Back, 75)
+    assert !(r.w.rect_of(one) is .None) && !(r.w.rect_of(two) is .None)
 }
 
 /// Checklist THM-06 and THM-08, on the settings page.

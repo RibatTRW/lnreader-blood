@@ -185,3 +185,24 @@ test "the fast scrollbar shows while the list moves, follows the finger and goes
     r.wait(200)
     assert r.w.rect_of(thumb) is .None
 }
+
+/// "Every control works with TalkBack": it cannot reach what a row holds out of sight, so buttons bring it in.
+test "a screen reader's buttons take a wide row to its end and back" {
+    let r = rig(0)
+    r.s.look.reader = true
+    r.w.invalidate()
+    r.wait(2)
+    let row = ui.key("root").child("pages").child("page0").child("in").child("chips")
+    let seen: Vec<f32> = [0.0]
+    for _ in 0..5 {
+        r.w.input(mut r.s, .Activate { id: row.child("on") })
+        r.wait(2)
+        if seen[seen.len() - 1] != r.s.x { seen.push(r.s.x) }
+    }
+    assert seen == [0.0, 192.0, 384.0, 576.0, 580.0]
+    for _ in 0..5 {
+        r.w.input(mut r.s, .Activate { id: row.child("back") })
+        r.wait(2)
+    }
+    assert r.s.x == 0.0
+}

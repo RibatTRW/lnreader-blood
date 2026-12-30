@@ -286,12 +286,12 @@ fn Shell.slid<Msg>(s: Shell, mut v: ui.View<Msg>) -> f32 {
     t
 }
 
-/// Everything on the screen, inside a box with the id "root". `page` draws the page of that name if it is
+/// Everything on the screen, inside a box with the id "root". `page` draws a page if it is
 /// one of `main`'s own, and tells whether it did.
-pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, str| -> bool) {
+pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool) {
     if s.starting() { return }
     if s.goes_back() { v.key(.Escape, ui.Mods {}, send(.Back)) }
-    let name = s.top().name
+    let top = s.top()
     if s.fault is .Some(f) {
         v.scope("fault", |move m: Go| -> Msg { send(m) }) { mut v => s.broken(mut v, f) }
         return
@@ -299,7 +299,7 @@ pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, 
     if !s.onboarded() {
         v.scope("first", |move m: Go| -> Msg { send(m) }) { mut v => s.onboarding(mut v) }
     } else if s.pages.len() == 0 {
-        if !page(mut v, name) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.frame(mut v, name) } }
+        if !page(mut v, top) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.frame(mut v, top.name) } }
     } else {
         let l = s.look
         let way = l.w * SLIDE_FAR
@@ -307,28 +307,28 @@ pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, 
         let depth = s.pages.len()
         match s.slide {
             .In if t < SLIDE_IN + SLIDE_FADE => {
-                s.sheet(mut v, send, page, depth - 1, s.pages[depth - 2].name, -way * slowing(t / SLIDE_MS), 1.0)
-                s.sheet(mut v, send, page, depth, name, way * (1.0 - slowing(t / SLIDE_MS)), within((t - SLIDE_IN) / SLIDE_FADE, 0.0, 1.0))
+                s.sheet(mut v, send, page, depth - 1, s.pages[depth - 2], -way * slowing(t / SLIDE_MS), 1.0)
+                s.sheet(mut v, send, page, depth, top, way * (1.0 - slowing(t / SLIDE_MS)), within((t - SLIDE_IN) / SLIDE_FADE, 0.0, 1.0))
             }
-            .In => s.sheet(mut v, send, page, depth, name, way * (1.0 - slowing(t / SLIDE_MS)), 1.0)
+            .In => s.sheet(mut v, send, page, depth, top, way * (1.0 - slowing(t / SLIDE_MS)), 1.0)
             .Out(p) => {
-                s.sheet(mut v, send, page, depth, name, way * (slowing(t / SLIDE_MS) - 1.0), 1.0)
-                if t < SLIDE_OUT + SLIDE_FADE { s.sheet(mut v, send, page, depth + 1, p.name, way * slowing(t / SLIDE_MS), 1.0 - within((t - SLIDE_OUT) / SLIDE_FADE, 0.0, 1.0)) }
+                s.sheet(mut v, send, page, depth, top, way * (slowing(t / SLIDE_MS) - 1.0), 1.0)
+                if t < SLIDE_OUT + SLIDE_FADE { s.sheet(mut v, send, page, depth + 1, p, way * slowing(t / SLIDE_MS), 1.0 - within((t - SLIDE_OUT) / SLIDE_FADE, 0.0, 1.0)) }
             }
-            .None => s.sheet(mut v, send, page, depth, name, 0.0, 1.0)
+            .None => s.sheet(mut v, send, page, depth, top, 0.0, 1.0)
         }
     }
     v.scope("over", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_over(mut v) }
 }
 
-/// The page `name` at its place `at` in the pile, `x` to the side and `seen` of 1 through. It keeps that place
+/// The page `p` at its place `at` in the pile, `x` to the side and `seen` of 1 through. It keeps that place
 /// whether anything moves or not, so a list in it stays where it was.
-fn Shell.sheet<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, str| -> bool, at: u64, name: str, x: f32, seen: f32) {
+fn Shell.sheet<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool, at: u64, p: Page, x: f32, seen: f32) {
     let l = s.look
     let row = v.open_row("page$at", ui.Box { w: .Fixed(l.w + at_least(x, 0.0)), h: .Fill, justify: if x < 0.0 { .End } else { .Start }, pad: ui.Insets { left: at_least(x, 0.0), right: at_least(-x, 0.0), specified: true } })
     let face = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: seen, group_opacity: seen < 1.0 })
     v.stack("in", ui.Box { w: .Fixed(l.w), h: .Fill, style: face }) { mut v =>
-        if !page(mut v, name) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, name) } }
+        if !page(mut v, p) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, p.name) } }
     }
     v.end(move row)
 }

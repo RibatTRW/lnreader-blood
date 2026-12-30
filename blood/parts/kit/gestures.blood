@@ -77,8 +77,26 @@ pub fn pager_at<Msg>(l: Look, mut v: ui.View<Msg>, key: str, p: Pager, w: f32) -
     at_least(v.spring("$key at", p.at.to_f32() + p.dx / at_least(w, 1.0), if p.held { AT_ONCE } else { l.pace(motion.SETTLE) }), 0.0)
 }
 
+/// The width of an `icon_button`.
+const STEP: f32 = 40.0
+
 /// A row wider than the screen. `x` is the app's; `send` carries the new one, flings included.
+/// Blood tells a screen reader nothing of what is out of sight here, so with one on, a button at each end moves the row.
 pub fn across<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32, content: f32, w: f32, h: f32, send: |f32| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    if !l.reader || content <= w { strip(l, mut v, key, x, content, w, h, send, body); return }
+    let room = w - 2.0 * STEP
+    let most = content - room
+    let at = within(x, 0.0, most)
+    // Less than a whole window, so that what one step cut in half is whole after the next.
+    let far = room * 0.6
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center }) { mut v =>
+        icon_button(l, mut v, "back", kit.icons.CHEVRON_LEFT, tr("across.back"), send(within(at - far, 0.0, most)), .None, 24.0, at > 0.0)
+        strip(l, mut v, "strip", x, content, room, h, send, body)
+        icon_button(l, mut v, "on", kit.icons.CHEVRON_RIGHT, tr("across.on"), send(within(at + far, 0.0, most)), .None, 24.0, at < most)
+    }
+}
+
+fn strip<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32, content: f32, w: f32, h: f32, send: |f32| -> Msg, body: |mut ui.View<Msg>| -> ()) {
     let clip = v.style(ui.Style { clip_children: true })
     let most = at_least(content - w, 0.0)
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: clip }) { mut v =>

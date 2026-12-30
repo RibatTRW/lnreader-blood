@@ -19,6 +19,8 @@ pub fn tr(key: str) -> str {
         "statsScreen.title" => "Statistics"
         "reorder.up" => "Move up"
         "reorder.down" => "Move down"
+        "across.back" => "Show previous"
+        "across.on" => "Show next"
         "colorPicker.hint" => "Hex Color Code (E.g. #3399FF)"
         "colorPicker.wrong" => "Enter a valid hex color code"
         "common.loading" => "Loading ..."
