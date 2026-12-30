@@ -47,7 +47,9 @@ function loadTsModule(relPath, opts = {}) {
       return {
         getNovelByPathPrefix: (novelPath, pluginId) =>
           (opts.savedNovels || []).find(
-            n => n.pluginId === pluginId && n.path.startsWith(novelPath),
+            n =>
+              n.pluginId === pluginId &&
+              (n.path === novelPath || n.path.startsWith(`${novelPath}/`)),
           ),
       };
     }
@@ -536,6 +538,7 @@ const sharePlugins = [
 ];
 const shareSavedNovels = [
   { pluginId: 'royalroad', path: 'fiction/12345/saved-long-slug' },
+  { pluginId: 'royalroad', path: 'fiction/678900/other-novel' },
 ];
 const shareResolverMod = loadTsModule('src/services/share/resolveSharedUrl.ts', {
   cache: new Map(),
@@ -548,6 +551,7 @@ const app24Inputs = {
     'https://unknown.invalid/book/1',
     'https://shared.invalid/book/1',
     'https://single.invalid/novels',
+    'https://single.invalid/novels/book',
     'not-a-url',
   ],
 };

@@ -35,6 +35,7 @@
         "https://unknown.invalid/book/1",
         "https://shared.invalid/book/1",
         "https://single.invalid/novels",
+        "https://single.invalid/novels/book",
         "not-a-url"
       ]
     },
@@ -50,6 +51,11 @@
       "https://single.invalid/novels": {
         "kind": "search",
         "searchText": "https://single.invalid/novels"
+      },
+      "https://single.invalid/novels/book": {
+        "kind": "novel",
+        "pluginId": "single",
+        "path": "book"
       },
       "not-a-url": null
     }
@@ -90,6 +96,10 @@
         {
           "pluginId": "royalroad",
           "path": "fiction/12345/saved-long-slug"
+        },
+        {
+          "pluginId": "royalroad",
+          "path": "fiction/678900/other-novel"
         }
       ],
       "urls": [
