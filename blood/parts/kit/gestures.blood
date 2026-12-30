@@ -83,7 +83,8 @@ const STEP: f32 = 40.0
 /// A row wider than the screen. `x` is the app's; `send` carries the new one, flings included.
 /// Blood tells a screen reader nothing of what is out of sight here, so with one on, a button at each end moves the row.
 pub fn across<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32, content: f32, w: f32, h: f32, send: |f32| -> Msg, body: |mut ui.View<Msg>| -> ()) {
-    if !l.reader || content <= w { strip(l, mut v, key, x, content, w, h, send, body); return }
+    // Equal shares of a width can add up to a hair more than it.
+    if !l.reader || content <= w + 0.5 { strip(l, mut v, key, x, content, w, h, send, body); return }
     let room = w - 2.0 * STEP
     let most = content - room
     let at = within(x, 0.0, most)

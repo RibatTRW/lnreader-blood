@@ -239,7 +239,7 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         // In percent, as Android's own slider reads out; `main` turns a set value into a touch there.
         v.describe_range(at * 100.0, 0.0, 100.0, enabled, true)
         // Blood offers a screen reader the slider's actions unless it is marked disabled.
-        if !enabled { v.describe(ui.DISABLED, "") }
+        dim(mut v, enabled)
         let before = at_least(room * at - 6.0, 0.0)
         let after = at_least(room * (1.0 - at) - 6.0, 0.0)
         let a = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(8.0, 2.0, 2.0, 8.0)), bg: .Some(ink.ui()) })

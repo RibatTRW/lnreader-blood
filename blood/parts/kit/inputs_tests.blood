@@ -1,6 +1,6 @@
 namespace kit
 
-@derive(Copy, Eq, Show) enum In { Pick(u64), Tab(u64), Slide(f32), Set(f32, bool), Clear, Lead, Chip }
+@derive(Copy, Eq, Show) enum In { Pick(u64), Tab(u64), Slide(f32), Set(f32, bool), Clear, Lead, Chip, Press }
 
 struct Form { look: Look, wide: f32 = 360.0, off: bool = false, tabs: Vec<str>, x: f32 = 0.0, did: Vec<In> = [] }
 
@@ -15,6 +15,11 @@ impl ui.App<In> for Form {
             tabs(l, mut v, "tabs", s.tabs, 0, 0.0, s.wide, s.x, |x| .Slide(x), |i| .Tab(i))
             slider(l, mut v, "size", "Size", 5.0, 0.0, 10.0, 1.0, 204.0, |to, done| .Set(to, done), !s.off)
             chip(l, mut v, "chip", "Ongoing", true, .Chip)
+            icon_button(l, mut v, "icon", kit.icons.CHEVRON_LEFT, "Previous", .Press, .None, 24.0, !s.off)
+            button(l, mut v, "button", "Save", .Press, .Text, "", .None, .Hug, !s.off)
+            list_row(l, mut v, "row", "Pure black", "", .Some(.Press), "", .Switch(true), !s.off)
+            checkbox_row(l, mut v, "tick", "Ongoing", .On, .Press, "", !s.off)
+            checkbox_row(l, mut v, "some", "Completed", .Some, .Press, "", !s.off)
         }
     }
     fn on(mut s: Form, msg: In, mut _cmds: ui.Cmds<In>) {
@@ -46,6 +51,15 @@ fn Paper.tap(mut d: Paper, id: ui.Id) {
     d.w.input(mut d.s, .Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 })
     d.w.input(mut d.s, .Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 })
     d.wait()
+}
+
+/// The controls a screen reader is told `flag` of.
+fn Paper.marked(d: Paper, flag: u8) -> Vec<str> {
+    let out: Vec<str> = []
+    for k in ["size", "chip", "icon", "button", "row", "tick", "some"] {
+        if d.w.a11y.node(ui.key("root").child(k)) is .Some(n) && n.flags & flag != 0 { out.push(k.clone()) }
+    }
+    out
 }
 
 /// The task's "chips" and "tabs", and the clear button of every search bar in LNReader.
@@ -105,4 +119,29 @@ test "a screen reader steps a slider, and not one that is off" {
     d.wait()
     d.w.input(mut d.s, .Activate { id: step_id(id, true) })
     assert d.s.did.len() == 2
+}
+
+/// "Every control works with TalkBack": one that is off says so, and one that is on does not.
+test "a screen reader hears which controls are off" {
+    let d = paper(["One"])
+    assert d.marked(ui.DISABLED) == []
+    assert d.marked(ui.CHECKED) == ["chip", "row", "tick"]
+    d.s.off = true
+    d.w.invalidate()
+    d.wait()
+    assert d.marked(ui.DISABLED) == ["size", "icon", "button", "row", "tick", "some"]
+    // Being off does not take a tick away.
+    assert d.marked(ui.CHECKED) == ["chip", "row", "tick"]
+}
+
+/// Three equal tabs on a screen 1240 pixels wide at density 3 add up to more than it in f32.
+test "tabs that fit get no buttons for a screen reader" {
+    let d = paper(["Updates", "Installed", "All"])
+    d.s.look.reader = true
+    d.s.wide = 1240.0 / 3.0
+    d.w.invalidate()
+    d.wait()
+    let row = ui.key("root").child("tabs").child("tabs")
+    assert d.w.rect_of(row.child("on")) is .None && d.w.rect_of(row.child("back")) is .None
+    assert d.w.rect_of(row.child("row")) is .Some(_)
 }

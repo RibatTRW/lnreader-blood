@@ -80,3 +80,10 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **What happened:** giving `spring` a curve of duration 0 leaves a spring that is already moving to the same target running to its end. Only `Scene.prefer(.Instant)` stops it.
 - **Reproduce:** start `v.spring` towards 1 with a slow curve, then keep the target and pass duration 0.
 - **What we do:** `Look.follow` tells the scene which motion is wanted before every step.
+
+## A row that scrolls sideways hides the rest of itself from a screen reader
+
+- **Blood:** 0.0.28
+- **What happened:** `View.scroll` scrolls up and down only, so a sideways row is a clipped box whose content we shift ourselves. Blood leaves whatever lies outside the clip out of the tree TalkBack reads, and we found no way to offer TalkBack a scroll action for such a box. Swiping through the row ends at the last item in sight.
+- **Reproduce:** put a shifted row wider than the screen in a box with `clip_children`, turn TalkBack on and swipe right past the last item in sight.
+- **What we do:** with a screen reader on, `kit.across` puts a button at each end that moves the row.

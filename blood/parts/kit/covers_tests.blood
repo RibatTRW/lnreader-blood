@@ -81,7 +81,7 @@ test "loads that end late neither push out what is in sight nor go over the budg
     assert c.held() <= 13 << 20
 }
 
-/// Review: Updates lists a novel's cover once for each day it had chapters.
+/// Updates lists a novel's cover once for each day it had chapters.
 test "a cover listed twice on one screen is loaded once and shown" {
     let c = Covers {}
     for f in 1..3u64 {

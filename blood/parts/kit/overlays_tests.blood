@@ -112,7 +112,7 @@ test "a menu near the edge stays on the screen and answers one touch" {
     assert r.s.did == [.Item(1), .Under]
 }
 
-/// Android names the place of the first touch for the whole pan; the sheet once stopped where it slid from under it.
+/// Android names the place of the first touch for the whole pan, though the sheet slides from under it.
 test "a sheet dragged down past where the finger took it still follows and closes" {
     let r = stage(3)
     r.pan(.Held, -40.0, 0.0, 410.0)

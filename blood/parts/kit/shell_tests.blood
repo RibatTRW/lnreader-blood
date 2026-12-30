@@ -131,7 +131,7 @@ test "a page over another slides in and out, unless animations are off or it ope
     assert r.left("appearance", 2, 0.0) && r.w.rect_of(page("settings")) is .None
 }
 
-/// Review: while one page slides over another of the same name, each still shows its own novel.
+/// While one page slides over another of the same name, each still shows its own novel.
 test "a page under a slide is drawn with its own argument" {
     let r = flow(true)
     r.go(.Open(Page { name: "novel", arg: "1" }), 75)

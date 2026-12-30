@@ -18,6 +18,9 @@ pub fn block<Msg>(mut v: ui.View<Msg>, key: str, w: ui.Sizing, h: ui.Sizing, col
 
 pub fn divider<Msg>(l: Look, mut v: ui.View<Msg>, key: str) { block(mut v, key, .Fill, .Fixed(1.0), l.t.p.outline_variant) }
 
+/// Says of a control that is off that it is off; without a click alone, a screen reader reads it as plain words.
+fn dim<Msg>(mut v: ui.View<Msg>, enabled: bool) { if !enabled { v.describe(ui.DISABLED, "") } }
+
 /// A round button of one icon, `name` for a screen reader. 40 dp across, as LNReader's.
 pub fn icon_button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, glyph: str, name: str, move msg: Msg, color: Option<Rgba> = .None, size: f32 = 24.0, enabled: bool = true) {
     let side = size + 16.0
@@ -26,6 +29,7 @@ pub fn icon_button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, glyph: str, name
     v.stack(key, ui.Box { w: .Fixed(side), h: .Fixed(side), style: s, pad: ui.Insets.all(8.0) }) { mut v =>
         if enabled { v.on_click(move msg) }
         v.describe_label(name)
+        dim(mut v, enabled)
         l.icon(mut v, "icon", glyph, size, ink)
     }
 }
@@ -51,6 +55,7 @@ pub fn button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg:
     v.row(key, ui.Box { w, min_w: 64.0, style: s, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
         if enabled { v.on_click(move msg) }
         v.describe_label(words)
+        dim(mut v, enabled)
         if icon != "" { l.icon(mut v, "icon", icon, 18.0, ink) }
         l.hug(mut v, "words", words, LABEL, ink)
         v.decorative()
@@ -143,6 +148,7 @@ pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail:
             .Switch(on) => { v.describe_label(title); v.describe_switch(on) }
             _ => v.describe_label(if detail == "" { title } else { "$title, $detail" })
         }
+        dim(mut v, enabled)
         if icon != "" { l.icon(mut v, "icon", icon, 24.0, lead) }
         v.col("words", ui.Box {}) { mut v =>
             v.decorative()
@@ -221,6 +227,7 @@ fn open_pick<Msg>(l: Look, mut v: ui.View<Msg>, key: str, move msg: Msg, enabled
     let s = v.style(ui.Style { pressed_bg: if enabled { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, 6.0) })
     let g = v.open_row(key, ui.Box { gap: 12.0, align: .Center, style: s, min_h: TOUCH })
     if enabled { v.on_click(move msg) }
+    dim(mut v, enabled)
     g
 }
 
