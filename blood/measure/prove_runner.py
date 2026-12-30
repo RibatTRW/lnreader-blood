@@ -10,7 +10,7 @@ never receives `expected` and must return matching `id`):
 
 Also asserts:
 - A missing row in `--target-rows` fails loudly naming `row[DAT-02]: missing target result`.
-- Selecting a part with 0 recorded rows (`--part browse`) fails instead of passing `0/0`.
+- Selecting a part with 0 recorded rows (`--part trackers`) fails instead of passing `0/0`.
 - Passing `--sql-target` without `--trial-kit` fails instead of silently skipping.
 """
 
@@ -188,10 +188,10 @@ def main() -> int:
         assert r4.returncode != 0 and "row[DAT-02]: missing target result" in r4.stdout, f"Missing row not caught:\n{r4.stdout}"
         print("MISSING-ROW CHECK CAUGHT (row[DAT-02]: missing target result).")
 
-        # 0 recorded rows selected (--part browse) must fail instead of 0/0 PASS
-        r5 = _run_cmd(["--target-rows", str(tr), "--part", "browse"])
+        # 0 recorded rows selected (--part trackers) must fail instead of 0/0 PASS
+        r5 = _run_cmd(["--target-rows", str(tr), "--part", "trackers"])
         assert r5.returncode != 0 and "0 recorded rows selected" in r5.stdout, f"0/0 part passed:\n{r5.stdout}"
-        print("ZERO-ROWS CHECK CAUGHT (--part browse fails instead of 0/0 PASS).")
+        print("ZERO-ROWS CHECK CAUGHT (--part trackers fails instead of 0/0 PASS).")
 
         # Orphan --sql-target without --trial-kit must fail
         r6 = _run_cmd(["--sql-target", str(tr)])

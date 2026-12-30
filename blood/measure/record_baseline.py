@@ -425,9 +425,26 @@ def main() -> int:
                 expected = None
                 recorded_by = row["part"]
                 if row.get("proof") == "same-flow":
-                    reason = f"screen flow to be recorded from original LNReader by part={row['part']} before building"
+                    reason = f"screen flow to be recorded from original LNReader by part={row['part']} on emulator before building"
                 else:
-                    reason = f"same-input check needing {row['part']}-level RN/native/archive/network fixture; recorded by part={row['part']}"
+                    src = row.get("source", "")
+                    if src.startswith("modules/"):
+                        need = "native Kotlin/C++ module test harness"
+                    elif src.startswith("assets/reader/"):
+                        need = "reader WebView JS execution environment"
+                    elif src.startswith("src/database/") or "Queries.ts" in src:
+                        need = "op-sqlite Jest db harness (src/database/queries/__tests__/setup.ts)"
+                    elif src.startswith("src/plugins/") or "plugin" in src.lower():
+                        need = "QuickJS / plugin archive / HTTP fixture"
+                    elif src.startswith("src/api/"):
+                        need = "mocked cloud API / HTTP server fixture"
+                    elif src.startswith("src/services/backup/") or src.startswith("src/services/epub/"):
+                        need = "archive/file-system fixture on emulator or Node mock"
+                    elif src.startswith("src/screens/") or src.startswith("src/components/"):
+                        need = "React Native component/hook harness or emulator screen"
+                    else:
+                        need = f"{row['part']}-level runtime fixture"
+                    reason = f"same-input row not yet recorded without screens ({need}); owned by part={row['part']}"
             by_status[status] += 1
             record: dict[str, Any] = {
                 "id": rid,

@@ -9,6 +9,324 @@
       "Slice of Life": "sliceoflife"
     }
   },
+  "NOV-12": {
+    "png": "png",
+    "jpg": "jpg",
+    "gif": "gif",
+    "webp": "webp",
+    "avif": "avif",
+    "bmp": "bmp",
+    "svg": "svg",
+    "unknown": null
+  },
+  "DAT-18": {
+    "basic": 42,
+    "decimal": 12.5,
+    "alpha": 7,
+    "extra": 5.99,
+    "omake": 5.98,
+    "special": 5.97,
+    "volume_stripped": 19,
+    "explicit_override": 0,
+    "no_number": -1
+  },
+  "LIB-18": {
+    "built_genres": [
+      {
+        "name": "drama",
+        "label": "Drama"
+      },
+      {
+        "name": "fantasy",
+        "label": "Fantasy"
+      },
+      {
+        "name": "scifi",
+        "label": "Sci-Fi"
+      }
+    ],
+    "filtered_include_exclude": [
+      {
+        "id": 1,
+        "genres": "Fantasy, Adventure"
+      }
+    ]
+  },
+  "LIB-50": {
+    "pinned_first": [
+      {
+        "id": 1
+      },
+      {
+        "id": 3
+      },
+      {
+        "id": 2
+      },
+      {
+        "id": 4
+      }
+    ],
+    "pin_targets_mixed": {
+      "targets": [1, 2],
+      "allPinned": false
+    },
+    "pin_targets_all_pinned": {
+      "targets": [1, 3],
+      "allPinned": true
+    }
+  },
+  "BRW-04": [
+    {
+      "key": "discover-header",
+      "type": "header",
+      "title": "Discover"
+    },
+    {
+      "key": "discover-anilist",
+      "tracker": "AniList",
+      "type": "discover"
+    },
+    {
+      "key": "discover-mal",
+      "tracker": "MyAnimeList",
+      "type": "discover"
+    },
+    {
+      "key": "last-used-header",
+      "type": "header",
+      "title": "Last used"
+    },
+    {
+      "isPinned": false,
+      "key": "last-used-zeta-en",
+      "plugin": {
+        "id": "zeta-en",
+        "name": "Zeta English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://zeta.invalid",
+        "hasUpdate": false
+      },
+      "type": "source"
+    },
+    {
+      "key": "pinned-header",
+      "type": "header",
+      "title": "Pinned"
+    },
+    {
+      "isPinned": true,
+      "key": "pinned-alpha-en",
+      "plugin": {
+        "id": "alpha-en",
+        "name": "Alpha English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://alpha.invalid",
+        "hasUpdate": true
+      },
+      "type": "source"
+    },
+    {
+      "key": "language-العربية",
+      "type": "header",
+      "title": "العربية"
+    },
+    {
+      "isPinned": false,
+      "key": "source-ar-src",
+      "plugin": {
+        "id": "ar-src",
+        "name": "Arabic Source",
+        "lang": "العربية",
+        "version": "1.0.0",
+        "site": "https://ar.invalid",
+        "hasUpdate": false
+      },
+      "type": "source"
+    }
+  ],
+  "BRW-06": {
+    "matched": [
+      {
+        "key": "search-results-header",
+        "type": "header",
+        "title": "Search results"
+      },
+      {
+        "isPinned": false,
+        "key": "search-alpha-en",
+        "plugin": {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://alpha.invalid",
+          "hasUpdate": true
+        },
+        "type": "source"
+      }
+    ],
+    "no_match": []
+  },
+  "PLG-01": [
+    {
+      "action": "updateAll",
+      "key": "updates-header",
+      "title": "Updates pending",
+      "type": "header"
+    },
+    {
+      "key": "update-alpha-en",
+      "plugin": {
+        "id": "alpha-en",
+        "name": "Alpha English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://alpha.invalid",
+        "hasUpdate": true
+      },
+      "status": "update",
+      "type": "plugin"
+    },
+    {
+      "key": "installed-plugins-header",
+      "title": "Installed",
+      "type": "header"
+    },
+    {
+      "key": "installed-ar-src",
+      "plugin": {
+        "id": "ar-src",
+        "name": "Arabic Source",
+        "lang": "العربية",
+        "version": "1.0.0",
+        "site": "https://ar.invalid",
+        "hasUpdate": false
+      },
+      "status": "installed",
+      "type": "plugin"
+    },
+    {
+      "key": "installed-zeta-en",
+      "plugin": {
+        "id": "zeta-en",
+        "name": "Zeta English",
+        "lang": "English",
+        "version": "1.0.0",
+        "site": "https://zeta.invalid",
+        "hasUpdate": false
+      },
+      "status": "installed",
+      "type": "plugin"
+    },
+    {
+      "key": "available-language-日本語",
+      "title": "日本語",
+      "type": "header"
+    },
+    {
+      "key": "available-beta-ja",
+      "plugin": {
+        "id": "beta-ja",
+        "name": "Beta Japanese",
+        "lang": "日本語",
+        "version": "1.0.0",
+        "site": "https://beta.invalid"
+      },
+      "status": "available",
+      "type": "plugin"
+    }
+  ],
+  "BG-53": {
+    "weekly_estimate": {
+      "interval": 7,
+      "lastRelease": 20526,
+      "pattern": {
+        "kind": "everyDays",
+        "days": 7,
+        "onSchedule": 20526
+      },
+      "lateness": 0,
+      "backsOff": true,
+      "pastBreaks": []
+    },
+    "formatted_last_release": "2026-03-14"
+  },
+  "BG-54": {
+    "next_check_same_day": "2026-03-21",
+    "next_check_after_release": "2026-03-21",
+    "fixed_3_day": {
+      "interval": 3,
+      "lastRelease": 20527,
+      "pattern": {
+        "kind": "everyDays",
+        "days": 3,
+        "onSchedule": 20527
+      },
+      "lateness": 0,
+      "backsOff": false,
+      "pastBreaks": []
+    }
+  },
+  "BG-55": {
+    "computed": {
+      "fetchInterval": 7,
+      "nextUpdate": 20533,
+      "schedule": {
+        "interval": 7,
+        "lastRelease": 20526,
+        "pattern": {
+          "kind": "everyDays",
+          "days": 7,
+          "onSchedule": 20526
+        },
+        "lateness": 0,
+        "backsOff": true,
+        "pastBreaks": []
+      }
+    },
+    "should_recompute_zero": true,
+    "is_due_tomorrow": true,
+    "is_due_later": false,
+    "days_until_ongoing": 5,
+    "days_until_completed": null
+  },
+  "BAK-02": {
+    "defaults": {
+      "library": true,
+      "settings": true,
+      "plugins": true,
+      "downloadedFiles": true
+    },
+    "no_library_clears_downloads": {
+      "library": false,
+      "settings": true,
+      "plugins": false,
+      "downloadedFiles": false
+    },
+    "has_any_false": false,
+    "all_selected_true": true
+  },
+  "BAK-23": {
+    "clean": "Backup created successfully",
+    "failed_novels": "Backup created with warnings: backupScreen.novelsBackupFailedSummary",
+    "failed_sections": "Backup created with warnings: backupScreen.sectionsBackupFailedSummary",
+    "failed_both": "Backup created with warnings: backupScreen.novelsBackupFailedSummary; backupScreen.sectionsBackupFailedSummary"
+  },
+  "RDS-38": {
+    "css": "body {\n  color: red;\n  margin: 0;\n}",
+    "js": "const x = 1 + 2;\nconsole.log('hi');"
+  },
+  "RDS-42": {
+    "css": "p { color: red; }",
+    "js": "\n        try {\n          window.test = 1;\n        } catch (error) {\n          alert(`Error executing \"active-js\":\n` + error);\n        }\n        "
+  },
+  "RDS-48": {
+    "modified": "<p>Hello # ؟ ।</p>",
+    "invalid_regex_flags_safe": "keep me"
+  },
   "TTS-15": {
     "en_queue": [
       "The Synthetic 5000-Chapter Chronicle — Chapter 1",
@@ -35,6 +353,35 @@
     "sanitized_en": "\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\" /><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n",
     "stripped_script": "<p>Safe?</p><a>bad</a>",
     "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
+  },
+  "LOC-06": {
+    "same_day": "Today at 5:00 PM",
+    "yesterday": "Yesterday at 5:00 PM",
+    "five_days_ago": "Last Tuesday at 5:00 PM",
+    "ten_days_ago": "2026-03-05"
+  },
+  "LOC-07": {
+    "formatted_fixed_date": {
+      "default": "3/15/26",
+      "MM/DD/YY": "03/15/26",
+      "DD/MM/YY": "15/03/26",
+      "YYYY-MM-DD": "2026-03-15",
+      "DD MMM YYYY": "15 Mar 2026",
+      "MMM DD, YYYY": "Mar 15, 2026"
+    },
+    "invalid_date_passthrough": "not-a-date"
+  },
+  "LOC-08": {
+    "Ongoing": "Ongoing",
+    "On Hiatus": "On Hiatus",
+    "Completed": "Completed",
+    "Unknown": "Unknown",
+    "Cancelled": "Cancelled",
+    "Licensed": "Licensed",
+    "Publishing Finished": "Publishing Finished",
+    "STUB": "STUB",
+    "Inactive": "Inactive",
+    "CustomStatus": "CustomStatus"
   },
   "LOC-09": {
     "mapping": {
@@ -75,16 +422,5 @@
       "DD MMM YYYY": "15 Mar 2026",
       "MMM DD, YYYY": "Mar 15, 2026"
     }
-  },
-  "LOC-07": {
-    "formatted_fixed_date": {
-      "default": "3/15/26",
-      "MM/DD/YY": "03/15/26",
-      "DD/MM/YY": "15/03/26",
-      "YYYY-MM-DD": "2026-03-15",
-      "DD MMM YYYY": "15 Mar 2026",
-      "MMM DD, YYYY": "Mar 15, 2026"
-    },
-    "invalid_date_passthrough": "not-a-date"
   }
 }
