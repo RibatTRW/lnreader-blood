@@ -49,7 +49,7 @@ parts/<part>/
 
 The build picks up `shell/` by itself. Name resources and assets `<part>_...`, so two parts never collide. In a manifest, `${applicationId}` becomes the package ID of the kind being built; Android wants a provider's authority to be unique on the phone.
 
-Tests cannot run in a package that reaches Java, so `parts/network/rules` holds that part's decisions as a package of its own, with their tests.
+`parts/network/rules` holds what that part decides, apart from its Java, as a package of its own with its tests.
 
 ## Files several parts touch
 

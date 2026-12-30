@@ -1,2 +1,2 @@
-/// What this part decides, apart from Java, so that tests of it run on a computer.
+/// What this part decides, apart from Java, with its tests.
 Package { name: "network.rules", deps: [Dep { name: "brotli", source: .Blood }], }
