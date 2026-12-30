@@ -1,0 +1,271 @@
+/// Every shared control on one page, for comparing them with LNReader's and trying each by hand.
+/// Only test builds offer it, so its words are not translated.
+namespace kit
+
+@derive(Copy, Eq, Show)
+pub enum Shows { Nothing, Dialog, List, Menu, Notice }
+
+@derive(Eq, Show)
+pub enum Play {
+    Back
+    Page(Swipe)
+    TabsX(f32)
+    Told(str)
+    ChipsX(f32)
+    Chip(u64)
+    Segment(u64)
+    Switch
+    Tick
+    Radio(u64)
+    Slide(f32, bool)
+    Find(bool)
+    Clear
+    Tug(Tug)
+    Carry(Carry)
+    Fast(f32)
+    Open(Shows)
+    Sheet
+    Pulled(Pulled)
+    Item(u64)
+}
+
+pub struct Gallery {
+    pager: Pager = Pager {}
+    tabs_x: f32 = 0.0
+    chips_x: f32 = 0.0
+    chips: Vec<u64> = [1]
+    segment: u64 = 0
+    on: bool = true
+    tick: Tick = .On
+    radio: u64 = 0
+    size: f32 = 16.0
+    pull: Pull = Pull {}
+    busy_until_ns: u64 = 0
+    order: Reorder = Reorder {}
+    rows: Vec<u64> = twenty()
+    shows: Shows = .Nothing
+    sheet: Sheet = Sheet {}
+    finding: bool = false
+    /// Words for a toast, for `main` to hand to Android.
+    pub said: Option<str> = .None
+}
+
+fn twenty() -> Vec<u64> { [i for i in 0..20u64] }
+
+const PAGES: [str; 6] = ["Buttons", "Inputs", "Lists", "Covers", "Overlays", "States"]
+const COVERS: u64 = 300
+const ROW: f32 = 56.0
+/// Two heights, as the chapter list's own sheet has.
+const HEIGHTS: [f32; 2] = [280.0, 520.0]
+
+/// Where `Gallery.draw` is called: the scope "play" on the first page over the tabs.
+fn gallery_id() -> ui.Id { ui.key("root").child("page1").child("in").child("play").child("gallery") }
+fn page_id(i: u64) -> ui.Id { gallery_id().child("pages").child("page$i").child("in") }
+fn search_at() -> ui.Id { gallery_id().child("search") }
+fn rows_id() -> ui.Id { page_id(2).child("pull").child("rows") }
+fn covers_id() -> ui.Id { page_id(3).child("area").child("covers") }
+fn anchor_id() -> ui.Id { page_id(4).child("menu") }
+fn sheet_id() -> ui.Id { ui.key("root").child("page1").child("in").child("play over").child("sheet").child("at").child("face").child("list") }
+
+pub fn Gallery.new() -> Gallery { Gallery {} }
+
+pub fn Gallery.start(_g: Gallery, mut l: Look) {
+    for id in [rows_id(), covers_id(), anchor_id(), sheet_id()] { l.watch(id) }
+}
+
+pub fn Gallery.stop(mut g: Gallery, mut l: Look) {
+    for id in [rows_id(), covers_id(), anchor_id(), sheet_id()] { l.forget(id) }
+    l.unedit(search_id(search_at()))
+    g = Gallery {}
+}
+
+/// Whether Back closes something of the gallery's before the page itself.
+pub fn Gallery.covered(g: Gallery) -> bool { g.sheet.open || !(g.shows is .Nothing) }
+
+pub fn Gallery.on(mut g: Gallery, mut l: Look, move msg: Play) {
+    match msg {
+        .Back => {}
+        .Page(s) => {
+            g.pager.on(s, PAGES.len(), l.w)
+            // The bar follows, so that the page's own tab is in sight.
+            if !(s is .Move(_)) { g.tabs_x = g.pager.at.to_f32() * 60.0 }
+        }
+        .TabsX(x) => g.tabs_x = x
+        .Told(s) => g.said = .Some(s.clone())
+        .ChipsX(x) => g.chips_x = x
+        .Chip(i) => if g.chips.contains(i) { g.chips.retain(|c| c != i) } else { g.chips.push(i) }
+        .Segment(i) => g.segment = i
+        .Switch => g.on = !g.on
+        .Tick => g.tick = match g.tick { .Off => .On, .On => .Excluded, .Excluded => .Some, .Some => .Off }
+        .Radio(i) => g.radio = i
+        .Slide(x, _) => g.size = x
+        .Find(on) => {
+            g.finding = on
+            if on { l.edit(search_id(search_at()), "", .Text, .Search) } else { l.unedit(search_id(search_at())) }
+        }
+        .Clear => l.retype(search_id(search_at()), "")
+        .Tug(t) => if g.pull.on(t) { g.busy_until_ns = l.now_ns + 2_000_000_000 }
+        .Carry(c) => if g.order.on(mut l, c, rows_id(), g.rows.len(), ROW) is .Some((from, to)) { move_item(mut g.rows, from, to) }
+        .Fast(y) => l.jump(covers_id(), y)
+        .Open(s) => g.shows = s
+        .Sheet => g.sheet = Sheet { open: true }
+        .Pulled(p) => g.sheet.on(p, sheet_stops(l, HEIGHTS))
+        .Item(i) => { g.said = .Some("Row ${i + 1}"); g.shows = .Nothing }
+    }
+}
+
+/// How wide a cover is with three to a row, as in LNReader's compact grid.
+fn cover_width(l: Look) -> f32 { (l.w - l.edges.left - l.edges.right - 16.0) / 3.0 - 8.0 }
+fn cover_row(l: Look) -> f32 { cover_width(l) * 4.0 / 3.0 + 8.0 }
+
+/// The covers in sight and a row on either side; `scale` turns dp into the screen's pixels.
+pub fn Gallery.shown(g: Gallery, l: Look, scale: f32) -> Vec<Shown> {
+    let out: Vec<Shown> = []
+    if g.pager.at != 3 { return out }
+    let (first, end) = rows_near(l.place(covers_id()), 0.0, cover_row(l), COVERS / 3, 1)
+    let w = cover_width(l) * scale
+    for i in first * 3..end * 3 { out.push(Shown { uri: cover_name(i), w: w.to_u32(), h: (w * 4.0 / 3.0).to_u32() }) }
+    out
+}
+
+/// Every ninth address fails and every eleventh is LNReader's own "no cover", as in a real library.
+fn cover_name(i: u64) -> str { if i % 11 == 10 { "" } else if i % 9 == 8 { "look:none/$i" } else { "look:sample/$i" } }
+
+pub fn Gallery.draw(g: Gallery, l: Look, covers: Covers, mut v: ui.View<Play>) {
+    let bar = (if g.finding { 76.0 } else { 64.0 }) + l.edges.top
+    let high = at_least(l.h - bar - 48.0, 1.0)
+    v.col("gallery", ui.Box { h: .Fill }) { mut v =>
+        if g.finding {
+            search_bar(l, mut v, "search", search_id(search_at()), "Search the library", kit.icons.ARROW_LEFT, tr("common.back"), .Find(false), .Clear) { mut _v => }
+        } else {
+            app_bar(l, mut v, "Controls", .Some(.Back), .Small) { mut v => icon_button(l, mut v, "find", kit.icons.MAGNIFY, tr("common.search"), .Find(true)) }
+        }
+        let at = pager_at(l, mut v, "pages", g.pager, l.w)
+        tabs(l, mut v, "tabs", PAGES, g.pager.at, at, l.w, g.tabs_x, |x| .TabsX(x), |i| .Page(.Go(i)))
+        pager(l, mut v, "pages", g.pager, PAGES.len(), l.w, high, |s| .Page(s)) { mut v, i =>
+            match i {
+                0 => g.buttons(l, mut v)
+                1 => g.inputs(l, mut v)
+                2 => g.lists(l, mut v, high)
+                3 => g.pictures(l, covers, mut v, bar + 48.0, high)
+                4 => g.overlays(l, mut v)
+                _ => g.states(l, mut v)
+            }
+        }
+    }
+}
+
+fn Gallery.buttons(g: Gallery, l: Look, mut v: ui.View<Play>) {
+    v.scroll("scroll", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(16.0) }) { mut v =>
+        v.row("text", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            button(l, mut v, "plain", "Text", .Told("Text"))
+            button(l, mut v, "filled", "Filled", .Told("Filled"), .Contained)
+            button(l, mut v, "outlined", "Outlined", .Told("Outlined"), .Outlined)
+        }
+        v.row("off", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            button(l, mut v, "filled", "Off", .Told(""), .Contained, "", .None, .Hug, false)
+            button(l, mut v, "icon", "Download", .Told("Download"), .Contained, kit.icons.DOWNLOAD_OUTLINE)
+        }
+        v.row("icons", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+            icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, "Filter", .Told("Filter"))
+            icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, tr("common.moreOptions"), .Told("More"))
+            icon_button(l, mut v, "off", kit.icons.DOTS_VERTICAL, "Off", .Told(""), .None, 24.0, false)
+        }
+        fab(l, mut v, "fab", kit.icons.PLAY, "Resume", "Resume", .Told("Resume"))
+        let chips: f32 = 56.0
+        for i in 0..8u64 { chips += v.measure_text("Genre ${i + 1}", l.font(LABEL)) + if g.chips.contains(i) { 50.0 } else { 32.0 } }
+        across(l, mut v, "chips", g.chips_x, chips, l.w - 32.0, 48.0, |x| .ChipsX(x)) { mut v =>
+            v.row("in", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                for i in 0..8u64 { chip(l, mut v, "chip$i", "Genre ${i + 1}", g.chips.contains(i), .Chip(i)) }
+            }
+        }
+        v.row("filled chips", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+            for i in 0..2u64 { chip(l, mut v, "chip$i", "Genre ${i + 1}", g.chips.contains(i), .Chip(i), "", true) }
+        }
+        v.row("tags", ui.Box { w: .Hug, gap: 8.0 }) { mut v => for i in 0..3u64 { tag(l, mut v, "tag$i", "Tag ${i + 1}", .Some(.Told("Tag ${i + 1}"))) } }
+    }
+}
+
+fn Gallery.inputs(g: Gallery, l: Look, mut v: ui.View<Play>) {
+    v.scroll("scroll", ui.Box { h: .Fill }) { mut v =>
+        v.col("segments", ui.Box { pad: ui.Insets.all(16.0) }) { mut v => segments(l, mut v, "in", ["System", "Light", "Dark"], g.segment, |i| .Segment(i)) }
+        list_row(l, mut v, "switch", "Update only ongoing novels", "Skips novels that are finished", .Some(.Switch), "", .Switch(g.on))
+        list_row(l, mut v, "swatch", "Custom theme color", l.t.p.primary.hex(), .Some(.Told("Color")), "", .Swatch(l.t.p.primary))
+        checkbox_row(l, mut v, "tick", "Downloaded", g.tick, .Tick)
+        for i in 0..3u64 { radio_row(l, mut v, "radio$i", ["Compact", "Comfortable", "List"][i], g.radio == i, .Radio(i)) }
+        v.col("slider", ui.Box { pad: ui.Insets.all(16.0) }) { mut v =>
+            l.text(mut v, "value", "Text size: ${g.size.to_u32()}", BODY, l.t.p.on_surface)
+            slider(l, mut v, "in", "Text size", g.size, 12.0, 24.0, 1.0, l.w - 32.0, |x, done| .Slide(x, done), true, true)
+            slider(l, mut v, "plain", "Text size", g.size, 12.0, 24.0, 1.0, l.w - 32.0, |x, done| .Slide(x, done))
+        }
+        v.spacer("end", .Fill, .Fixed(l.foot))
+    }
+}
+
+fn Gallery.lists(g: Gallery, l: Look, mut v: ui.View<Play>, _high: f32) {
+    pull(l, mut v, "pull", g.pull, rows_id(), l.now_ns < g.busy_until_ns, |t| .Tug(t)) { mut v =>
+        v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
+            reorder(l, mut v, "order", g.order, g.rows.len(), l.w, ROW) { mut v, i, _carried =>
+                v.row("row", ui.Box { h: .Fill, align: .Center, pad: pad(16.0, 0.0) }) { mut v =>
+                    v.col("name", ui.Box {}) { mut v => l.text(mut v, "words", "Category ${g.rows[i] + 1}", BODY, l.t.p.on_surface) }
+                    handle(l, mut v, i, g.rows.len(), "Category ${g.rows[i] + 1}", kit.icons.DRAG_HORIZONTAL_VARIANT, |c| .Carry(c))
+                }
+            }
+            v.spacer("end", .Fill, .Fixed(l.foot))
+        }
+    }
+}
+
+fn Gallery.pictures(_g: Gallery, l: Look, covers: Covers, mut v: ui.View<Play>, top: f32, high: f32) {
+    let (w, row) = (cover_width(l), cover_row(l))
+    let (first, end) = rows_near(l.place(covers_id()), 0.0, row, COVERS / 3, 1)
+    v.stack("area", ui.Box { h: .Fill }) { mut v =>
+        v.scroll("covers", ui.Box { h: .Fill, pad: pad(8.0, 0.0) }) { mut v =>
+            v.spacer("before", .Fill, .Fixed(first.to_f32() * row))
+            for r in first..end {
+                v.row_at("row", r, ui.Box { h: .Fixed(row), gap: 8.0, pad: ui.Insets { left: 4.0, right: 4.0, bottom: 8.0, specified: true } }) { mut v =>
+                    for c in 0..3u64 { cover(l, mut v, "cover$c", covers, cover_name(r * 3 + c), w, w * 4.0 / 3.0) }
+                }
+            }
+            v.spacer("after", .Fill, .Fixed((COVERS / 3 - end).to_f32() * row + l.foot))
+        }
+        fast_scroll(l, mut v, "fast", covers_id(), top, high - l.foot, |y| .Fast(y))
+    }
+}
+
+fn Gallery.overlays(_g: Gallery, l: Look, mut v: ui.View<Play>) {
+    let rows: [(str, str, Play); 5] = [("dialog", "Dialog", .Open(.Dialog)), ("list", "Dialog with a list", .Open(.List)), ("menu", "Menu", .Open(.Menu)), ("alert", "Alert", .Open(.Notice)), ("sheet", "Bottom sheet", .Sheet)]
+    for r in rows { list_row(l, mut v, r.0, r.1, "", .Some(r.2.clone())) }
+    list_row(l, mut v, "toast", "Toast", "", .Some(.Told("Added to library")))
+}
+
+fn Gallery.states(_g: Gallery, l: Look, mut v: ui.View<Play>) {
+    v.row("loading", ui.Box { gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+        skeleton(l, mut v, "cover", 80.0, 107.0, 4.0)
+        v.col("lines", ui.Box { gap: 12.0 }) { mut v => for i in 0..3u64 { skeleton(l, mut v, "line$i", 200.0 - i.to_f32() * 40.0, 16.0, 8.0) } }
+    }
+    empty_view(l, mut v, "empty", "Σ(ಠ_ಠ)", "Your library is empty. Add series to your library from Browse.", [("Browse", kit.icons.COMPASS_OUTLINE, .Told("Browse"))])
+    error_view(l, mut v, "error", "Could not reach the source", [(tr("common.retry"), kit.icons.REFRESH, .Told("Retry"))])
+}
+
+/// The gallery's dialogs, over everything else.
+pub fn Gallery.draw_over(g: Gallery, l: Look, mut v: ui.View<Play>) {
+    sheet(l, mut v, "sheet", g.sheet, HEIGHTS, sheet_id(), "Filter", |p| .Pulled(p)) { mut v, _room =>
+        v.scroll("list", ui.Box { h: .Fill, pad: pad(0.0, 16.0) }) { mut v =>
+            for i in 0..12u64 { checkbox_row(l, mut v, "row$i", "Choice ${i + 1}", if i % 3 == 0 { .On } else { .Off }, .Told("Choice ${i + 1}")) }
+            v.spacer("end", .Fill, .Fixed(l.edges.bottom))
+        }
+    }
+    match g.shows {
+        .Nothing => {}
+        .Dialog => dialog(l, mut v, "ask", "Delete downloads", .Some(.Open(.Nothing)), |mut v, _room| edge(mut v, |mut v| l.text(mut v, "words", "All downloaded chapters of this novel will be removed from the phone.", SUPPORT, l.t.p.on_surface_variant))) { mut v =>
+            button(l, mut v, "no", tr("common.cancel"), .Open(.Nothing))
+            button(l, mut v, "yes", tr("common.ok"), .Open(.Nothing))
+        }
+        .List => dialog(l, mut v, "ask", "Sort by", .Some(.Open(.Nothing)), |mut v, room| dialog_list(l, mut v, "choices", 20.0 * ROW, room, |mut v| for i in 0..20u64 { radio_row(l, mut v, "row$i", "Choice ${i + 1}", i == 2, .Item(i)) })) { mut v =>
+            button(l, mut v, "no", tr("common.cancel"), .Open(.Nothing))
+        }
+        .Menu => menu(l, mut v, "options", l.rect(anchor_id()) ?? ui.Rect { x: 16.0, y: 200.0, w: 100.0, h: 40.0 }, [("Edit", .Item(0)), ("Share", .Item(1)), ("Delete", .Item(2))], .Open(.Nothing))
+        .Notice => alert(l, mut v, "ask", "Clear history?", "This cannot be undone.", [(tr("common.cancel"), .Open(.Nothing)), (tr("common.ok"), .Open(.Nothing))], .Some(.Open(.Nothing)))
+    }
+}

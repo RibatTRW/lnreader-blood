@@ -1,0 +1,224 @@
+/// What stands over a screen: dialogs, menus and bottom sheets.
+///
+/// Draw them last in the root stack. Back reaches the topmost one as Escape.
+namespace kit
+
+const SCRIM: f32 = 0.32
+
+/// A layer over the whole window that fades in and out and keeps touches from what is under it.
+fn layer(l: Look, alpha: f32, seconds: f32) -> ui.Style {
+    ui.Style {
+        bg: .Some(ui.Color.srgb(0, 0, 0, alpha))
+        overlay: true
+        blocks_input: true
+        fade_enter: !l.calm
+        fade_exit: !l.calm
+        transition: if l.calm { .Snap } else { .Curve(motion.Spring { duration: seconds, bounce: 0.0 }) }
+    }
+}
+
+/// The face of a layer. As an overlay of its own it answers the touches that land on it, so the
+/// backdrop's do not close the layer.
+fn face(l: Look, color: Rgba, radius: f32) -> ui.Style {
+    ui.Style { bg: .Some(color.ui()), radius, overlay: true, blocks_input: true, clip_children: true, transition: if l.calm { .Snap } else { .Inherit } }
+}
+
+/// A touch beside the layer's face.
+fn backdrop<Msg>(mut v: ui.View<Msg>, move msg: Msg) {
+    v.stack("backdrop", ui.Box { h: .Fill }) { mut v =>
+        v.on_click(move msg)
+        v.decorative()
+    }
+}
+
+/// LNReader's modal dialog. `close` answers Back and a touch beside it; without one neither closes it.
+/// `body` draws under the title, as wide as the face, and scrolls when it is higher than the height it is
+/// given; `edge` keeps it in line with the title. `actions` draws the buttons, `deep` high, which stay in sight.
+pub fn dialog<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, title: str, close: Option<Msg>, body: |mut ui.View<Msg>, f32| -> (), actions: |mut ui.View<Msg>| -> (), deep: f32 = 0.0) {
+    let over = v.style(layer(l, SCRIM, 0.2))
+    let g = v.open_stack(key, ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over })
+    if close is .Some(msg) { backdrop(mut v, msg.clone()) }
+    let high = (l.h - l.edges.top - l.edges.bottom - 48.0) * 0.9
+    // Words wrap a little before the edge, so a long title counts a tenth more than its length.
+    let long = v.measure_text(title, l.font(DIALOG_TITLE)) / l.dialog_width()
+    let head = if title == "" { 0.0 } else { (if long <= 1.0 { 1.0 } else { std.f32.ceil(long * 1.1) }) * l.sp(DIALOG_TITLE.line) + 16.0 }
+    let room = at_least(high - 48.0 - head - 24.0 - at_least(deep, button_height(l)), 0.0)
+    v.col("viewport", ui.Box { h: .Fill, align: .Center, justify: .Center, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: l.edges.top, bottom: l.edges.bottom, specified: true } }) { mut v =>
+        let skin = v.style(ui.Style { pad: pad(0.0, 24.0), ..face(l, l.t.surface_container_high, 28.0) })
+        v.col("face", ui.Box { w: .Fixed(l.dialog_width() + 48.0), max_h: high, gap: 16.0, style: skin }) { mut v =>
+            v.describe_dialog()
+            v.describe_pane_title(title)
+            if close is .Some(msg) { v.key(.Escape, ui.Mods {}, msg.clone()) }
+            if title != "" {
+                v.col("head", ui.Box { pad: pad(24.0, 0.0) }) { mut v =>
+                    l.text(mut v, "title", title, DIALOG_TITLE, l.t.p.on_surface)
+                    v.describe_heading()
+                }
+            }
+            v.scroll("body", ui.Box { h: .Hug, max_h: room, gap: 16.0 }) { mut v => body(mut v, room) }
+            v.row("actions", ui.Box { gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { left: 24.0, right: 24.0, top: 8.0, specified: true } }) { mut v => actions(mut v) }
+        }
+    }
+    v.end(move g)
+}
+
+/// A question with its answers as buttons, as Android's own alert: only an answer closes it.
+pub fn alert<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, answers: [(str, Msg)], close: Option<Msg> = .None) {
+    // Three answers or long ones stand under each other, as Android stacks them.
+    let wide: f32 = 0.0
+    for a in answers { wide += v.measure_text(a.0, l.font(LABEL)) + 32.0 }
+    let stacked = wide > l.dialog_width()
+    let deep = if stacked { answers.len().to_f32() * (button_height(l) + 4.0) } else { 0.0 }
+    dialog(l, mut v, key, title, close, |mut v, _room| edge(mut v, |mut v| l.text(mut v, "detail", detail, SUPPORT, l.t.p.on_surface_variant)), |mut v| {
+        let g = if stacked { v.open_col("answers", ui.Box { align: .End, gap: 4.0 }) } else { v.open_row("answers", ui.Box { w: .Hug, gap: 8.0 }) }
+        for i in 0..answers.len() { button(l, mut v, "answer$i", answers[i].0, answers[i].1.clone()) }
+        v.end(move g)
+    }, deep)
+}
+
+/// Keeps what `body` draws in a dialog in line with its title.
+pub fn edge<Msg>(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) { v.col("edge", ui.Box { pad: pad(24.0, 0.0) }) { mut v => body(mut v) } }
+
+/// A list inside a dialog, edge to edge with lines above and below. `content` is its full height.
+pub fn dialog_list<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, content: f32, room: f32, body: |mut ui.View<Msg>| -> ()) {
+    let high = std.num.min<f32>(content, at_least(room - 2.0, 0.0))
+    v.col("$key area", ui.Box {}) { mut v =>
+        divider(l, mut v, "above")
+        v.scroll(key, ui.Box { h: .Fixed(high) }) { mut v => body(mut v) }
+        divider(l, mut v, "below")
+    }
+}
+
+/// Where LNReader puts a menu: under what it belongs to, above it when there is no room, on the screen always.
+pub fn menu_place(l: Look, anchor: ui.Rect, w: f32, h: f32) -> (f32, f32) {
+    let low = l.h - l.edges.bottom - 8.0
+    let under = anchor.y + anchor.h + 4.0
+    let y = if under + h > low { anchor.y - h - 4.0 } else { under }
+    (at_least(std.num.min<f32>(anchor.x, l.w - l.edges.right - 16.0 - w), l.edges.left + 16.0), at_least(std.num.min<f32>(y, low - h), l.edges.top + 8.0))
+}
+
+/// A menu at `anchor`, a rectangle on the screen.
+pub fn menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, anchor: ui.Rect, items: [(str, Msg)], move close: Msg) {
+    let over = v.style(layer(l, 0.0, 0.15))
+    let widest: f32 = 0.0
+    for i in items { widest = at_least(v.measure_text(i.0, l.font(LABEL)), widest) }
+    let w = within(widest + 25.0, 112.0, std.num.min<f32>(280.0, l.w - l.edges.left - l.edges.right - 32.0))
+    let content = items.len().to_f32() * MENU_ROW + 16.0
+    let h = std.num.min<f32>(content, l.h * 0.6)
+    let (x, y) = menu_place(l, anchor, w, h)
+    v.stack(key, ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over }) { mut v =>
+        backdrop(mut v, close.clone())
+        v.col("at", ui.Box { h: .Fill, pad: ui.Insets { left: x, top: y, specified: true } }) { mut v =>
+            let skin = v.style(ui.Style { shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: 0.25, ..face(l, l.t.surface_container_low, 4.0) })
+            v.col("face", ui.Box { w: .Fixed(w), h: .Fixed(h), style: skin }) { mut v =>
+                v.describe_dialog()
+                v.key(.Escape, ui.Mods {}, move close)
+                v.scroll("items", ui.Box { h: .Fill, pad: pad(0.0, 8.0) }) { mut v =>
+                    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+                    for i in 0..items.len() {
+                        v.row_at("item", i, ui.Box { h: .Fixed(MENU_ROW), pad: pad(12.0, 0.0), align: .Center, style: press }) { mut v =>
+                            v.on_click(items[i].1.clone())
+                            v.describe_label(items[i].0)
+                            l.line(mut v, "words", items[i].0, LABEL, l.t.p.on_surface, w - 24.0)
+                            v.decorative()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+const MENU_ROW: f32 = 48.0
+
+/// A sheet from the bottom with up to three heights to rest at.
+@derive(Copy, Show)
+pub struct Sheet { pub open: bool = false, pub stop: u64 = 0, pub dy: f32 = 0.0, pub held: bool = false }
+
+@derive(Copy, Eq, Show)
+pub enum Pulled { Move(f32), Lift(f32), Stop, Shut }
+
+/// A flick this fast, in dp a second, takes the sheet to the next height or closes it.
+const TOSS: f32 = 500.0
+
+/// The heights a sheet rests at: `snaps` cut to what the screen leaves, lowest first.
+pub fn sheet_stops(l: Look, snaps: [f32]) -> Vec<f32> {
+    let most = at_least(l.h - l.edges.top - l.edges.bottom - (if l.w > 640.0 { 56.0 } else { 72.0 }), 0.0)
+    let out: Vec<f32> = []
+    for s in snaps {
+        out.push(std.num.min<f32>(s, most))
+        let i = out.len() - 1
+        while i > 0 && out[i] < out[i - 1] { out.swap(i, i - 1); i -= 1 }
+    }
+    out.truncate(3)
+    out
+}
+
+pub fn Sheet.on(mut s: Sheet, p: Pulled, stops: [f32]) {
+    if stops.len() == 0 { s = Sheet {}; return }
+    let top = stops[stops.len() - 1]
+    let rest = stops[std.num.min<u64>(s.stop, stops.len() - 1)]
+    match p {
+        .Move(dy) => {
+            s.held = true
+            s.dy = within(s.dy + dy, -rest, top - rest)
+        }
+        .Lift(speed) => {
+            let at = rest + s.dy
+            s.held = false
+            s.dy = 0.0
+            // The nearest height in the flick's direction; below half the lowest one the sheet closes.
+            let best: Option<u64> = .None
+            for i in 0..stops.len() {
+                if speed > TOSS && stops[i] < at - 1.0 && i + 1 < stops.len() { continue }
+                if speed < -TOSS && stops[i] > at + 1.0 { continue }
+                let near = best is .None || std.f32.abs(stops[i] - at) < std.f32.abs(stops[best ?? 0] - at)
+                if near { best = .Some(i) }
+            }
+            if best is .None || (speed >= -TOSS && speed <= TOSS && at < stops[0] / 2.0) { s = Sheet {} } else { s.stop = best ?? 0 }
+        }
+        .Stop => { s.held = false; s.dy = 0.0 }
+        .Shut => s = Sheet {}
+    }
+}
+
+/// Lets a finger on what is being drawn move the sheet: one that holds it already, or starts to pull it `up` or `down`.
+fn pull_sheet<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, s: Sheet, send: |Pulled| -> Msg, up: bool = false, down: bool = false) {
+    let pan = l.pan
+    v.on_input_masked(WHEEL, |move e| {
+        if !(pan.axis is .Down) { return .Pass }
+        match (e.kind, pan.phase) {
+            (.Wheel { dy, .. }, .Held) => if s.held || (dy > 0.0 && up) || (dy < 0.0 && down) { .Send(send(.Move(dy))) } else { .Pass }
+            (_, .Let) => if s.held { .Send(send(.Lift(pan.vy))) } else { .Pass }
+            (_, .Stop) => if s.held { .Send(send(.Stop)) } else { .Pass }
+            _ => .Pass
+        }
+    })
+}
+
+/// Draws the sheet and, over its top edge, nothing: LNReader's has no grabber. `scroll` is the column
+/// inside that takes over once the sheet is at its highest; `body` gets the height it may fill.
+pub fn sheet<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, s: Sheet, snaps: [f32], scroll: ui.Id, name: str, send: |Pulled| -> Msg, body: |mut ui.View<Msg>, f32| -> ()) {
+    let stops = sheet_stops(l, snaps)
+    let rest = if s.open && stops.len() > 0 { stops[std.num.min<u64>(s.stop, stops.len() - 1)] + s.dy + l.edges.bottom } else { 0.0 }
+    let high = v.spring("$key up", rest, if s.held { AT_ONCE } else { l.pace(motion.SETTLE) })
+    if high < 1.0 { return }
+    let full = if stops.len() > 0 { stops[stops.len() - 1] + l.edges.bottom } else { 1.0 }
+    let over = v.style(ui.Style { fade_enter: false, fade_exit: false, ..layer(l, SCRIM * within(high / at_least(stops[0], 1.0), 0.0, 1.0), 0.2) })
+    let g = v.open_stack(key, ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over })
+    backdrop(mut v, send(.Shut))
+    v.col("at", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: l.h - high, specified: true } }) { mut v =>
+        let skin = v.style(ui.Style { radii: .Some(ui.CornerRadii { tl: 28.0, tr: 28.0, br: 0.0, bl: 0.0 }), ..face(l, l.t.surface_container_low, 28.0) })
+        v.col("face", ui.Box { w: .Fixed(std.num.min<f32>(l.w, 640.0)), h: .Fixed(high), style: skin }) { mut v =>
+            v.describe_dialog()
+            v.describe_pane_title(name)
+            v.key(.Escape, ui.Mods {}, send(.Shut))
+            body(mut v, at_least(high - l.edges.bottom, 0.0))
+        }
+        let at_top = l.place(scroll).y <= 0.0
+        pull_sheet(l, mut v, s, send, high < full - 0.5, at_top)
+    }
+    // Android reports a pan where the finger first touched, and the sheet soon slides from under that place.
+    pull_sheet(l, mut v, s, send)
+    v.end(move g)
+}

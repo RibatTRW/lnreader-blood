@@ -1,0 +1,847 @@
+/// Written by reference/themes.mjs from LNReader's src/theme/md3. Do not edit.
+namespace kit
+
+/// The colours a theme names itself, in LNReader's order. The rest are worked out from them.
+@derive(Copy, Eq, Show)
+pub struct Palette {
+    pub primary: Rgba
+    pub on_primary: Rgba
+    pub primary_container: Rgba
+    pub on_primary_container: Rgba
+    pub secondary: Rgba
+    pub on_secondary: Rgba
+    pub secondary_container: Rgba
+    pub on_secondary_container: Rgba
+    pub tertiary: Rgba
+    pub on_tertiary: Rgba
+    pub tertiary_container: Rgba
+    pub on_tertiary_container: Rgba
+    pub error: Rgba
+    pub on_error: Rgba
+    pub error_container: Rgba
+    pub on_error_container: Rgba
+    pub background: Rgba
+    pub on_background: Rgba
+    pub surface: Rgba
+    pub on_surface: Rgba
+    pub surface_variant: Rgba
+    pub on_surface_variant: Rgba
+    pub outline: Rgba
+    pub outline_variant: Rgba
+    pub shadow: Rgba
+    pub scrim: Rgba
+    pub inverse_surface: Rgba
+    pub inverse_on_surface: Rgba
+    pub inverse_primary: Rgba
+    pub surface_disabled: Rgba
+    pub on_surface_disabled: Rgba
+    pub backdrop: Rgba
+}
+
+/// How many colours a `Palette` holds.
+pub const PALETTE_LEN: u64 = 32
+
+pub fn Palette.list(p: Palette) -> [Rgba; 32] {
+    [
+        p.primary,
+        p.on_primary,
+        p.primary_container,
+        p.on_primary_container,
+        p.secondary,
+        p.on_secondary,
+        p.secondary_container,
+        p.on_secondary_container,
+        p.tertiary,
+        p.on_tertiary,
+        p.tertiary_container,
+        p.on_tertiary_container,
+        p.error,
+        p.on_error,
+        p.error_container,
+        p.on_error_container,
+        p.background,
+        p.on_background,
+        p.surface,
+        p.on_surface,
+        p.surface_variant,
+        p.on_surface_variant,
+        p.outline,
+        p.outline_variant,
+        p.shadow,
+        p.scrim,
+        p.inverse_surface,
+        p.inverse_on_surface,
+        p.inverse_primary,
+        p.surface_disabled,
+        p.on_surface_disabled,
+        p.backdrop,
+    ]
+}
+
+/// The palette stored at `100 + index` in LNReader; an index past the end gives the first.
+pub fn built_in(index: u64, dark: bool) -> Palette {
+    match (index, dark) {
+        (0, false) => default_light()
+        (0, true) => default_dark()
+        (1, false) => midnight_dusk_light()
+        (1, true) => midnight_dusk_dark()
+        (2, false) => teal_turquoise_light()
+        (2, true) => teal_turquoise_dark()
+        (3, false) => yotsuba_light()
+        (3, true) => yotsuba_dark()
+        (4, false) => lavender_light()
+        (4, true) => lavender_dark()
+        (5, false) => strawberry_light()
+        (5, true) => strawberry_dark()
+        (6, false) => tako_light()
+        (6, true) => tako_dark()
+        (7, false) => catppuccin_light()
+        (7, true) => catppuccin_dark()
+        (8, false) => yinyang_light()
+        (8, true) => yinyang_dark()
+        (9, false) => e_paper_light()
+        (9, true) => e_paper_dark()
+        (_, false) => default_light()
+        (_, true) => default_dark()
+    }
+}
+
+priv fn default_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x0057ceff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xdae2ffff)
+        on_primary_container: Rgba.of(0x001946ff)
+        secondary: Rgba.of(0x585e71ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xdce2f9ff)
+        on_secondary_container: Rgba.of(0x151b2cff)
+        tertiary: Rgba.of(0x725572ff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xfdd7faff)
+        on_tertiary_container: Rgba.of(0x2a122cff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xfefbffff)
+        on_background: Rgba.of(0x1b1b1fff)
+        surface: Rgba.of(0xfefbffff)
+        on_surface: Rgba.of(0x1b1b1fff)
+        surface_variant: Rgba.of(0xe1e2ecff)
+        on_surface_variant: Rgba.of(0x44464fff)
+        outline: Rgba.of(0x757780ff)
+        outline_variant: Rgba.of(0xc5c6d0ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x303034ff)
+        inverse_on_surface: Rgba.of(0xf2f0f4ff)
+        inverse_primary: Rgba.of(0xb1c5ffff)
+        surface_disabled: Rgba.of(0x1b1b1f1f)
+        on_surface_disabled: Rgba.of(0x1b1b1f61)
+        backdrop: Rgba.of(0x2e303866)
+    }
+}
+
+priv fn default_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xb1c5ffff)
+        on_primary: Rgba.of(0x002c70ff)
+        primary_container: Rgba.of(0x00419eff)
+        on_primary_container: Rgba.of(0xdae2ffff)
+        secondary: Rgba.of(0xc0c6dcff)
+        on_secondary: Rgba.of(0x2a3042ff)
+        secondary_container: Rgba.of(0x404659ff)
+        on_secondary_container: Rgba.of(0xdce2f9ff)
+        tertiary: Rgba.of(0xe0bbddff)
+        on_tertiary: Rgba.of(0x412742ff)
+        tertiary_container: Rgba.of(0x593d59ff)
+        on_tertiary_container: Rgba.of(0xfdd7faff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x1b1b1fff)
+        on_background: Rgba.of(0xe4e2e6ff)
+        surface: Rgba.of(0x1b1b1fff)
+        on_surface: Rgba.of(0xe4e2e6ff)
+        surface_variant: Rgba.of(0x44464fff)
+        on_surface_variant: Rgba.of(0xc5c6d0ff)
+        outline: Rgba.of(0x8f9099ff)
+        outline_variant: Rgba.of(0x44464fff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xe4e2e6ff)
+        inverse_on_surface: Rgba.of(0x303034ff)
+        inverse_primary: Rgba.of(0x0057ceff)
+        surface_disabled: Rgba.of(0xe4e2e61f)
+        on_surface_disabled: Rgba.of(0xe4e2e661)
+        backdrop: Rgba.of(0x2e303866)
+    }
+}
+
+priv fn midnight_dusk_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0xf02475ff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xffd9e1ff)
+        on_primary_container: Rgba.of(0x3f0017ff)
+        secondary: Rgba.of(0xbb0054ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xffd9e1ff)
+        on_secondary_container: Rgba.of(0x3f0017ff)
+        tertiary: Rgba.of(0x7a5732ff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xffdcbdff)
+        on_tertiary_container: Rgba.of(0x2c1600ff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xfffbffff)
+        on_background: Rgba.of(0x1c1b1fff)
+        surface: Rgba.of(0xfefbffff)
+        on_surface: Rgba.of(0x1c1b1fff)
+        surface_variant: Rgba.of(0xf3dde0ff)
+        on_surface_variant: Rgba.of(0x524346ff)
+        outline: Rgba.of(0x847375ff)
+        outline_variant: Rgba.of(0xd6c2c4ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x352f30ff)
+        inverse_on_surface: Rgba.of(0xfaeeefff)
+        inverse_primary: Rgba.of(0xffb1c1ff)
+        surface_disabled: Rgba.of(0x201a1b1f)
+        on_surface_disabled: Rgba.of(0x201a1b61)
+        backdrop: Rgba.of(0x3a2d2f66)
+    }
+}
+
+priv fn midnight_dusk_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xf02475ff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xbd1c5cff)
+        on_primary_container: Rgba.of(0xffffffff)
+        secondary: Rgba.of(0xf02475ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xf02475ff)
+        on_secondary_container: Rgba.of(0xffffffff)
+        tertiary: Rgba.of(0xecbe91ff)
+        on_tertiary: Rgba.of(0x462a09ff)
+        tertiary_container: Rgba.of(0x60401dff)
+        on_tertiary_container: Rgba.of(0xffdcbdff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x16151dff)
+        on_background: Rgba.of(0xe5e1e5ff)
+        surface: Rgba.of(0x16151dff)
+        on_surface: Rgba.of(0xe5e1e5ff)
+        surface_variant: Rgba.of(0x524346ff)
+        on_surface_variant: Rgba.of(0xd6c1c4ff)
+        outline: Rgba.of(0x9e8c8fff)
+        outline_variant: Rgba.of(0x524346ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xece0e0ff)
+        inverse_on_surface: Rgba.of(0x352f30ff)
+        inverse_primary: Rgba.of(0xbb0054ff)
+        surface_disabled: Rgba.of(0xece0e01f)
+        on_surface_disabled: Rgba.of(0xece0e061)
+        backdrop: Rgba.of(0x3a2d2f66)
+    }
+}
+
+priv fn teal_turquoise_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x006a6aff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0x6ff7f6ff)
+        on_primary_container: Rgba.of(0x002020ff)
+        secondary: Rgba.of(0x4a6363ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xcce8e7ff)
+        on_secondary_container: Rgba.of(0x051f1fff)
+        tertiary: Rgba.of(0x4b607cff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xd3e4ffff)
+        on_tertiary_container: Rgba.of(0x041c35ff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xfafdfcff)
+        on_background: Rgba.of(0x191c1cff)
+        surface: Rgba.of(0xfafdfcff)
+        on_surface: Rgba.of(0x191c1cff)
+        surface_variant: Rgba.of(0xdae5e4ff)
+        on_surface_variant: Rgba.of(0x3f4948ff)
+        outline: Rgba.of(0x6f7979ff)
+        outline_variant: Rgba.of(0xbec9c8ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x2d3131ff)
+        inverse_on_surface: Rgba.of(0xeff1f0ff)
+        inverse_primary: Rgba.of(0x4cdadaff)
+        surface_disabled: Rgba.of(0x191c1c1f)
+        on_surface_disabled: Rgba.of(0x191c1c61)
+        backdrop: Rgba.of(0x29323266)
+    }
+}
+
+priv fn teal_turquoise_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0x4cdadaff)
+        on_primary: Rgba.of(0x003737ff)
+        primary_container: Rgba.of(0x004f4fff)
+        on_primary_container: Rgba.of(0x6ff7f6ff)
+        secondary: Rgba.of(0xb0cccbff)
+        on_secondary: Rgba.of(0x1b3534ff)
+        secondary_container: Rgba.of(0x324b4bff)
+        on_secondary_container: Rgba.of(0xcce8e7ff)
+        tertiary: Rgba.of(0xb3c8e8ff)
+        on_tertiary: Rgba.of(0x1c314bff)
+        tertiary_container: Rgba.of(0x334863ff)
+        on_tertiary_container: Rgba.of(0xd3e4ffff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x191c1cff)
+        on_background: Rgba.of(0xe0e3e2ff)
+        surface: Rgba.of(0x191c1cff)
+        on_surface: Rgba.of(0xe0e3e2ff)
+        surface_variant: Rgba.of(0x3f4948ff)
+        on_surface_variant: Rgba.of(0xbec9c8ff)
+        outline: Rgba.of(0x889392ff)
+        outline_variant: Rgba.of(0x3f4948ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xe0e3e2ff)
+        inverse_on_surface: Rgba.of(0x2d3131ff)
+        inverse_primary: Rgba.of(0x006a6aff)
+        surface_disabled: Rgba.of(0xe0e3e21f)
+        on_surface_disabled: Rgba.of(0xe0e3e261)
+        backdrop: Rgba.of(0x29323266)
+    }
+}
+
+priv fn yotsuba_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0xae3200ff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xffdbd0ff)
+        on_primary_container: Rgba.of(0x3a0b00ff)
+        secondary: Rgba.of(0x77574dff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xffdbd0ff)
+        on_secondary_container: Rgba.of(0x2c160eff)
+        tertiary: Rgba.of(0x6b5e2fff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xf5e2a7ff)
+        on_tertiary_container: Rgba.of(0x221b00ff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xfffbffff)
+        on_background: Rgba.of(0x201a18ff)
+        surface: Rgba.of(0xfffbffff)
+        on_surface: Rgba.of(0x201a18ff)
+        surface_variant: Rgba.of(0xf5ded7ff)
+        on_surface_variant: Rgba.of(0x53433fff)
+        outline: Rgba.of(0x85736eff)
+        outline_variant: Rgba.of(0xd8c2bcff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x362f2dff)
+        inverse_on_surface: Rgba.of(0xfbeeeaff)
+        inverse_primary: Rgba.of(0xffb59eff)
+        surface_disabled: Rgba.of(0x201a181f)
+        on_surface_disabled: Rgba.of(0x201a1861)
+        backdrop: Rgba.of(0x3b2d2966)
+    }
+}
+
+priv fn yotsuba_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xffb59eff)
+        on_primary: Rgba.of(0x5e1700ff)
+        primary_container: Rgba.of(0x852400ff)
+        on_primary_container: Rgba.of(0xffdbd0ff)
+        secondary: Rgba.of(0xe7bdb1ff)
+        on_secondary: Rgba.of(0x442a22ff)
+        secondary_container: Rgba.of(0x5d4037ff)
+        on_secondary_container: Rgba.of(0xffdbd0ff)
+        tertiary: Rgba.of(0xd7c68dff)
+        on_tertiary: Rgba.of(0x3a3005ff)
+        tertiary_container: Rgba.of(0x52461aff)
+        on_tertiary_container: Rgba.of(0xf5e2a7ff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x201a18ff)
+        on_background: Rgba.of(0xede0dcff)
+        surface: Rgba.of(0x201a18ff)
+        on_surface: Rgba.of(0xede0dcff)
+        surface_variant: Rgba.of(0x53433fff)
+        on_surface_variant: Rgba.of(0xd8c2bcff)
+        outline: Rgba.of(0xa08c87ff)
+        outline_variant: Rgba.of(0x53433fff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xede0dcff)
+        inverse_on_surface: Rgba.of(0x362f2dff)
+        inverse_primary: Rgba.of(0xae3200ff)
+        surface_disabled: Rgba.of(0xede0dc1f)
+        on_surface_disabled: Rgba.of(0xede0dc61)
+        backdrop: Rgba.of(0x3b2d2966)
+    }
+}
+
+priv fn lavender_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x7944adff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xf0dbffff)
+        on_primary_container: Rgba.of(0x2c0051ff)
+        secondary: Rgba.of(0x665a6fff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xedddf6ff)
+        on_secondary_container: Rgba.of(0x211829ff)
+        tertiary: Rgba.of(0x805157ff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xffd9ddff)
+        on_tertiary_container: Rgba.of(0x321016ff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xede2ffff)
+        on_background: Rgba.of(0x111129ff)
+        surface: Rgba.of(0xede2ffff)
+        on_surface: Rgba.of(0x111129ff)
+        surface_variant: Rgba.of(0xe9dfebff)
+        on_surface_variant: Rgba.of(0x4a454eff)
+        outline: Rgba.of(0x7c757eff)
+        outline_variant: Rgba.of(0xccc4ceff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x322f33ff)
+        inverse_on_surface: Rgba.of(0xf6eff4ff)
+        inverse_primary: Rgba.of(0xddb8ffff)
+        surface_disabled: Rgba.of(0x1d1b1e1f)
+        on_surface_disabled: Rgba.of(0x1d1b1e61)
+        backdrop: Rgba.of(0x342f3766)
+    }
+}
+
+priv fn lavender_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xddb8ffff)
+        on_primary: Rgba.of(0x48087bff)
+        primary_container: Rgba.of(0x602a93ff)
+        on_primary_container: Rgba.of(0xf0dbffff)
+        secondary: Rgba.of(0xd0c1daff)
+        on_secondary: Rgba.of(0x362c3fff)
+        secondary_container: Rgba.of(0x4d4356ff)
+        on_secondary_container: Rgba.of(0xedddf6ff)
+        tertiary: Rgba.of(0xf3b7beff)
+        on_tertiary: Rgba.of(0x4b252bff)
+        tertiary_container: Rgba.of(0x653a40ff)
+        on_tertiary_container: Rgba.of(0xffd9ddff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x111129ff)
+        on_background: Rgba.of(0xe7e1e5ff)
+        surface: Rgba.of(0x111129ff)
+        on_surface: Rgba.of(0xe7e1e5ff)
+        surface_variant: Rgba.of(0x4a454eff)
+        on_surface_variant: Rgba.of(0xccc4ceff)
+        outline: Rgba.of(0x968e98ff)
+        outline_variant: Rgba.of(0x4a454eff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xe7e1e5ff)
+        inverse_on_surface: Rgba.of(0x322f33ff)
+        inverse_primary: Rgba.of(0x7944adff)
+        surface_disabled: Rgba.of(0xe7e1e51f)
+        on_surface_disabled: Rgba.of(0xe7e1e561)
+        backdrop: Rgba.of(0x342f3766)
+    }
+}
+
+priv fn strawberry_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0xb61e40ff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xffdadbff)
+        on_primary_container: Rgba.of(0x40000eff)
+        secondary: Rgba.of(0x765658ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xffdadbff)
+        on_secondary_container: Rgba.of(0x2c1517ff)
+        tertiary: Rgba.of(0x775930ff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xffddb4ff)
+        on_tertiary_container: Rgba.of(0x291800ff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xfffbffff)
+        on_background: Rgba.of(0x201a1aff)
+        surface: Rgba.of(0xfffbffff)
+        on_surface: Rgba.of(0x201a1aff)
+        surface_variant: Rgba.of(0xf4dddeff)
+        on_surface_variant: Rgba.of(0x524344ff)
+        outline: Rgba.of(0x857373ff)
+        outline_variant: Rgba.of(0xd7c1c2ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x362f2fff)
+        inverse_on_surface: Rgba.of(0xfbeeeeff)
+        inverse_primary: Rgba.of(0xffb2b8ff)
+        surface_disabled: Rgba.of(0x201a1a1f)
+        on_surface_disabled: Rgba.of(0x201a1a61)
+        backdrop: Rgba.of(0x3b2d2e66)
+    }
+}
+
+priv fn strawberry_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xffb2b8ff)
+        on_primary: Rgba.of(0x67001dff)
+        primary_container: Rgba.of(0x91002cff)
+        on_primary_container: Rgba.of(0xffdadbff)
+        secondary: Rgba.of(0xe6bdbfff)
+        on_secondary: Rgba.of(0x44292bff)
+        secondary_container: Rgba.of(0x5c3f41ff)
+        on_secondary_container: Rgba.of(0xffdadbff)
+        tertiary: Rgba.of(0xe8c08eff)
+        on_tertiary: Rgba.of(0x432c06ff)
+        tertiary_container: Rgba.of(0x5d421bff)
+        on_tertiary_container: Rgba.of(0xffddb4ff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x201a1aff)
+        on_background: Rgba.of(0xece0dfff)
+        surface: Rgba.of(0x201a1aff)
+        on_surface: Rgba.of(0xece0dfff)
+        surface_variant: Rgba.of(0x524344ff)
+        on_surface_variant: Rgba.of(0xd7c1c2ff)
+        outline: Rgba.of(0x9f8c8dff)
+        outline_variant: Rgba.of(0x524344ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xece0dfff)
+        inverse_on_surface: Rgba.of(0x362f2fff)
+        inverse_primary: Rgba.of(0xb61e40ff)
+        surface_disabled: Rgba.of(0xece0df1f)
+        on_surface_disabled: Rgba.of(0xece0df61)
+        backdrop: Rgba.of(0x3b2d2e66)
+    }
+}
+
+priv fn tako_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x66577eff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xecdcffff)
+        on_primary_container: Rgba.of(0x270057ff)
+        secondary: Rgba.of(0x635b70ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xeadef7ff)
+        on_secondary_container: Rgba.of(0x1f182aff)
+        tertiary: Rgba.of(0x7f525cff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xffd9e0ff)
+        on_tertiary_container: Rgba.of(0x32101aff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xf7f5ffff)
+        on_background: Rgba.of(0x21212eff)
+        surface: Rgba.of(0xf7f5ffff)
+        on_surface: Rgba.of(0x21212eff)
+        surface_variant: Rgba.of(0xe8e0ebff)
+        on_surface_variant: Rgba.of(0x49454eff)
+        outline: Rgba.of(0x7a757fff)
+        outline_variant: Rgba.of(0xcbc4cfff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x323033ff)
+        inverse_on_surface: Rgba.of(0xf5eff4ff)
+        inverse_primary: Rgba.of(0xf3b375ff)
+        surface_disabled: Rgba.of(0x1d1b1e1f)
+        on_surface_disabled: Rgba.of(0x1d1b1e61)
+        backdrop: Rgba.of(0x332f3766)
+    }
+}
+
+priv fn tako_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xf3b375ff)
+        on_primary: Rgba.of(0x3d1c6fff)
+        primary_container: Rgba.of(0x553587ff)
+        on_primary_container: Rgba.of(0xecdcffff)
+        secondary: Rgba.of(0xcec2dbff)
+        on_secondary: Rgba.of(0x342d40ff)
+        secondary_container: Rgba.of(0x4b4357ff)
+        on_secondary_container: Rgba.of(0xeadef7ff)
+        tertiary: Rgba.of(0xf1b7c3ff)
+        on_tertiary: Rgba.of(0x4b252fff)
+        tertiary_container: Rgba.of(0x643b45ff)
+        on_tertiary_container: Rgba.of(0xffd9e0ff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x21212eff)
+        on_background: Rgba.of(0xe6e1e6ff)
+        surface: Rgba.of(0x21212eff)
+        on_surface: Rgba.of(0xe6e1e6ff)
+        surface_variant: Rgba.of(0x49454eff)
+        on_surface_variant: Rgba.of(0xcbc4cfff)
+        outline: Rgba.of(0x958e99ff)
+        outline_variant: Rgba.of(0x49454eff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xe6e1e6ff)
+        inverse_on_surface: Rgba.of(0x323033ff)
+        inverse_primary: Rgba.of(0x66577eff)
+        surface_disabled: Rgba.of(0xe6e1e61f)
+        on_surface_disabled: Rgba.of(0xe6e1e661)
+        backdrop: Rgba.of(0x332f3766)
+    }
+}
+
+priv fn catppuccin_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x8839efff)
+        on_primary: Rgba.of(0xdce0e8ff)
+        primary_container: Rgba.of(0x8839efff)
+        on_primary_container: Rgba.of(0xdce0e8ff)
+        secondary: Rgba.of(0x8839efff)
+        on_secondary: Rgba.of(0xdce0e8ff)
+        secondary_container: Rgba.of(0xcdd0daff)
+        on_secondary_container: Rgba.of(0x8839efff)
+        tertiary: Rgba.of(0x8839efff)
+        on_tertiary: Rgba.of(0xdce0e8ff)
+        tertiary_container: Rgba.of(0xeff1f5ff)
+        on_tertiary_container: Rgba.of(0x4c4f69ff)
+        error: Rgba.of(0xd20f39ff)
+        on_error: Rgba.of(0xdce0e8ff)
+        error_container: Rgba.of(0x68001cff)
+        on_error_container: Rgba.of(0xd61c41ff)
+        background: Rgba.of(0xe6e9efff)
+        on_background: Rgba.of(0x4c4f69ff)
+        surface: Rgba.of(0xe6e9efff)
+        on_surface: Rgba.of(0x4c4f69ff)
+        surface_variant: Rgba.of(0xeff1f5ff)
+        on_surface_variant: Rgba.of(0x4c4f69ff)
+        outline: Rgba.of(0xaea5bbff)
+        outline_variant: Rgba.of(0xacb0beff)
+        shadow: Rgba.of(0xdce0e8ff)
+        scrim: Rgba.of(0xdce0e8ff)
+        inverse_surface: Rgba.of(0x1e1e2eff)
+        inverse_on_surface: Rgba.of(0xcdd6f4ff)
+        inverse_primary: Rgba.of(0xcba6f7ff)
+        surface_disabled: Rgba.of(0xe6e9ef1f)
+        on_surface_disabled: Rgba.of(0xe6e9ef61)
+        backdrop: Rgba.of(0xc4c8d066)
+    }
+}
+
+priv fn catppuccin_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xcba6f7ff)
+        on_primary: Rgba.of(0x11111bff)
+        primary_container: Rgba.of(0xcba6f7ff)
+        on_primary_container: Rgba.of(0x11111bff)
+        secondary: Rgba.of(0xcba6f7ff)
+        on_secondary: Rgba.of(0x11111bff)
+        secondary_container: Rgba.of(0x313244ff)
+        on_secondary_container: Rgba.of(0xcba6f7ff)
+        tertiary: Rgba.of(0xcba6f7ff)
+        on_tertiary: Rgba.of(0x11111bff)
+        tertiary_container: Rgba.of(0x1e1e2eff)
+        on_tertiary_container: Rgba.of(0xcdd6f4ff)
+        error: Rgba.of(0xf38ba8ff)
+        on_error: Rgba.of(0x11111bff)
+        error_container: Rgba.of(0xff0558ff)
+        on_error_container: Rgba.of(0xef9fb4ff)
+        background: Rgba.of(0x181825ff)
+        on_background: Rgba.of(0xcdd6f4ff)
+        surface: Rgba.of(0x181825ff)
+        on_surface: Rgba.of(0xcdd6f4ff)
+        surface_variant: Rgba.of(0x1e1e2eff)
+        on_surface_variant: Rgba.of(0xcdd6f4ff)
+        outline: Rgba.of(0x92899dff)
+        outline_variant: Rgba.of(0x585b70ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xcdd6f4ff)
+        inverse_on_surface: Rgba.of(0x4c4f69ff)
+        inverse_primary: Rgba.of(0x8839efff)
+        surface_disabled: Rgba.of(0xcdd6f41f)
+        on_surface_disabled: Rgba.of(0xcdd6f461)
+        backdrop: Rgba.of(0x3b2d2966)
+    }
+}
+
+priv fn yinyang_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x000000ff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0x000000ff)
+        on_primary_container: Rgba.of(0xffffffff)
+        secondary: Rgba.of(0x000000ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xddddddff)
+        on_secondary_container: Rgba.of(0x0c0c0cff)
+        tertiary: Rgba.of(0xffffffff)
+        on_tertiary: Rgba.of(0x000000ff)
+        tertiary_container: Rgba.of(0xd8e2ffff)
+        on_tertiary_container: Rgba.of(0x001947ff)
+        error: Rgba.of(0xba1a1aff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xffdad6ff)
+        on_error_container: Rgba.of(0x410002ff)
+        background: Rgba.of(0xfdfdfdff)
+        on_background: Rgba.of(0x222222ff)
+        surface: Rgba.of(0xfdfdfdff)
+        on_surface: Rgba.of(0x222222ff)
+        surface_variant: Rgba.of(0xe8e8e8ff)
+        on_surface_variant: Rgba.of(0x515151ff)
+        outline: Rgba.of(0x838383ff)
+        outline_variant: Rgba.of(0xcfcfcfff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x333333ff)
+        inverse_on_surface: Rgba.of(0xf4f4f4ff)
+        inverse_primary: Rgba.of(0xa6a6a6ff)
+        surface_disabled: Rgba.of(0x2222221f)
+        on_surface_disabled: Rgba.of(0x22222261)
+        backdrop: Rgba.of(0x00000066)
+    }
+}
+
+priv fn yinyang_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xffffffff)
+        on_primary: Rgba.of(0x5a5a5aff)
+        primary_container: Rgba.of(0xffffffff)
+        on_primary_container: Rgba.of(0x000000ff)
+        secondary: Rgba.of(0xffffffff)
+        on_secondary: Rgba.of(0x5a5a5aff)
+        secondary_container: Rgba.of(0x717171ff)
+        on_secondary_container: Rgba.of(0xe4e4e4ff)
+        tertiary: Rgba.of(0x000000ff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0x00419eff)
+        on_tertiary_container: Rgba.of(0xd8e2ffff)
+        error: Rgba.of(0xffb4abff)
+        on_error: Rgba.of(0x690005ff)
+        error_container: Rgba.of(0x93000aff)
+        on_error_container: Rgba.of(0xffb4abff)
+        background: Rgba.of(0x1e1e1eff)
+        on_background: Rgba.of(0xe6e6e6ff)
+        surface: Rgba.of(0x1e1e1eff)
+        on_surface: Rgba.of(0xe6e6e6ff)
+        surface_variant: Rgba.of(0x313131ff)
+        on_surface_variant: Rgba.of(0xd1d1d1ff)
+        outline: Rgba.of(0x999999ff)
+        outline_variant: Rgba.of(0x2a2a2aff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xe6e6e6ff)
+        inverse_on_surface: Rgba.of(0x1e1e1eff)
+        inverse_primary: Rgba.of(0xcececeff)
+        surface_disabled: Rgba.of(0xe6e6e61f)
+        on_surface_disabled: Rgba.of(0xe6e6e661)
+        backdrop: Rgba.of(0xffffff66)
+    }
+}
+
+priv fn e_paper_light() -> Palette {
+    Palette {
+        primary: Rgba.of(0x000000ff)
+        on_primary: Rgba.of(0xffffffff)
+        primary_container: Rgba.of(0xe0e0e0ff)
+        on_primary_container: Rgba.of(0x000000ff)
+        secondary: Rgba.of(0x303030ff)
+        on_secondary: Rgba.of(0xffffffff)
+        secondary_container: Rgba.of(0xe8e8e8ff)
+        on_secondary_container: Rgba.of(0x111111ff)
+        tertiary: Rgba.of(0x505050ff)
+        on_tertiary: Rgba.of(0xffffffff)
+        tertiary_container: Rgba.of(0xefefefff)
+        on_tertiary_container: Rgba.of(0x111111ff)
+        error: Rgba.of(0x303030ff)
+        on_error: Rgba.of(0xffffffff)
+        error_container: Rgba.of(0xe0e0e0ff)
+        on_error_container: Rgba.of(0x000000ff)
+        background: Rgba.of(0xffffffff)
+        on_background: Rgba.of(0x000000ff)
+        surface: Rgba.of(0xffffffff)
+        on_surface: Rgba.of(0x000000ff)
+        surface_variant: Rgba.of(0xf0f0f0ff)
+        on_surface_variant: Rgba.of(0x303030ff)
+        outline: Rgba.of(0x606060ff)
+        outline_variant: Rgba.of(0xb0b0b0ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0x000000ff)
+        inverse_on_surface: Rgba.of(0xffffffff)
+        inverse_primary: Rgba.of(0xffffffff)
+        surface_disabled: Rgba.of(0x0000001f)
+        on_surface_disabled: Rgba.of(0x00000061)
+        backdrop: Rgba.of(0x00000066)
+    }
+}
+
+priv fn e_paper_dark() -> Palette {
+    Palette {
+        primary: Rgba.of(0xffffffff)
+        on_primary: Rgba.of(0x000000ff)
+        primary_container: Rgba.of(0x404040ff)
+        on_primary_container: Rgba.of(0xffffffff)
+        secondary: Rgba.of(0xd0d0d0ff)
+        on_secondary: Rgba.of(0x000000ff)
+        secondary_container: Rgba.of(0x303030ff)
+        on_secondary_container: Rgba.of(0xffffffff)
+        tertiary: Rgba.of(0xb0b0b0ff)
+        on_tertiary: Rgba.of(0x000000ff)
+        tertiary_container: Rgba.of(0x303030ff)
+        on_tertiary_container: Rgba.of(0xffffffff)
+        error: Rgba.of(0xd0d0d0ff)
+        on_error: Rgba.of(0x000000ff)
+        error_container: Rgba.of(0x404040ff)
+        on_error_container: Rgba.of(0xffffffff)
+        background: Rgba.of(0x000000ff)
+        on_background: Rgba.of(0xffffffff)
+        surface: Rgba.of(0x000000ff)
+        on_surface: Rgba.of(0xffffffff)
+        surface_variant: Rgba.of(0x202020ff)
+        on_surface_variant: Rgba.of(0xd0d0d0ff)
+        outline: Rgba.of(0xa0a0a0ff)
+        outline_variant: Rgba.of(0x505050ff)
+        shadow: Rgba.of(0x000000ff)
+        scrim: Rgba.of(0x000000ff)
+        inverse_surface: Rgba.of(0xffffffff)
+        inverse_on_surface: Rgba.of(0x000000ff)
+        inverse_primary: Rgba.of(0x000000ff)
+        surface_disabled: Rgba.of(0xffffff1f)
+        on_surface_disabled: Rgba.of(0xffffff61)
+        backdrop: Rgba.of(0xffffff66)
+    }
+}

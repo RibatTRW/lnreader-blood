@@ -18,8 +18,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-flow",
     "check": "Change device and app language and compare labels.",
-    "status": "passed",
-    "evidence": "Both apps ran on one Android 15 emulator, with the phone in en-US, ar-EG, he-IL, zh-Hans-CN, de-AT and fr-FR, and then with German, Arabic and Hebrew saved over a French phone. They showed the same five tab names each time. `measure/parts/words.jsonl` holds what LNReader showed. The port has no language picker yet, so its language was saved with the `language` check."
+    "status": "blocked",
+    "reason": "The tabs, onboarding and settings read their own English words and ignore the app's language. Only the sample labels and dates on the test builds' Phone checks page follow the phone's language or the saved one. Before those screens came, one test screen showed the same five tab names as LNReader in six phone languages and three saved ones; `measure/parts/words.jsonl` holds what LNReader showed. To close: when the shared controls take their words from `parts/words`, change the phone's and the app's language and compare the labels again."
   },
   {
     "id": "LOC-03",
@@ -51,8 +51,8 @@
     "needs": ["i18n", "ui"],
     "proof": "same-flow",
     "check": "Select Arabic and Hebrew and compare layouts.",
-    "status": "passed",
-    "evidence": "In the same run, Arabic and Hebrew, set on the phone or saved, turned both apps around: Library comes first from the right and texts start at the right edge. In the other languages both run from the left. The port has one screen today; the direction is set for the whole app, so later screens take it over."
+    "status": "blocked",
+    "reason": "The tabs, onboarding and settings run from left to right in every language. Only the sample labels and dates on the test builds' Phone checks page turn around for Arabic and Hebrew. Before those screens came, one test screen turned around as LNReader does. To close: when the shared controls take their words and direction from `parts/words`, select Arabic and Hebrew and compare the layouts again."
   },
   {
     "id": "LOC-06",

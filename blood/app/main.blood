@@ -1,93 +1,72 @@
-/// The screen the app opens with, until the library part replaces it: the phone checks.
+/// The app's one screen: which page is drawn, and what goes to and from Android around it.
+///
+/// `kit` decides and draws without calling out. This file carries what it wants to `look`'s Java and
+/// brings Android's news back.
 namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Copy, Eq) pub enum Msg { Run, Schedule, Row(u64) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test) }
 
 pub struct App {
-    pub dark: bool = true
-    pub tapped: u64 = 0
-    pub checks: Vec<Check> = []
-    /// A run of the phone checks is under way in Java.
-    pub running: bool = false
-    /// Counts the taps that put a result at the top of the list.
-    pub lists: u64 = 0
+    pub shell: kit.Shell
+    pub covers: kit.Covers = kit.Covers.new()
+    pub gallery: kit.Gallery = kit.Gallery.new()
+    pub tests: Tests = Tests {}
     /// Operations for Java, sent after the message is handled: `on` may not call out itself.
     pub outbox: Vec<str> = []
-    pub words: words.Words = words.Words.open("", "")
-    /// Today, yesterday, today's date, three hours ago and two days, in the app's language.
-    pub days: str = ""
 }
 
 impl ui.App<Msg> for App {
     fn draw(s: App, mut v: ui.View<Msg>) { app.draw(s, mut v) }
     fn on(mut s: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         match msg {
-            .Run => {
-                if s.running { return }
-                s.running = true
-                s.lists += 1
-                s.checks.clear()
-                s.outbox.push("app.run_checks")
+            .Go(m) => s.go(m)
+            .Play(m) => if m is .Back { s.go(.Back) } else { s.gallery.on(mut s.shell.look, m.clone()) }
+            .Test(m) => match m {
+                .Back => s.go(.Back)
+                .Run => {
+                    if s.tests.running { return }
+                    s.tests.running = true
+                    s.tests.lists += 1
+                    s.tests.checks.clear()
+                    s.outbox.push("app.run_checks")
+                }
+                .Schedule => {
+                    s.tests.lists += 1
+                    s.outbox.push("app.schedule_job")
+                }
+                .Fault => s.shell.fault = .Some(kit.Fault { why: "This error was asked for on the checks page.", trace: "app.checks" })
+                .Row(i) => s.tests.tapped = i
             }
-            .Schedule => {
-                s.lists += 1
-                s.outbox.push("app.schedule_job")
-            }
-            .Row(i) => s.tapped = i
         }
     }
 }
 
-/// Puts a check's newest result in its own line.
-pub fn App.told(mut s: App, move c: Check) {
-    for i in 0..s.checks.len() {
-        if s.checks[i].id == c.id { s.checks[i] = c; return }
-    }
-    s.checks.push(c)
+fn App.go(mut s: App, msg: kit.Go) {
+    let was = s.shell.top().name
+    s.shell.on(msg.clone())
+    let now = s.shell.top().name
+    if was == now { return }
+    if was == "gallery" { s.gallery.stop(mut s.shell.look) }
+    if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
-    let t = if s.dark { ui.Theme.dark() } else { ui.Theme.light() }
-    let direction: ui.Direction = if s.words.is_rtl() { .RightToLeft } else { .LeftToRight }
-    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(16.0), direction })
-    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
-        v.spacer("bar", .Fill, .Fixed(32.0))
-        v.text("title", "LNReader Blood", ui.StyleId.none())
-        v.text("tapped", "Last row tapped: ${s.tapped}", ui.StyleId.none())
-        v.row("tabs", ui.Box { gap: 12.0 }) { mut v =>
-            for tab in [words.Text.Library, words.Text.Updates, words.Text.History, words.Text.Browse, words.Text.More] {
-                v.label(s.words.get(tab))
-            }
-        }
-        v.text("days", s.days, ui.StyleId.none())
-        let main = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, bg: .Some(t.accent) })
-        let on_main = v.style(ui.Style { color: .Some(ui.Color.srgb(255, 255, 255, 1.0)) })
-        v.row("run", ui.Box { style: main }) { mut v =>
-            v.on_click(.Run)
-            v.label_styled(if s.running { "Running the phone checks…" } else { "Run the phone checks" }, on_main)
-        }
-        let other = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, border_w: 1.0, border: .Some(t.muted) })
-        v.row("schedule", ui.Box { style: other }) { mut v =>
-            v.on_click(.Schedule)
-            v.label("Schedule a background job")
-        }
-        // A new key starts a new list at its top, where the results are.
-        v.scroll("list${s.lists}", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
-            let row = v.style(ui.Style { pad: ui.Insets.xy(12.0, 12.0), radius: 12.0, bg: .Some(t.surface) })
-            for c in s.checks {
-                v.row(c.id, ui.Box { style: row, gap: 8.0 }) { mut v =>
-                    v.label("${if c.ok { "Passed" } else { "FAILED" }} ${c.id}: ${c.detail}")
+    let l = s.shell.look
+    let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
+    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
+        s.shell.draw(mut v, |m| .Go(m.clone()), |mut v, page| {
+            match page.name {
+                "gallery" => {
+                    v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
+                    v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }
                 }
+                "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
+                _ => return false
             }
-            for i in 1..=200u64 {
-                v.row_ix(i, ui.Box { style: row, gap: 8.0 }) { mut v =>
-                    v.on_click(.Row(i))
-                    v.label("Row $i  第$i章  الفصل $i")
-                }
-            }
-        }
+            true
+        })
     }
 }
 
@@ -95,10 +74,27 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
 const TOLD: i32 = 1
 const DARK: i32 = 2
 const DONE: i32 = 3
+const COVER: i32 = 4
+const FRONT: i32 = 5
+const STARTED: i32 = 6
 
-pub struct Host { pub app: App, pub surface: ui.android.Surface<Msg>, pub drawn: bool = false }
-
-fn theme(dark: bool) -> ui.tokens.Theme { if dark { .Dark } else { .Light } }
+pub struct Host {
+    pub app: App
+    pub surface: ui.android.Surface<Msg>
+    /// The splash was told to go.
+    drawn: bool = false
+    fonts: bool = false
+    /// Physical pixels in a dp.
+    scale: f32 = 1.0
+    /// What Java was last told, so that it hears only of changes.
+    bars: Option<bool> = .None
+    inked: Option<(kit.Rgba, f32)> = .None
+    starting: bool = false
+    /// What TalkBack reads, as the last frame had it.
+    reader: Vec<u8> = []
+    /// TalkBack asked Blood to hold its tree back for now.
+    deferred: bool = false
+}
 
 /// What Android expects back from a library that loaded, and what `Bridge.register` answers.
 const JNI_VERSION_1_6: i32 = 65542
@@ -112,24 +108,33 @@ pub fn load(vm: u64, _reserved: u64) -> i32 needs { Bridge, bridge.Java } {
 @export("blood_android_open")
 pub fn open(_snapshot: [u8]) -> u64 {
     provide { bridge.Java, std.sys.SystemFs, std.sys.Clock.Live, words.Android, words.Zone } {
-        let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
-        let running = (bridge.ask("app.checking", "") ?? "0") == "1"
-        let w = words.open(saved_language())
-        let days = days(w, std.sys.Clock.wall().ns / 1_000_000)
-        let h = Host { app: App { dark, running, words: w, days }, surface: ui.android.Surface.new<Msg>(32768, theme(dark)) }
+        let system_dark = (bridge.ask("app.dark", "") ?? "1") == "1"
+        let shell = kit.Shell {
+            look: kit.Look.new(kit.theme(kit.Choice {}, system_dark, .None))
+            phone: look.phone()
+            system_dark
+            version: bridge.ask("look.version", "") ?? ""
+        }
+        shell.look.says = look.states()
+        match try look.saved() {
+            .Ok(p) => shell.prefs = p
+            .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })
+        }
+        if (bridge.ask("look.test_build", "") ?? "0") == "1" {
+            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }]
+        }
+        shell.settle()
+        let _ = bridge.call("look.covers", []) ?? []
+        let app = App { shell: move shell }
+        app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
+        app.tests.words = words.open(saved_language())
+        app.tests.days = days(app.tests.words, std.sys.Clock.wall().ns / 1_000_000)
+        let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light) }
         match std.hot.try_box_new<Host>(move h) {
             .Ok(id) => id
             .Err(_) => 0
         }
     }
-}
-
-fn days(w: words.Words, now: i64) -> str needs { words.Zone, words.ShortDates } {
-    let days: Vec<str> = [
-        w.date_at(now, .Default, true, now), w.date_at(now - 86_400_000, .Default, true, now)
-        w.date_at(now, .Default, false, now), w.from_now(now - 10_800_000, now), w.count(.Time_Days, 2, [])
-    ]
-    std.text.join(days, " · ")
 }
 
 @export("blood_android_close")
@@ -139,41 +144,279 @@ pub fn close(handle: u64) -> bool { std.hot.try_box_drop<Host>(handle) }
 pub fn snapshot(_handle: u64, mut _out: [u8]) -> u64 { 0 }
 
 @export("blood_android_editor")
-pub fn editor(_handle: u64, mut _out: [u8]) -> u64 { 0 }
+pub fn editor(handle: u64, mut out: [u8]) -> u64 {
+    let room = out.len()
+    let written = std.hot.try_with_box_mut<Host, (u64, Vec<u8>)>(handle, |mut h| {
+        let id = h.surface.inner.window.focused()
+        let bytes = Vec.filled<u8>(room, 0)
+        h.app.shell.look.ink()
+        for f in h.app.shell.look.fields {
+            if f.id == id {
+                let n = f.editor.write(h.surface, id, mut bytes)
+                return (n, move bytes)
+            }
+        }
+        (0, move bytes)
+    })
+    if written is .Some((n, bytes)) {
+        if n <= room { for i in 0..n { out[i] = bytes[i] } }
+        return n
+    }
+    0
+}
+
+@export("blood_android_reader")
+pub fn reader(handle: u64, mut out: [u8]) -> u64 {
+    let n = std.hot.try_with_box_mut<Host, u64>(handle, |mut h| {
+        if h.reader.len() == 0 && h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader([]) }
+        if out.len() >= h.reader.len() { for i in 0..h.reader.len() { out[i] = h.reader[i] } }
+        h.reader.len()
+    })
+    n ?? 0
+}
 
 @export("blood_android_event")
-pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _reduce: bool, text: [u8]) -> u32
-    needs { ui.WindowHost, bridge.Java } {
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce: bool, text: [u8]) -> u32
+    needs { ui.WindowHost, ui.AndroidViewHost, bridge.Java } {
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
     let out = std.hot.try_with_box_mut<Host, u32>(handle, |mut h| {
-        if kind == ui.android.EV_EXTERNAL {
-            if a == TOLD {
-                if (try std.json.decode<Check>(text.to_vec().to_str() ?? "")) is .Ok(c) { h.app.told(c) }
-            }
-            if a == DONE { h.app.running = false }
-            if a == DARK {
-                h.app.dark = text.len() == 1 && text[0] == 1
-                h.surface.inner.shell.core.theme = theme(h.app.dark)
-            }
-            h.surface.inner.window.invalidate()
-            return h.surface.requests(0, false)
+        if !h.fonts {
+            h.fonts = true
+            let _ = ui.android.font(handle, kit.ICONS, "look_icons.ttf", 0, false)
         }
-        ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, ev)
-        for op in std.mem.take(mut h.app.outbox) {
-            if (try bridge.call(op, [])) is .Err(e) { h.app.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
+        if h.app.shell.system_calm != reduce {
+            h.app.shell.system_calm = reduce
+            h.changed()
         }
-        if kind == ui.engine.EV_TICK {
-            h.surface.step(h.app, handle)
-            let drew = h.surface.inner.has_unshown()
-            h.surface.show(handle)
-            if drew && !h.drawn {
-                h.drawn = true
-                if (try bridge.call("app.drawn", [])) is .Err(e) { h.app.told(Check { id: "drawn", ok: false, detail: "$e" }) }
-            }
-        }
-        h.surface.requests(0, false)
+        h.take(handle, ev, text)
+        h.app.shell.start(now_ns)
+        h.send(handle, now_ns)
+        if kind == ui.engine.EV_TICK { h.show(handle, now_ns) }
+        h.reply(handle, ev)
     })
     out ?? 0
+}
+
+/// Works the look out again and draws it.
+fn Host.changed(mut h: Host) {
+    h.app.shell.settle()
+    h.surface.inner.window.invalidate()
+}
+
+fn Host.toast(mut _h: Host, words: str) needs { bridge.Java } { let _ = bridge.call("look.toast", std.bytes.of_str(words)) ?? [] }
+
+/// One event of Android's.
+fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java } {
+    match ev.kind {
+        ui.android.EV_EXTERNAL => { h.news(handle, ev, text); return }
+        ui.android.EV_TEXT_SCALE => { h.app.shell.look.curve = text.to_vec(); h.changed(); return }
+        ui.android.EV_EDGES => {
+            if ui.android.Edges.decode(text) is .Some(e) {
+                let all = e.combined()
+                h.app.shell.look.edges = ui.Insets { left: all.left, right: all.right, top: all.top, bottom: all.bottom, specified: true }
+                h.app.shell.home = e.navigation.bottom
+                h.changed()
+            }
+            return
+        }
+        ui.android.EV_ACCESS => {
+            h.app.shell.look.reader = h.surface.reader_enabled(ev)
+            h.deferred = ev.b != 0
+            h.reader.clear()
+            if ev.mods == 0 { h.surface.inner.window.invalidate() }
+            return
+        }
+        ui.android.EV_ACCESS_ACTION => { h.access(ev, text); return }
+        _ => {}
+    }
+    if h.app.shell.look.receive(ev, text) is .Some(t) {
+        if t is .Sent(id) { h.app.shell.sent(id) }
+        h.surface.inner.window.invalidate()
+    }
+    let routed = ev
+    if ev.kind == ui.engine.EV_SCROLL { routed = h.pan(ev, text) }
+    if ev.kind == ui.engine.EV_DOWN { h.app.shell.look.grab = false }
+    ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, routed)
+    if ev.kind == ui.engine.EV_RESIZE {
+        let size = h.surface.inner.window.vp()
+        h.app.shell.look.w = size.w
+        h.app.shell.look.h = size.h
+        let slot: [ui.DisplayMetrics; 1] = [ui.DisplayMetrics.zero()]
+        if ui.WindowHost.window_display(handle, mut slot) == 1 && slot[0].scale > 0.0 { h.scale = slot[0].scale }
+        h.changed()
+    }
+}
+
+/// Follows a finger's pan and takes the other axis out of the event.
+fn Host.pan(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) -> ui.engine.HostEvent {
+    let touch = ui.engine.wheel_phase(ev.mods)
+    let after = ui.engine.wheel_momentum_phase(ev.mods)
+    let phase: kit.Phase = match touch {
+        .Began => .Held
+        .Changed => .Held
+        .Stationary => .Held
+        .Ended => .Let
+        .Cancelled => .Stop
+        _ => match after { .Began => .Coast, .Changed => .Coast, _ => .Rest }
+    }
+    let was = h.app.shell.look.pan
+    let (vx, vy) = ui.android.scroll_velocity(text)
+    let (x, y) = h.app.shell.look.pan.step(phase, 0.0 - ev.a.to_f32(), 0.0 - ev.b.to_f32(), vx / h.scale, vy / h.scale)
+    let now = h.app.shell.look.pan
+    // The handlers in the scene hold the pan they were drawn with.
+    if was.axis != now.axis || was.phase != now.phase || phase is .Let || phase is .Stop { h.surface.inner.window.invalidate() }
+    ui.engine.HostEvent { a: if x == 0.0 { 0 } else { ev.a }, b: if y == 0.0 { 0 } else { ev.b }, ..ev }
+}
+
+/// What TalkBack does beyond a press.
+fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
+    let id = ui.engine.a11y_event_id(ev)
+    let words = text.to_vec().to_str() ?? ""
+    match ev.mods {
+        ui.android.SCROLL_FORWARD | ui.android.SCROLL_BACKWARD => {
+            if !h.surface.scroll_page(ev) { h.surface.inner.window.input(mut h.app, .Activate { id: kit.step_id(id, ev.mods == ui.android.SCROLL_FORWARD) }) }
+        }
+        ui.android.SET_TEXT => {
+            h.app.shell.look.retype(id, move words)
+            h.surface.inner.window.invalidate()
+        }
+        ui.android.SET_PROGRESS => {
+            // The sliders say their value in percent, so it is also the place to touch.
+            // Another app may send any words here; only a number moves the slider.
+            let percent = std.num.parse_f64(words) catch { std.Malformed { .. } => return }
+            if !std.f64.is_finite(percent) || percent < 0.0 || percent > 100.0 { return }
+            let r = h.surface.inner.window.rect_of(id) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            if r.w <= 0.0 { return }
+            let x = r.x + 2.0 + (r.w - 4.0) * (percent / 100.0).to_f32()
+            for kind in [ui.engine.EV_DOWN, ui.engine.EV_UP] {
+                let touch = ui.engine.HostEvent { kind, mods: 0, a: (x * 16.0).to_i32(), b: ((r.y + r.h / 2.0) * 16.0).to_i32(), t_ns: ev.t_ns }
+                ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, touch)
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `Startup.java`'s answer about one step. `updates` is below 0 when the step says nothing about plugins.
+@derive(std.Json)
+struct Started { step: str, ok: bool, why: str, updates: i64 }
+
+/// What Java says of its own accord.
+fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java } {
+    match ev.a {
+        TOLD => if (try std.json.decode<Check>(text.to_vec().to_str() ?? "")) is .Ok(c) { h.app.tests.told(c) }
+        DONE => h.app.tests.running = false
+        DARK => {
+            h.app.shell.system_dark = text.len() == 1 && text[0] == 1
+            h.app.shell.phone = look.phone()
+        }
+        FRONT => h.app.shell.phone = look.phone()
+        STARTED => if (try std.json.decode<Started>(text.to_vec().to_str() ?? "")) is .Ok(a) {
+            h.app.shell.started(a.step, if a.ok { .None } else { .Some(a.why.clone()) }, if a.updates < 0 { .None } else { .Some(a.updates.to_u64()) }, ev.t_ns)
+        }
+        COVER => {
+            let (shown, pixels) = look.take_cover(text) catch { bridge.Refused { why } => { let _ = bridge.ask("app.log", "a cover was lost: $why") ?? ""; return } }
+            let raw = if pixels.len() == 0 || !h.app.covers.awaits(shown) { 0 } else { ui.WindowHost.image(handle, 0, pixels, shown.w.to_u64(), shown.h.to_u64()) }
+            h.app.covers.loaded(shown, ui.ImageId { raw: raw.to_u32() }, ev.t_ns)
+        }
+        _ => return
+    }
+    h.changed()
+}
+
+/// Carries out what the last message asked for.
+fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java } {
+    for op in std.mem.take(mut h.app.outbox) {
+        if (try bridge.call(op, [])) is .Err(e) { h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
+    }
+    if (try look.save(mut h.app.shell.prefs)) is .Err(e) {
+        h.app.shell.prefs.changed.clear()
+        h.toast("The setting could not be saved: ${e.why}")
+    }
+    if std.mem.take(mut h.app.gallery.said) is .Some(words) { h.toast(words) }
+    for w in std.mem.take(mut h.app.shell.wants) {
+        match w {
+            .Toast(words) => h.toast(words)
+            .Restart => { let _ = bridge.call("look.restart", []) ?? [] }
+            .Start(step) => if (try bridge.call("look.start", std.bytes.of_str(step))) is .Err(e) {
+                h.app.shell.started(step, .Some(e.why.clone()), .None, now_ns)
+                h.surface.inner.window.invalidate()
+            }
+            .ShareCrash(report) => {
+                if (try bridge.call("look.share", std.bytes.of_str(report))) is .Err(_) {
+                    let copied = (try bridge.call("look.copy", std.bytes.of_str(report))) is .Ok(_)
+                    h.toast(kit.tr(if copied { "errorBoundary.shareCrashLogsFailed" } else { "errorBoundary.shareCrashLogsFailedWithoutCopy" }))
+                }
+                h.app.shell.sharing = false
+                h.surface.inner.window.invalidate()
+            }
+        }
+    }
+    let starting = h.app.shell.starting()
+    if h.starting != starting {
+        h.starting = starting
+        let _ = bridge.call("app.starting", std.bytes.of_str(if starting { "1" } else { "0" })) ?? []
+        h.surface.inner.window.invalidate()
+    }
+    let dark = h.app.shell.look.t.dark
+    if h.bars != .Some(dark) {
+        h.bars = .Some(dark)
+        let _ = bridge.ask("look.bars", if dark { "dark" } else { "light" }) ?? ""
+    }
+    h.draw_logo(handle)
+}
+
+/// Gives the host the logo in the colour the page wants, at the screen's own sharpness.
+fn Host.draw_logo(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java } {
+    let want = (h.app.shell.logo_ink(), h.scale)
+    if h.inked is .Some(had) { if had.0 == want.0 && had.1 == want.1 { return } }
+    let size = (90.0 * h.scale).to_u32()
+    let pixels = look.logo(want.0, size) catch { bridge.Refused { why } => { let _ = bridge.ask("app.log", "the logo could not be drawn: $why") ?? ""; return } }
+    let id = ui.WindowHost.image(handle, h.app.shell.logo.raw.to_u64(), pixels, size.to_u64(), size.to_u64())
+    if id == 0 { return }
+    h.inked = .Some(want)
+    h.app.shell.logo = ui.ImageId { raw: id.to_u32() }
+    h.surface.inner.window.invalidate()
+}
+
+/// Draws a frame, and lets the splash go once there is one worth seeing.
+fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java } {
+    h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
+    let shown = if h.app.shell.top().name == "gallery" { h.app.gallery.shown(h.app.shell.look, h.scale) } else { [] }
+    h.app.covers.show(shown, now_ns)
+    for id in std.mem.take(mut h.app.covers.gone) { ui.WindowHost.release_image(handle, id.raw.to_u64()) }
+    for s in std.mem.take(mut h.app.covers.asks) {
+        if (try look.ask_cover(s)) is .Err(_) { h.app.covers.loaded(s, ui.ImageId.none(), now_ns) }
+    }
+    h.surface.step(h.app, handle)
+    if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader([]) }
+    if h.editing() { let _ = h.surface.overlay(h.surface.inner.window.focused()) }
+    h.surface.show(handle)
+    if h.drawn || h.app.shell.starting() || h.app.shell.splash_until() > now_ns { return }
+    h.drawn = true
+    if (try bridge.call("app.drawn", [])) is .Err(e) { h.app.tests.told(Check { id: "drawn", ok: false, detail: "$e" }) }
+}
+
+/// Whether a field of the look's has the keyboard.
+fn Host.editing(h: Host) -> bool {
+    let id = h.surface.inner.window.focused()
+    for f in h.app.shell.look.fields { if f.id == id { return true } }
+    false
+}
+
+/// What Android needs to know after an event: when to draw next, and who gets Back and the finger.
+fn Host.reply(mut h: Host, handle: u64, ev: ui.engine.HostEvent) -> u32 needs { ui.AndroidViewHost } {
+    let flags = h.surface.view_requests(handle, if h.editing() { 1 } else { 0 }, false)
+    if h.app.shell.goes_back() { flags = flags | ui.android.REQ_BACK }
+    if ev.kind == ui.engine.EV_DOWN && h.app.shell.look.grab { flags = flags | ui.android.REQ_CAPTURE }
+    let due = h.app.shell.look.wake_ns
+    if !h.drawn && h.app.shell.start_due() > ev.t_ns { due = h.app.shell.start_due() }
+    if due > ev.t_ns && flags & ui.android.REQ_WANTS_FRAME == 0 {
+        let wait = (due - ev.t_ns).to_i64()
+        let own = h.surface.next_wake_delay_ns()
+        ui.AndroidViewHost.set_wake_delay(handle, if own > 0 && own < wait { own } else { wait })
+    }
+    flags
 }
 
 pub fn main() -> u8 { 0 }

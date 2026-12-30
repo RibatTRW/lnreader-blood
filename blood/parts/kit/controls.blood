@@ -1,0 +1,247 @@
+/// LNReader's controls. Each takes the look first, then the view and its key, and sends the caller's own message.
+namespace kit
+
+const CLEAR: Rgba = Rgba { r: 0, g: 0, b: 0, a: 0 }
+/// The smallest thing Android asks a finger to hit.
+pub const TOUCH: f32 = 48.0
+
+pub fn pad(x: f32, y: f32) -> ui.Insets { ui.Insets.xy(x, y) }
+
+fn fixed(pt: f32) -> ui.Sizing { .Fixed(pt) }
+
+/// A box of one colour.
+pub fn block<Msg>(mut v: ui.View<Msg>, key: str, w: ui.Sizing, h: ui.Sizing, color: Rgba, radius: f32 = 0.0) {
+    let s = v.style(ui.Style { bg: .Some(color.ui()), radius })
+    v.rect(key, ui.Box { w, h, style: s })
+    v.decorative()
+}
+
+pub fn divider<Msg>(l: Look, mut v: ui.View<Msg>, key: str) { block(mut v, key, .Fill, .Fixed(1.0), l.t.p.outline_variant) }
+
+/// Says of a control that is off that it is off; without a click alone, a screen reader reads it as plain words.
+fn dim<Msg>(mut v: ui.View<Msg>, enabled: bool) { if !enabled { v.describe(ui.DISABLED, "") } }
+
+/// A round button of one icon, `name` for a screen reader. 40 dp across, as LNReader's.
+pub fn icon_button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, glyph: str, name: str, move msg: Msg, color: Option<Rgba> = .None, size: f32 = 24.0, enabled: bool = true) {
+    let side = size + 16.0
+    let ink = if enabled { color ?? l.t.p.on_surface } else { l.t.p.on_surface_disabled }
+    let s = v.style(ui.Style { corners: .Capsule, pressed_bg: if enabled { .Some(l.pressed(.None)) } else { .None } })
+    v.stack(key, ui.Box { w: .Fixed(side), h: .Fixed(side), style: s, pad: ui.Insets.all(8.0) }) { mut v =>
+        if enabled { v.on_click(move msg) }
+        v.describe_label(name)
+        dim(mut v, enabled)
+        l.icon(mut v, "icon", glyph, size, ink)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Fill { Text, Contained, Outlined }
+
+/// Paper's button.
+pub fn button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg: Msg, fill: Fill = .Text, icon: str = "", color: Option<Rgba> = .None, w: ui.Sizing = .Hug, enabled: bool = true) {
+    let p = l.t.p
+    let ink = if !enabled { p.on_surface_disabled } else { color ?? (if fill is .Contained { p.on_primary } else { p.primary }) }
+    let base: Option<Rgba> = if fill is .Contained { .Some(if enabled { p.primary } else { p.surface_disabled }) } else { .None }
+    let side: f32 = if fill is .Text { 12.0 } else { 24.0 }
+    let lead: f32 = if icon == "" { side } else if fill is .Text { 12.0 } else { 16.0 }
+    let s = v.style(ui.Style {
+        radius: 20.0
+        bg: match base { .Some(c) => .Some(c.ui()), .None => .None }
+        pressed_bg: .Some(if fill is .Contained { p.primary.mix(p.on_primary, 0.12).ui() } else { l.pressed(.None) })
+        border_w: if fill is .Outlined { 1.0 } else { 0.0 }
+        border: .Some(if enabled { p.outline.ui() } else { p.surface_disabled.ui() })
+        pad: ui.Insets { left: lead, right: side, top: 10.0, bottom: 10.0 }
+    })
+    v.row(key, ui.Box { w, min_w: 64.0, style: s, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+        if enabled { v.on_click(move msg) }
+        v.describe_label(words)
+        dim(mut v, enabled)
+        if icon != "" { l.icon(mut v, "icon", icon, 18.0, ink) }
+        l.hug(mut v, "words", words, LABEL, ink)
+        v.decorative()
+    }
+}
+
+/// How high `button` is.
+fn button_height(l: Look) -> f32 { l.sp(LABEL.line) + 20.0 }
+
+/// The floating button; with `words` it is Paper's extended one.
+pub fn fab<Msg>(l: Look, mut v: ui.View<Msg>, key: str, icon: str, words: str, name: str, move msg: Msg) {
+    let p = l.t.p
+    let s = v.style(ui.Style { radius: 16.0, bg: .Some(p.primary.ui()), pressed_bg: .Some(p.primary.mix(p.on_primary, 0.12).ui()), shadow_blur: 8.0, shadow_dy: 3.0, shadow_alpha: 0.3 })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(56.0), style: s, align: .Center, pad: ui.Insets.all(16.0) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(if words == "" { name } else { words })
+        l.icon(mut v, "icon", icon, 24.0, p.on_primary)
+        if words != "" {
+            v.spacer("gap", .Fixed(8.0), .Fixed(1.0))
+            l.hug(mut v, "words", words, LABEL, p.on_primary)
+            v.decorative()
+            v.spacer("end", .Fixed(8.0), .Fixed(1.0))
+        }
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Bar { Small, Medium, Large }
+
+/// The top bar with the status bar's space above it. `actions` draws its buttons.
+pub fn app_bar<Msg>(l: Look, mut v: ui.View<Msg>, title: str, move back: Option<Msg>, size: Bar, actions: |mut ui.View<Msg>| -> ()) {
+    let p = l.t.p
+    let bg = v.style(ui.Style { bg: .Some(p.surface.ui()) })
+    let edge = ui.Insets { left: 4.0 + l.edges.left, right: 4.0 + l.edges.right, top: l.edges.top }
+    if size is .Small {
+        v.row("app_bar", ui.Box { h: .Fixed(64.0 + l.edges.top), style: bg, pad: edge, align: .Center }) { mut v =>
+            let used: f32 = 8.0
+            if move back is .Some(msg) {
+                back_button(l, mut v, move msg)
+                used += 52.0
+            }
+            v.col("title", ui.Box { w: .Fill, h: .Hug, pad: pad(12.0, 0.0) }) { mut v =>
+                l.line(mut v, "words", title, TITLE, p.on_surface, std.num.max<f32>(l.w - used - 24.0, 40.0))
+                v.describe_heading()
+            }
+            actions(mut v)
+        }
+        return
+    }
+    let (tall, t, under): (f32, Type, f32) = if size is .Large { (152.0, Type { size: 28.0, line: 36.0 }, 28.0) } else { (112.0, Type { size: 24.0, line: 32.0 }, 24.0) }
+    v.col("app_bar", ui.Box { h: .Fixed(tall + l.edges.top), style: bg, pad: ui.Insets { top: l.edges.top + 8.0, ..edge } }) { mut v =>
+        v.row("controls", ui.Box { h: .Fixed(52.0), align: .Center }) { mut v =>
+            if move back is .Some(msg) { back_button(l, mut v, move msg) }
+            v.spacer("middle", .Fill, .Fixed(1.0))
+            actions(mut v)
+        }
+        v.col("title", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { left: 12.0, right: 12.0, bottom: under } }) { mut v =>
+            l.line(mut v, "words", title, t, p.on_surface, l.w - 32.0)
+            v.describe_heading()
+        }
+    }
+}
+
+fn back_button<Msg>(l: Look, mut v: ui.View<Msg>, move msg: Msg) {
+    v.stack("back", ui.Box { w: .Fixed(52.0), h: .Fixed(52.0), pad: ui.Insets.all(6.0) }) { mut v =>
+        icon_button(l, mut v, "button", kit.icons.ARROW_LEFT, tr("common.back"), move msg)
+    }
+}
+
+pub fn subheader<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str) {
+    v.col(key, ui.Box { pad: pad(16.0, 13.0) }) { mut v =>
+        l.line(mut v, "words", words, SUBHEAD, l.t.p.primary, l.w - 32.0)
+        v.describe_heading()
+    }
+}
+
+/// What stands at a row's end.
+@derive(Copy)
+pub enum End { None, Icon(view str), Swatch(Rgba), Switch(bool) }
+
+/// Material's list row: an icon, one or two lines, and something at the end.
+pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, move msg: Option<Msg>, icon: str = "", end: End = .None, enabled: bool = true) {
+    let p = l.t.p
+    let (ink, soft, lead) = if enabled { (p.on_surface, p.on_surface_variant, p.primary) } else { (p.on_surface_disabled, p.on_surface_disabled, p.on_surface_disabled) }
+    let live = enabled && msg is .Some(_)
+    let s = v.style(ui.Style { pressed_bg: if live { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, 8.0) })
+    v.row(key, ui.Box { min_h: if detail == "" { 56.0 } else { 72.0 }, gap: 16.0, align: .Center, style: s }) { mut v =>
+        if live && move msg is .Some(m) { v.on_click(move m) }
+        match end {
+            .Switch(on) => { v.describe_label(title); l.switched(mut v, on) }
+            _ => v.describe_label(if detail == "" { title } else { "$title, $detail" })
+        }
+        dim(mut v, enabled)
+        if icon != "" { l.icon(mut v, "icon", icon, 24.0, lead) }
+        v.col("words", ui.Box {}) { mut v =>
+            v.decorative()
+            l.text(mut v, "title", title, BODY, ink)
+            if detail != "" { l.text(mut v, "detail", detail, SUPPORT, soft) }
+        }
+        match end {
+            .None => {}
+            .Icon(glyph) => l.icon(mut v, "end", glyph, 24.0, soft)
+            .Swatch(c) => {
+                let edge = v.style(ui.Style { corners: .Capsule, bg: .Some(c.ui()), border_w: 0.5, border: .Some(p.outline_variant.ui()) })
+                v.rect("end", ui.Box { w: .Fixed(24.0), h: .Fixed(24.0), style: edge })
+                v.decorative()
+            }
+            .Switch(on) => switch(l, mut v, "end", on)
+        }
+    }
+}
+
+/// The switch alone; the row it stands in answers the finger and the screen reader.
+pub fn switch<Msg>(l: Look, mut v: ui.View<Msg>, key: str, on: bool) {
+    let p = l.t.p
+    let at = v.spring("$key at", if on { 1.0 } else { 0.0 }, l.pace(motion.SWIFT))
+    let track = p.surface_variant.mix(p.primary, at.to_f64())
+    let edge = p.outline.mix(p.primary, at.to_f64())
+    let thumb = p.outline.mix(p.on_primary, at.to_f64())
+    let side = 16.0 + 8.0 * at
+    let s = v.style(ui.Style { corners: .Capsule, bg: .Some(track.ui()), border_w: 2.0, border: .Some(edge.ui()) })
+    // The thumb's middle runs from 16 to 36 dp along the 52 dp track.
+    let left = 16.0 + 20.0 * at - side / 2.0
+    v.stack(key, ui.Box { w: .Fixed(52.0), h: .Fixed(32.0), style: s, pad: ui.Insets { left, top: 16.0 - side / 2.0 } }) { mut v =>
+        v.decorative()
+        let dot = v.style(ui.Style { corners: .Capsule, bg: .Some(thumb.ui()) })
+        v.rect("thumb", ui.Box { w: .Fixed(side), h: .Fixed(side), style: dot })
+        v.decorative()
+    }
+}
+
+/// The spring for a change of place; none when animations are reduced.
+pub fn Look.pace(l: Look, t: motion.Token) -> motion.Token { if l.calm { AT_ONCE } else { t } }
+
+/// Lands in the frame that asks for it.
+pub const AT_ONCE: motion.Token = motion.Token { enter: motion.Spring { duration: 0.0, bounce: 0.0 }, exit: motion.Spring { duration: 0.0, bounce: 0.0 } }
+
+@derive(Copy, Eq, Show)
+pub enum Tick { Off, On, Some, Excluded }
+
+/// A tick box, or an excluded one, before its words.
+pub fn checkbox_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, state: Tick, move msg: Msg, detail: str = "", enabled: bool = true) {
+    let p = l.t.p
+    let glyph = match state {
+        .Off => kit.icons.CHECKBOX_BLANK_OUTLINE
+        .On => kit.icons.CHECKBOX_MARKED
+        .Some => kit.icons.MINUS_BOX
+        .Excluded => kit.icons.CLOSE_BOX
+    }
+    let ink = if !enabled { p.on_surface_disabled } else if state is .Off { p.on_surface_variant } else { p.primary }
+    let g = open_pick(l, mut v, key, move msg, enabled)
+    v.describe_label(words)
+    match state {
+        .Some => v.describe(0, "mixed")
+        .Excluded => { v.describe_switch(true); v.describe(0, "excluded") }
+        _ => l.switched(mut v, state is .On)
+    }
+    pick_words(l, mut v, words, detail, glyph, ink, enabled)
+    v.end(move g)
+}
+
+/// One choice of several.
+pub fn radio_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg) {
+    let p = l.t.p
+    let g = open_pick(l, mut v, key, move msg, true)
+    v.describe_label(words)
+    l.picked(mut v, on)
+    pick_words(l, mut v, words, "", if on { kit.icons.RADIOBOX_MARKED } else { kit.icons.RADIOBOX_BLANK }, if on { p.primary } else { p.on_surface_variant }, true)
+    v.end(move g)
+}
+
+fn open_pick<Msg>(l: Look, mut v: ui.View<Msg>, key: str, move msg: Msg, enabled: bool) -> ui.Group {
+    let s = v.style(ui.Style { pressed_bg: if enabled { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, 6.0) })
+    let g = v.open_row(key, ui.Box { gap: 12.0, align: .Center, style: s, min_h: TOUCH })
+    if enabled { v.on_click(move msg) }
+    dim(mut v, enabled)
+    g
+}
+
+/// A glyph in 36 dp and the words beside it.
+fn pick_words<Msg>(l: Look, mut v: ui.View<Msg>, words: str, detail: str, glyph: str, ink: Rgba, enabled: bool) {
+    let p = l.t.p
+    v.stack("box", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), pad: ui.Insets.all(6.0) }) { mut v => l.icon(mut v, "icon", glyph, 24.0, ink) }
+    v.col("words", ui.Box {}) { mut v =>
+        v.decorative()
+        l.text(mut v, "label", words, PLAIN, if enabled { p.on_surface } else { p.on_surface_disabled })
+        if detail != "" { l.text(mut v, "detail", detail, Type { size: 13.0, line: 18.0 }, if enabled { p.on_surface_variant } else { p.on_surface_disabled }) }
+    }
+}

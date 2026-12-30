@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today the app opens a screen of phone checks, with a few labels and dates in the app's language.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs and the appearance settings. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -42,7 +42,7 @@ python3 tools/checklist_test.py && python3 tools/checklist.py
 
 `parts/data/fixtures/` holds what LNReader's own code answered and stored: 481 query calls, 37 old or interrupted databases and 1,000 chapter names. The tests in `parts/data` run the same inputs through Blood and compare every answer, table and row. Where LNReader leaves the order of rows to SQLite, any order passes, and where a limit cuts such rows off, any of them that the tables hold. Some answers are local days, so the calls were recorded in UTC and the test fails in another time zone.
 
-On a device, open the app. "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
+In a preview or debug build, More offers two pages a release build does not have: "Controls" shows every shared control, and "Phone checks" tries what the app needs from Android and shows a few labels and dates in the app's language. There, "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 
 ```bash
 adb install -r out/lnreader-blood-preview.apk
@@ -56,7 +56,7 @@ Five checks run only this way:
 
 - `http` sends an unencrypted request to example.com. Run it on an emulator.
 - `endless` commits rows until you kill the app. Then run `after_kill` with `--es arg` and the last commit number in the log.
-- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. It shows from the next start. The language picker replaces it.
+- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. It shows on the Phone checks page from the next start. The language picker replaces it.
 - `short_dates` writes six days in the short form of the language in `--es arg`.
 
 `jni/jni_tests.blood` came with the copied package. It covers values, constants and the guards that run before Java is touched, not calls into Java. The app uses four of its calls, all for byte arrays, and every check on a device runs those. The others are untested.

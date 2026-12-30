@@ -1,0 +1,324 @@
+// Copyright 2021 Google LLC
+// SPDX-License-Identifier: Apache-2.0
+//
+// Translated from Material Color Utilities 0.3.0 into Blood and changed by the LNReader Blood project.
+// The licence is in blood/MATERIAL-COLOR-UTILITIES-LICENSE.txt.
+
+/// Material's colour space, hue, chroma and tone, as LNReader's version of the library works it out
+/// (material-color-utilities 0.3.0). It has to give the same bytes, so its steps are kept as they are.
+namespace kit.hct
+
+const PI: f64 = 3.141592653589793
+
+/// Linear red, green and blue in 0 to 100, or the eye's three responses to them.
+@derive(Copy, Eq)
+struct V3 { x: f64, y: f64, z: f64 }
+
+fn V3.at(v: V3, axis: u64) -> f64 { if axis == 0 { v.x } else if axis == 1 { v.y } else { v.z } }
+
+/// How the eye is taken to be adapted: Material's fixed viewing conditions.
+@derive(Copy)
+struct View {
+    n: f64
+    aw: f64
+    nbb: f64
+    c: f64
+    z: f64
+    fl: f64
+    d: V3
+}
+
+fn view() -> View {
+    let light = 200.0 / PI * y_of(50.0) / 100.0
+    let w = V3 {
+        x: 95.047 * 0.401288 + 100.0 * 0.650173 + 108.883 * -0.051461
+        y: 95.047 * -0.250268 + 100.0 * 1.204414 + 108.883 * 0.045854
+        z: 95.047 * -0.002079 + 100.0 * 0.048952 + 108.883 * 0.953127
+    }
+    let d = 1.0 - (1.0 / 3.6) * std.f64.exp((-light - 42.0) / 92.0)
+    let rgb_d = V3 { x: d * (100.0 / w.x) + 1.0 - d, y: d * (100.0 / w.y) + 1.0 - d, z: d * (100.0 / w.z) + 1.0 - d }
+    let k = 1.0 / (5.0 * light + 1.0)
+    let k4 = k * k * k * k
+    let k4f = 1.0 - k4
+    let fl = k4 * light + 0.1 * k4f * k4f * std.f64.cbrt(5.0 * light)
+    let n = y_of(50.0) / 100.0
+    let nbb = 0.725 / std.f64.pow(n, 0.2)
+    let a = V3 { x: response(fl * rgb_d.x * w.x), y: response(fl * rgb_d.y * w.y), z: response(fl * rgb_d.z * w.z) }
+    View { n, aw: (2.0 * a.x + a.y + 0.05 * a.z) * nbb, nbb, c: 0.69, z: 1.48 + std.f64.sqrt(n), fl, d: rgb_d }
+}
+
+/// The eye's response to a light, signed as the light is.
+fn response(light: f64) -> f64 {
+    let f = std.f64.pow(std.f64.abs(light) / 100.0, 0.42)
+    sign(light) * 400.0 * f / (f + 27.13)
+}
+
+fn sign(x: f64) -> f64 { if x < 0.0 { -1.0 } else if x == 0.0 { 0.0 } else { 1.0 } }
+
+/// Luminance, 0 to 100, of a tone.
+fn y_of(tone: f64) -> f64 {
+    let ft = (tone + 16.0) / 116.0
+    let cube = ft * ft * ft
+    100.0 * if cube > 216.0 / 24389.0 { cube } else { (116.0 * ft - 16.0) / (24389.0 / 27.0) }
+}
+
+fn linear(channel: u8) -> f64 {
+    let c = channel.to_f64() / 255.0
+    if c <= 0.040449936 { c / 12.92 * 100.0 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) * 100.0 }
+}
+
+/// The sRGB value, 0 to 255, of a linear channel, not yet rounded.
+fn encoded(channel: f64) -> f64 {
+    let c = channel / 100.0
+    let e = if c <= 0.0031308 { c * 12.92 } else { 1.055 * std.f64.pow(c, 1.0 / 2.4) - 0.055 }
+    e * 255.0
+}
+
+fn byte(channel: f64) -> u8 { std.f64.clamp(std.f64.floor(encoded(channel) + 0.5), 0.0, 255.0).to_u8() }
+
+fn rgb(v: V3) -> kit.Rgba { kit.Rgba { r: byte(v.x), g: byte(v.y), b: byte(v.z), a: 255 } }
+
+/// A colour's hue in degrees and its chroma.
+fn of(c: kit.Rgba, w: View) -> (f64, f64) {
+    let (r, g, b) = (linear(c.r), linear(c.g), linear(c.b))
+    let x = 0.41233895 * r + 0.35762064 * g + 0.18051042 * b
+    let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    let z = 0.01932141 * r + 0.11916382 * g + 0.95034478 * b
+    let ra = response(w.fl * w.d.x * (0.401288 * x + 0.650173 * y - 0.051461 * z))
+    let ga = response(w.fl * w.d.y * (-0.250268 * x + 1.204414 * y + 0.045854 * z))
+    let ba = response(w.fl * w.d.z * (-0.002079 * x + 0.048952 * y + 0.953127 * z))
+    let p = (11.0 * ra + -12.0 * ga + ba) / 11.0
+    let q = (ra + ga - 2.0 * ba) / 9.0
+    let u = (20.0 * ra + 20.0 * ga + 21.0 * ba) / 20.0
+    let p2 = (40.0 * ra + 20.0 * ga + ba) / 20.0
+    let degrees = std.f64.atan2(q, p) * 180.0 / PI
+    let hue = if degrees < 0.0 { degrees + 360.0 } else if degrees >= 360.0 { degrees - 360.0 } else { degrees }
+    let j = 100.0 * std.f64.pow(p2 * w.nbb / w.aw, w.c * w.z)
+    let around = if hue < 20.14 { hue + 360.0 } else { hue }
+    let e = 0.25 * (std.f64.cos(around * PI / 180.0 + 2.0) + 3.8)
+    let p1 = 50000.0 / 13.0 * e * w.nbb
+    let t = p1 * std.f64.sqrt(p * p + q * q) / (u + 0.305)
+    let alpha = std.f64.pow(t, 0.9) * std.f64.pow(1.64 - std.f64.pow(0.29, w.n), 0.73)
+    (hue, alpha * std.f64.sqrt(j / 100.0))
+}
+
+fn turn(angle: f64) -> f64 { std.f64.rem_euclid(angle + PI * 8.0, PI * 2.0) }
+
+fn hue_of(v: V3) -> f64 {
+    let ra = scaled_response(v.x * 0.001200833568784504 + v.y * 0.002389694492170889 + v.z * 0.0002795742885861124)
+    let ga = scaled_response(v.x * 0.0005891086651375999 + v.y * 0.0029785502573438758 + v.z * 0.0003270666104008398)
+    let ba = scaled_response(v.x * 0.00010146692491640572 + v.y * 0.0005364214359186694 + v.z * 0.0032979401770712076)
+    std.f64.atan2((ra + ga - 2.0 * ba) / 9.0, (11.0 * ra + -12.0 * ga + ba) / 11.0)
+}
+
+fn scaled_response(light: f64) -> f64 {
+    let f = std.f64.pow(std.f64.abs(light), 0.42)
+    sign(light) * 400.0 * f / (f + 27.13)
+}
+
+fn ordered(a: f64, b: f64, c: f64) -> bool { turn(b - a) < turn(c - a) }
+
+/// Where luminance `y` crosses edge `n` of the colour cube, if it does.
+fn vertex(y: f64, n: u64) -> Option<V3> {
+    let a = if n % 4 <= 1 { 0.0 } else { 100.0 }
+    let b = if n % 2 == 0 { 0.0 } else { 100.0 }
+    let (v, free) = if n < 4 {
+        let r = (y - a * 0.7152 - b * 0.0722) / 0.2126
+        (V3 { x: r, y: a, z: b }, r)
+    } else if n < 8 {
+        let g = (y - b * 0.2126 - a * 0.0722) / 0.7152
+        (V3 { x: b, y: g, z: a }, g)
+    } else {
+        let blue = (y - a * 0.2126 - b * 0.7152) / 0.0722
+        (V3 { x: a, y: b, z: blue }, blue)
+    }
+    if free >= 0.0 && free <= 100.0 { .Some(v) } else { .None }
+}
+
+/// The two edge crossings with `hue` between them.
+fn segment(y: f64, hue: f64) -> (V3, V3) {
+    let none = V3 { x: -1.0, y: -1.0, z: -1.0 }
+    let (left, right) = (none, none)
+    let (left_hue, right_hue) = (0.0f64, 0.0f64)
+    let (started, uncut) = (false, true)
+    for n in 0..12u64 {
+        let .Some(mid) = vertex(y, n) else { continue }
+        let mid_hue = hue_of(mid)
+        if !started {
+            left = mid
+            right = mid
+            left_hue = mid_hue
+            right_hue = mid_hue
+            started = true
+            continue
+        }
+        if uncut || ordered(left_hue, mid_hue, right_hue) {
+            uncut = false
+            if ordered(left_hue, hue, mid_hue) {
+                right = mid
+                right_hue = mid_hue
+            } else {
+                left = mid
+                left_hue = mid_hue
+            }
+        }
+    }
+    (left, right)
+}
+
+fn below(x: f64) -> i64 { std.f64.floor(encoded(x) - 0.5).to_i64() }
+fn above(x: f64) -> i64 { std.f64.ceil(encoded(x) - 0.5).to_i64() }
+
+/// The most colourful point of luminance `y` with this hue, for a chroma no screen can show.
+fn limit(y: f64, hue: f64) -> V3 {
+    let (left, right) = segment(y, hue)
+    let left_hue = hue_of(left)
+    for axis in 0..3u64 {
+        if left.at(axis) == right.at(axis) { continue }
+        let rising = left.at(axis) < right.at(axis)
+        let l = if rising { below(left.at(axis)) } else { above(left.at(axis)) }
+        let r = if rising { above(right.at(axis)) } else { below(right.at(axis)) }
+        for _ in 0..8u64 {
+            let gap = r - l
+            if gap <= 1 && gap >= -1 { break }
+            // Halves toward the floor, as the library does, also when the planes are counted down.
+            let m = std.f64.floor((l + r).to_f64() / 2.0).to_i64()
+            let t = (PLANES[m.to_u64()] - left.at(axis)) / (right.at(axis) - left.at(axis))
+            let mid = V3 {
+                x: left.x + (right.x - left.x) * t
+                y: left.y + (right.y - left.y) * t
+                z: left.z + (right.z - left.z) * t
+            }
+            let mid_hue = hue_of(mid)
+            if ordered(left_hue, hue, mid_hue) {
+                right = mid
+                r = m
+            } else {
+                left = mid
+                left_hue = mid_hue
+                l = m
+            }
+        }
+    }
+    V3 { x: (left.x + right.x) / 2.0, y: (left.y + right.y) / 2.0, z: (left.z + right.z) / 2.0 }
+}
+
+fn unresponse(adapted: f64) -> f64 {
+    let size = std.f64.abs(adapted)
+    sign(adapted) * std.f64.pow(std.f64.max(0.0, 27.13 * size / (400.0 - size)), 1.0 / 0.42)
+}
+
+/// The colour with exactly this hue, chroma and luminance, when a screen can show it.
+fn exact(hue: f64, chroma: f64, y: f64, w: View) -> Option<kit.Rgba> {
+    let j = std.f64.sqrt(y) * 11.0
+    let inner = 1.0 / std.f64.pow(1.64 - std.f64.pow(0.29, w.n), 0.73)
+    let p1 = 0.25 * (std.f64.cos(hue + 2.0) + 3.8) * (50000.0 / 13.0) * w.nbb
+    let (sin, cos) = (std.f64.sin(hue), std.f64.cos(hue))
+    for round in 0..5u64 {
+        let share = j / 100.0
+        let alpha = if chroma == 0.0 || j == 0.0 { 0.0 } else { chroma / std.f64.sqrt(share) }
+        let t = std.f64.pow(alpha * inner, 1.0 / 0.9)
+        let p2 = w.aw * std.f64.pow(share, 1.0 / w.c / w.z) / w.nbb
+        let gamma = 23.0 * (p2 + 0.305) * t / (23.0 * p1 + 11.0 * t * cos + 108.0 * t * sin)
+        let (a, b) = (gamma * cos, gamma * sin)
+        let r = unresponse((460.0 * p2 + 451.0 * a + 288.0 * b) / 1403.0)
+        let g = unresponse((460.0 * p2 - 891.0 * a - 261.0 * b) / 1403.0)
+        let u = unresponse((460.0 * p2 - 220.0 * a - 6300.0 * b) / 1403.0)
+        let v = V3 {
+            x: r * 1373.2198709594231 + g * -1100.4251190754821 + u * -7.278681089101213
+            y: r * -271.815969077903 + g * 559.6580465940733 + u * -32.46047482791194
+            z: r * 1.9622899599665666 + g * -57.173814538844006 + u * 308.7233197812385
+        }
+        if v.x < 0.0 || v.y < 0.0 || v.z < 0.0 { return .None }
+        let got = 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z
+        if got <= 0.0 { return .None }
+        if round == 4 || std.f64.abs(got - y) < 0.002 {
+            return if v.x > 100.01 || v.y > 100.01 || v.z > 100.01 { .None } else { .Some(rgb(v)) }
+        }
+        j = j - (got - y) * j / (2.0 * got)
+    }
+    .None
+}
+
+/// One hue and chroma, from which any tone can be taken.
+@derive(Copy)
+pub struct Tones { hue: f64, chroma: f64, view: View }
+
+pub fn Tones.tone(t: Tones, tone: f64) -> kit.Rgba {
+    let y = y_of(tone)
+    if t.chroma < 0.0001 || tone < 0.0001 || tone > 99.9999 { return rgb(V3 { x: y, y, z: y }) }
+    let hue = std.f64.rem_euclid(t.hue, 360.0) / 180.0 * PI
+    exact(hue, t.chroma, y, t.view) ?? rgb(limit(y, hue))
+}
+
+/// The six sets of tones Material makes from one colour.
+@derive(Copy)
+pub struct Core { pub a1: Tones, pub a2: Tones, pub a3: Tones, pub n1: Tones, pub n2: Tones, pub error: Tones }
+
+pub fn core(seed: kit.Rgba) -> Core {
+    let view = view()
+    let (hue, chroma) = of(seed, view)
+    Core {
+        a1: Tones { hue, chroma: std.f64.max(48.0, chroma), view }
+        a2: Tones { hue, chroma: 16.0, view }
+        a3: Tones { hue: hue + 60.0, chroma: 24.0, view }
+        n1: Tones { hue, chroma: 4.0, view }
+        n2: Tones { hue, chroma: 8.0, view }
+        error: Tones { hue: 25.0, chroma: 84.0, view }
+    }
+}
+
+/// Linear values halfway between two neighbouring sRGB bytes.
+const PLANES: [f64; 255] = [
+    0.015176349177441876, 0.045529047532325624, 0.07588174588720938, 0.10623444424209313, 0.13658714259697685,
+    0.16693984095186062, 0.19729253930674434, 0.2276452376616281, 0.2579979360165119, 0.28835063437139563,
+    0.3188300904430532, 0.350925934958123, 0.3848314933096426, 0.42057480301049466, 0.458183274052838,
+    0.4976837250274023, 0.5391024159806381, 0.5824650784040898, 0.6277969426914107, 0.6751227633498623,
+    0.7244668422128921, 0.775853049866786, 0.829304845476233, 0.8848452951698498, 0.942497089126609,
+    1.0022825574869039, 1.0642236851973577, 1.1283421258858297, 1.1946592148522128, 1.2631959812511864,
+    1.3339731595349034, 1.407011200216447, 1.4823302800086415, 1.5599503113873272, 1.6398909516233677,
+    1.7221716113234105, 1.8068114625156377, 1.8938294463134073, 1.9832442801866852, 2.075074464868551,
+    2.1693382909216234, 2.2660538449872063, 2.36523901573795, 2.4669114995532007, 2.5710888059345764,
+    2.6777882626779785, 2.7870270208169257, 2.898822059350997, 3.0131901897720907, 3.1301480604002863,
+    3.2497121605402226, 3.3718988244681087, 3.4967242352587946, 3.624204428461639, 3.754355295633311,
+    3.887192587735158, 4.022731918402185, 4.160988767090289, 4.301978482107941, 4.445716283538092,
+    4.592217266055746, 4.741496401646282, 4.893568542229298, 5.048448422192488, 5.20615066083972,
+    5.3666897647573375, 5.5300801301023865, 5.696336044816294, 5.865471690767354, 6.037501145825082,
+    6.212438385869475, 6.390297286737924, 6.571091626112461, 6.7548350853498045, 6.941541251256611,
+    7.131223617812143, 7.323895587840543, 7.5195704746346665, 7.7182615035334345, 7.919981813454504,
+    8.124744458384042, 8.332562408825165, 8.543448553206703, 8.757415699253682, 8.974476575321063,
+    9.194643831691977, 9.417930041841839, 9.644347703669503, 9.873909240696694, 10.106627003236781,
+    10.342513269534024, 10.58158024687427, 10.8238400726681, 11.069304815507364, 11.317986476196008,
+    11.569896988756009, 11.825048221409341, 12.083451977536606, 12.345119996613247, 12.610063955123938,
+    12.878295467455942, 13.149826086772048, 13.42466730586372, 13.702830557985108, 13.984327217668513,
+    14.269168601521828, 14.55736596900856, 14.848930523210871, 15.143873411576273, 15.44220572664832,
+    15.743938506781891, 16.04908273684337, 16.35764934889634, 16.66964922287304, 16.985093187232053,
+    17.30399201960269, 17.62635644741625, 17.95219714852476, 18.281524751807332, 18.614349837764564,
+    18.95068293910138, 19.290534541298456, 19.633915083172692, 19.98083495742689, 20.331304511189067,
+    20.685334046541502, 21.042933821039977, 21.404114048223256, 21.76888489811322, 22.137256497705877,
+    22.50923893145328, 22.884842241736916, 23.264076429332462, 23.6469514538663, 24.033477234264016,
+    24.42366364919083, 24.817520537484558, 25.21505769858089, 25.61628489293138, 26.021211842414342,
+    26.429848230738664, 26.842203703840827, 27.258287870275353, 27.678110301598522, 28.10168053274597,
+    28.529008062403893, 28.96010235337422, 29.39497283293396, 29.83362889318845, 30.276079891419332,
+    30.722335150426627, 31.172403958865512, 31.62629557157785, 32.08401920991837, 32.54558406207592,
+    33.010999283389665, 33.4802739966603, 33.953417292456834, 34.430438229418264, 34.911345834551085,
+    35.39614910352207, 35.88485700094671, 36.37747846067349, 36.87402238606382, 37.37449765026789,
+    37.87891309649659, 38.38727753828926, 38.89959975977785, 39.41588851594697, 39.93615253289054,
+    40.460400508064545, 40.98864111053629, 41.520882981230194, 42.05713473317016, 42.597404951718396,
+    43.141702194811224, 43.6900349931913, 44.24241185063697, 44.798841244188324, 45.35933162437017,
+    45.92389141541209, 46.49252901546552, 47.065252796817916, 47.64207110610409, 48.22299226451468,
+    48.808024568002054, 49.3971762874833, 49.9904556690408, 50.587870934119984, 51.189430279724725,
+    51.79514187861014, 52.40501387947288, 53.0190544071392, 53.637271562750364, 54.259673423945976,
+    54.88626804504493, 55.517063457223934, 56.15206766869424, 56.79128866487574, 57.43473440856916,
+    58.08241284012621, 58.734331877617365, 59.39049941699807, 60.05092333227251, 60.715611475655585,
+    61.38457167773311, 62.057811747619894, 62.7353394731159, 63.417162620860914, 64.10328893648692,
+    64.79372614476921, 65.48848194977529, 66.18756403501224, 66.89098006357258, 67.59873767827808,
+    68.31084450182222, 69.02730813691093, 69.74813616640164, 70.47333615344107, 71.20291564160104,
+    71.93688215501312, 72.67524319850172, 73.41800625771542, 74.16517879925733, 74.9167682708136,
+    75.67278210128072, 76.43322770089146, 77.1981124613393, 77.96744375590167, 78.74122893956174,
+    79.51947534912904, 80.30219030335869, 81.08938110306934, 81.88105503125999, 82.67721935322541,
+    83.4778813166706, 84.28304815182372, 85.09272707154808, 85.90692527145302, 86.72564993000343,
+    87.54890820862819, 88.3767072518277, 89.2090541872801, 90.04595612594655, 90.88742016217518,
+    91.73345337380438, 92.58406282226491, 93.43925555268066, 94.29903859396902, 95.16341895893969,
+    96.03240364439274, 96.9059996312159, 97.78421388448044, 98.6670533535366, 99.55452497210776,
+]

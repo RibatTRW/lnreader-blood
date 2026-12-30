@@ -1,0 +1,242 @@
+/// The app's colours: LNReader's ten themes, the phone's own colours, a custom accent and pure black.
+namespace kit
+
+@derive(Copy, Eq, Show, Hash)
+pub struct Rgba { pub r: u8, pub g: u8, pub b: u8, pub a: u8 }
+
+/// From `0xrrggbbaa`.
+pub fn Rgba.of(bits: u32) -> Rgba {
+    Rgba { r: (bits >> 24).to_u8(), g: (bits >> 16 & 255).to_u8(), b: (bits >> 8 & 255).to_u8(), a: (bits & 255).to_u8() }
+}
+
+pub fn Rgba.bits(c: Rgba) -> u32 {
+    c.r.to_u32() << 24 | c.g.to_u32() << 16 | c.b.to_u32() << 8 | c.a.to_u32()
+}
+
+/// `0xrrggbb`, as Android's text field takes it.
+pub fn Rgba.rgb(c: Rgba) -> u32 { c.bits() >> 8 }
+
+pub fn Rgba.alpha(c: Rgba, share: f64) -> Rgba { Rgba { a: round(share * 255.0), ..c } }
+
+fn round(x: f64) -> u8 { std.f64.clamp(std.f64.floor(x + 0.5), 0.0, 255.0).to_u8() }
+
+/// `share` of `other` over the rest of `c`; both opaque.
+pub fn Rgba.mix(c: Rgba, other: Rgba, share: f64) -> Rgba {
+    // LNReader's colour library goes through this pair of weights, and they round differently from `share` itself.
+    let w1 = (2.0 * share - 1.0 + 1.0) / 2.0
+    Rgba { r: blend(c.r, other.r, w1), g: blend(c.g, other.g, w1), b: blend(c.b, other.b, w1), a: 255 }
+}
+
+/// Rounded to one decimal and then again to a whole number, as LNReader's colour library writes a colour.
+fn blend(from: u8, to: u8, share: f64) -> u8 {
+    let x = share * to.to_f64() + (1.0 - share) * from.to_f64()
+    round(std.f64.floor(x * 10.0 + 0.5) / 10.0)
+}
+
+/// Bright enough that dark icons are read on it; the test LNReader's colour library uses.
+pub fn Rgba.is_dark(c: Rgba) -> bool {
+    (c.r.to_u64() * 2126 + c.g.to_u64() * 7152 + c.b.to_u64() * 722) / 10000 < 128
+}
+
+pub fn Rgba.ui(c: Rgba) -> ui.Color { ui.Color.srgb(c.r, c.g, c.b, c.a.to_f32() / 255.0) }
+
+/// `#rrggbb`, in capitals.
+pub fn Rgba.hex(c: Rgba) -> str {
+    let digits = "0123456789ABCDEF"
+    let out = "#"
+    for x in [c.r, c.g, c.b] {
+        let (hi, lo) = ((x >> 4).to_u64(), (x & 15).to_u64())
+        out.push(digits[hi..hi + 1])
+        out.push(digits[lo..lo + 1])
+    }
+    out
+}
+
+/// An accent as a person may write it: `#rgb`, `#rrggbb` or `#rrggbbaa`, whose last pair is ignored.
+pub fn accent(text: str) -> Option<Rgba> {
+    let bytes = std.bytes.of_str(text)
+    if bytes.len() < 1 || bytes[0] != 35 { return .None }
+    let n: Vec<u8> = []
+    for i in 1..bytes.len() {
+        let c = bytes[i]
+        n.push(if c >= 48 && c <= 57 { c - 48 } else if c >= 97 && c <= 102 { c - 87 } else if c >= 65 && c <= 70 { c - 55 } else { return .None })
+    }
+    if n.len() == 3 { return .Some(Rgba { r: n[0] * 17, g: n[1] * 17, b: n[2] * 17, a: 255 }) }
+    if n.len() != 6 && n.len() != 8 { return .None }
+    .Some(Rgba { r: n[0] * 16 + n[1], g: n[2] * 16 + n[3], b: n[4] * 16 + n[5], a: 255 })
+}
+
+/// The saved theme choice that means the phone's own colours.
+pub const DYNAMIC: i64 = -1
+pub const E_PAPER: i64 = 109
+/// The accent that stands in for the phone's colours where there are none.
+const FALLBACK: Rgba = Rgba { r: 0, g: 87, b: 206, a: 255 }
+
+@derive(Copy, Eq, Show)
+pub enum Mode { System, Light, Dark }
+
+pub fn Mode.name(m: Mode) -> view str { match m { .System => "system", .Light => "light", .Dark => "dark" } }
+
+/// Anything but `system` and `dark` is light, as in LNReader.
+pub fn Mode.of(name: str) -> Mode { if name == "system" { .System } else if name == "dark" { .Dark } else { .Light } }
+
+/// The colours Android 12 and later take from the wallpaper, in the order of `PHONE` in the `Calls.java` of `parts/look`.
+@derive(Copy, Eq)
+pub struct Phone { pub light: Palette, pub dark: Palette }
+
+/// Every colour a screen uses.
+@derive(Copy, Eq)
+pub struct Theme {
+    /// 100 to 109, or `DYNAMIC`.
+    pub id: i64
+    pub dark: bool
+    pub p: Palette
+    pub surface_container_low: Rgba
+    pub surface_container_high: Rgba
+    pub surface2: Rgba
+    pub overlay3: Rgba
+    pub ripple: Rgba
+    pub surface_reader: Rgba
+}
+
+/// What is saved about the kit; every field as LNReader keeps it.
+pub struct Choice {
+    pub mode: Mode = .System
+    pub id: Option<i64> = .None
+    pub black: bool = false
+    pub accent: Option<str> = .None
+}
+
+/// Ids up to 99 come from versions before the themes were renumbered.
+fn current_id(id: i64, dark: bool) -> i64 {
+    if dark {
+        match id { 2 => 100, 9 => 102, 10 => 108, 11 => 101, 13 => 103, 15 => 104, 17 => 105, 19 => 106, 21 => 107, _ => id }
+    } else {
+        match id { 1 => 100, 8 => 102, 9 => 108, 10 => 101, 12 => 103, 14 => 104, 16 => 105, 18 => 106, 20 => 107, _ => id }
+    }
+}
+
+/// `phone` is `.None` below Android 12.
+pub fn theme(c: Choice, system_dark: bool, phone: Option<Phone>) -> Theme {
+    let dark = match c.mode { .System => system_dark, .Light => false, .Dark => true }
+    let wanted = c.id ?? 100
+    let (id, p) = if wanted == DYNAMIC && phone is .Some(own) {
+        (DYNAMIC, if dark { own.dark } else { own.light })
+    } else {
+        let now = current_id(wanted, dark)
+        let known = if now >= 100 && now <= 109 { now } else { 100 }
+        (known, built_in((known - 100).to_u64(), dark))
+    }
+    if takes_accent(id) && c.accent is .Some(text) && accent(text) is .Some(seed) { p = from_seed(seed, dark) }
+    finish(id, dark, p, c.black)
+}
+
+/// White over `c`, rounded, as Paper writes it.
+fn lighter(c: Rgba, share: f64) -> Rgba {
+    let (white, own) = (share * 255.0, 1.0 - share)
+    Rgba { r: round(white + own * c.r.to_f64()), g: round(white + own * c.g.to_f64()), b: round(white + own * c.b.to_f64()), a: 255 }
+}
+
+pub fn takes_accent(id: i64) -> bool { id != DYNAMIC && id != E_PAPER }
+
+fn finish(id: i64, dark: bool, move p: Palette, black: bool) -> Theme {
+    if dark && black {
+        let ink = Rgba { r: 0, g: 0, b: 0, a: 255 }
+        p = Palette { background: ink, surface: ink, ..p }
+    }
+    Theme {
+        id, dark, p
+        surface_container_low: p.surface.mix(p.on_surface, if dark { 0.05 } else { 0.04 })
+        surface_container_high: p.surface.mix(p.on_surface, if dark { 0.1 } else { 0.08 })
+        surface2: p.surface.mix(p.primary, 0.08)
+        overlay3: lighter(p.surface, 0.08)
+        ripple: p.primary.alpha(0.12)
+        surface_reader: p.surface.alpha(0.9)
+    }
+}
+
+/// The themes a picker offers, the phone's own colours first where there are any.
+pub fn themes(dark: bool, phone: Option<Phone>) -> Vec<Theme> {
+    let out: Vec<Theme> = []
+    if phone is .Some(own) { out.push(finish(DYNAMIC, dark, if dark { own.dark } else { own.light }, false)) }
+    for i in 0..10u64 { out.push(finish(100 + i.to_i64(), dark, built_in(i, dark), false)) }
+    out
+}
+
+pub fn from_seed(seed: Rgba, dark: bool) -> Palette {
+    let c = kit.hct.core(seed)
+    let ink = if dark { c.n1.tone(90.0) } else { c.n1.tone(10.0) }
+    // Dark tones are the light ones turned over, except the error container's text and the page itself.
+    Palette {
+        primary: c.a1.tone(either(dark, 40.0, 80.0))
+        on_primary: c.a1.tone(either(dark, 100.0, 20.0))
+        primary_container: c.a1.tone(either(dark, 90.0, 30.0))
+        on_primary_container: c.a1.tone(either(dark, 10.0, 90.0))
+        secondary: c.a2.tone(either(dark, 40.0, 80.0))
+        on_secondary: c.a2.tone(either(dark, 100.0, 20.0))
+        secondary_container: c.a2.tone(either(dark, 90.0, 30.0))
+        on_secondary_container: c.a2.tone(either(dark, 10.0, 90.0))
+        tertiary: c.a3.tone(either(dark, 40.0, 80.0))
+        on_tertiary: c.a3.tone(either(dark, 100.0, 20.0))
+        tertiary_container: c.a3.tone(either(dark, 90.0, 30.0))
+        on_tertiary_container: c.a3.tone(either(dark, 10.0, 90.0))
+        error: c.error.tone(either(dark, 40.0, 80.0))
+        on_error: c.error.tone(either(dark, 100.0, 20.0))
+        error_container: c.error.tone(either(dark, 90.0, 30.0))
+        on_error_container: c.error.tone(either(dark, 10.0, 80.0))
+        background: c.n1.tone(either(dark, 99.0, 10.0))
+        on_background: ink
+        surface: c.n1.tone(either(dark, 99.0, 10.0))
+        on_surface: ink
+        surface_variant: c.n2.tone(either(dark, 90.0, 30.0))
+        on_surface_variant: c.n2.tone(either(dark, 30.0, 80.0))
+        outline: c.n2.tone(either(dark, 50.0, 60.0))
+        outline_variant: c.n2.tone(either(dark, 80.0, 30.0))
+        shadow: c.n1.tone(0.0)
+        scrim: c.n1.tone(0.0)
+        inverse_surface: c.n1.tone(either(dark, 20.0, 90.0))
+        inverse_on_surface: c.n1.tone(either(dark, 95.0, 20.0))
+        inverse_primary: c.a1.tone(either(dark, 80.0, 40.0))
+        surface_disabled: ink.alpha(0.12)
+        on_surface_disabled: ink.alpha(0.38)
+        backdrop: c.n2.tone(20.0).alpha(0.4)
+    }
+}
+
+fn either(dark: bool, light: f64, night: f64) -> f64 { if dark { night } else { light } }
+
+/// How many colours Android names for each of light and dark.
+pub const OWN: u64 = 23
+
+/// The phone's palettes from its `2 * OWN` colours, light first. LNReader fills what Android does not
+/// name from the light primary, for both.
+pub fn Phone.of(own: [Rgba]) -> Option<Phone> {
+    if own.len() != 2 * OWN { return .None }
+    .Some(Phone { light: filled(own[0..OWN], own[0], false), dark: filled(own[OWN..2 * OWN], own[0], true) })
+}
+
+/// What the phone answered about its colours: nothing at all below Android 12, where there is no dynamic
+/// theme. A failed or unreadable answer still has one, in LNReader's blue.
+pub fn Phone.read(raw: Option<Vec<u8>>) -> Option<Phone> {
+    let bytes = raw ?? [0]
+    if bytes.len() == 0 { return .None }
+    let own: Vec<Rgba> = []
+    for i in 0..bytes.len() / 4 { own.push(Rgba { r: bytes[i * 4], g: bytes[i * 4 + 1], b: bytes[i * 4 + 2], a: bytes[i * 4 + 3] }) }
+    .Some(Phone.of(own) ?? Phone.fallback())
+}
+
+/// The phone's colours where it has none of its own: LNReader's blue.
+pub fn Phone.fallback() -> Phone { Phone { light: from_seed(FALLBACK, false), dark: from_seed(FALLBACK, true) } }
+
+fn filled(c: [Rgba], seed: Rgba, dark: bool) -> Palette {
+    Palette {
+        primary: c[0], on_primary: c[1], primary_container: c[2], on_primary_container: c[3]
+        secondary: c[4], on_secondary: c[5], secondary_container: c[6], on_secondary_container: c[7]
+        tertiary: c[8], on_tertiary: c[9], tertiary_container: c[10], on_tertiary_container: c[11]
+        background: c[12], on_background: c[13], surface: c[14], on_surface: c[15]
+        surface_variant: c[16], on_surface_variant: c[17], outline: c[18], outline_variant: c[19]
+        inverse_surface: c[20], inverse_on_surface: c[21], inverse_primary: c[22]
+        surface_disabled: c[15].alpha(0.12), on_surface_disabled: c[15].alpha(0.38)
+        ..from_seed(seed, dark)
+    }
+}

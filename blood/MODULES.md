@@ -2,36 +2,36 @@
 
 Each part of the port owns one Blood package in `parts/<part>/` and one checklist in `parity/<part>.json`. A part edits only those two and the shared files listed at the end, so parts can be built at the same time.
 
-| Folder                  | Owns                                                               | Builds on                       |
-| ----------------------- | ------------------------------------------------------------------ | ------------------------------- |
-| `parts/data`            | Tables, triggers, migrations, queries, settings store              |                                 |
-| `parts/network`         | Requests, cookies, DNS over HTTPS, hidden page loader, site checks |                                 |
-| `parts/words`           | 35 languages, plurals, dates, right-to-left text                   |                                 |
-| `parts/look`            | Themes, controls, covers, navigation, startup, text size           |                                 |
-| `parts/plugins`         | QuickJS, plugin manager, plugin storage and settings               | network, data                   |
-| `parts/library`         | Library, categories, updates, upcoming, history                    | data, look, words               |
-| `parts/novel`           | Novel page and chapter list                                        | data, look, words, plugins      |
-| `parts/browse`          | Sources, filters, global search, migration                         | plugins, look, words            |
-| `parts/settings`        | Settings, statistics, More, About                                  | data, look, words               |
-| `parts/reader`          | Chapter reader, progress, infinite scroll                          | data, look, words, network      |
-| `parts/reader_settings` | Reader appearance, custom CSS and JS                               | reader                          |
-| `parts/speech`          | Reading aloud, media controls                                      | reader                          |
-| `parts/tasks`           | Task queue, updates, schedules, progress notifications             | data, plugins, words, look      |
-| `parts/downloads`       | Chapter downloads and offline files                                | tasks, novel                    |
-| `parts/epub`            | EPUB import and export                                             | tasks, novel                    |
-| `parts/backup`          | Local backup and restore, both ways with LNReader                  | tasks, settings, plugins        |
-| `parts/cloud_backup`    | Drive, WebDAV, S3, own server                                      | backup, network                 |
-| `parts/trackers`        | Four trackers                                                      | network, novel, browse          |
-| `parts/system`          | Widgets, app lock, links, crash reports                            | tasks, library, settings, novel |
+| Folder                  | Owns                                                                                                                               | Builds on                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `parts/data`            | Tables, triggers, migrations, queries, settings store                                                                              |                                 |
+| `parts/network`         | Requests, cookies, DNS over HTTPS, hidden page loader, site checks                                                                 |                                 |
+| `parts/words`           | 35 languages, plurals, dates, right-to-left text                                                                                   |                                 |
+| `parts/look`            | Themes, controls, covers, navigation, startup, text size. `parts/kit` draws them, and calls no Java so that a computer can test it |                                 |
+| `parts/plugins`         | QuickJS, plugin manager, plugin storage and settings                                                                               | network, data                   |
+| `parts/library`         | Library, categories, updates, upcoming, history                                                                                    | data, look, words               |
+| `parts/novel`           | Novel page and chapter list                                                                                                        | data, look, words, plugins      |
+| `parts/browse`          | Sources, filters, global search, migration                                                                                         | plugins, look, words            |
+| `parts/settings`        | Settings, statistics, More, About                                                                                                  | data, look, words               |
+| `parts/reader`          | Chapter reader, progress, infinite scroll                                                                                          | data, look, words, network      |
+| `parts/reader_settings` | Reader appearance, custom CSS and JS                                                                                               | reader                          |
+| `parts/speech`          | Reading aloud, media controls                                                                                                      | reader                          |
+| `parts/tasks`           | Task queue, updates, schedules, progress notifications                                                                             | data, plugins, words, look      |
+| `parts/downloads`       | Chapter downloads and offline files                                                                                                | tasks, novel                    |
+| `parts/epub`            | EPUB import and export                                                                                                             | tasks, novel                    |
+| `parts/backup`          | Local backup and restore, both ways with LNReader                                                                                  | tasks, settings, plugins        |
+| `parts/cloud_backup`    | Drive, WebDAV, S3, own server                                                                                                      | backup, network                 |
+| `parts/trackers`        | Four trackers                                                                                                                      | network, novel, browse          |
+| `parts/system`          | Widgets, app lock, links, crash reports                                                                                            | tasks, library, settings, novel |
 
 Work that is not a part has its own place too:
 
-| Folder                               | Owns                                                                                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `measure/`                           | Recordings of the original LNReader, synthetic multilingual fixture, and the full-diff runner that compares rows against a target                |
-| `app/`                               | The library's entry points and the first screen. `parts/look` replaces the checks screen with navigation, and owns `app/main.blood` from then on |
-| `bridge/`, `jni/`, `shell/`          | The two doors between Blood and Java, and the Android shell                                                                                      |
-| `tools/`, `build.sh`, `versions.env` | The build                                                                                                                                        |
+| Folder                               | Owns                                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `measure/`                           | Recordings of the original LNReader, synthetic multilingual fixture, and the full-diff runner that compares rows against a target |
+| `app/`                               | The library's entry points and the page of phone checks. `parts/look` owns `app/main.blood`: a part adds its pages there          |
+| `bridge/`, `jni/`, `shell/`          | The two doors between Blood and Java, and the Android shell                                                                       |
+| `tools/`, `build.sh`, `versions.env` | The build                                                                                                                         |
 
 ## Inside a part
 

@@ -1,0 +1,178 @@
+/// Covers: which ones to load, how large, and which to let go, since the host keeps 16 MiB of pictures.
+///
+/// A page lists the covers on its screen every frame with `Covers.show`; Java loads and shrinks them.
+namespace kit
+
+/// A cover as a page wants it, `w` by `h` in pixels.
+@derive(Eq, Show)
+pub struct Shown { pub uri: str, pub w: u32, pub h: u32 }
+
+/// What the host may hold. The rest of its 16 MiB is for the logo and pictures of other parts.
+const BUDGET: u64 = 13 << 20
+/// Loads under way at once. More would only take turns on the network and hold their pixels in memory.
+const AT_ONCE_MOST: u64 = 6
+/// A cover that failed is asked for again after this long.
+const AGAIN_NS: u64 = 30_000_000_000
+
+enum State { Loading, Ready(ui.ImageId), Failed }
+
+/// `seen` is when a page last listed it, `since` when it last changed state.
+struct Cover { shown: Shown, state: State, seen: u64, since: u64 }
+
+fn Shown.bytes(s: Shown) -> u64 { s.w.to_u64() * s.h.to_u64() * 4 }
+/// A load under way counts in full: its picture has to fit when it comes.
+fn Cover.bytes(c: Cover) -> u64 { if c.state is .Failed { 0 } else { c.shown.bytes() } }
+
+/// Loads for Java and pictures for the host to let go, both for `main` to send on, the letting go first.
+pub struct Covers {
+    priv kept: Vec<Cover> = []
+    pub asks: Vec<Shown> = []
+    pub gone: Vec<ui.ImageId> = []
+}
+
+pub fn Covers.new() -> Covers { Covers {} }
+
+/// Whether LNReader draws its placeholder for this address without trying it.
+pub fn no_cover(uri: str) -> bool {
+    let t = uri.trim()
+    t.is_empty() || t == "https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true"
+}
+
+/// Tells which covers are on the screen, first the most wanted.
+pub fn Covers.show(mut c: Covers, shown: [Shown], now_ns: u64) {
+    c.kept.retain(|k| !(k.state is .Failed) || now_ns < k.since + AGAIN_NS)
+    // When a whole screen of covers is over the budget, each gets its share, so none is dropped in sight.
+    let all: u64 = 0
+    for s in shown { all += s.bytes() }
+    let share = if all > BUDGET { std.f64.sqrt(BUDGET.to_f64() / all.to_f64()) } else { 1.0 }
+    let missing: Vec<Shown> = []
+    for s in shown {
+        if no_cover(s.uri) { continue }
+        let want = Shown { uri: s.uri.clone(), w: shrink(s.w, share), h: shrink(s.h, share) }
+        if c.find(want) is .Some(i) { c.kept[i].seen = now_ns } else if !missing.contains(want) { missing.push(move want) }
+    }
+    let busy: u64 = 0
+    for k in c.kept { if k.state is .Loading { busy += 1 } }
+    for want in missing {
+        if busy >= AT_ONCE_MOST || !c.make_room(want.bytes(), shown, now_ns) { return }
+        busy += 1
+        c.asks.push(want.clone())
+        c.kept.push(Cover { shown: want.clone(), state: .Loading, seen: now_ns, since: now_ns })
+    }
+}
+
+fn shrink(px: u32, share: f64) -> u32 { std.num.max<u32>((px.to_f64() * share).to_u32(), 1) }
+
+fn Covers.find(c: Covers, s: Shown) -> Option<u64> {
+    for i in 0..c.kept.len() { if c.kept[i].shown == s { return .Some(i) } }
+    .None
+}
+
+/// Lets the longest unseen covers go until `need` more bytes fit, and tells whether they do. What is in
+/// sight stays; another size of it, which stands in for the right one, goes last.
+fn Covers.make_room(mut c: Covers, need: u64, shown: [Shown], now_ns: u64) -> bool {
+    loop {
+        let held: u64 = 0
+        let first: Option<(bool, u64, u64)> = .None
+        for i in 0..c.kept.len() {
+            held += c.kept[i].bytes()
+            if c.kept[i].seen >= now_ns || !(c.kept[i].state is .Ready(_)) { continue }
+            let stands_in = false
+            for s in shown { if s.uri == c.kept[i].shown.uri { stands_in = true } }
+            let sooner = match first { .Some((late, seen, _)) => if late != stands_in { late } else { c.kept[i].seen < seen }, .None => true }
+            if sooner { first = .Some((stands_in, c.kept[i].seen, i)) }
+        }
+        if held + need <= BUDGET { return true }
+        if first is .Some((_, _, i)) {
+            if c.kept[i].state is .Ready(id) { c.gone.push(id) }
+            let _ = try c.kept.remove(i)
+        } else { return false }
+    }
+}
+
+/// Whether the picture of this load is still wanted; the host takes no other.
+pub fn Covers.awaits(c: Covers, s: Shown) -> bool { if c.find(s) is .Some(i) { c.kept[i].state is .Loading } else { false } }
+
+/// Java's answer to one of `asks`: the host's picture, or none when it could not be loaded.
+pub fn Covers.loaded(mut c: Covers, s: Shown, id: ui.ImageId, now_ns: u64) {
+    if c.find(s) is .Some(i) {
+        c.kept[i].state = if id.is_none() { .Failed } else { .Ready(id) }
+        c.kept[i].since = now_ns
+    } else if !id.is_none() { c.gone.push(id) }
+}
+
+/// Whether nothing of `uri` is here or on its way.
+pub fn Covers.failed(c: Covers, uri: str) -> bool {
+    let failed = false
+    for k in c.kept { if k.shown.uri == uri { if k.state is .Failed { failed = true } else { return false } } }
+    failed
+}
+
+/// The largest picture there is of `uri`; one of another size serves until the right one is here.
+pub fn Covers.of(c: Covers, uri: str) -> ui.ImageId {
+    let best = ui.ImageId.none()
+    let wide: u32 = 0
+    for k in c.kept { if k.shown.uri == uri && k.shown.w > wide && k.state is .Ready(id) { best = id; wide = k.shown.w } }
+    best
+}
+
+/// How many bytes of pictures the host holds for this.
+pub fn Covers.held(c: Covers) -> u64 {
+    let n: u64 = 0
+    for k in c.kept { if k.state is .Ready(_) { n += k.bytes() } }
+    n
+}
+
+fn channel(x: u8) -> f64 {
+    let c = x.to_f64() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f64.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+/// The contrast of two colours, 1 to 21, as WCAG defines it.
+pub fn Rgba.contrast(a: Rgba, b: Rgba) -> f64 {
+    let (x, y) = (a.light() + 0.05, b.light() + 0.05)
+    if x > y { x / y } else { y / x }
+}
+
+fn Rgba.light(c: Rgba) -> f64 { 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b) }
+
+/// The tile and its icon where there is no cover: the smallest step from the page that can be seen.
+pub fn Theme.no_cover(t: Theme) -> (Rgba, Rgba) {
+    let (black, white) = (Rgba { r: 0, g: 0, b: 0, a: 255 }, Rgba { r: 255, g: 255, b: 255, a: 255 })
+    let (page, own) = (t.p.background, t.p.on_surface_variant)
+    let tint = if page.contrast(own) >= 1.35 { own } else if page.contrast(black) > page.contrast(white) { black } else { white }
+    let fill = page
+    let step: u64 = 1
+    while step <= 20 && page.contrast(fill) < 1.35 {
+        fill = page.mix(tint, step.to_f64() / 20.0)
+        step += 1
+    }
+    let icon = if fill.contrast(own) >= 4.5 { own } else if fill.contrast(black) > fill.contrast(white) { black } else { white }
+    (fill, icon)
+}
+
+/// A cover `w` by `h` dp, or what stands for one: a plain tile while it loads, an open book when there is none.
+pub fn cover<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, covers: Covers, uri: str, w: f32, h: f32, radius: f32 = 4.0, icon: f32 = 36.0) {
+    let missing = no_cover(uri) || covers.failed(uri)
+    let (tile, ink) = l.t.no_cover()
+    let bg = v.style(ui.Style { radius, clip_children: true, bg: .Some(if missing { tile.ui() } else { l.t.surface_container_high.ui() }) })
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: bg }) { mut v =>
+        v.decorative()
+        if missing {
+            v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => l.icon(mut v, "icon", kit.icons.BOOK_OPEN_PAGE_VARIANT_OUTLINE, icon, ink) }
+            return
+        }
+        let id = covers.of(uri)
+        if id.is_none() { return }
+        let s = v.style(ui.Style { radius, fade_enter: !l.calm, transition: if l.calm { .Snap } else { .Curve(motion.Spring { duration: 0.15, bounce: 0.0 }) } })
+        v.image_styled("picture", ui.Size { w, h }, id, s)
+        v.decorative()
+    }
+}
+
+/// The rows of a column of `count` rows, `h` high from `top` on, that are on the screen or `near` it.
+pub fn rows_near(place: Place, top: f32, h: f32, count: u64, near: u64) -> (u64, u64) {
+    let first = at_least(std.f32.floor((place.y - top) / h), 0.0).to_u64()
+    let end = at_least(std.f32.ceil((place.y + place.view - top) / h), 0.0).to_u64() + near
+    (if first > near { first - near } else { 0 }, std.num.min<u64>(end, count))
+}

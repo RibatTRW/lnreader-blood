@@ -1,0 +1,204 @@
+/// The settings the look reads and writes, under LNReader's keys and in its JSON texts.
+namespace kit
+
+@derive(Eq, Show)
+pub enum Kept { Text(str), Number(f64), Flag(bool) }
+
+/// A copy of the saved settings. What changes is listed in `changed`, for `main` to store.
+pub struct Prefs {
+    priv kept: Map<str, Kept> = Map.new<str, Kept>()
+    pub changed: Vec<str> = []
+}
+
+pub const APP: str = "APP_SETTINGS"
+pub const READER_LOOK: str = "CHAPTER_READER_SETTINGS"
+pub const READER_WAYS: str = "CHAPTER_GENERAL_SETTINGS"
+
+/// What LNReader writes into an object of settings the first time one of them changes.
+fn first(key: str) -> view str {
+    if key == APP {
+        return r#"{"incognitoMode":false,"disableHapticFeedback":false,"showHistoryTab":true,"showUpdatesTab":true,"showLabelsInNav":true,"useFabForContinueReading":false,"disableLoadingAnimations":false,"reduceAppAnimations":false,"ePaperOptimizations":false,"dateFormat":"default","relativeTimestamps":true,"useLibraryFAB":false,"smartUpdateSkipCompleted":false,"smartUpdateSkipUnstarted":false,"smartUpdateSkipWithUnread":false,"smartUpdateSkipNotDue":false,"automaticLibraryUpdateIntervalHours":0,"automaticBackupIntervalHours":0,"updateLibraryOnLaunch":false,"downloadNewChapters":false,"refreshNovelMetadata":false,"hideBackdrop":false,"defaultChapterSort":"positionAsc","timeTrackingEnabled":true,"inactivityTimeoutMs":300000,"appLockEnabled":false,"appLockDelayMs":0,"secureScreen":false}"#
+    }
+    if key == READER_WAYS {
+        return r#"{"keepScreenOn":true,"fullScreenMode":true,"pageReader":false,"swipeGestures":false,"showScrollPercentage":true,"useVolumeButtons":false,"volumeButtonsOffset":null,"showBatteryAndTime":false,"autoScroll":false,"autoScrollInterval":10,"autoScrollOffset":null,"verticalSeekbar":true,"removeExtraParagraphSpacing":false,"bionicReading":false,"tapToScroll":false,"TTSEnable":true,"invertVolumeButtons":false,"pageReaderDisableAnimation":false,"infiniteScroll":false}"#
+    }
+    if key == READER_LOOK {
+        return r##"{"theme":"#292832","textColor":"#CCCCCC","textSize":16,"textAlign":"left","padding":16,"fontFamily":"","lineHeight":1.5,"customCSS":"","customJS":"","customThemes":[],"tts":{"rate":1,"pitch":1,"autoPageAdvance":false,"scrollToTop":true},"epubLocation":"","epubUseAppTheme":false,"epubUseCustomCSS":false,"epubUseCustomJS":false,"epubIncludeChapterNumber":false,"replaceText":{},"removeText":[],"codeSnippetsCSS":[],"codeSnippetsJS":[]}"##
+    }
+    "{}"
+}
+
+/// Reads what `saved` in `parts/look` sends: every key with its value written by `Kept.write`.
+pub fn Prefs.read(text: str) -> Prefs fails { std.json.Bad } {
+    let p = Prefs {}
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    while c.next_field()? is .Some(f) {
+        let key = f.key_raw.to_vec().to_str() ?? ""
+        if Kept.read(f.value.as_str()?) is .Some(k) { p.kept.insert(key, k) }
+    }
+    p
+}
+
+/// A kind letter and the value, since Java keeps texts only.
+pub fn Kept.write(k: Kept) -> str {
+    match k {
+        .Text(s) => "s$s"
+        .Number(n) => "n$n"
+        .Flag(on) => if on { "b1" } else { "b0" }
+    }
+}
+
+fn Kept.read(text: str) -> Option<Kept> {
+    if text.is_empty() { return .None }
+    let rest = text[1..text.len]
+    if text.starts_with("s") { return .Some(.Text(rest.clone())) }
+    if text.starts_with("b") { return .Some(.Flag(rest == "1")) }
+    if text.starts_with("n") && (try std.num.parse_f64(rest)) is .Ok(n) { return .Some(.Number(n)) }
+    .None
+}
+
+/// What is saved under `key` as `main` sends it to be stored; `.None` when it was removed.
+pub fn Prefs.written(p: Prefs, key: str) -> Option<str> {
+    match try p.kept.get(key) { .Ok(k) => .Some(k.write()), .Err(_) => .None }
+}
+
+pub fn Prefs.text(p: Prefs, key: str) -> Option<str> { if (try p.kept.get(key)) is .Ok(.Text(s)) { .Some(s.clone()) } else { .None } }
+pub fn Prefs.number(p: Prefs, key: str) -> Option<f64> { if (try p.kept.get(key)) is .Ok(.Number(n)) { .Some(n) } else { .None } }
+pub fn Prefs.flag(p: Prefs, key: str) -> bool { if (try p.kept.get(key)) is .Ok(.Flag(on)) { on } else { false } }
+
+pub fn Prefs.set(mut p: Prefs, key: str, move value: Kept) {
+    p.kept.insert(key.clone(), move value)
+    p.mark(key)
+}
+
+pub fn Prefs.remove(mut p: Prefs, key: str) {
+    let _ = p.kept.remove(key)
+    p.mark(key)
+}
+
+fn Prefs.mark(mut p: Prefs, key: str) {
+    for c in p.changed { if c == key { return } }
+    p.changed.push(key.clone())
+}
+
+/// The JSON of the object `key`: what is saved, or LNReader's first values when nothing readable is.
+fn Prefs.object(p: Prefs, key: str) -> str {
+    if p.text(key) is .Some(s) && (try std.json.Value.parse(s)) is .Ok(v) && v.is_object() { return s.clone() }
+    first(key).clone()
+}
+
+/// A flag inside a saved object. `absent` is what LNReader's screen takes when the object lacks it.
+pub fn Prefs.on(p: Prefs, key: str, field: str, absent: bool) -> bool {
+    let said = part(p.object(key), field)
+    if said == "true" { true } else if said == "false" { false } else { absent }
+}
+
+/// The JSON text of one field, "" when there is none. Unreadable text has none, so LNReader's first value stands.
+fn part(json: str, field: str) -> str { field_of(json, field) ?? "" }
+
+fn field_of(json: str, field: str) -> str fails { std.json.Bad } {
+    match std.json.Cursor.new(std.bytes.of_str(json)).get_field(field)? {
+        .Some(c) => c.raw()?.to_vec().to_str() ?? ""
+        .None => ""
+    }
+}
+
+/// Writes JSON texts into fields of a saved object and leaves its other fields alone; "" removes one.
+pub fn Prefs.put(mut p: Prefs, key: str, fields: [(str, str)]) {
+    // `object` answers only readable JSON, so this never drops a change.
+    let joined = merged(p.object(key), fields) catch { std.json.Bad { .. } => return }
+    p.set(key, .Text(move joined))
+}
+
+fn merged(json: str, fields: [(str, str)]) -> str fails { std.json.Bad } {
+    let out = "{"
+    let c = std.json.Cursor.new(std.bytes.of_str(json))
+    let done: Vec<bool> = []
+    for _ in fields { done.push(false) }
+    while c.next_field()? is .Some(f) {
+        let name = f.key_raw.to_vec().to_str() ?? ""
+        let value = f.value.raw()?.to_vec().to_str() ?? "null"
+        for i in 0..fields.len() { if fields[i].0 == name { value = fields[i].1.clone(); done[i] = true } }
+        add(mut out, name, value)
+    }
+    for i in 0..fields.len() { if !done[i] { add(mut out, fields[i].0, fields[i].1) } }
+    out.push("}")
+    out
+}
+
+/// `name` is as it stood in JSON, escapes and all.
+fn add(mut out: str, name: str, value: str) {
+    if value.is_empty() { return }
+    if out.len > 1 { out.push(",") }
+    out.push("\"$name\":$value")
+}
+
+fn json(on: bool) -> str { if on { "true" } else { "false" } }
+
+/// The theme as it is saved.
+pub fn Prefs.choice(p: Prefs) -> Choice {
+    Choice {
+        mode: Mode.of(p.text("THEME_MODE") ?? "system")
+        id: match p.number("APP_THEME_ID") { .Some(n) => .Some(n.to_i64()), .None => .None }
+        black: p.flag("AMOLED_BLACK")
+        accent: p.text("CUSTOM_ACCENT_COLOR")
+    }
+}
+
+/// Saves the chosen theme. The settings page drops a custom accent with it, onboarding keeps it.
+pub fn Prefs.choose(mut p: Prefs, id: i64, drop_accent: bool) {
+    p.set("APP_THEME_ID", .Number(id.to_f64()))
+    if drop_accent { p.remove("CUSTOM_ACCENT_COLOR") }
+}
+
+pub fn Prefs.e_paper(p: Prefs) -> bool { p.on(APP, "ePaperOptimizations", false) }
+
+/// What the e-paper settings write into the reader's two objects, beside what they replace.
+const WAYS: [(str, bool); 4] = [("pageReader", true), ("useVolumeButtons", true), ("pageReaderDisableAnimation", true), ("autoScroll", false)]
+const CALM: [str; 2] = ["disableLoadingAnimations", "reduceAppAnimations"]
+const PAPER: str = "\"#FFFFFF\""
+const INK: str = "\"#000000\""
+
+/// Turns the e-paper settings on and keeps what they replace.
+pub fn Prefs.apply_e_paper(mut p: Prefs) {
+    if p.e_paper() { return }
+    let (reader, ways) = (p.object(READER_LOOK), p.object(READER_WAYS))
+    let before = "{"
+    for c in CALM { add(mut before, c, json(p.on(APP, c, false))) }
+    let colors = "{"
+    add(mut colors, "backgroundColor", part(reader, "theme"))
+    add(mut colors, "textColor", part(reader, "textColor"))
+    add(mut before, "readerTheme", "$colors}")
+    let general = "{"
+    for w in WAYS { add(mut general, w.0, part(ways, w.0)) }
+    add(mut before, "readerGeneral", "$general}")
+    p.put(APP, [("ePaperOptimizations", "true"), (CALM[0], "true"), (CALM[1], "true"), ("ePaperPreviousSettings", "$before}")])
+    p.put(READER_LOOK, [("theme", PAPER), ("textColor", INK)])
+    p.put(READER_WAYS, [(WAYS[0].0, json(WAYS[0].1)), (WAYS[1].0, json(WAYS[1].1)), (WAYS[2].0, json(WAYS[2].1)), (WAYS[3].0, json(WAYS[3].1))])
+}
+
+/// Turns the e-paper settings off and puts back what they replaced, except what was changed since.
+pub fn Prefs.leave_e_paper(mut p: Prefs) {
+    let before = part(p.object(APP), "ePaperPreviousSettings")
+    let had = before.starts_with("{")
+    let calm: Vec<(str, str)> = [("ePaperOptimizations", "false"), ("ePaperPreviousSettings", "")]
+    for c in CALM {
+        let now = p.on(APP, c, false)
+        calm.push((c.clone(), if now && had { inner(before, "", c) } else { json(now) }))
+    }
+    p.put(APP, calm.view_of())
+    if !had { return }
+    let ways: Vec<(str, str)> = []
+    for w in WAYS {
+        let now = part(p.object(READER_WAYS), w.0)
+        ways.push((w.0.clone(), if now == json(w.1) { inner(before, "readerGeneral", w.0) } else { now }))
+    }
+    p.put(READER_WAYS, ways.view_of())
+    let look = p.object(READER_LOOK)
+    if part(look, "theme") == PAPER && part(look, "textColor") == INK {
+        p.put(READER_LOOK, [("theme", inner(before, "readerTheme", "backgroundColor")), ("textColor", inner(before, "readerTheme", "textColor"))])
+    }
+}
+
+/// `field` of the object under `outer` in `json`, or of `json` itself for no `outer`.
+fn inner(json: str, outer: str, field: str) -> str { part(if outer == "" { json.clone() } else { part(json, outer) }, field) }

@@ -1,0 +1,512 @@
+/// Which screen is open, and the screens the look itself owns: onboarding, More, Settings and Appearance.
+///
+/// `main` keeps one `Shell`, draws the pages of the other parts between its frame, and stores what changed.
+namespace kit
+
+/// The bottom tabs in LNReader's order.
+@derive(Copy, Eq, Show)
+pub enum Tab { Library, Updates, History, Browse, More }
+
+pub fn Tab.page(t: Tab) -> view str { match t { .Library => "library", .Updates => "updates", .History => "history", .Browse => "browse", .More => "more" } }
+
+fn Tab.icon(t: Tab) -> str {
+    let glyph: view str = match t {
+        .Library => kit.icons.BOOKMARK_BOX_MULTIPLE
+        .Updates => kit.icons.ALERT_DECAGRAM_OUTLINE
+        .History => kit.icons.HISTORY
+        .Browse => kit.icons.COMPASS_OUTLINE
+        .More => kit.icons.DOTS_HORIZONTAL
+    }
+    glyph.to_owned()
+}
+
+/// A screen over the tabs. `arg` says what it shows, such as a novel's id.
+@derive(Eq, Show)
+pub struct Page { pub name: str, pub arg: str = "" }
+
+/// A question or picker over the screen.
+@derive(Copy, Eq, Show)
+pub enum Ask { None, EPaper, LeaveEPaper(i64), Accent }
+
+/// What `main` must do for the shell, since a message may not call out.
+@derive(Eq, Show)
+pub enum Want { Toast(str), ShareCrash(str), Restart, Start(str) }
+
+@derive(Eq, Show)
+pub enum Go {
+    Tab(Tab)
+    Open(Page)
+    Back
+    Mode(u64)
+    Theme(i64)
+    Black
+    EPaper
+    Answer(bool)
+    Accent
+    Picked(Picked)
+    Slide(f32)
+    /// Turns a yes or no of `APP_SETTINGS` over, given what it is without being saved.
+    Flip(str, bool)
+    Onboarded
+    Share
+    Restart
+}
+
+/// Why the app could not start or go on, for the error screen.
+@derive(Eq, Show)
+pub struct Fault { pub why: str, pub trace: str = "" }
+
+pub struct Shell {
+    pub look: Look
+    pub prefs: Prefs = Prefs {}
+    /// `.None` below Android 12.
+    pub phone: Option<Phone> = .None
+    pub system_dark: bool = false
+    /// Animations are off in Android itself.
+    pub system_calm: bool = false
+    pub tab: Tab = .Library
+    pub pages: Vec<Page> = []
+    slide: Slide = .None
+    pub ask: Ask = .None
+    pub cards_x: f32 = 0.0
+    pub wrong: bool = false
+    pub fault: Option<Fault> = .None
+    pub sharing: bool = false
+    /// The logo in `logo_ink`, once `main` has given it to the host.
+    pub logo: ui.ImageId = ui.ImageId.none()
+    /// Installed plugins with an update, for the Browse tab's badge.
+    pub plugin_updates: u64 = 0
+    /// "2.1.5 (preview)" and the like, for the error screen.
+    pub version: str = ""
+    /// Rows More offers in test builds only: a page and its title.
+    pub extras: Vec<Page> = []
+    /// Navigation bar without the keyboard.
+    pub home: f32 = 0.0
+    pub wants: Vec<Want> = []
+    /// The library still loads its first page, so the splash stays.
+    pub loading: bool = false
+    pub startup: Startup = Startup {}
+}
+
+pub fn Shell.onboarded(s: Shell) -> bool { s.prefs.flag("IS_ONBOARDED") }
+
+/// The page on top: a tab's own when nothing is open over it.
+pub fn Shell.top(s: Shell) -> Page { if s.pages.len() > 0 { s.pages[s.pages.len() - 1].clone() } else { Page { name: s.tab.page().to_owned() } } }
+
+/// Whether Back does something here. Android closes the app when not.
+pub fn Shell.goes_back(s: Shell) -> bool { !(s.ask is .None) || s.fault is .None && s.onboarded() && (s.pages.len() > 0 || !(s.tab is .Library)) }
+
+/// The tabs that are not hidden in the settings.
+pub fn Shell.tabs(s: Shell) -> Vec<Tab> {
+    let out: Vec<Tab> = [.Library]
+    if s.prefs.on(APP, "showUpdatesTab", true) { out.push(.Updates) }
+    if s.prefs.on(APP, "showHistoryTab", true) { out.push(.History) }
+    out.push(.Browse)
+    out.push(.More)
+    out
+}
+
+/// Works out the look again from what is saved and what Android says. Call it after either changed.
+pub fn Shell.settle(mut s: Shell) {
+    s.look.t = theme(s.prefs.choice(), s.system_dark, s.phone)
+    s.look.calm = s.system_calm || s.prefs.on(APP, "reduceAppAnimations", false)
+    s.look.still = s.prefs.on(APP, "disableLoadingAnimations", false)
+    let covered = if s.pages.len() == 0 && s.fault is .None && s.onboarded() { bottom_height(s.look) + s.home } else { 0.0 }
+    s.look.foot = at_least(s.look.edges.bottom - covered, 0.0)
+    if !s.tabs().contains(s.tab) { s.tab = .Library }
+}
+
+/// The colour the logo is drawn in here.
+pub fn Shell.logo_ink(s: Shell) -> Rgba { if s.onboarded() { s.look.t.p.on_surface } else { s.look.t.p.primary } }
+
+pub fn Shell.on(mut s: Shell, msg: Go) {
+    match msg {
+        .Tab(t) => {
+            // LNReader's More opens the settings when it is pressed again.
+            if t is .More && s.tab is .More { s.open(Page { name: "settings" }) }
+            s.tab = t
+        }
+        .Open(p) => s.open(p.clone())
+        .Back => {
+            // Only an answer closes an alert.
+            if !(s.ask is .None) { return }
+            if (try s.pages.pop()) is .Ok(p) { s.slide(.Out(p.clone())) } else { s.tab = .Library }
+        }
+        .Mode(i) => s.prefs.set("THEME_MODE", .Text((if i == 0 { Mode.System } else if i == 1 { Mode.Light } else { Mode.Dark }).name().to_owned()))
+        .Theme(id) => s.choose(id)
+        .Black => s.prefs.set("AMOLED_BLACK", .Flag(!s.prefs.flag("AMOLED_BLACK")))
+        .EPaper => if s.prefs.e_paper() { s.prefs.leave_e_paper() } else { s.prefs.apply_e_paper() }
+        .Answer(yes) => {
+            match s.ask {
+                .EPaper => if yes { s.prefs.apply_e_paper() }
+                .LeaveEPaper(id) => {
+                    if yes { s.prefs.leave_e_paper() }
+                    s.prefs.choose(id, s.onboarded())
+                }
+                _ => {}
+            }
+            s.ask = .None
+        }
+        .Accent => {
+            s.look.edit(s.accent_field(), s.accent_words(), .Text, .Done)
+            s.wrong = false
+            s.ask = .Accent
+        }
+        .Picked(p) => s.picked(p)
+        // Only the row moves; working the colours out again for every step of a finger is what `settle` would do.
+        .Slide(x) => { s.cards_x = x; return }
+        .Flip(key, absent) => {
+            let now = if s.prefs.on(APP, key, absent) { "false" } else { "true" }
+            s.prefs.put(APP, [(key.clone(), now)])
+        }
+        .Onboarded => {
+            s.prefs.set("IS_ONBOARDED", .Flag(true))
+            s.wants.push(.Start("refresh"))
+        }
+        .Share => {
+            if s.fault is .Some(f) && !s.sharing {
+                s.sharing = true
+                s.wants.push(.ShareCrash("${f.why}\n\n${f.trace}"))
+            }
+        }
+        .Restart => s.wants.push(.Restart)
+    }
+    s.settle()
+}
+
+fn Shell.choose(mut s: Shell, id: i64) {
+    let settings = s.onboarded()
+    let was = s.look.t.id
+    if id == E_PAPER {
+        s.prefs.choose(id, settings)
+        if s.prefs.e_paper() { return }
+        // Onboarding applies the settings at once and shows a switch for them; the settings page asks.
+        if settings { s.ask = .EPaper } else if was != E_PAPER { s.prefs.apply_e_paper() }
+        return
+    }
+    if was == E_PAPER && s.prefs.e_paper() { s.ask = .LeaveEPaper(id) } else { s.prefs.choose(id, settings) }
+}
+
+fn Shell.accent_field(s: Shell) -> ui.Id { color_id(ui.key("root").child("over").child("accent")) }
+
+/// The accent as LNReader writes it: the chosen code, or the theme's own colour the way its theme file spells it.
+fn Shell.accent_words(s: Shell) -> str {
+    if accent(s.prefs.text("CUSTOM_ACCENT_COLOR") ?? "") is .Some(c) { return c.hex() }
+    let c = s.look.t.p.primary
+    match s.look.t.id { 106 | 108 | 109 => c.hex(), _ => "rgb(${c.r}, ${c.g}, ${c.b})" }
+}
+
+fn Shell.picked(mut s: Shell, p: Picked) {
+    match p {
+        .Color(c) => s.prefs.set("CUSTOM_ACCENT_COLOR", .Text(c.hex()))
+        .Reset => s.prefs.remove("CUSTOM_ACCENT_COLOR")
+        .Save => {
+            match accent(s.look.typed(s.accent_field())) {
+                .Some(c) => s.prefs.set("CUSTOM_ACCENT_COLOR", .Text(c.hex()))
+                .None => { s.wrong = true; return }
+            }
+        }
+        .Close => {}
+    }
+    s.ask = .None
+    s.look.unedit(s.accent_field())
+}
+
+/// The keyboard's own Done key in the colour field saves, as the button does.
+pub fn Shell.sent(mut s: Shell, id: ui.Id) { if s.ask is .Accent && id == s.accent_field() { s.on(.Picked(.Save)) } }
+
+/// The bottom bar, for under a tab's page.
+fn Shell.draw_tabs(s: Shell, mut v: ui.View<Go>) {
+    let tabs = s.tabs()
+    let stops: Vec<Stop> = []
+    let on: u64 = 0
+    for i in 0..tabs.len() {
+        if tabs[i] == s.tab { on = i }
+        let badge = if tabs[i] is .Browse && s.plugin_updates > 0 { "${s.plugin_updates}" } else { "" }
+        stops.push(Stop { name: tr(tabs[i].page()), icon: tabs[i].icon(), badge })
+    }
+    // A settings object saved before this choice existed reads as off here, as in LNReader.
+    bottom_bar(s.look, mut v, "tabs", stops.view_of(), on, s.prefs.on(APP, "showLabelsInNav", false), s.home, |i| .Tab(tabs[i]))
+}
+
+/// Paper's bottom tabs change with this fade in LNReader.
+const TAB_FADE: motion.Spring = motion.Spring { duration: 0.15, bounce: 0.0 }
+
+/// How a page over another comes and goes: Android 13's own motion, which LNReader's page stacks use.
+/// Milliseconds, and the share of the screen's width that a page moves.
+const SLIDE_MS: f32 = 450.0
+const SLIDE_FAR: f32 = 0.1
+const SLIDE_FADE: f32 = 83.0
+const SLIDE_IN: f32 = 50.0
+const SLIDE_OUT: f32 = 35.0
+
+/// Android's `fast_out_extra_slow_in`: two curves that meet at a sixth of the time.
+fn slowing(t: f32) -> f32 {
+    if t <= 0.0 { return 0.0 }
+    if t >= 1.0 { return 1.0 }
+    if t < 0.166666 { bezier(t, (0.0, 0.0), (0.05, 0.0), (0.133333, 0.06), (0.166666, 0.4)) } else { bezier(t, (0.166666, 0.4), (0.208333, 0.82), (0.25, 1.0), (1.0, 1.0)) }
+}
+
+/// The height at `x` of a curve that only ever goes right.
+fn bezier(x: f32, a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> f32 {
+    let low: f32 = 0.0
+    let high: f32 = 1.0
+    for _ in 0..16 {
+        let mid = (low + high) / 2.0
+        if weigh(mid, a.0, b.0, c.0, d.0) < x { low = mid } else { high = mid }
+    }
+    weigh(low, a.1, b.1, c.1, d.1)
+}
+
+fn weigh(t: f32, a: f32, b: f32, c: f32, d: f32) -> f32 {
+    let u = 1.0 - t
+    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+}
+
+/// The last change between two pages that both lie over the tabs; from and to a tab nothing moves, as in LNReader.
+pub enum Slide { None, In, Out(Page) }
+
+fn Shell.open(mut s: Shell, move p: Page) {
+    s.pages.push(move p)
+    s.slide(.In)
+}
+
+fn Shell.slide(mut s: Shell, move way: Slide) {
+    let still = s.look.calm || s.pages.len() == 0 || (way is .In) && s.pages.len() == 1
+    s.slide = if still { .None } else { move way }
+    s.look.begin()
+}
+
+/// Milliseconds since the last page came or went.
+fn Shell.slid<Msg>(s: Shell, mut v: ui.View<Msg>) -> f32 {
+    let t = if s.slide is .None { SLIDE_MS } else { std.num.min<f32>(((s.look.now_ns - s.look.begun_ns) / 1_000).to_f32() / 1000.0, SLIDE_MS) }
+    // The scene draws again while a spring runs, and a new one starts at rest: this one waits at the end of the
+    // last motion, so the next one pulls it back, and its target moves until the page is there.
+    let _ = v.spring("sliding", t / SLIDE_MS, motion.INSTANT)
+    t
+}
+
+/// Everything on the screen, inside a box with the id "root". `page` draws a page if it is
+/// one of `main`'s own, and tells whether it did.
+pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool) {
+    if s.starting() { return }
+    if s.goes_back() { v.key(.Escape, ui.Mods {}, send(.Back)) }
+    let top = s.top()
+    if s.fault is .Some(f) {
+        v.scope("fault", |move m: Go| -> Msg { send(m) }) { mut v => s.broken(mut v, f) }
+        return
+    }
+    if !s.onboarded() {
+        v.scope("first", |move m: Go| -> Msg { send(m) }) { mut v => s.onboarding(mut v) }
+    } else if s.pages.len() == 0 {
+        if !page(mut v, top) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.frame(mut v, top.name) } }
+    } else {
+        let l = s.look
+        let way = l.w * SLIDE_FAR
+        let t = s.slid(mut v)
+        let depth = s.pages.len()
+        match s.slide {
+            .In if t < SLIDE_IN + SLIDE_FADE => {
+                s.sheet(mut v, send, page, depth - 1, s.pages[depth - 2], -way * slowing(t / SLIDE_MS), 1.0)
+                s.sheet(mut v, send, page, depth, top, way * (1.0 - slowing(t / SLIDE_MS)), within((t - SLIDE_IN) / SLIDE_FADE, 0.0, 1.0))
+            }
+            .In => s.sheet(mut v, send, page, depth, top, way * (1.0 - slowing(t / SLIDE_MS)), 1.0)
+            .Out(p) => {
+                s.sheet(mut v, send, page, depth, top, way * (slowing(t / SLIDE_MS) - 1.0), 1.0)
+                if t < SLIDE_OUT + SLIDE_FADE { s.sheet(mut v, send, page, depth + 1, p, way * slowing(t / SLIDE_MS), 1.0 - within((t - SLIDE_OUT) / SLIDE_FADE, 0.0, 1.0)) }
+            }
+            .None => s.sheet(mut v, send, page, depth, top, 0.0, 1.0)
+        }
+    }
+    v.scope("over", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_over(mut v) }
+}
+
+/// The page `p` at its place `at` in the pile, `x` to the side and `seen` of 1 through. It keeps that place
+/// whether anything moves or not, so a list in it stays where it was.
+fn Shell.sheet<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool, at: u64, p: Page, x: f32, seen: f32) {
+    let l = s.look
+    let row = v.open_row("page$at", ui.Box { w: .Fixed(l.w + at_least(x, 0.0)), h: .Fill, justify: if x < 0.0 { .End } else { .Start }, pad: ui.Insets { left: at_least(x, 0.0), right: at_least(-x, 0.0), specified: true } })
+    let face = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: seen, group_opacity: seen < 1.0 })
+    v.stack("in", ui.Box { w: .Fixed(l.w), h: .Fill, style: face }) { mut v =>
+        if !page(mut v, p) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, p.name) } }
+    }
+    v.end(move row)
+}
+
+/// A tab's page with the bar under it.
+fn Shell.frame(s: Shell, mut v: ui.View<Go>, page: str) {
+    v.col("frame", ui.Box { h: .Fill }) { mut v =>
+        let fade = v.style(ui.Style { fade_enter: !s.look.calm, transition: if s.look.calm { .Snap } else { .Curve(TAB_FADE) } })
+        v.stack("tab $page", ui.Box { h: .Fill, style: fade }) { mut v => s.draw_page(mut v, page) }
+        s.draw_tabs(mut v)
+    }
+}
+
+/// Draws one of the look's own pages. A page of a part that is not in the app yet says so.
+fn Shell.draw_page(s: Shell, mut v: ui.View<Go>, name: str) {
+    match name {
+        "more" => s.more(mut v)
+        "settings" => s.settings(mut v)
+        "appearance" => s.appearance(mut v)
+        _ => {
+            let l = s.look
+            v.col("missing", ui.Box { h: .Fill }) { mut v =>
+                app_bar(l, mut v, tr(name), if s.pages.len() > 0 { .Some(.Back) } else { .None }, .Small) { mut _v => }
+                empty_view(l, mut v, "empty", "(˘･_･˘)", tr("missing"), [])
+            }
+        }
+    }
+}
+
+/// The dialogs of the look's own pages, over everything else at `over`.
+fn Shell.draw_over(s: Shell, mut v: ui.View<Go>) {
+    let l = s.look
+    match s.ask {
+        .None => {}
+        .EPaper => alert(l, mut v, "e-paper", tr("appearanceScreen.ePaperApplyTitle"), tr("appearanceScreen.ePaperApplyDescription"), [(tr("appearanceScreen.ePaperThemeOnly"), .Answer(false)), (tr("appearanceScreen.ePaperApply"), .Answer(true))])
+        .LeaveEPaper(_) => alert(l, mut v, "e-paper", tr("appearanceScreen.ePaperLeaveTitle"), tr("appearanceScreen.ePaperLeaveDescription"), [(tr("appearanceScreen.ePaperKeep"), .Answer(false)), (tr("appearanceScreen.ePaperRestore"), .Answer(true))])
+        .Accent => color_picker(l, mut v, "accent", tr("appearanceScreen.customThemeColor"), s.accent_field(), true, s.wrong, |p| .Picked(p))
+    }
+}
+
+fn Shell.draw_logo(s: Shell, mut v: ui.View<Go>) {
+    if s.logo.is_none() { v.spacer("logo", .Fixed(90.0), .Fixed(90.0)); return }
+    v.image("logo", ui.Size { w: 90.0, h: 90.0 }, s.logo)
+    v.decorative()
+}
+
+fn Shell.more(s: Shell, mut v: ui.View<Go>) {
+    let l = s.look
+    v.scroll("more", ui.Box { h: .Fill }) { mut v =>
+        app_bar(l, mut v, "", .None, .Small) { mut _v => }
+        let surface = v.style(ui.Style { bg: .Some(l.t.p.surface.ui()) })
+        v.col("head", ui.Box { align: .Center, pad: ui.Insets { top: 4.0, bottom: 24.0, specified: true }, style: surface }) { mut v => s.draw_logo(mut v) }
+        v.spacer("under", .Fill, .Fixed(4.0))
+        divider(l, mut v, "line")
+        list_row(l, mut v, "settings", tr("common.settings"), "", .Some(.Open(Page { name: "settings" })), kit.icons.COG_OUTLINE)
+        for i in 0..s.extras.len() {
+            let p = s.extras[i]
+            list_row(l, mut v, "extra$i", p.arg, "", .Some(.Open(Page { name: p.name.clone() })), kit.icons.TUNE)
+        }
+        v.spacer("end", .Fill, .Fixed(l.foot))
+    }
+}
+
+fn Shell.settings(s: Shell, mut v: ui.View<Go>) {
+    let l = s.look
+    v.col("settings", ui.Box { h: .Fill }) { mut v =>
+        app_bar(l, mut v, tr("common.settings"), .Some(.Back), .Small) { mut _v => }
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            list_row(l, mut v, "appearance", tr("appearance"), "", .Some(.Open(Page { name: "appearance" })), kit.icons.PALETTE_OUTLINE)
+        }
+    }
+}
+
+fn Shell.appearance(s: Shell, mut v: ui.View<Go>) {
+    let l = s.look
+    let wide = l.w - l.edges.left - l.edges.right
+    v.col("appearance", ui.Box { h: .Fill }) { mut v =>
+        app_bar(l, mut v, tr("appearance"), .Some(.Back), .Small) { mut _v => }
+        v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: 40.0 + l.foot, specified: true } }) { mut v =>
+            subheader(l, mut v, "theme", tr("appearanceScreen.appTheme"))
+            v.col("mode", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, specified: true } }) { mut v => s.modes(mut v, "appearanceScreen.themeModeSystem", "appearanceScreen.themeModeLight", "appearanceScreen.themeModeDark") }
+            let all = themes(l.t.dark, s.phone)
+            let total = 12.0 * (all.len() - 1).to_f32()
+            for t in all { total += card_width(l, mut v, t) }
+            v.col("cards", ui.Box { pad: pad(16.0, 24.0) }) { mut v =>
+                across(l, mut v, "row", s.cards_x, total, wide - 32.0, card_height(l), |x| .Slide(x)) { mut v =>
+                    v.row("in", ui.Box { w: .Hug, gap: 12.0 }) { mut v => for t in all { theme_card(l, mut v, "theme${t.id}", t, .Theme(t.id)) } }
+                }
+            }
+            if l.t.dark { list_row(l, mut v, "black", tr("appearanceScreen.pureBlackDarkMode"), "", .Some(.Black), "", .Switch(s.prefs.flag("AMOLED_BLACK"))) }
+            if takes_accent(l.t.id) {
+                let now = accent(s.prefs.text("CUSTOM_ACCENT_COLOR") ?? "") ?? l.t.p.primary
+                list_row(l, mut v, "accent", tr("appearanceScreen.customThemeColor"), s.accent_words().upper(), .Some(.Accent), "", .Swatch(now))
+            }
+            subheader(l, mut v, "bar", tr("appearanceScreen.navbar"))
+            for (key, words) in [("showUpdatesTab", "appearanceScreen.showUpdatesInTheNav"), ("showHistoryTab", "appearanceScreen.showHistoryInTheNav"), ("showLabelsInNav", "appearanceScreen.alwaysShowNavLabels")] {
+                list_row(l, mut v, key, tr(words), "", .Some(.Flip(key.clone(), true)), "", .Switch(s.prefs.on(APP, key, true)))
+            }
+        }
+    }
+}
+
+/// System, light or dark, in the words of the page it stands on.
+fn Shell.modes(s: Shell, mut v: ui.View<Go>, system: str, light: str, dark: str) {
+    let at: u64 = match s.prefs.choice().mode { .System => 0, .Light => 1, .Dark => 2 }
+    segments(s.look, mut v, "modes", [tr(system), tr(light), tr(dark)], at, |i| .Mode(i))
+}
+
+/// The first launch, until Complete is pressed.
+fn Shell.onboarding(s: Shell, mut v: ui.View<Go>) {
+    let l = s.look
+    let p = l.t.p
+    v.col("welcome", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 40.0 + l.edges.top, bottom: 16.0 + l.edges.bottom } }) { mut v =>
+        s.draw_logo(mut v)
+        v.col("title", ui.Box { pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v =>
+            l.text(mut v, "words", tr("onboardingScreen.welcome"), HEADLINE, p.on_background)
+            v.describe_heading()
+        }
+        v.col("help", ui.Box { pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v => l.text(mut v, "words", tr("onboardingScreen.pickATheme"), SUBHEAD, p.on_background) }
+        let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.surface_variant.ui()), clip_children: true, pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 0.0 } })
+        v.col("step", ui.Box { h: .Fill, style: skin }) { mut v =>
+            s.modes(mut v, "onboardingScreen.system", "onboardingScreen.light", "onboardingScreen.dark")
+            v.spacer("gap", .Fill, .Fixed(24.0))
+            let all = themes(l.t.dark, s.phone)
+            v.scroll("cards", ui.Box { h: .Fill }) { mut v =>
+                let i: u64 = 0
+                while i < all.len() {
+                    v.row_at("row", i / 3, ui.Box { pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v =>
+                        for c in 0..3u64 {
+                            v.col_at("cell", c, ui.Box { align: .Center }) { mut v => if i + c < all.len() { theme_card(l, mut v, "theme", all[i + c], .Theme(all[i + c].id)) } }
+                        }
+                    }
+                    i += 3
+                }
+            }
+            if l.t.id == E_PAPER { s.choice_row(mut v, "e-paper", tr("appearanceScreen.ePaperApply"), tr("onboardingScreen.ePaperOptimizationsDescription"), s.prefs.e_paper(), .EPaper) }
+            if l.t.dark { s.choice_row(mut v, "black", tr("appearanceScreen.pureBlackDarkMode"), "", s.prefs.flag("AMOLED_BLACK"), .Black) }
+        }
+        v.spacer("above", .Fill, .Fixed(16.0))
+        button(l, mut v, "done", tr("onboardingScreen.complete"), .Onboarded, .Contained, "", .None, .Fill)
+    }
+}
+
+fn Shell.choice_row(s: Shell, mut v: ui.View<Go>, key: str, title: str, detail: str, on: bool, move msg: Go) {
+    let l = s.look
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: pad(4.0, 16.0) })
+    v.row(key, ui.Box { align: .Center, gap: 12.0, style: press }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(if detail == "" { title } else { "$title, $detail" })
+        l.switched(mut v, on)
+        v.col("words", ui.Box {}) { mut v =>
+            v.decorative()
+            l.text(mut v, "title", title, Type { size: 16.0 }, l.t.p.on_surface)
+            if detail != "" { l.text(mut v, "detail", detail, PLAIN, l.t.p.on_surface_variant) }
+        }
+        switch(l, mut v, "switch", on)
+    }
+}
+
+/// What LNReader shows when it could not start or stopped on its last run.
+fn Shell.broken(s: Shell, mut v: ui.View<Go>, f: Fault) {
+    let l = s.look
+    let p = l.t.p
+    v.col("broken", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: l.edges.top, bottom: l.edges.bottom, specified: true } }) { mut v =>
+        v.col("info", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0, right: 16.0, top: 32.0, bottom: 32.0 } }) { mut v =>
+            l.centered(mut v, "title", tr("errorBoundary.title"), Type { size: 20.0 }, p.on_surface)
+            v.spacer("a", .Fill, .Fixed(16.0))
+            l.text(mut v, "detail", tr("errorBoundary.description"), SUPPORT, p.on_surface)
+            v.spacer("b", .Fill, .Fixed(16.0))
+            l.centered(mut v, "version", "${tr("aboutScreen.version")}: ${s.version}", Type { size: 14.0, line: 24.0 }, p.on_surface_variant)
+            v.spacer("c", .Fill, .Fixed(16.0))
+            let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.surface_variant.ui()), clip_children: true })
+            v.scroll("trace", ui.Box { h: .Fill, pad: pad(8.0, 16.0), style: skin }) { mut v => l.text(mut v, "words", "${f.why}\n\n${f.trace}", SUPPORT, p.on_surface_variant) }
+        }
+        divider(l, mut v, "line")
+        v.col("actions", ui.Box { gap: 16.0, pad: pad(16.0, 20.0) }) { mut v =>
+            button(l, mut v, "share", tr("errorBoundary.shareCrashLogs"), .Share, .Outlined, "", .None, .Fill, !s.sharing)
+            button(l, mut v, "restart", tr("errorBoundary.restart"), .Restart, .Contained, "", .None, .Fill)
+        }
+    }
+}

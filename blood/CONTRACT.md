@@ -23,8 +23,14 @@
 - `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.
 - `App.on` may not call out. Push the operation's name to `App.outbox`; it is sent after the message is handled.
 - News for the screen arrives with `BloodView.postEvent(code, bytes)` from any thread. Codes are in `Shell.java` and `app/main.blood`, and must match.
-- The splash stays until Blood presents its first frame, or ten seconds; then the shell says in words that nothing was drawn. The view's surface is black before that.
-- Android's text size setting reaches Blood as `ui.android.EV_TEXT_SCALE`. Nothing applies it yet; `parts/look` does.
+- Before the first screen Blood asks for the steps `data`, `plugins` and `tasks`, one after another, in LNReader's order and with its limits: ten seconds each for the last two, none for the database. `library` and `refresh` follow beside the screen. A part that owns a step starts it in `parts/look`'s `Startup.java`, on a thread of its own, and answers with `Startup.done`. A failed step shows the error screen.
+- The splash stays until Blood presents a screen, and up to two and a half seconds longer while the library loads. When ten seconds pass after the steps without a frame, the shell says in words that nothing was drawn. The view's surface is black before that.
+- Android's text size setting reaches Blood as `ui.android.EV_TEXT_SCALE`. `Look.sp` applies it: draw text through `kit`, never with a size of your own.
+- Draw with `kit`. A page takes the `Look` for its colors, sizes and edges, and leaves `Look.foot` free at its end.
+- A finger's pan arrives as a wheel event. A control that answers one reads `Look.pan`, answers only its own axis, and treats `Phase.Stop` as if the pan never happened.
+- A control that a finger drags up or down sets `Look.grab` while it handles the touch down, so that the page under it does not scroll.
+- Pages list the covers in sight with `Covers.show` every frame. The host holds 16 MiB of pictures; covers get 13.
+- Open a page with `kit.Go.Open`, and answer Back in the topmost layer as the Escape key.
 
 ## Storage
 

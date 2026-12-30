@@ -13,7 +13,20 @@ import xml.etree.ElementTree as ET
 FLOOR = 28
 OURS = "io/github/ribattrw/lnreaderblood"
 # Uses that a Build.VERSION.SDK_INT test in the code keeps away from older phones.
-GUARDED = {("MainActivity", "android/content/res/Configuration.fontWeightAdjustment")}
+GUARDED = {
+    ("MainActivity", "android/content/res/Configuration.fontWeightAdjustment"),
+    ("MainActivity", "android/view/Window.setDecorFitsSystemWindows"),
+    ("MainActivity", "android/view/Window.setNavigationBarContrastEnforced"),
+    ("Shell", "android/app/Activity.getSplashScreen"),
+    ("Shell", "android/window/SplashScreen"),
+    ("Shell", "android/window/SplashScreen$OnExitAnimationListener"),
+    ("Shell", "android/window/SplashScreen.setOnExitAnimationListener"),
+    ("Shell", "android/window/SplashScreenView"),
+    ("Shell", "android/window/SplashScreenView.remove"),
+    ("Calls", "android/view/View.getWindowInsetsController"),
+    ("Calls", "android/view/WindowInsetsController"),
+    ("Calls", "android/view/WindowInsetsController.setSystemBarsAppearance"),
+}
 MEMBER = re.compile(r"= (Methodref|InterfaceMethodref|Fieldref)\s+\S+\s+// (\S+?)\.\"?([^\s\":]+)\"?:(\S+)")
 CLASS = re.compile(r"= Class\s+\S+\s+// \"?\[*L?([\w/$]+)")
 PARENTS = re.compile(r"^\s+super_class: #\d+\s+// (\S+)", re.M)

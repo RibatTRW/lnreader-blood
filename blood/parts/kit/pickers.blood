@@ -1,0 +1,188 @@
+/// Choosing a theme and a colour, the bar of tabs, and what stands where something is missing.
+namespace kit
+
+/// The name LNReader gives a theme; some are named apart in light and dark.
+pub fn Theme.name(t: Theme) -> str {
+    if t.id == DYNAMIC { return tr("appearanceScreen.dynamicColors") }
+    let key: view str = match t.id {
+        101 => if t.dark { "midnightDusk" } else { "daybreakBloom" }
+        102 => if t.dark { "turquoise" } else { "teal" }
+        103 => "yotsuba"
+        104 => "lavender"
+        105 => "strawberry"
+        106 => "tako"
+        107 => "catppuccin"
+        108 => "yinyang"
+        109 => "ePaperDisplay"
+        _ => "default"
+    }
+    tr("appearanceScreen.theme.$key")
+}
+
+const CARD_W: f32 = 95.0
+const CARD_H: f32 = 140.0
+
+const CARD_NAME: Type = Type { size: 12.0 }
+
+/// How tall a theme card is with its name.
+pub fn card_height(l: Look) -> f32 { CARD_H + 8.0 + l.font(CARD_NAME).line_height }
+
+/// How wide a theme card is: a long name makes it wider than its drawing.
+pub fn card_width<Msg>(l: Look, mut v: ui.View<Msg>, t: Theme) -> f32 { std.num.max<f32>(CARD_W, std.f32.ceil(v.measure_text(t.name(), l.font(CARD_NAME)))) }
+
+/// A small drawing of `t`, over its name.
+pub fn theme_card<Msg>(l: Look, mut v: ui.View<Msg>, key: str, t: Theme, move msg: Msg) {
+    let (now, p) = (l.t.p, t.p)
+    let on = l.t.id == t.id
+    v.col(key, ui.Box { w: .Fixed(card_width(l, mut v, t)), align: .Center }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(t.name())
+        l.picked(mut v, on)
+        let edge = v.style(ui.Style { radius: 16.0, border_w: 3.6, border: .Some(if on { p.primary.ui() } else { now.background.ui() }), bg: .Some(p.background.ui()), clip_children: true, pad: ui.Insets.all(3.6) })
+        v.stack("card", ui.Box { w: .Fixed(CARD_W), h: .Fixed(CARD_H), style: edge }) { mut v =>
+            v.decorative()
+            v.col("page", ui.Box { h: .Fill }) { mut v =>
+                let top = v.style(ui.Style { bg: .Some(lighter(p.surface, 0.07).ui()), shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.1, pad: pad(8.0, 5.0) })
+                v.row("top", ui.Box { h: .Fixed(20.0), style: top }) { mut v => pill(mut v, "title", 44.0, p.on_surface) }
+                v.col("content", ui.Box { h: .Fill, pad: ui.Insets.all(8.0) }) { mut v =>
+                    block(mut v, "a", .Fill, .Fixed(18.0), p.on_surface_variant, 4.0)
+                    v.row("b", ui.Box { h: .Fixed(18.0), gap: 4.0, align: .Center }) { mut v => pill(mut v, "long", 44.0, p.on_surface); pill(mut v, "short", 16.0, p.primary) }
+                    v.row("c", ui.Box { h: .Fixed(18.0), gap: 4.0, align: .Center }) { mut v => pill(mut v, "one", 24.0, p.on_surface_variant); pill(mut v, "two", 24.0, p.on_surface_variant) }
+                }
+                let low = v.style(ui.Style { bg: .Some(p.primary.alpha(0.08).ui()) })
+                v.row("bottom", ui.Box { h: .Fixed(24.0), align: .Center, pad: pad(16.0, 0.0), style: low }) { mut v =>
+                    dot(mut v, "a", p.on_surface.alpha(0.54))
+                    v.spacer("ab", .Fill, .Fixed(1.0))
+                    dot(mut v, "b", p.primary)
+                    v.spacer("bc", .Fill, .Fixed(1.0))
+                    dot(mut v, "c", p.on_surface.alpha(0.54))
+                }
+            }
+            if on {
+                v.row("mark", ui.Box { justify: .End, pad: ui.Insets.all(5.0) }) { mut v =>
+                    let s = v.style(ui.Style { corners: .Capsule, bg: .Some(p.primary.ui()), pad: ui.Insets.all(1.6) })
+                    v.stack("round", ui.Box { w: .Fixed(18.2), h: .Fixed(18.2), style: s }) { mut v => l.icon(mut v, "check", kit.icons.CHECK, 15.0, p.on_primary) }
+                }
+            }
+        }
+        v.spacer("gap", .Fill, .Fixed(4.0))
+        l.hug(mut v, "name", t.name(), CARD_NAME, now.on_surface)
+        v.decorative()
+        v.spacer("under", .Fill, .Fixed(4.0))
+    }
+}
+
+fn pill<Msg>(mut v: ui.View<Msg>, key: str, w: f32, color: Rgba) { block(mut v, key, .Fixed(w), .Fixed(10.0), color, 5.0) }
+fn dot<Msg>(mut v: ui.View<Msg>, key: str, color: Rgba) { block(mut v, key, .Fixed(12.0), .Fixed(12.0), color, 6.0) }
+
+/// The accents LNReader offers, four in a row.
+const ACCENTS: [u32; 20] = [
+    0xEF5350FF, 0xEC407AFF, 0xAB47BCFF, 0x7E57C2FF, 0x5C6BC0FF, 0x42A5F5FF, 0x29B6FCFF, 0x26C6DAFF, 0x26A69AFF, 0x66BB6AFF
+    0x9CCC65FF, 0xD4E157FF, 0xFFEE58FF, 0xFFCA28FF, 0xFFA726FF, 0xFF7043FF, 0x8D6E63FF, 0xBDBDBDFF, 0x78909CFF, 0x000000FF
+]
+
+@derive(Copy, Eq, Show)
+pub enum Picked { Color(Rgba), Save, Reset, Close }
+
+/// The field of a colour picker drawn with the id `at`, for `Look.edit`.
+pub fn color_id(at: ui.Id) -> ui.Id { at.child("viewport").child("face").child("body").child("edge").child("color box").child("color") }
+
+/// LNReader's colour dialog. `accents` offers its twenty colours over the field for a code.
+pub fn color_picker<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, title: str, id: ui.Id, accents: bool, wrong: bool, send: |Picked| -> Msg) {
+    let (close, reset, save) = (send(.Close), send(.Reset), send(.Save))
+    dialog(l, mut v, key, title, .Some(move close), |mut v, room| {
+        if accents {
+            // Five rows of 48 and 4 above and below them; the field and what is wrong need the rest.
+            dialog_list(l, mut v, "colors", 248.0, at_least(room - 112.0 - l.sp(19.0), 96.0)) { mut v =>
+                v.col("rows", ui.Box { pad: pad(20.0, 4.0) }) { mut v =>
+                    for r in 0..5u64 {
+                        v.row_at("row", r, ui.Box { h: .Fixed(48.0), gap: 8.0, pad: pad(4.0, 4.0) }) { mut v =>
+                            for c in 0..4u64 {
+                                let color = Rgba.of(ACCENTS[r * 4 + c])
+                                let s = v.style(ui.Style { radius: 4.0, bg: .Some(color.ui()), pressed_bg: .Some(color.mix(Rgba { r: 0, g: 0, b: 0, a: 255 }, 0.12).ui()) })
+                                v.row_at("color", c, ui.Box { h: .Fill, style: s }) { mut v =>
+                                    v.on_click(send(.Color(color)))
+                                    v.describe_label(color.hex())
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        edge(mut v) { mut v => outlined_field(l, mut v, id, "color", tr("colorPicker.hint"), if wrong { tr("colorPicker.wrong") } else { "" }) }
+    }) { mut v =>
+        button(l, mut v, "reset", tr("common.reset"), reset.clone())
+        button(l, mut v, "save", tr("common.save"), save.clone())
+    }
+}
+
+/// One tab of the bottom bar; `badge` is empty for none.
+pub struct Stop { pub name: str, pub icon: str, pub badge: str = "" }
+
+/// How tall the bottom bar is above the phone's own, which is `home` high.
+pub fn bottom_height(l: Look) -> f32 { 64.0 + at_least(l.sp(16.0), 16.0) }
+
+pub fn bottom_bar<Msg>(l: Look, mut v: ui.View<Msg>, key: str, stops: [Stop], on: u64, labels: bool, home: f32, pick: |u64| -> Msg) {
+    let p = l.t.p
+    let tall = at_least(l.sp(16.0), 16.0)
+    let bg = v.style(ui.Style { bg: .Some(l.t.surface2.ui()) })
+    // The badge stands 4 dp above its icon, so the icons' boxes begin there.
+    v.row(key, ui.Box { h: .Fixed(bottom_height(l) + home), style: bg, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 8.0, bottom: 16.0 + home, specified: true } }) { mut v =>
+        for i in 0..stops.len() {
+            let stop = stops[i]
+            let here = i == on
+            let t = v.spring("tab$i on", if here { 1.0 } else { 0.0 }, l.pace(TAB))
+            v.col_at("tab", i, ui.Box { h: .Fill, align: .Center, pad: pad(4.0, 0.0) }) { mut v =>
+                v.on_click(pick(i))
+                v.describe_label(if stop.badge == "" { stop.name } else { "${stop.name}, ${stop.badge}" })
+                l.selected(mut v, here)
+                v.stack("icon", ui.Box { w: .Fixed(64.0), h: .Fixed(36.0) }) { mut v =>
+                    v.decorative()
+                    let wide = 32.0 + 32.0 * within(t, 0.0, 1.0)
+                    v.row("behind", ui.Box { h: .Fixed(36.0), justify: .Center, pad: ui.Insets { top: 4.0, specified: true } }) { mut v => block(mut v, "mark", .Fixed(wide), .Fixed(32.0), p.secondary_container.alpha(within(t, 0.0, 1.0).to_f64()), 16.0) }
+                    v.row("glyph", ui.Box { h: .Fixed(36.0), justify: .Center, pad: ui.Insets { top: 8.0, specified: true } }) { mut v => l.icon(mut v, "icon", stop.icon, 24.0, if here { p.on_secondary_container } else { p.on_surface_variant }) }
+                    if stop.badge != "" {
+                        v.row("over", ui.Box { h: .Fixed(20.0), justify: .End, pad: ui.Insets { right: 4.0, specified: true } }) { mut v =>
+                            let s = v.style(ui.Style { radius: 10.0, bg: .Some(p.error.ui()), pad: pad(3.0, 0.0) })
+                            v.row("badge", ui.Box { w: .Hug, min_w: 20.0, h: .Fixed(20.0), align: .Center, justify: .Center, style: s }) { mut v => l.hug(mut v, "count", stop.badge, Type { size: 10.0 }, p.on_error) }
+                        }
+                    }
+                }
+                if labels || here {
+                    v.spacer("gap", .Fill, .Fixed(4.0))
+                    v.row("label", ui.Box { h: .Fixed(tall), justify: .Center, align: .Center }) { mut v =>
+                        v.decorative()
+                        l.line(mut v, "words", stop.name, Type { size: 12.0 }, if here { p.on_surface } else { p.on_surface_variant }, (l.w - l.edges.left - l.edges.right) / stops.len().to_f32() - 8.0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+const TAB: motion.Token = motion.Token { enter: motion.Spring { duration: 0.25, bounce: 0.0 }, exit: motion.Spring { duration: 0.25, bounce: 0.0 } }
+
+/// What LNReader shows when a screen could not load: a face, what went wrong and what to do.
+pub fn error_view<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, words: str, actions: [(str, str, Msg)]) {
+    let ink = l.t.p.outline
+    v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        l.centered(mut v, "face", "ಥ_ಥ", Type { size: 45.0 }, ink)
+        v.decorative()
+        v.col("why", ui.Box { pad: ui.Insets { left: 30.0, right: 30.0, top: 10.0, bottom: 0.0 } }) { mut v => l.centered(mut v, "words", words, Type { size: 14.0, face: BOLD }, ink) }
+        v.row("actions", ui.Box { w: .Hug }) { mut v =>
+            for i in 0..actions.len() {
+                let press = v.style(ui.Style { radius: 50.0, pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 20.0, right: 20.0, top: 0.0, bottom: 8.0 } })
+                v.col_at("space", i, ui.Box { w: .Hug, pad: ui.Insets.all(16.0) }) { mut v =>
+                    v.col("action", ui.Box { w: .Hug, min_w: 100.0, align: .Center, style: press }) { mut v =>
+                        v.on_click(actions[i].2.clone())
+                        v.describe_label(actions[i].0)
+                        v.stack("icon", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(8.0) }) { mut v => l.icon(mut v, "glyph", actions[i].1, 24.0, l.t.p.on_surface_variant) }
+                        l.hug(mut v, "words", actions[i].0, Type { size: 12.0 }, ink)
+                        v.decorative()
+                    }
+                }
+            }
+        }
+    }
+}

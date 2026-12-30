@@ -7,7 +7,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Pick each mode and compare colours.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: untouched, the page follows the phone; Light and Dark save the same value and draw the same background."
   },
   {
     "id": "ONB-03",
@@ -17,7 +18,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "phone",
     "check": "Pick themes on an Android 12+ phone and compare.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator, picking Dynamic and other themes during onboarding gives the same colours as LNReader. To close: pick them on an Android 12 or later phone."
   },
   {
     "id": "ONB-04",
@@ -27,7 +29,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle in dark mode.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: the switch shows only in dark mode, starts off, and turns the page from #1B1B1F to #000000."
   },
   {
     "id": "ONB-05",
@@ -37,7 +40,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select e-paper then another theme and compare settings.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: picking e-paper saves the same preset at once; picking another theme asks, and Disable and restore brings back the same values."
   },
   {
     "id": "THM-01",
@@ -47,7 +51,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select each mode and toggle system dark mode.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: each of System, Light and Dark under a light and a dark phone gives the same background."
   },
   {
     "id": "THM-02",
@@ -57,7 +62,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Screenshot each theme in both modes and compare colours.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: the nine built-in themes other than e-paper have equal accent, app bar, background, selected segment and switch colours in light and dark. A kit test also compares all 38 colours of every theme, e-paper included, with the output of LNReader's own code."
   },
   {
     "id": "THM-03",
@@ -67,7 +73,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "phone",
     "check": "Change wallpaper, reopen app, compare colours.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator Dynamic has the same colours as LNReader in light, dark and pure black with two system palettes, and follows a palette change. To close: change the wallpaper on an Android 12 or later phone and compare."
   },
   {
     "id": "THM-04",
@@ -77,7 +84,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable in dark mode and sample background colour.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: the switch appears only when the theme is dark, starts off, and gives a #000000 page and app bar with the same bottom bar."
   },
   {
     "id": "THM-05",
@@ -87,7 +95,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-input",
     "check": "Enter the same hex in both apps and compare palette.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: #8E24AA typed in both gives the same page, app bar and accent. A kit test compares all 38 colours for other accents with the output of LNReader's own code. The row is hidden for Dynamic and e-paper in both."
   },
   {
     "id": "THM-06",
@@ -97,7 +106,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select e-paper and compare both dialog outcomes.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: Theme only leaves the settings alone, so leaving e-paper asks nothing; Apply optimizations saves the same settings in both, as do both answers to the question when leaving."
   },
   {
     "id": "THM-07",
@@ -107,7 +117,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Apply and compare each affected setting value.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: every setting the preset touches has the same value after applying."
   },
   {
     "id": "THM-08",
@@ -117,7 +128,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Change one preset value, restore, and compare settings.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: with one preset value changed by hand after applying, restoring keeps that change and brings back the rest in both. The hand change was made in this app's settings file, because its switch belongs to the settings part."
   },
   {
     "id": "THM-09",
@@ -127,7 +139,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Load old id values and compare selected theme.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Every old id in measure/baseline/rows.jsonl gives the same saved and selected theme (run_parity.py, light and dark)."
   },
   {
     "id": "THM-10",
@@ -137,7 +150,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Switch themes and inspect system bar icons.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: the clock and the gesture bar are light or dark alike for every mode and for nine themes in light and dark."
   },
   {
     "id": "ONB-01",
@@ -147,7 +161,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Fresh install, complete, restart and confirm it is skipped.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: a cleared app opens onboarding, Complete saves the same settings, and after a restart both open the library."
   },
   {
     "id": "APP-01",
@@ -157,7 +172,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Cold-start both apps and confirm splash hands directly to a populated library.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The splash hands over to the library page, and after 2.5 seconds if the library never answers (seen on the emulator with a library step made to stall), but the library page has no novels yet. To close: when the library part fills the page, cold-start both apps with the same library. LNReader is recorded in measure/parts/look.jsonl: with three made-up novels its splash fades straight to them."
   },
   {
     "id": "APP-02",
@@ -167,7 +183,8 @@
     "needs": ["sqlite", "plugin-js", "files"],
     "proof": "same-flow",
     "check": "Cold-start with installed plugins and data; first screen shows both without errors.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The steps run in LNReader's order before the first screen, but the data step does not open the database yet, and no part loads plugins. To close: when both steps do their work, cold-start with installed plugins and a library. LNReader is recorded in measure/parts/look.jsonl with three made-up plugins, one of them in a language the filter hides, and three novels."
   },
   {
     "id": "APP-03",
@@ -177,7 +194,8 @@
     "needs": ["plugin-js", "network"],
     "proof": "same-input",
     "check": "Stall a plugin load and confirm startup proceeds or errors after 10 seconds.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "On the emulator a plugin step made to stall lets startup go on after 10 seconds, and 20 seconds when the task step stalls too. No real plugin has been stalled. To close: when the plugins part answers its step, stall a plugin and time both apps. LNReader is recorded in measure/parts/look.jsonl: with an installed plugin whose file is missing and whose download never answers, it opens the library about 10 seconds later than usual."
   },
   {
     "id": "APP-04",
@@ -187,7 +205,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Corrupt the database file and launch; compare the error screen.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A data step made to fail shows the same error screen as LNReader with a corrupt database: same texts and layout, Share crash logs opens Android's share sheet, Restart opens the library. The data step does not open the database yet, and the version line lacks LNReader's build type and commit. To close: when the step opens the database, corrupt it and compare; the system part shares the log as a file. LNReader is recorded in measure/parts/look.jsonl: it closes on the first start with a corrupt file and shows the error screen on the next, while a failed data step here shows it at once."
   },
   {
     "id": "APP-05",
@@ -197,7 +216,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Clear app data, launch, and confirm onboarding appears once.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: a cleared app opens onboarding before anything else, and once finished it does not come back."
   },
   {
     "id": "APP-06",
@@ -207,7 +227,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Compare tab bar order, icons and destinations.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: same order, icons and destinations in light and dark; Back from a tab returns to Library, and Back again leaves the app. The tabs' own pages belong to their parts and are empty for now."
   },
   {
     "id": "APP-07",
@@ -217,7 +238,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Disable each tab setting and confirm the tab disappears.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: hiding Updates, or both Updates and History, leaves the same tabs, and turning them on brings them back."
   },
   {
     "id": "APP-08",
@@ -227,7 +249,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle the setting and compare the tab bar.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: labels are on at first; turning them off leaves only the icons in both."
   },
   {
     "id": "APP-09",
@@ -237,7 +260,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Install an outdated plugin and compare the badge number.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The badge shows the number the plugin step reports (7 when a test made it say 7), but no plugin can be installed yet. To close: when the plugins part reports its updates, install an outdated plugin and compare. LNReader is recorded in measure/parts/look.jsonl: with three outdated plugins, one in a language the filter hides, the badge says 2."
   },
   {
     "id": "APP-10",
@@ -247,7 +271,8 @@
     "needs": ["network", "plugin-js"],
     "proof": "same-flow",
     "check": "Publish a new plugin version, relaunch, confirm update appears without manual refresh.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Startup asks for a refresh once onboarding is done, and its answer updates the badge (5 when a test made it say 5), but nothing fetches listings yet. To close: when the plugins part answers the refresh, publish a newer plugin version and relaunch. LNReader is recorded in measure/parts/look.jsonl: no badge, then 2 after a relaunch without a touch."
   },
   {
     "id": "APP-11",
@@ -257,7 +282,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable it and record navigation; no transitions occur.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: with the setting on, screen recordings of moving between pages and tabs show no in-between frame. The setting's own switch belongs to the settings part, so it was turned on here through the e-paper preset."
   },
   {
     "id": "APP-12",
@@ -267,7 +293,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Switch light and dark themes and screenshot system bars.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/look.jsonl: the bars keep the page's colour behind them and dark icons on light, light icons on dark, whatever the phone's own mode."
   },
   {
     "id": "APP-13",
@@ -277,6 +304,7 @@
     "needs": ["ui"],
     "proof": "phone",
     "check": "Enable system bold text and check labels are not clipped.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator with bold text on, neither app gets bolder and no label is cut. To close: turn on bold text on an Android 12 or later phone."
   }
 ]

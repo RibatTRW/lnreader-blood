@@ -1,0 +1,308 @@
+/// Controls a finger drags: swiped pages, sideways rows, pull to refresh, reordering and the fast scrollbar.
+///
+/// Android's view hands finger pans over as wheel events. Each control answers the ones along its own
+/// axis, which `Look.pan` names, and leaves the others to the column it stands in.
+namespace kit
+
+const WHEEL: ui.InputMask = ui.InputMask.of(.Wheel)
+
+/// Opens a box `w` by `h`, moved by `x` and `y` from its own corner; end both groups, the last first.
+/// The parent clips it.
+fn open_shifted<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32) -> (ui.Group, ui.Group) {
+    // Blood takes no negative padding: a step to the left or up is made by aligning to the far edge.
+    let row = v.open_row(key, ui.Box { w: .Fixed(w + at_least(x, 0.0)), justify: if x < 0.0 { .End } else { .Start }, pad: ui.Insets { left: at_least(x, 0.0), right: at_least(-x, 0.0), specified: true } })
+    let col = v.open_col("in", ui.Box { w: .Fixed(w), h: .Fixed(h), justify: if y < 0.0 { .End } else { .Start }, pad: ui.Insets { top: at_least(y, 0.0), bottom: at_least(-y, 0.0), specified: true } })
+    (row, col)
+}
+
+fn at_least(x: f32, low: f32) -> f32 { std.num.max<f32>(x, low) }
+fn within(x: f32, low: f32, high: f32) -> f32 { std.num.min<f32>(std.num.max<f32>(x, low), std.num.max<f32>(low, high)) }
+
+/// Pages side by side, one on the screen.
+@derive(Copy, Show)
+pub struct Pager { pub at: u64 = 0, pub dx: f32 = 0.0, pub held: bool = false }
+
+@derive(Copy, Eq, Show)
+pub enum Swipe { Move(f32), Lift(f32), Go(u64) }
+
+/// ViewPager2 turns the page for a flick this fast, in dp a second.
+const FLICK: f32 = 150.0
+
+pub fn Pager.on(mut p: Pager, s: Swipe, count: u64, width: f32) {
+    match s {
+        .Move(dx) => {
+            p.held = true
+            let left = if p.at == 0 { 0.0 } else { -width }
+            let right = if p.at + 1 >= count { 0.0 } else { width }
+            p.dx = within(p.dx + dx, left, right)
+        }
+        .Lift(speed) => {
+            let on = if std.f32.abs(speed) >= FLICK { speed > 0.0 && p.dx > 0.0 } else { p.dx > width / 2.0 }
+            let back = if std.f32.abs(speed) >= FLICK { speed < 0.0 && p.dx < 0.0 } else { p.dx < -width / 2.0 }
+            if on && p.at + 1 < count { p.at += 1 } else if back && p.at > 0 { p.at -= 1 }
+            p.dx = 0.0
+            p.held = false
+        }
+        .Go(i) => { p.at = i; p.dx = 0.0; p.held = false }
+    }
+}
+
+/// `count` pages `w` by `h`. `page` draws one; only the pages on the screen are asked for.
+/// Returns where the pages are, in pages, for a tab bar's indicator.
+pub fn pager<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pager, count: u64, w: f32, h: f32, send: |Swipe| -> Msg, page: |mut ui.View<Msg>, u64| -> ()) {
+    let at = pager_at(l, mut v, key, p, w)
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: clip }) { mut v =>
+        let first = std.f32.floor(at).to_u64()
+        for i in first..std.num.min<u64>(first + 2, count) {
+            let x = (i.to_f32() - at) * w
+            if x >= w { continue }
+            let (row, col) = open_shifted(mut v, "page$i", x, 0.0, w, h)
+            page(mut v, i)
+            v.end(move col)
+            v.end(move row)
+        }
+    }
+    let pan = l.pan
+    v.on_input_masked(WHEEL, |move e| {
+        if !(pan.axis is .Across) || pan.phase is .Coast { return .Pass }
+        if pan.phase is .Let { return .Send(send(.Lift(pan.vx))) }
+        if pan.phase is .Stop { return .Send(send(.Go(p.at))) }
+        match e.kind { .Wheel { dx, .. } => .Send(send(.Move(dx))), _ => .Pass }
+    })
+}
+
+/// Where the pages of the pager `key` are now. A tab bar above it asks before drawing its indicator.
+pub fn pager_at<Msg>(l: Look, mut v: ui.View<Msg>, key: str, p: Pager, w: f32) -> f32 {
+    at_least(v.spring("$key at", p.at.to_f32() + p.dx / at_least(w, 1.0), if p.held { AT_ONCE } else { l.pace(motion.SETTLE) }), 0.0)
+}
+
+/// The width of an `icon_button`.
+const STEP: f32 = 40.0
+
+/// A row wider than the screen. `x` is the app's; `send` carries the new one, flings included.
+/// Blood tells a screen reader nothing of what is out of sight here, so with one on, a button at each end moves the row.
+pub fn across<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32, content: f32, w: f32, h: f32, send: |f32| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    // Equal shares of a width can add up to a hair more than it.
+    if !l.reader || content <= w + 0.5 { strip(l, mut v, key, x, content, w, h, send, body); return }
+    let room = w - 2.0 * STEP
+    let most = content - room
+    let at = within(x, 0.0, most)
+    // Less than a whole window, so that what one step cut in half is whole after the next.
+    let far = room * 0.6
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center }) { mut v =>
+        icon_button(l, mut v, "back", kit.icons.CHEVRON_LEFT, tr("across.back"), send(within(at - far, 0.0, most)), .None, 24.0, at > 0.0)
+        strip(l, mut v, "strip", x, content, room, h, send, body)
+        icon_button(l, mut v, "on", kit.icons.CHEVRON_RIGHT, tr("across.on"), send(within(at + far, 0.0, most)), .None, 24.0, at < most)
+    }
+}
+
+fn strip<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32, content: f32, w: f32, h: f32, send: |f32| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    let clip = v.style(ui.Style { clip_children: true })
+    let most = at_least(content - w, 0.0)
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: clip }) { mut v =>
+        let (row, col) = open_shifted(mut v, "row", -within(x, 0.0, most), 0.0, content, h)
+        body(mut v)
+        v.end(move col)
+        v.end(move row)
+    }
+    let pan = l.pan
+    v.on_input_masked(WHEEL, |move e| {
+        if !(pan.axis is .Across) || most <= 0.0 { return .Pass }
+        match e.kind { .Wheel { dx, .. } => .Send(send(within(x + dx, 0.0, most))), _ => .Pass }
+    })
+}
+
+/// Pull to refresh, as Android's SwipeRefreshLayout.
+@derive(Copy, Show)
+pub struct Pull { pub dy: f32 = 0.0, pub held: bool = false }
+
+@derive(Copy, Eq, Show)
+pub enum Tug { Move(f32), Lift, Stop }
+
+/// The circle follows at half the finger's speed and refreshes from here on.
+const PULL_FAR: f32 = 64.0
+
+/// True when the lift asks for a refresh.
+pub fn Pull.on(mut p: Pull, t: Tug) -> bool {
+    match t {
+        .Move(dy) => {
+            p.held = true
+            p.dy = within(p.dy - dy / 2.0, 0.0, PULL_FAR * 1.5)
+            false
+        }
+        .Lift => {
+            let far = p.dy >= PULL_FAR
+            p.dy = 0.0
+            p.held = false
+            far
+        }
+        .Stop => { p = Pull {}; false }
+    }
+}
+
+/// Wraps the scrolling column `id`, which `Look.watch` follows, with a refresh circle above it.
+pub fn pull<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pull, id: ui.Id, busy: bool, send: |Tug| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+    let clip = v.style(ui.Style { clip_children: true })
+    v.stack(key, ui.Box { h: .Fill, style: clip }) { mut v =>
+        body(mut v)
+        let down = v.spring("circle", if busy { PULL_FAR } else { p.dy }, if p.held { AT_ONCE } else { l.pace(motion.SWIFT) })
+        if down >= 0.5 { circle(l, mut v, down, busy) }
+    }
+    let pan = l.pan
+    let top = l.place(id).y <= 0.0
+    v.on_input_masked(WHEEL, |move e| {
+        if !(pan.axis is .Down) { return .Pass }
+        if pan.phase is .Let || pan.phase is .Stop { return if p.held { .Send(send(if pan.phase is .Let { .Lift } else { .Stop })) } else { .Pass } }
+        if !(pan.phase is .Held) { return .Pass }
+        match e.kind {
+            .Wheel { dy, .. } => if (top && dy < 0.0) || p.dy > 0.0 { .Send(send(.Move(dy))) } else { .Pass }
+            _ => .Pass
+        }
+    })
+}
+
+/// The refresh circle, `down` below the top edge.
+fn circle<Msg>(l: Look, mut v: ui.View<Msg>, down: f32, busy: bool) {
+    let c = l.t.p
+    let turn = if busy && !l.calm { spin(l, mut v) } else { down / PULL_FAR * 270.0 }
+    v.row("over", ui.Box { justify: .Center, pad: ui.Insets { top: at_least(down - 20.0, 0.0) } }) { mut v =>
+        let disc = v.style(ui.Style { corners: .Capsule, bg: .Some(c.primary.ui()), shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: 0.25, rotation: turn, opacity: within(down / 40.0, 0.0, 1.0), pad: ui.Insets.all(9.0) })
+        v.stack("disc", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), style: disc }) { mut v => l.icon(mut v, "arrow", kit.icons.REFRESH, 22.0, c.on_primary) }
+        if busy { v.describe_label(tr("common.loading")) } else { v.decorative() }
+    }
+}
+
+/// Degrees of a turn that takes a second and a third, as Android's spinner.
+fn spin<Msg>(l: Look, mut v: ui.View<Msg>) -> f32 {
+    // The scene draws again while a spring runs; this one's target moves away every frame.
+    let t = (l.now_ns / 1_000_000 % 1333).to_f32() / 1333.0
+    let _ = v.spring("turning", t, motion.SETTLE)
+    t * 360.0
+}
+
+/// A list whose rows a handle moves. All rows are `h` high.
+@derive(Copy, Show)
+pub struct Reorder { pub from: Option<u64> = .None, pub dy: f32 = 0.0, start_y: f32 = 0.0 }
+
+@derive(Copy, Eq, Show)
+pub enum Carry { Take(u64), Move(f32), Drop, Leave, Step { from: u64, to: u64 } }
+
+/// Where the carried row would land.
+pub fn Reorder.to(r: Reorder, count: u64, h: f32) -> u64 {
+    let from = r.from ?? 0
+    if count == 0 { return 0 }
+    within(std.f32.round(from.to_f32() + r.dy / h), 0.0, (count - 1).to_f32()).to_u64()
+}
+
+/// Follows the finger; returns the move to make in the app's own list when the row is dropped.
+/// `id` is the scrolling column around the list: it follows when the row nears its edge.
+pub fn Reorder.on(mut r: Reorder, mut l: Look, c: Carry, id: ui.Id, count: u64, h: f32) -> Option<(u64, u64)> {
+    match c {
+        .Take(i) => { l.grab = true; r = Reorder { from: .Some(i), start_y: l.place(id).y }; .None }
+        .Move(dy) => {
+            let from = r.from?
+            let place = l.place(id)
+            r.dy = dy + place.y - r.start_y
+            let top = from.to_f32() * h + r.dy - place.y
+            if place.view > 0.0 {
+                if top < 0.0 { l.jump(id, at_least(place.y - h / 4.0, 0.0)) }
+                if top + h > place.view { l.jump(id, std.num.min<f32>(place.y + h / 4.0, place.most)) }
+            }
+            .None
+        }
+        .Drop => {
+            let from = r.from?
+            let to = r.to(count, h)
+            r = Reorder {}
+            if from == to { .None } else { .Some((from, to)) }
+        }
+        .Leave => { r = Reorder {}; .None }
+        .Step { from, to } => if to < count && from != to { .Some((from, to)) } else { .None }
+    }
+}
+
+/// Moves the item at `from` to `to` and shifts the ones between.
+pub fn move_item<T>(mut items: Vec<T>, from: u64, to: u64) {
+    let i = from
+    while i < to && i + 1 < items.len() { items.swap(i, i + 1); i += 1 }
+    while i > to && i < items.len() { items.swap(i, i - 1); i -= 1 }
+}
+
+/// The rows of a reorder list. `row` draws one at its index with the handle's drag bound through
+/// `handle`; the carried row is drawn last, over the others.
+pub fn reorder<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, r: Reorder, count: u64, w: f32, h: f32, row: |mut ui.View<Msg>, u64, bool| -> ()) {
+    v.stack(key, ui.Box { h: .Fixed(count.to_f32() * h) }) { mut v =>
+        let to = r.to(count, h)
+        for pass in 0..2u64 {
+            for i in 0..count {
+                let carried = r.from == .Some(i)
+                if carried != (pass == 1) { continue }
+                let slot = i.to_f32()
+                let goal = match r.from {
+                    .Some(from) => if carried { slot * h + r.dy } else if i > from && i <= to { (slot - 1.0) * h } else if i < from && i >= to { (slot + 1.0) * h } else { slot * h }
+                    .None => slot * h
+                }
+                // A row that lands takes its new index at once, so only rows making way may glide.
+                let y = v.spring("y$i", goal, if carried || r.from is .None { AT_ONCE } else { l.pace(motion.SWIFT) })
+                let lift = v.style(ui.Style { bg: if carried { .Some(l.t.surface_container_high.ui()) } else { .None }, shadow_blur: if carried { 8.0 } else { 0.0 }, shadow_alpha: if carried { 0.25 } else { 0.0 } })
+                v.col_at("row", i, ui.Box { w: .Fixed(w), pad: ui.Insets { top: at_least(y, 0.0) } }) { mut v =>
+                    v.col("face", ui.Box { h: .Fixed(h), style: lift }) { mut v => row(mut v, i, carried) }
+                }
+            }
+        }
+    }
+}
+
+/// The handle of row `ix` of `count`. A screen reader cannot drag, so it gets a button up and one down instead.
+pub fn handle<Msg>(l: Look, mut v: ui.View<Msg>, ix: u64, count: u64, name: str, glyph: str, send: |Carry| -> Msg) {
+    if l.reader {
+        v.row("steps", ui.Box { w: .Hug }) { mut v =>
+            icon_button(l, mut v, "up", kit.icons.ARROW_UP, "$name, ${tr("reorder.up")}", send(.Step { from: ix, to: if ix == 0 { count } else { ix - 1 } }), .None, 24.0, ix > 0)
+            icon_button(l, mut v, "down", kit.icons.ARROW_DOWN, "$name, ${tr("reorder.down")}", send(.Step { from: ix, to: ix + 1 }), .None, 24.0, ix + 1 < count)
+        }
+        return
+    }
+    v.stack("handle", ui.Box { w: .Fixed(TOUCH), h: .Fixed(TOUCH), pad: ui.Insets.all(12.0) }) { mut v =>
+        v.on_drag(|e| match e.kind {
+            .Start => .Some(send(.Take(ix)))
+            .Move => .Some(send(.Move(e.dy)))
+            .End => .Some(send(.Drop))
+            _ => .Some(send(.Leave))
+        })
+        v.describe_label(name)
+        l.icon(mut v, "icon", glyph, 24.0, l.t.p.on_surface)
+    }
+}
+
+const THUMB: f32 = 48.0
+
+/// Whether LNReader would offer its fast scrollbar: two screens of content and room to move.
+pub fn scrolls_fast(place: Place, track: f32) -> bool {
+    place.view > 0.0 && place.most + place.view >= 2.0 * place.view && track >= 50.0
+}
+
+/// The thumb at the end of the scrolling column `id`, laid over it.
+/// `top` is the track's place on the screen; `send` carries the place to jump to.
+pub fn fast_scroll<Msg>(l: Look, mut v: ui.View<Msg>, key: str, id: ui.Id, top: f32, track: f32, send: |f32| -> Msg) {
+    let place = l.place(id)
+    let on = scrolls_fast(place, track) && l.stirred(id)
+    let seen = v.spring("$key seen", if on { 1.0 } else { 0.0 }, l.pace(motion.Token { enter: motion.Spring { duration: 0.5, bounce: 0.0 }, exit: motion.Spring { duration: 0.5, bounce: 0.0 } }))
+    if seen < 0.05 { return }
+    let room = track - THUMB
+    let y = place.y / at_least(place.most, 1.0) * room
+    v.row(key, ui.Box { h: .Fixed(track), justify: .End, pad: ui.Insets { top: within(y, 0.0, room) } }) { mut v =>
+        v.row("thumb", ui.Box { w: .Fixed(32.0), h: .Fixed(THUMB), justify: .End, pad: ui.Insets { right: 8.0 } }) { mut v =>
+            let most = place.most
+            v.on_drag(|e| match e.kind {
+                .Start => .Some(send(place.y))
+                .Move => .Some(send(within((e.rect.y - top + e.dy) / room, 0.0, 1.0) * most))
+                _ => .None
+            })
+            v.decorative()
+            let p = l.t.p
+            let bar = v.style(ui.Style { radius: 6.0, bg: .Some(p.primary.ui()), pressed_bg: .Some(p.primary.mix(p.on_surface, 0.3).ui()), inherit_hover: true, opacity: seen })
+            v.rect("bar", ui.Box { w: .Fixed(12.0), h: .Fill, style: bar })
+        }
+    }
+}

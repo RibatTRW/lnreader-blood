@@ -1,0 +1,44 @@
+namespace kit
+
+/// The checklist's e-paper rows: what is applied, and what comes back when only one value was changed since.
+test "leaving e-paper restores what it replaced, except what the person changed since" {
+    let p = Prefs {}
+    p.set(APP, .Text(r#"{"showLabelsInNav":false,"reduceAppAnimations":true,"disableLoadingAnimations":false,"mine":{"a":[1,"é"]}}"#))
+    p.set(READER_LOOK, .Text(r##"{"theme":"#F6E7C8","textColor":"#111111","customCSS":"p{}"}"##))
+    p.apply_e_paper()
+    assert p.e_paper()
+    assert p.on(APP, "disableLoadingAnimations", false)
+    assert p.text(READER_LOOK) == .Some(r##"{"theme":"#FFFFFF","textColor":"#000000","customCSS":"p{}"}"##)
+    assert p.on(READER_WAYS, "pageReader", false) && p.on(READER_WAYS, "useVolumeButtons", false) && p.on(READER_WAYS, "pageReaderDisableAnimation", false)
+    assert !p.on(READER_WAYS, "autoScroll", true)
+
+    p.put(READER_WAYS, [("autoScroll", "true"), ("pageReader", "false")])
+    p.leave_e_paper()
+    assert p.text(APP) == .Some(r#"{"showLabelsInNav":false,"reduceAppAnimations":true,"disableLoadingAnimations":false,"mine":{"a":[1,"é"]},"ePaperOptimizations":false}"#)
+    assert p.text(READER_LOOK) == .Some(r##"{"theme":"#F6E7C8","textColor":"#111111","customCSS":"p{}"}"##)
+    assert p.on(READER_WAYS, "autoScroll", false)
+    assert !p.on(READER_WAYS, "pageReader", true)
+    assert !p.on(READER_WAYS, "useVolumeButtons", true)
+}
+
+/// "Restore previous settings not changed since": one changed colour keeps both.
+test "a reader colour changed under e-paper stays" {
+    let p = Prefs {}
+    p.apply_e_paper()
+    p.put(READER_LOOK, [("textColor", "\"#333333\"")])
+    p.leave_e_paper()
+    assert p.text(READER_LOOK).is_some() && (p.text(READER_LOOK) ?? "").starts_with(r##"{"theme":"#FFFFFF","textColor":"#333333","##)
+}
+
+/// The settings must read back as they were written; the phone's own store is checked on a phone.
+test "settings read back what they wrote" {
+    let p = Prefs {}
+    p.set("CUSTOM_ACCENT_COLOR", .Text("#ef5350"))
+    p.choose(-1, false)
+    p.set("AMOLED_BLACK", .Flag(true))
+    let sent = Map.new<str, str>()
+    for key in p.changed { sent.insert(key.clone(), p.written(key) ?? "") }
+    let back = Prefs.read(std.json.encode(sent))?
+    let c = back.choice()
+    assert c.id == .Some(-1) && c.black && c.accent == .Some("#ef5350") && c.mode is .System
+}

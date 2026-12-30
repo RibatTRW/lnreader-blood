@@ -3,8 +3,11 @@ package io.github.ribattrw.lnreaderblood;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.Window;
 import org.bloodlang.ui.BloodView;
 
 public final class MainActivity extends Activity {
@@ -29,14 +32,33 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         view = new BloodView(this, BloodView.Blending.SRGB);
         view.setDarkStatusBarIcons(!Shell.isDark(this));
+        drawBehindBars();
         setContentView(view);
         Shell.show(this, view);
     }
 
+    /** Android 15 does this by itself for apps as new as this one. */
+    private void drawBehindBars() {
+        Window window = getWindow();
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+        } else {
+            View root = window.getDecorView();
+            root.setSystemUiVisibility(root.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        Shell.post(Shell.FRONT, new byte[0]);
+    }
+
     @Override public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        boolean dark = Shell.isDark(this);
-        view.setDarkStatusBarIcons(!dark);
-        view.postEvent(Shell.DARK, new byte[] {(byte) (dark ? 1 : 0)});
+        view.postEvent(Shell.DARK, new byte[] {(byte) (Shell.isDark(this) ? 1 : 0)});
     }
 }

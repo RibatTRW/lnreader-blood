@@ -93,11 +93,12 @@ notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")
 mkdir -p "$notices"
 cp ../LICENSE "$notices/LNReader-LICENSE.txt"
-cp THIRD-PARTY-NOTICES.md "$notices/"
+cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt "$notices/"
 cp "$home/LICENSE" "$notices/Blood-LICENSE.txt"
 cp "$home/THIRD-PARTY-NOTICES.md" "$notices/Blood-THIRD-PARTY-NOTICES.md"
 cp "$home/UNICODE-LICENSE.txt" "$notices/Unicode-LICENSE.txt"
-"$tools/aapt2" link -o "$work/app.apk" -I "$jar" --manifest "$work/AndroidManifest.xml" \
+# Android opens Blood's fonts in place, so they stay uncompressed.
+"$tools/aapt2" link -0 ttf -o "$work/app.apk" -I "$jar" --manifest "$work/AndroidManifest.xml" \
   --rename-manifest-package "$id" --auto-add-overlay "${overlays[@]}" -A "$work/assets" \
   --version-name "$VERSION_NAME$suffix" --version-code "${LNREADER_BLOOD_VERSION_CODE:-$VERSION_CODE}"
 
