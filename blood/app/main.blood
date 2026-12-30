@@ -302,6 +302,7 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
         }
         ui.android.SET_PROGRESS => {
             // The sliders say their value in percent, so it is also the place to touch.
+            // Another app may send any words here; only a number moves the slider.
             let percent = std.num.parse_f64(words) catch { _ => return }
             if !std.f64.is_finite(percent) || percent < 0.0 || percent > 100.0 { return }
             let r = h.surface.inner.window.rect_of(id) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
@@ -390,7 +391,7 @@ fn Host.draw_logo(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java }
     let want = (h.app.shell.logo_ink(), h.scale)
     if h.inked is .Some(had) { if had.0 == want.0 && had.1 == want.1 { return } }
     let size = (90.0 * h.scale).to_u32()
-    let pixels = look.logo(want.0, size) catch { _ => return }
+    let pixels = look.logo(want.0, size) catch { bridge.Refused { why } => { let _ = bridge.ask("app.log", "the logo could not be drawn: $why") ?? ""; return } }
     let id = ui.WindowHost.image(handle, h.app.shell.logo.raw.to_u64(), pixels, size.to_u64(), size.to_u64())
     if id == 0 { return }
     h.inked = .Some(want)
