@@ -1,0 +1,98 @@
+/// The person's settings and other small values that must outlive the app.
+/// They are a table of keys, where LNReader has MMKV files; the keys and the JSON texts are LNReader's.
+namespace data.settings
+
+/// LNReader keeps what plugins store apart from its own settings.
+@derive(Copy, Eq)
+pub enum Store { App, Plugins }
+
+fn Store.name(s: Store) -> str {
+    match s {
+        .App => "app"
+        .Plugins => "plugins"
+    }
+}
+
+@derive(Eq, Show)
+pub enum Setting { Text(str), Number(f64), Flag(bool) }
+
+/// The table of settings; close it as any `data.Db`.
+pub fn open(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs } fails { data.SqlError, std.sys.IoError } {
+    // No type on `value`: SQLite then keeps a text, a number and a flag apart.
+    data.open_once(files, "settings.db") { db => try create(db) }?
+}
+
+fn create(db: data.Db) needs { data.Sqlite } fails { data.SqlError } {
+    let _ = db.exec("CREATE TABLE IF NOT EXISTS Setting (id INTEGER PRIMARY KEY, store TEXT NOT NULL, key TEXT NOT NULL, value NOT NULL, UNIQUE (store, key))", [])?
+}
+
+fn setting(r: data.Row) -> Setting needs { data.Sqlite } {
+    match r.value(1) {
+        .Int(n) => .Flag(n != 0)
+        .Real(n) => .Number(n)
+        .Text(s) => .Text(s)
+        .Null => .Text("")
+    }
+}
+
+pub fn get(db: data.Db, key: str, store: Store = .App) -> Option<Setting> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT key, value FROM Setting WHERE store = ? AND key = ?", [.Text(store.name()), data.text(key)], setting)?
+}
+
+/// The text of `key`, or `.None` when there is none or it holds something else.
+pub fn text(db: data.Db, key: str, store: Store = .App) -> Option<str> needs { data.Sqlite } fails { data.SqlError } {
+    if get(db, key, store)? is .Some(.Text(s)) { .Some(s.clone()) } else { .None }
+}
+
+pub fn number(db: data.Db, key: str, store: Store = .App) -> Option<f64> needs { data.Sqlite } fails { data.SqlError } {
+    if get(db, key, store)? is .Some(.Number(n)) { .Some(n) } else { .None }
+}
+
+pub fn flag(db: data.Db, key: str, store: Store = .App) -> Option<bool> needs { data.Sqlite } fails { data.SqlError } {
+    if get(db, key, store)? is .Some(.Flag(on)) { .Some(on) } else { .None }
+}
+
+/// An object kept as JSON text. `.None` when there is none.
+pub fn object<T: std.Json>(db: data.Db, key: str, store: Store = .App) -> Option<T> needs { data.Sqlite } fails { data.SqlError, std.json.Bad } {
+    let said = text(db, key, store)? ?? ""
+    if said.is_empty() { return .None }
+    .Some(std.json.decode<T>(said)?)
+}
+
+pub fn set(db: data.Db, key: str, value: Setting, store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    set_all(db, [(key.clone(), value.clone())], store)?
+}
+
+/// Stores all of these or, after a crash, none.
+pub fn set_all(db: data.Db, all: [(str, Setting)], store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() {
+        for (key, value) in all {
+            let kept: data.Value = match value {
+                .Text(s) => .Text(s.clone())
+                .Number(n) => .Real(n)
+                .Flag(on) => data.flag(on)
+            }
+            let _ = db.exec("INSERT INTO Setting (store, key, value) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value", [.Text(store.name()), data.text(key), kept])?
+        }
+    }?
+}
+
+pub fn set_object<T: std.Json>(db: data.Db, key: str, value: T, store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    set(db, key, .Text(std.json.encode(value)), store)?
+}
+
+pub fn remove(db: data.Db, key: str, store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("DELETE FROM Setting WHERE store = ? AND key = ?", [.Text(store.name()), data.text(key)])? }?
+}
+
+/// Every key that starts with `start`, with its value, in order of the keys.
+pub fn all(db: data.Db, start: str = "", store: Store = .App) -> Vec<(str, Setting)> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT key, value FROM Setting WHERE store = ? AND substr(key, 1, length(?2)) = ?2 ORDER BY key", [.Text(store.name()), data.text(start)]) { r => (r.text(0), setting(r)) }?
+}
+
+/// The category a new library novel goes into, when the person chose one. The two built-in ones count as no choice.
+pub fn default_category(db: data.Db) -> Option<i64> needs { data.Sqlite } fails { data.SqlError } {
+    let said = text(db, "LIBRARY_SETTINGS")? ?? ""
+    let id = std.json.Cursor.new(std.bytes.of_str(said)).opt_f64("defaultCategoryId") catch { std.json.Bad { .. } => .None }
+    if id is .Some(n) && n > data.LOCAL_CATEGORY.to_f64() && n < 9e15 && n == n.floor() { .Some(n.to_i64()) } else { .None }
+}

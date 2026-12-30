@@ -2,10 +2,30 @@
 namespace data
 
 pub shareable extern service Sqlite {
+    /// One thread at a time opens or prepares a database, between `lock` and `unlock`.
+    fn lock() = "lnb_sqlite_lock"
+    fn unlock() = "lnb_sqlite_unlock"
+    fn is_ready(path: [u8]) -> i32 = "lnb_sqlite_is_ready"
+    fn set_ready(path: [u8]) = "lnb_sqlite_set_ready"
     fn open(path: [u8]) -> u64 = "lnb_sqlite_open"
     fn run(db: u64, sql: [u8]) -> i32 = "lnb_sqlite_run"
-    /// The last run's rows, or its error text, copied when `out` is large enough.
+    /// The last run's rows, or the last error's text, copied when `out` is large enough.
     fn text(db: u64, mut out: [u8]) -> u64 = "lnb_sqlite_text"
+    fn prepare(db: u64, sql: [u8]) -> i32 = "lnb_sqlite_prepare"
+    fn bind_int(db: u64, at: i32, v: i64) -> i32 = "lnb_sqlite_bind_int"
+    fn bind_real(db: u64, at: i32, v: f64) -> i32 = "lnb_sqlite_bind_real"
+    fn bind_text(db: u64, at: i32, v: [u8]) -> i32 = "lnb_sqlite_bind_text"
+    fn step(db: u64) -> i32 = "lnb_sqlite_step"
+    fn finish(db: u64) = "lnb_sqlite_finish"
+    fn columns(db: u64) -> i32 = "lnb_sqlite_columns"
+    fn params(db: u64) -> i32 = "lnb_sqlite_params"
+    fn kind(db: u64, at: i32) -> i32 = "lnb_sqlite_kind"
+    fn int(db: u64, at: i32) -> i64 = "lnb_sqlite_int"
+    fn real(db: u64, at: i32) -> f64 = "lnb_sqlite_real"
+    fn bytes(db: u64, at: i32, mut out: [u8]) -> u64 = "lnb_sqlite_bytes"
+    fn name(db: u64, at: i32, mut out: [u8]) -> u64 = "lnb_sqlite_name"
+    fn changes(db: u64) -> i64 = "lnb_sqlite_changes"
+    fn version(table: [u8]) -> u64 = "lnb_sqlite_version"
     fn close(db: u64) = "lnb_sqlite_close"
 }
 
@@ -13,16 +33,53 @@ pub shareable extern service Sqlite {
 @derive(Eq, Show)
 pub struct SqlError { pub code: i32, pub why: str }
 
+const BUSY: i32 = 5
+const LOCKED: i32 = 6
+const MISUSE: i32 = 21
+const ROW: i32 = 100
+const DONE: i32 = 101
+
+/// A bound parameter or a stored value.
+@derive(Eq, Show)
+pub enum Value { Null, Int(i64), Real(f64), Text(str) }
+
+pub fn flag(on: bool) -> Value { .Int(if on { 1 } else { 0 }) }
+pub fn text(s: str) -> Value { .Text(s.clone()) }
+pub fn maybe(s: Option<str>) -> Value { if s is .Some(t) { .Text(t.clone()) } else { .Null } }
+pub fn maybe_int(n: Option<i64>) -> Value { if n is .Some(i) { .Int(i) } else { .Null } }
+
 /// An open connection to a database that uses write-ahead logging. Close it: dropping it without `close` is a compile error.
 pub linear struct Db { priv raw: u64 }
 
+fn Db.why(db: Db) -> str needs { Sqlite } {
+    let none: Vec<u8> = []
+    let out = Vec.filled<u8>(Sqlite.text(db.raw, mut none), 0)
+    let _ = Sqlite.text(db.raw, mut out)
+    out.to_str() ?? "?"
+}
+
 pub fn Db.open(path: str) -> Db needs { Sqlite } fails { SqlError } {
+    Sqlite.lock()
+    defer Sqlite.unlock()
+    open_locked(path)?
+}
+
+/// Call it between `Sqlite.lock` and `Sqlite.unlock`.
+fn open_locked(path: str) -> Db needs { Sqlite } fails { SqlError } {
     let raw = Sqlite.open(std.bytes.of_str(path))
     if raw == 0 { fail SqlError { code: 14, why: "cannot open $path" } }
     let db = Db { raw }
     // Where SQLite cannot use the log it says so in its answer, not with an error.
     let mode = try db.run("PRAGMA journal_mode = WAL")
-    if mode is .Ok(m) && m == "wal" { return db }
+    if mode is .Ok(m) && m == "wal" {
+        let set = try db.run("PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = 10000; PRAGMA foreign_keys = ON")
+        if set is .Err(e) {
+            let kept = e.clone()
+            db.close()
+            fail kept
+        }
+        return db
+    }
     db.close()
     fail match mode {
         .Ok(m) => SqlError { code: 1, why: "$path stays in $m mode, without a write-ahead log" }
@@ -33,10 +90,7 @@ pub fn Db.open(path: str) -> Db needs { Sqlite } fails { SqlError } {
 /// Runs statements that carry no outside text, and returns rows as lines of `|`-parted columns.
 pub fn Db.run(db: Db, sql: str) -> str needs { Sqlite } fails { SqlError } {
     let code = Sqlite.run(db.raw, std.bytes.of_str(sql))
-    let none: Vec<u8> = []
-    let out = Vec.filled<u8>(Sqlite.text(db.raw, mut none), 0)
-    let _ = Sqlite.text(db.raw, mut out)
-    let said = out.to_str() ?? "?"
+    let said = db.why()
     if code != 0 { fail SqlError { code, why: said } }
     said.trim()
 }
@@ -44,6 +98,140 @@ pub fn Db.run(db: Db, sql: str) -> str needs { Sqlite } fails { SqlError } {
 pub fn Db.close(move db: Db) needs { Sqlite } {
     let Db { raw } = db
     Sqlite.close(raw)
+}
+
+/// The row a statement stands on. Columns count from 0. A NULL reads as 0, false or "" where the reader
+/// does not ask for an `Option`, as SQLite itself converts it.
+@derive(Copy)
+pub struct Row { priv raw: u64 }
+
+pub fn Row.is_null(r: Row, at: i32) -> bool needs { Sqlite } { Sqlite.kind(r.raw, at) == 5 }
+pub fn Row.int(r: Row, at: i32) -> i64 needs { Sqlite } { Sqlite.int(r.raw, at) }
+pub fn Row.real(r: Row, at: i32) -> f64 needs { Sqlite } { Sqlite.real(r.raw, at) }
+pub fn Row.flag(r: Row, at: i32) -> bool needs { Sqlite } { Sqlite.int(r.raw, at) != 0 }
+pub fn Row.text(r: Row, at: i32) -> str needs { Sqlite } {
+    let none: Vec<u8> = []
+    let out = Vec.filled<u8>(Sqlite.bytes(r.raw, at, mut none), 0)
+    let _ = Sqlite.bytes(r.raw, at, mut out)
+    // SQLite stores what it was given; a text cut inside a character must not lose the whole row.
+    std.text.from_utf8_lossy(out)
+}
+pub fn Row.maybe(r: Row, at: i32) -> Option<str> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.text(at)) } }
+pub fn Row.maybe_int(r: Row, at: i32) -> Option<i64> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.int(at)) } }
+pub fn Row.maybe_real(r: Row, at: i32) -> Option<f64> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.real(at)) } }
+pub fn Row.value(r: Row, at: i32) -> Value needs { Sqlite } {
+    match Sqlite.kind(r.raw, at) {
+        1 => .Int(r.int(at))
+        2 => .Real(r.real(at))
+        5 => .Null
+        _ => .Text(r.text(at))
+    }
+}
+
+/// Every column as it is stored.
+pub fn Row.values(r: Row) -> Vec<Value> needs { Sqlite } { [r.value(i) for i in 0..Sqlite.columns(r.raw)] }
+
+pub fn Row.names(r: Row) -> Vec<str> needs { Sqlite } { names_of(r.raw) }
+
+fn names_of(raw: u64) -> Vec<str> needs { Sqlite } {
+    let all: Vec<str> = []
+    for i in 0..Sqlite.columns(raw) {
+        let none: Vec<u8> = []
+        let out = Vec.filled<u8>(Sqlite.name(raw, i, mut none), 0)
+        let _ = Sqlite.name(raw, i, mut out)
+        all.push(std.text.from_utf8_lossy(out))
+    }
+    all
+}
+
+fn Db.start(db: Db, sql: str, args: [Value]) needs { Sqlite } fails { SqlError } {
+    let code = Sqlite.prepare(db.raw, std.bytes.of_str(sql))
+    if code != 0 { fail SqlError { code, why: db.why() } }
+    if Sqlite.params(db.raw).to_u64() != args.len() {
+        fail SqlError { code: MISUSE, why: "${args.len()} values for ${Sqlite.params(db.raw)} parameters in: $sql" }
+    }
+    for i in 0..args.len() {
+        let at = i.to_i32() + 1
+        let bound = match args[i] {
+            .Null => 0
+            .Int(n) => Sqlite.bind_int(db.raw, at, n)
+            .Real(n) => Sqlite.bind_real(db.raw, at, n)
+            .Text(s) => Sqlite.bind_text(db.raw, at, std.bytes.of_str(s))
+        }
+        if bound != 0 {
+            Sqlite.finish(db.raw)
+            fail SqlError { code: bound, why: "cannot bind value $at in: $sql" }
+        }
+    }
+}
+
+/// Every row of one statement, each read by `read`, which may not use this connection again.
+pub fn Db.query<T>(db: Db, sql: str, args: [Value], read: Row -> T) -> Vec<T> needs { Sqlite } fails { SqlError } {
+    db.start(sql, args)?
+    defer Sqlite.finish(db.raw)
+    let rows: Vec<T> = []
+    loop {
+        let code = Sqlite.step(db.raw)
+        if code == DONE { return rows }
+        if code != ROW { fail SqlError { code, why: db.why() } }
+        rows.push(read(Row { raw: db.raw }))
+    }
+}
+
+/// The first row, if there is one.
+pub fn Db.first<T>(db: Db, sql: str, args: [Value], read: Row -> T) -> Option<T> needs { Sqlite } fails { SqlError } {
+    db.start(sql, args)?
+    defer Sqlite.finish(db.raw)
+    match Sqlite.step(db.raw) {
+        DONE => .None
+        ROW => .Some(read(Row { raw: db.raw }))
+        code => fail SqlError { code, why: db.why() }
+    }
+}
+
+/// One statement's rows as they are stored, with its column names, which a statement without rows has too.
+pub fn Db.table(db: Db, sql: str, args: [Value]) -> (Vec<str>, Vec<Vec<Value>>) needs { Sqlite } fails { SqlError } {
+    let rows = db.query(sql, args) { r => r.values() }?
+    (names_of(db.raw), rows)
+}
+
+/// Runs one statement and answers how many rows it inserted, changed or deleted.
+pub fn Db.exec(db: Db, sql: str, args: [Value]) -> i64 needs { Sqlite } fails { SqlError } {
+    let _ = db.query(sql, args) { _ => () }?
+    Sqlite.changes(db.raw)
+}
+
+/// Runs `work` as one transaction: all of it is stored, or on a failure or a crash none of it.
+/// `work` runs again, up to twice, when another connection keeps the database locked past the wait
+/// each statement already makes, so it may only touch the database.
+pub fn Db.write<T>(db: Db, work: () -> T from { work } fails E) -> T needs { Sqlite, std.sys.Clock } fails { SqlError, E } {
+    loop (tries: u64 = 0) {
+        // Taking the write lock first means a busy database can stop this only here, before any work is done.
+        match try db.run("BEGIN IMMEDIATE") {
+            .Ok(_) => break
+            .Err(e) => if (e.code != BUSY && e.code != LOCKED) || tries == 2 { fail e }
+        }
+        std.sys.Clock.sleep(std.time.millis(50))
+        continue(tries + 1)
+    }
+    errdefer db.undo()
+    let done = work()?
+    let _ = db.run("COMMIT")?
+    done
+}
+
+fn Db.undo(db: Db) needs { Sqlite } {
+    // SQLite has already ended the transaction after some errors, such as a full disk, and says so here.
+    let _ = Sqlite.run(db.raw, std.bytes.of_str("ROLLBACK"))
+}
+
+/// Goes up after every commit that changed one of `tables`, on any connection of this process. A screen
+/// that shows those tables reads them again when the number is not the one it saw. The number counts row
+/// changes only, not a table emptied or replaced as a whole.
+pub fn version(tables: [str]) -> u64 needs { Sqlite } {
+    let sum: u64 = 0
+    for t in tables { sum += Sqlite.version(std.bytes.of_str(t)) }
+    sum
 }
 
 /// Answers `data.name` calls from Java. `.None` means this part has no such operation.

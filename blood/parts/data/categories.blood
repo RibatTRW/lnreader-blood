@@ -1,0 +1,137 @@
+/// Categories, which novels are in them, and which of those are pinned.
+namespace data.categories
+
+/// A category with the novels in it, both lists in order of ID.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Filled { pub id: i64, pub name: str, pub sort: Option<i64>, pub novel_ids: Vec<i64>, pub pinned_novel_ids: Vec<i64> }
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Counted { pub id: i64, pub name: str, pub sort: Option<i64>, pub novels_count: i64 }
+
+/// A category as a backup holds it.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Saved { pub id: i64, pub name: str, pub sort: Option<i64>, pub novel_ids: Vec<i64> = [], pub pinned_novel_ids: Vec<i64> = [] }
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Link { pub id: i64, pub novel_id: i64, pub category_id: i64, pub pinned: bool }
+
+/// A category needs a name that is more than spaces.
+@derive(Copy, Eq, Show)
+pub struct EmptyName {}
+
+fn clean(name: str) -> str fails { EmptyName } {
+    let said = std.text.trim_matches(name, data.SPACE)
+    if said.is_empty() { fail EmptyName {} }
+    said
+}
+
+fn id_list(joined: str) -> Vec<i64> { std.json.decode<Vec<i64>>("[$joined]") ?? [] }
+
+fn filled(r: data.Row) -> Filled needs { data.Sqlite } {
+    Filled { id: r.int(0), name: r.text(1), sort: r.maybe_int(2), novel_ids: id_list(r.text(3)), pinned_novel_ids: id_list(r.text(4)) }
+}
+
+fn counted(r: data.Row) -> Counted needs { data.Sqlite } {
+    Counted { id: r.int(0), name: r.text(1), sort: r.maybe_int(2), novels_count: r.int(3) }
+}
+
+fn link(r: data.Row) -> Link needs { data.Sqlite } {
+    Link { id: r.int(0), novel_id: r.int(1), category_id: r.int(2), pinned: r.flag(3) }
+}
+
+/// Every category in the person's order.
+pub fn all(db: data.Db) -> Vec<Filled> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT g.id, g.name, g.sort, group_concat(l.novelId ORDER BY l.novelId), group_concat(CASE WHEN l.pinned THEN l.novelId END ORDER BY l.novelId) FROM Category g LEFT JOIN NovelCategory l ON l.categoryId = g.id GROUP BY g.id, g.name, g.sort ORDER BY g.sort", [], filled)?
+}
+
+/// Whether the person made a category of their own.
+pub fn has_own(db: data.Db) -> bool needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT id FROM Category WHERE id NOT IN (1, 2) LIMIT 1", [], data.id_of)?.is_some()
+}
+
+/// Every category but Local, with how many of `novels` are in it.
+pub fn counting(db: data.Db, novels: [i64]) -> Vec<Counted> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT g.id, g.name, g.sort, (SELECT COUNT(*) FROM NovelCategory l WHERE l.categoryId = g.id AND l.novelId ${data.LISTED_IDS}) FROM Category g WHERE g.id <> 2 ORDER BY g.sort", [data.ids(novels)], counted)?
+}
+
+pub fn create(db: data.Db, name: str) -> data.Category needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, EmptyName } {
+    let said = clean(name)?
+    let made = db.write() {
+        db.first("INSERT INTO Category (name, sort) VALUES (?, (SELECT COUNT(*) + 1 FROM Category)) RETURNING id, name, sort", [data.text(said)], data.category)?
+    }?
+    made ?? data.Category { id: 0, name: said, sort: .None }
+}
+
+/// Deletes a category. A novel that was in no other one moves to Default. False for the two built-in
+/// categories, which stay: `categories.cantDeleteDefault` says so.
+pub fn delete(db: data.Db, id: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if id <= data.LOCAL_CATEGORY { return false }
+    db.write() {
+        let _ = db.exec("UPDATE NovelCategory SET categoryId = 1, pinned = 0 WHERE categoryId = ? AND novelId IN (SELECT novelId FROM NovelCategory GROUP BY novelId HAVING COUNT(*) = 1)", [.Int(id)])?
+        let _ = db.exec("DELETE FROM Category WHERE id = ?", [.Int(id)])?
+    }?
+    true
+}
+
+/// Pins or unpins novels inside one category. A novel that is not in it is skipped.
+pub fn pin(db: data.Db, novels: [i64], id: i64, pinned: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if novels.is_empty() { return }
+    let _ = db.write() {
+        db.exec("UPDATE NovelCategory SET pinned = ? WHERE categoryId = ? AND novelId ${data.LISTED_IDS}", [data.flag(pinned), .Int(id), data.ids(novels)])?
+    }?
+}
+
+/// Default keeps its name.
+pub fn rename(db: data.Db, id: i64, name: str) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, EmptyName } {
+    if id == data.DEFAULT_CATEGORY { return }
+    let said = clean(name)?
+    let _ = db.write() { db.exec("UPDATE Category SET name = ? WHERE id = ?", [data.text(said), .Int(id)])? }?
+}
+
+pub fn is_taken(db: data.Db, name: str) -> bool needs { data.Sqlite } fails { data.SqlError } {
+    let said = std.text.trim_matches(name, data.SPACE)
+    !said.is_empty() && db.first("SELECT id FROM Category WHERE name = ?", [data.text(said)], data.id_of)?.is_some()
+}
+
+/// Puts the categories in the order of `all_ids`.
+pub fn reorder(db: data.Db, all_ids: [i64]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if all_ids.is_empty() { return }
+    db.write() {
+        for i in 0..all_ids.len() {
+            let _ = db.exec("UPDATE Category SET sort = ? WHERE id = ?", [.Int(i.to_i64() + 1), .Int(all_ids[i])])?
+        }
+    }?
+}
+
+pub fn links(db: data.Db) -> Vec<Link> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT id, novelId, categoryId, pinned FROM NovelCategory", [], link)?
+}
+
+/// Brings a category back from a backup and answers its ID here. One with the same name is used again,
+/// and Default is found by its ID, because its name follows the language. `novels` says which ID a novel
+/// of the backup has now. A link that is there already can become pinned, but never loses its pin.
+pub fn restore(db: data.Db, saved: Saved, novels: Map<i64, i64>, default_name: str) -> i64
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, EmptyName } {
+    let is_default = saved.id == data.DEFAULT_CATEGORY
+    let name = if is_default { default_name.clone() } else { clean(saved.name)? }
+    db.write() {
+        let found = if is_default {
+            db.first("SELECT id FROM Category WHERE id = 1", [], data.id_of)?
+        } else {
+            db.first("SELECT id FROM Category WHERE name = ?", [data.text(name)], data.id_of)?
+        }
+        let id = if found is .Some(n) { n } else {
+            db.first("INSERT INTO Category (name, sort) VALUES (?, ?) RETURNING id", [data.text(name), data.maybe_int(saved.sort)], data.id_of)? ?? 0
+        }
+        for old in saved.novel_ids {
+            let novel = novels.lookup(old) ?? old
+            let pinned = saved.pinned_novel_ids.contains(old)
+            let _ = db.exec("INSERT INTO NovelCategory (categoryId, novelId, pinned) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET pinned = 1 WHERE excluded.pinned AND NOT pinned", [.Int(id), .Int(novel), data.flag(pinned)])?
+        }
+        id
+    }?
+}

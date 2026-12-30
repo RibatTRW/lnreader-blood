@@ -1,0 +1,403 @@
+/// Chapters: storing, marking and listing them.
+namespace data.chapters
+
+/// How a screen sorts chapters. The JSON names are the ones LNReader keeps in its settings.
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub enum Order { ReadTimeAsc, ReadTimeDesc, PositionAsc, PositionDesc, NameAsc, NameDesc }
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "kebab-case")
+pub enum Filter { Downloaded, Read, Bookmarked, NotDownloaded, NotRead, NotBookmarked }
+
+/// How many chapters a screen loads at once.
+pub const BATCH: i64 = 1000
+
+/// Which chapters of a novel to answer. Every filter must hold.
+@derive(Eq)
+pub struct Which {
+    pub page: Option<str> = .None
+    pub filter: Vec<Filter> = []
+    /// Chapters of these scanlators are left out. One without a scanlator always stays.
+    pub excluded: Vec<str> = []
+    pub order: Order = .PositionAsc
+    /// Below 0 is no limit.
+    pub limit: i64 = -1
+    pub offset: i64 = 0
+}
+
+/// A chapter as its source gives it.
+@derive(Eq)
+pub struct Found {
+    pub path: str
+    pub name: str = ""
+    pub release_time: Option<str> = .None
+    pub chapter_number: Option<f64> = .None
+    pub page: Option<str> = .None
+    pub scanlators: Option<Vec<str>> = .None
+}
+
+/// How `insert` stores chapters.
+@derive(Eq)
+pub struct Storing {
+    /// The page all of them are on.
+    pub page: Option<str> = .None
+    /// New and renamed chapters reach the Updates tab. Other changes never do.
+    pub updating: bool = false
+    /// A new chapter without a date gets NULL and not "".
+    pub no_date: bool = false
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Downloaded { pub id: i64, pub novel_id: i64, pub plugin_id: str }
+
+/// A novel with downloads, and the chapter itself when it is the only one.
+@derive(std.Json, Eq)
+pub struct Downloads { pub novel: data.Brief, pub count: i64, pub chapter: Option<data.Chapter> }
+
+/// A novel and one local day, such as "2026-01-31".
+@derive(std.Json, Eq)
+pub struct NovelDay { pub novel: i64, pub day: str }
+
+/// How many chapters of a novel came on one local day.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct UpdateDay {
+    pub in_library: bool
+    pub novel_id: i64
+    pub plugin_id: str
+    pub novel_name: str
+    pub novel_cover: Option<str>
+    pub novel_path: str
+    pub update_date: Option<str>
+    pub updates_per_day: i64
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Updated { @std.Json(flatten) pub chapter: data.Listed, pub update_date: Option<str> }
+
+/// Some chapters' files could not be deleted, and their chapters still count as downloaded:
+/// `novelScreen.deleteChapterError` says so.
+@derive(Eq, Show)
+pub struct FilesStay { pub path: str, pub why: str }
+
+const NOW: str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+
+/// The local day of an update. Times that end in Z are UTC; older rows hold local time already.
+const DAY: str = "CASE WHEN c.updatedTime LIKE '%Z' THEN DATE(c.updatedTime, 'localtime') ELSE DATE(c.updatedTime) END"
+
+const WITH_NOVEL: str = "FROM Chapter c JOIN Novel n ON n.id = c.novelId"
+const SELECT: str = "SELECT ${data.CHAPTER} FROM Chapter c"
+
+/// The files of an imported novel are its only copy, so nothing deletes them chapter by chapter.
+const DOWNLOADED: str = "c.isDownloaded = 1 AND n.isLocal IS NOT 1"
+
+fn order_sql(o: Order) -> str {
+    match o {
+        .ReadTimeAsc => "c.readTime ASC"
+        .ReadTimeDesc => "c.readTime DESC"
+        .PositionAsc => "c.position ASC"
+        .PositionDesc => "c.position DESC"
+        .NameAsc => "c.name ASC"
+        .NameDesc => "c.name DESC"
+    }
+}
+
+fn filter_sql(f: Filter) -> str {
+    match f {
+        .Downloaded => "c.isDownloaded = 1"
+        .Read => "c.unread = 0"
+        .Bookmarked => "c.bookmark = 1"
+        .NotDownloaded => "c.isDownloaded = 0"
+        .NotRead => "c.unread = 1"
+        .NotBookmarked => "c.bookmark = 0"
+    }
+}
+
+const NOT_EXCLUDED: str = "(c.scanlator IS NULL OR c.scanlator = '' OR c.scanlator NOT ${data.LISTED_IDS})"
+
+fn Which.sql(w: Which, novel: i64) -> (str, Vec<data.Value>) {
+    let sql = "c.novelId = ?"
+    let args: Vec<data.Value> = [.Int(novel)]
+    if w.page is .Some(p) {
+        sql.push(" AND c.page = ?")
+        args.push(data.text(p))
+    }
+    for f in w.filter { sql.push(" AND ${filter_sql(f)}") }
+    if !w.excluded.is_empty() {
+        sql.push(" AND $NOT_EXCLUDED")
+        args.push(data.texts(w.excluded))
+    }
+    (sql, args)
+}
+
+fn change(db: data.Db, sql: str, args: [data.Value]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec(sql, args)? }?
+}
+
+/// Stores what a source lists for a novel, in that order. A chapter that is there already takes the new
+/// name, place, number and scanlator, and a date only when the source gives one.
+pub fn insert(db: data.Db, novel: i64, found: [Found], how: Storing = Storing {})
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if found.is_empty() { return }
+    db.write() { store(db, novel, found, how)? }?
+}
+
+/// `insert` inside a transaction that is there already.
+fn store(db: data.Db, novel: i64, found: [Found], how: Storing) needs { data.Sqlite } fails { data.SqlError } {
+    let name = "CASE WHEN ?4 = '' THEN 'Chapter ' || (?1 + 1) ELSE ?4 END"
+    // `updatedTime` stays out of this SET: naming it fires the update trigger for every row.
+    let upsert = "INSERT INTO Chapter AS c (position, novelId, path, name, releaseTime, chapterNumber, page, scanlator, updatedTime) VALUES (?1, ?2, ?3, $name, ?5, ?6, ?7, ?8, ${if how.updating { NOW } else { "NULL" }}) ON CONFLICT (novelId, path) DO UPDATE SET page = excluded.page, position = excluded.position, name = excluded.name, releaseTime = COALESCE(NULLIF(excluded.releaseTime, ''), releaseTime), chapterNumber = excluded.chapterNumber, scanlator = excluded.scanlator WHERE NOT (c.page IS excluded.page AND c.position IS excluded.position AND c.name IS excluded.name AND c.releaseTime IS COALESCE(NULLIF(excluded.releaseTime, ''), c.releaseTime) AND c.chapterNumber IS excluded.chapterNumber AND c.scanlator IS excluded.scanlator)"
+    if how.updating {
+        // All against the names from before this update, so a path the source lists twice counts once.
+        for i in 0..found.len() {
+            let _ = db.exec("UPDATE Chapter SET updatedTime = $NOW WHERE novelId = ?2 AND path = ?3 AND name <> $name", [.Int(i.to_i64()), .Int(novel), data.text(found[i].path), data.text(found[i].name)])?
+        }
+    }
+    for i in 0..found.len() {
+        let c = found[i]
+        let date = if c.release_time is .Some(d) { data.text(d) } else if how.no_date { data.Value.Null } else { data.Value.Text("") }
+        let on = if how.page is .Some(p) { p.clone() } else if c.page is .Some(p) { p.clone() } else { "1" }
+        let by = if c.scanlators is .Some(all) { data.Value.Text(std.text.join([s.clone() for s in all if !s.is_empty()], ", ")) } else { data.Value.Null }
+        let _ = db.exec(upsert, [.Int(i.to_i64()), .Int(novel), data.text(c.path), data.text(c.name), date, .Real(c.chapter_number ?? (i + 1).to_f64()), .Text(on), by])?
+    }
+}
+
+pub fn mark_read(db: data.Db, chapters: [i64], read: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if chapters.is_empty() { return }
+    change(db, "UPDATE Chapter SET unread = ? WHERE id ${data.LISTED_IDS}", [data.flag(!read), data.ids(chapters)])?
+}
+
+/// Marks every chapter of these novels. Unread ones also start from the top again.
+pub fn mark_all_read(db: data.Db, novels: [i64], read: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if novels.is_empty() { return }
+    data.without_update_trigger(db) {
+        if read {
+            let _ = db.exec("UPDATE Chapter SET unread = 0 WHERE novelId ${data.LISTED_IDS}", [data.ids(novels)])?
+            let _ = db.exec("UPDATE Novel SET chaptersUnread = 0 WHERE id ${data.LISTED_IDS}", [data.ids(novels)])?
+        } else {
+            let _ = db.exec("UPDATE Chapter SET unread = 1, progress = 0 WHERE novelId ${data.LISTED_IDS}", [data.ids(novels)])?
+            let _ = db.exec("UPDATE Novel SET chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id) WHERE id ${data.LISTED_IDS}", [data.ids(novels)])?
+        }
+    }?
+}
+
+/// Marks a chapter and all before it in reading order: page, place, then ID. LNReader goes by ID alone
+/// and marks the wrong ones when a source adds an earlier chapter later or lists the newest first.
+pub fn mark_previous_read(db: data.Db, chapter: i64, novel: i64, read: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let set = if read { "unread = 0" } else { "unread = 1, progress = 0" }
+    let place = "CAST(page AS INTEGER), IFNULL(position, 0), id"
+    change(db, "UPDATE Chapter SET $set WHERE novelId = ?1 AND ($place) <= (SELECT $place FROM Chapter WHERE id = ?2 AND novelId = ?1)", [.Int(novel), .Int(chapter)])?
+}
+
+pub fn set_progress(db: data.Db, chapters: [i64], percent: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if chapters.is_empty() { return }
+    change(db, "UPDATE Chapter SET progress = ? WHERE id ${data.LISTED_IDS}", [.Int(percent), data.ids(chapters)])?
+}
+
+/// Adds the bookmark where there is none and takes it away where there is one.
+pub fn toggle_bookmark(db: data.Db, chapters: [i64]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if chapters.is_empty() { return }
+    change(db, "UPDATE Chapter SET bookmark = NOT bookmark WHERE id ${data.LISTED_IDS}", [data.ids(chapters)])?
+}
+
+/// Adds reading time, in the unit the reader counts in.
+pub fn add_time(db: data.Db, chapter: i64, spent: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE Chapter SET timeSpent = COALESCE(timeSpent, 0) + ? WHERE id = ?", [.Int(spent), .Int(chapter)])?
+}
+
+pub fn set_downloaded(db: data.Db, chapters: [i64], downloaded: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if chapters.is_empty() { return }
+    change(db, "UPDATE Chapter SET isDownloaded = ? WHERE id ${data.LISTED_IDS}", [data.flag(downloaded), data.ids(chapters)])?
+}
+
+/// Empties the Updates tab.
+pub fn clear_updates(db: data.Db) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    data.without_update_trigger(db) {
+        let _ = db.exec("UPDATE Chapter SET updatedTime = NULL WHERE updatedTime IS NOT NULL", [])?
+        let _ = db.exec("UPDATE Novel SET lastUpdatedAt = NULL WHERE lastUpdatedAt IS NOT NULL", [])?
+    }?
+}
+
+/// Deletes the files of these downloads under `folder`, LNReader's Novels folder, and only then marks the
+/// chapters. When a file stays, the others still go, but every chapter keeps its mark, so that the person
+/// can delete again. Chapters of imported novels are skipped.
+pub fn delete_downloads(db: data.Db, folder: str, downloads: [Downloaded])
+    needs { data.Sqlite, std.sys.Clock, std.sys.Fs } fails { data.SqlError, FilesStay } {
+    let local = db.query("SELECT id FROM Novel WHERE isLocal = 1 AND id ${data.LISTED_IDS}", [data.ids([d.novel_id for d in downloads])], data.id_of)?
+    let gone: Vec<i64> = []
+    let stay: Option<FilesStay> = .None
+    for d in downloads {
+        if local.contains(d.novel_id) { continue }
+        let path = "$folder/${d.plugin_id}/${d.novel_id}/${d.id}"
+        if (try std.sys.Fs.remove_tree(path)) is .Err(e) { stay = .Some(FilesStay { path, why: "$e" }) }
+        gone.push(d.id)
+    }
+    if stay is .Some(first) { fail first }
+    set_downloaded(db, gone, false)?
+}
+
+pub fn delete_novel_downloads(db: data.Db, folder: str, plugin: str, novel: i64, chapters: [i64])
+    needs { data.Sqlite, std.sys.Clock, std.sys.Fs } fails { data.SqlError, FilesStay } {
+    delete_downloads(db, folder, [Downloaded { id, novel_id: novel, plugin_id: plugin.clone() } for id in chapters])?
+}
+
+fn downloads(db: data.Db, also: str) -> Vec<Downloaded> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT c.id, c.novelId, n.pluginId $WITH_NOVEL WHERE $DOWNLOADED$also", []) { r =>
+        Downloaded { id: r.int(0), novel_id: r.int(1), plugin_id: r.text(2) }
+    }?
+}
+
+pub fn delete_all_downloads(db: data.Db, folder: str) needs { data.Sqlite, std.sys.Clock, std.sys.Fs } fails { data.SqlError, FilesStay } {
+    delete_downloads(db, folder, downloads(db, "")?)?
+}
+
+/// Then `novelScreen.readChaptersDeleted` says so.
+pub fn delete_read_downloads(db: data.Db, folder: str) needs { data.Sqlite, std.sys.Clock, std.sys.Fs } fails { data.SqlError, FilesStay } {
+    delete_downloads(db, folder, downloads(db, " AND c.unread = 0")?)?
+}
+
+/// The pages a novel's chapters are on, in order of their number.
+pub fn pages(db: data.Db, novel: i64) -> Vec<Option<str>> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT DISTINCT page FROM Chapter WHERE novelId = ? ORDER BY CAST(page AS INTEGER) ASC", [.Int(novel)]) { r => r.maybe(0) }?
+}
+
+pub fn list(db: data.Db, novel: i64, which: Which) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    let (sql, args) = which.sql(novel)
+    args.push(.Int(which.limit))
+    args.push(.Int(which.offset))
+    db.query("$SELECT WHERE $sql ORDER BY ${order_sql(which.order)} LIMIT ? OFFSET ?", args, data.chapter)?
+}
+
+/// `which`'s order, limit and offset do not count here.
+pub fn list_ids(db: data.Db, novel: i64, which: Which) -> Vec<i64> needs { data.Sqlite } fails { data.SqlError } {
+    let (sql, args) = which.sql(novel)
+    db.query("SELECT c.id FROM Chapter c WHERE $sql", args, data.id_of)?
+}
+
+/// `which`'s order, limit and offset do not count here.
+pub fn count(db: data.Db, novel: i64, which: Which) -> i64 needs { data.Sqlite } fails { data.SqlError } {
+    let (sql, args) = which.sql(novel)
+    db.first("SELECT COUNT(*) FROM Chapter c WHERE $sql", args, data.id_of)? ?? 0
+}
+
+pub fn first_unread(db: data.Db, novel: i64, move which: Which) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    let (sql, args) = which.sql(novel)
+    db.first("$SELECT WHERE $sql AND c.unread = 1 ORDER BY c.position ASC LIMIT 1", args, data.chapter)?
+}
+
+/// Every chapter of a novel in order of ID, for backups and moving to another source.
+pub fn all(db: data.Db, novel: i64) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("$SELECT WHERE c.novelId = ? ORDER BY c.id ASC", [.Int(novel)], data.chapter)?
+}
+
+/// A novel's chapters that are not downloaded, in reading order.
+pub fn undownloaded(db: data.Db, novel: i64, only_unread: bool = false) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("$SELECT WHERE c.novelId = ? AND c.isDownloaded = 0 ${if only_unread { "AND c.unread = 1" } else { "" }} ORDER BY CAST(c.page AS INTEGER) ASC, c.position ASC", [.Int(novel)], data.chapter)?
+}
+
+pub fn by_id(db: data.Db, id: i64) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("$SELECT WHERE c.id = ?", [.Int(id)], data.chapter)?
+}
+
+/// These chapters in the order asked for. One that is gone is left out.
+pub fn by_ids(db: data.Db, chapters: [i64]) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT ${data.CHAPTER} FROM json_each(?) asked CROSS JOIN Chapter c ON c.id = asked.value ORDER BY asked.key", [data.ids(chapters)], data.chapter)?
+}
+
+pub fn by_path(db: data.Db, novel: i64, path: str) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("$SELECT WHERE c.novelId = ? AND c.path = ?", [.Int(novel), data.text(path)], data.chapter)?
+}
+
+pub fn last_read(db: data.Db, novel: i64) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("$SELECT WHERE c.novelId = ? AND c.readTime IS NOT NULL ORDER BY c.readTime DESC, c.id DESC LIMIT 1", [.Int(novel)], data.chapter)?
+}
+
+/// The chapters at a place in the list, counted from 1, whatever number their source gives them.
+pub fn by_number(db: data.Db, novel: i64, number: i64) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("$SELECT WHERE c.novelId = ? AND c.position = ?", [.Int(novel), .Int(number - 1)], data.chapter)?
+}
+
+/// `%` and `_` in `part` stand for any text and any character, as in LNReader.
+pub fn by_name(db: data.Db, novel: i64, part: str) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("$SELECT WHERE c.novelId = ? AND c.name LIKE ?", [.Int(novel), .Text("%$part%")], data.chapter)?
+}
+
+/// The chapter to read before or after the one at `position` on `page`.
+fn beside(db: data.Db, novel: i64, position: i64, page: str, excluded: [str], after: bool) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    let (than, way) = if after { (">", "ASC") } else { ("<", "DESC") }
+    db.first("$SELECT WHERE c.novelId = ? AND ((c.page = CAST(? AS INTEGER) AND c.position $than ?) OR c.page $than CAST(? AS INTEGER)) AND $NOT_EXCLUDED ORDER BY CAST(c.page AS INTEGER) $way, CAST(c.position AS INTEGER) $way, c.id $way LIMIT 1", [.Int(novel), data.text(page), .Int(position), data.text(page), data.texts(excluded)], data.chapter)?
+}
+
+pub fn before(db: data.Db, novel: i64, position: i64, page: str, excluded: [str]) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    beside(db, novel, position, page, excluded, false)?
+}
+
+pub fn after(db: data.Db, novel: i64, position: i64, page: str, excluded: [str]) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    beside(db, novel, position, page, excluded, true)?
+}
+
+pub fn downloads_overview(db: data.Db) -> Vec<Downloads> needs { data.Sqlite } fails { data.SqlError } {
+    let kept = "SELECT c.novelId, COUNT(*) AS kept, MIN(c.id) AS first $WITH_NOVEL WHERE $DOWNLOADED GROUP BY c.novelId"
+    db.query("SELECT ${data.CHAPTER}, d.kept, n.id, n.pluginId, n.name, n.path, n.cover FROM ($kept) d JOIN Novel n ON n.id = d.novelId LEFT JOIN Chapter c ON d.kept = 1 AND c.id = d.first ORDER BY d.novelId ASC", []) { r =>
+        Downloads {
+            novel: data.Brief { id: r.int(17), plugin_id: r.text(18), name: r.text(19), path: r.text(20), cover: r.maybe(21) }
+            count: r.int(16), chapter: if r.is_null(0) { .None } else { .Some(data.chapter(r)) }
+        }
+    }?
+}
+
+/// Downloaded chapters of these novels, or of all.
+pub fn downloaded(db: data.Db, novels: Option<Vec<i64>> = .None) -> Vec<data.Listed> needs { data.Sqlite } fails { data.SqlError } {
+    let args: Vec<data.Value> = if novels is .Some(n) { [data.ids(n)] } else { [] }
+    db.query("SELECT ${data.LISTED} $WITH_NOVEL WHERE $DOWNLOADED ${if args.is_empty() { "" } else { "AND c.novelId ${data.LISTED_IDS}" }} ORDER BY c.id ASC", args, data.listed)?
+}
+
+pub fn downloaded_ids(db: data.Db, novel: i64) -> Vec<i64> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT id FROM Chapter WHERE novelId = ? AND isDownloaded = 1", [.Int(novel)], data.id_of)?
+}
+
+/// A novel's downloaded chapters in reading order, or from the `first` to the `last` of them, counted from 1.
+pub fn novel_downloaded(db: data.Db, novel: i64, span: Option<(i64, i64)> = .None) -> Vec<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    let (limit, offset): (i64, i64) = if span is .Some((first, last)) { (last - first + 1, first - 1) } else { (-1, 0) }
+    db.query("$SELECT WHERE c.novelId = ? AND c.isDownloaded = 1 ORDER BY CAST(c.page AS INTEGER) ASC, c.position ASC LIMIT ? OFFSET ?", [.Int(novel), .Int(limit), .Int(offset)], data.chapter)?
+}
+
+pub fn is_downloaded(db: data.Db, id: i64) -> bool needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT id FROM Chapter WHERE id = ? AND isDownloaded = 1", [.Int(id)], data.id_of)?.is_some()
+}
+
+/// One row for each novel and local day with updates, the newest day first.
+pub fn update_days(db: data.Db) -> Vec<UpdateDay> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT n.inLibrary, n.id, n.pluginId, n.name, n.cover, n.path, $DAY AS update_date, COUNT(*) $WITH_NOVEL WHERE c.updatedTime IS NOT NULL GROUP BY n.id, update_date ORDER BY update_date DESC, n.id", []) { r =>
+        UpdateDay { in_library: r.flag(0), novel_id: r.int(1), plugin_id: r.text(2), novel_name: r.text(3), novel_cover: r.maybe(4), novel_path: r.text(5), update_date: r.maybe(6), updates_per_day: r.int(7) }
+    }?
+}
+
+/// A novel's updated chapters, newest first: of one local day, or of all. With `only_downloaded` it
+/// answers the downloaded chapters instead, updated or not.
+pub fn updates(db: data.Db, novel: i64, only_downloaded: bool = false, day: Option<str> = .None, limit: i64 = -1) -> Vec<data.Listed> needs { data.Sqlite } fails { data.SqlError } {
+    let args: Vec<data.Value> = [.Int(novel)]
+    let on = ""
+    if day is .Some(d) {
+        on = "AND $DAY = ?"
+        args.push(data.text(d))
+    }
+    args.push(.Int(limit))
+    let kind = if only_downloaded { "c.isDownloaded = 1" } else { "c.updatedTime IS NOT NULL" }
+    db.query("SELECT ${data.LISTED} $WITH_NOVEL WHERE n.id = ? AND $kind $on ORDER BY c.updatedTime DESC LIMIT ?", args, data.listed)?
+}
+
+/// The updated chapters of several novels, each on one local day, newest first.
+pub fn updates_of(db: data.Db, groups: [NovelDay]) -> Vec<Updated> needs { data.Sqlite } fails { data.SqlError } {
+    // The asked groups come first, so that SQLite finds chapters by novel and does not scan them all.
+    db.query("SELECT ${data.LISTED}, $DAY FROM json_each(?) asked CROSS JOIN Chapter c JOIN Novel n ON n.id = c.novelId WHERE c.updatedTime IS NOT NULL AND c.novelId = json_extract(asked.value, '$$.novel') AND $DAY IS json_extract(asked.value, '$$.day') ORDER BY c.updatedTime DESC", [.Text(std.json.encode(groups.to_vec()))]) { r =>
+        Updated { chapter: data.listed(r), update_date: r.maybe(21) }
+    }?
+}
+
+pub fn scanlators(db: data.Db, novel: i64) -> Vec<str> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT DISTINCT scanlator FROM Chapter WHERE novelId = ? AND scanlator IS NOT NULL AND scanlator != ''", [.Int(novel)], data.text_of)?
+}

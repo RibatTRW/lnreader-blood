@@ -1,0 +1,75 @@
+/// What the home screen widgets show.
+namespace data.widgets
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Reading {
+    pub novel_id: i64
+    pub novel_name: str
+    pub novel_cover: Option<str>
+    pub total_chapters: i64
+    pub chapter_id: i64
+    pub chapter_name: str
+    pub chapter_number: Option<f64>
+    /// The chapter's place in the novel, from 1. The source's own number can skip, split or start late.
+    pub chapter_position: i64
+    pub progress: Option<i64>
+    pub read_time: Option<str>
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Update {
+    pub novel_id: i64
+    pub novel_name: str
+    pub novel_cover: Option<str>
+    pub chapter_id: i64
+    pub chapter_name: str
+    pub chapter_number: Option<f64>
+    pub updated_time: Option<str>
+}
+
+@derive(std.Json, Eq)
+pub struct Day { pub day: str, pub chapters: i64 }
+
+const UPDATES: str = "FROM Chapter c JOIN Novel n ON c.novelId = n.id WHERE c.updatedTime IS NOT NULL AND c.unread = 1 AND n.inLibrary = 1"
+
+/// The chapter read last in each novel, newest first.
+pub fn reading(db: data.Db, limit: i64) -> Vec<Reading> needs { data.Sqlite } fails { data.SqlError } {
+    let place = "(SELECT COUNT(*) FROM Chapter o WHERE o.novelId = c.novelId AND (CAST(o.page AS INTEGER) < CAST(c.page AS INTEGER) OR (CAST(o.page AS INTEGER) = CAST(c.page AS INTEGER) AND (o.position < c.position OR (o.position = c.position AND o.id <= c.id)))))"
+    db.query("SELECT n.id, n.name, n.cover, n.totalChapters, c.id, c.name, c.chapterNumber, $place, c.progress, c.readTime FROM Chapter c JOIN Novel n ON c.novelId = n.id WHERE c.readTime IS NOT NULL GROUP BY c.novelId HAVING c.readTime = MAX(c.readTime) ORDER BY c.readTime DESC LIMIT ?", [.Int(limit)]) { r =>
+        Reading {
+            novel_id: r.int(0), novel_name: r.text(1), novel_cover: r.maybe(2), total_chapters: r.int(3), chapter_id: r.int(4)
+            chapter_name: r.text(5), chapter_number: r.maybe_real(6), chapter_position: r.int(7), progress: r.maybe_int(8), read_time: r.maybe(9)
+        }
+    }?
+}
+
+/// Unread chapters that library updates found, newest first.
+pub fn updates(db: data.Db, limit: i64) -> Vec<Update> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT n.id, n.name, n.cover, c.id, c.name, c.chapterNumber, c.updatedTime $UPDATES ORDER BY c.updatedTime DESC, c.id DESC LIMIT ?", [.Int(limit)]) { r =>
+        Update { novel_id: r.int(0), novel_name: r.text(1), novel_cover: r.maybe(2), chapter_id: r.int(3), chapter_name: r.text(4), chapter_number: r.maybe_real(5), updated_time: r.maybe(6) }
+    }?
+}
+
+pub fn updates_count(db: data.Db) -> i64 needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT COUNT(*) $UPDATES", [], data.id_of)? ?? 0
+}
+
+/// How many chapters were read on each of the last `days` local days that had any. Read times are stored
+/// in local time.
+pub fn days(db: data.Db, days: i64) -> Vec<Day> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT DATE(readTime) AS day, COUNT(*) FROM Chapter WHERE readTime IS NOT NULL AND readTime >= DATE('now', 'localtime', ?) GROUP BY day", [.Text("-$days days")]) { r =>
+        Day { day: r.text(0), chapters: r.int(1) }
+    }?
+}
+
+/// Every local day with reading on it, newest first. The streak needs all of them to find its start.
+pub fn dates(db: data.Db) -> Vec<str> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT DISTINCT DATE(readTime) AS day FROM Chapter WHERE DATE(readTime) IS NOT NULL ORDER BY day DESC", [], data.text_of)?
+}
+
+/// Any novel of the library, for the Random button.
+pub fn random(db: data.Db) -> Option<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT ${data.NOVEL} FROM Novel n WHERE n.inLibrary = 1 ORDER BY RANDOM() LIMIT 1", [], data.novel)?
+}

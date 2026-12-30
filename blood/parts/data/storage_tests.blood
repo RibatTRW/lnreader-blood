@@ -1,0 +1,288 @@
+/// What must hold for the stored data that no recorded LNReader call shows: many threads at once, a killed
+/// process, a lost batch, and the stores that LNReader keeps outside its library database.
+namespace data;
+
+const NAMES: (str, str) = ("Default", "Local")
+
+fn library(files: str) -> Db needs { Sqlite, std.sys.Fs, std.sys.Clock } fails { SqlError, std.sys.IoError } {
+    open_library(files, BuiltIn { default: NAMES.0, local: NAMES.1 })?
+}
+
+fn number(db: Db, sql: str) -> i64 needs { Sqlite } fails { SqlError } { db.first(sql, [], id_of)? ?? -1 }
+
+fn lines_of(db: Db, sql: str) -> str needs { Sqlite } fails { SqlError } { db.run(sql)? }
+
+/// Three novels; the first has three chapters whose IDs do not follow the reading order.
+fn fill(db: Db) needs { Sqlite } fails { SqlError } {
+    let _ = db.run("INSERT INTO Novel (id, path, pluginId, name, inLibrary, isLocal) VALUES (1, 'n1', 'p', 'One', 1, 0), (2, 'n2', 'p', 'Two', 1, 0), (3, 'n3', 'local', 'Mine', 1, 1);
+        INSERT INTO Chapter (id, novelId, path, name, page, position, isDownloaded) VALUES (1, 1, 'c2', 'Two', '1', 1, 1), (2, 1, 'c3', 'Three', '1', 2, 1), (3, 1, 'c1', 'One', '1', 0, 1), (4, 3, 'c1', 'One', '1', 0, 1)")?
+}
+
+fn first_opening(files: str) -> str needs { Sqlite, std.sys.Fs, std.sys.Clock } {
+    let db = library(files) catch {
+        SqlError { why, .. } => return why.clone()
+        std.sys.IoError { .. } => return "no folder"
+    }
+    defer db.close()
+    lines_of(db, "SELECT count(*), group_concat(name) FROM Category") catch { e => e.why.clone() }
+}
+
+fn add_twenty(files: str, thread: u64) -> str needs { Sqlite, std.sys.Fs, std.sys.Clock } {
+    let db = library(files) catch {
+        SqlError { why, .. } => return why.clone()
+        std.sys.IoError { .. } => return "no folder"
+    }
+    defer db.close()
+    for i in 0..20u64 {
+        // Reading first and then writing what was read is what loses writes when two threads overlap.
+        let done = try db.write() {
+            let n = number(db, "SELECT count(*) FROM Novel")?
+            let _ = db.exec("INSERT INTO Novel (path, pluginId, name) VALUES (?, 'p', ?)", [.Text("$thread/$i"), .Text("$n")])?
+        }
+        if done is .Err(e) { return "$e" }
+    }
+    ""
+}
+
+/// Source: "create a new database once before other threads open it", and LNReader's queue of writes.
+test "eight threads create one library and lose no write" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.tasks.PoolTasks, Sqlite } {
+        for _ in 0..10 {
+            let dir = std.r#test.TempDir.new()?
+            defer dir.close_quiet()
+            let files = dir.path()
+            let opened = std.tasks.for_n_bounded(8, 8) { _ => first_opening(files) }
+            for said in opened { assert said == "2|Default,Local" }
+            let wrote = std.tasks.for_n_bounded(8, 8) { i => add_twenty(files, i) }
+            for said in wrote { assert said == "" }
+            let db = library(files)?
+            defer db.close()
+            // Each write saw all before it exactly when the counts they read are 0 to 159, once each.
+            assert lines_of(db, "SELECT count(*), count(DISTINCT name), max(CAST(name AS INTEGER)) FROM Novel")? == "160|160|159"
+        }
+    }
+}
+
+fn hold(files: str, ms: i64) needs { Sqlite, std.sys.Fs, std.sys.Clock } fails { SqlError, std.sys.IoError } {
+    let db = library(files)?
+    defer db.close()
+    let _ = db.run("BEGIN IMMEDIATE")?
+    std.sys.Clock.sleep(std.time.millis(ms))
+    let _ = db.run("COMMIT")?
+}
+
+/// Source: LNReader tries a write again when the database is busy.
+test "a write waits longer than SQLite's own wait for another connection" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.tasks.PoolTasks, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        let db = library(files)?
+        db.close()
+        let said = std.tasks.for_n_bounded(2, 2) { i =>
+            if i == 0 {
+                let held: Option<()> = try hold(files, 6000)
+                if held is .None { "the holder failed" } else { "" }
+            }
+            else {
+                std.sys.Clock.sleep(std.time.millis(200))
+                add_twenty(files, i)
+            }
+        }
+        for s in said { assert s == "" }
+    }
+}
+
+fn copy_library(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$to/SQLite")?
+    for name in ["lnreader.db", "lnreader.db-wal"] { let _ = std.sys.Fs.copy_file("$from/SQLite/$name", "$to/SQLite/$name")? }
+}
+
+@derive(Copy, Show)
+struct Stopped {}
+
+/// Source: "a crash mid-write must leave old data readable". What a killed process leaves are its files as
+/// they are at that moment, so this copies them in the middle of a write.
+test "files cut off in the middle of a write hold the old library" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let (live, cut) = ("${dir.path()}/live", "${dir.path()}/cut")
+        let db = library(live)?
+        defer db.close()
+        fill(db)?
+        // So that SQLite has to put unfinished changes into the log.
+        let _ = db.run("PRAGMA cache_size = 5")?
+        let old = std.sys.Fs.stat("$live/SQLite/lnreader.db-wal")?.len
+        without_update_trigger(db) {
+            let _ = db.run("WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO Novel (id, path, pluginId, name) SELECT i, 'x' || i, 'p', hex(zeroblob(50)) FROM n; UPDATE Chapter SET unread = 0")?
+            copy_library(live, cut)?
+        }?
+        assert std.sys.Fs.stat("$cut/SQLite/lnreader.db-wal")?.len > old + 100_000
+        let after = library(cut)?
+        defer after.close()
+        assert lines_of(after, "PRAGMA integrity_check")? == "ok"
+        assert lines_of(after, "SELECT count(*), group_concat(name) FROM Novel")? == "3|One,Two,Mine"
+        assert number(after, "SELECT count(*) FROM Chapter WHERE unread = 1")? == 4
+        assert number(after, "SELECT count(*) FROM sqlite_master WHERE type = 'trigger'")? == 4
+    }
+}
+
+/// Source: LNReader's test "puts the suspended triggers back when the batch transaction is lost".
+test "a batch that fails changes nothing and keeps the trigger" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        fill(db)?
+        let done: Option<()> = try without_update_trigger(db) {
+            let _ = db.exec("UPDATE Chapter SET unread = 0", [])?
+            fail Stopped {}
+        }
+        assert done is .None
+        assert lines_of(db, "SELECT chaptersUnread, (SELECT count(*) FROM Chapter WHERE novelId = 1 AND unread = 1) FROM Novel WHERE id = 1")? == "3|3"
+        let _ = db.exec("UPDATE Chapter SET unread = 0 WHERE id = 1", [])?
+        assert number(db, "SELECT chaptersUnread FROM Novel WHERE id = 1")? == 2
+    }
+}
+
+/// Source: the approved plan fixes LNReader faults that change the person's data. LNReader goes by ID.
+test "marking all before a chapter follows the reading order" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        fill(db)?
+        chapters.mark_previous_read(db, 1, 1, true)?
+        assert lines_of(db, "SELECT path, unread FROM Chapter WHERE novelId = 1 ORDER BY position")? == "c1|0\nc2|0\nc3|1"
+    }
+}
+
+/// Source: LNReader's words `novelScreen.deleteChapterError`, and an imported novel's files being its only copy.
+test "a chapter whose files stay keeps its mark, and imported files are never deleted" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        fill(db)?
+        let novels = "${dir.path()}/Novels"
+        for at in ["p/1/1", "p/1/2", "p/1/3", "local/3/4"] {
+            std.sys.Fs.make_dir_all("$novels/$at")?
+            std.sys.Fs.write("$novels/$at/index.html", std.bytes.of_str("<p>text</p>"))?
+        }
+        let _ = std.sys.run_argvs([["chmod", "500", "$novels/p/1/2"]], 1)?
+        let first: Option<()> = try chapters.delete_all_downloads(db, novels)
+        let _ = std.sys.run_argvs([["chmod", "700", "$novels/p/1/2"]], 1)?
+        assert first is .None
+        assert number(db, "SELECT count(*) FROM Chapter WHERE isDownloaded = 1")? == 4
+        assert !std.sys.Fs.exists("$novels/p/1/1")? && std.sys.Fs.exists("$novels/p/1/2/index.html")?
+        chapters.delete_all_downloads(db, novels)?
+        chapters.delete_novel_downloads(db, novels, "local", 3, [4])?
+        assert lines_of(db, "SELECT group_concat(id) FROM Chapter WHERE isDownloaded = 1")? == "4"
+        assert !std.sys.Fs.exists("$novels/p/1/2")? && std.sys.Fs.exists("$novels/local/3/4/index.html")?
+    }
+}
+
+fn give_up(db: Db) needs { Sqlite, std.sys.Clock } fails { SqlError, Stopped } {
+    db.write() {
+        let _ = db.exec("INSERT INTO Setting (store, key, value) VALUES ('app', 'late', 1)", [])?
+        fail Stopped {}
+    }?
+}
+
+/// Source: DAT-22, settings outlive the app with their types; LNReader keeps plugin values apart.
+test "settings come back with their types after closing" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let kept: Vec<(str, settings.Setting)> = [("APP_THEME", .Text("{\"name\":\"الليل \\\"x\\\"\"}")), ("COUNT", .Number(3.0)), ("RATIO", .Number(-0.25)), ("OFF", .Flag(false)), ("ON", .Flag(true)), ("EMPTY", .Text("")), ("DIGITS", .Text("007"))]
+        let db = settings.open(dir.path())?
+        let stored = try settings.set_all(db, kept)
+        let apart = try settings.set(db, "ON", .Text("plugin's"), .Plugins)
+        let done: Option<()> = try give_up(db)
+        db.close()
+        assert stored is .Ok(_) && apart is .Ok(_) && done is .None
+        let again = settings.open(dir.path())?
+        defer again.close()
+        for (key, value) in kept { assert settings.get(again, key)? is .Some(got) && got == value }
+        assert settings.all(again)?.len() == kept.len()
+        assert settings.text(again, "ON", .Plugins)? is .Some(t) && t == "plugin's"
+        settings.set(again, "ON", .Number(1.0))?
+        settings.remove(again, "COUNT")?
+        assert settings.flag(again, "ON")? is .None && (settings.number(again, "ON")? ?? 0.0) == 1.0
+        assert settings.get(again, "COUNT")? is .None
+    }
+}
+
+/// Source: DAT-17 and LNReader's `switchNovelToLibraryQuery`, whose preference is `defaultCategoryId`.
+test "only a category the person made counts as the preferred one" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = settings.open(dir.path())?
+        defer db.close()
+        assert settings.default_category(db)? is .None
+        let cases: [(str, i64); 6] = [("{\"defaultCategoryId\":7}", 7), ("{\"defaultCategoryId\":1}", 0), ("{\"defaultCategoryId\":2}", 0), ("{\"defaultCategoryId\":null}", 0), ("{}", 0), ("broken", 0)]
+        for (said, want) in cases {
+            settings.set(db, "LIBRARY_SETTINGS", .Text(said.clone()))?
+            assert (settings.default_category(db)? ?? 0) == want
+        }
+    }
+}
+
+fn old_tasks(files: str) needs { Sqlite, std.sys.Fs } fails { SqlError, std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$files/SQLite")?
+    let db = Db.open("$files/SQLite/${tasks.NAME}")?
+    defer db.close()
+    // LNReader's version 1, before tasks had queues.
+    let _ = db.run("CREATE TABLE background_tasks (id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, state TEXT NOT NULL, progress REAL, progressText TEXT, checkpoint TEXT, attempt INTEGER NOT NULL, workId TEXT, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(id));
+        INSERT INTO background_tasks VALUES ('a', 'DOWNLOAD_CHAPTER', '{\"chapterId\":1}', 'One', 'd', 'queued', NULL, NULL, NULL, 0, NULL, 10, 10), ('b', 'DOWNLOAD_CHAPTER', '{}', 'Two', 'd', 'running', 0.5, 'half', 'cp', 1, 'w', 20, 20), ('c', 'UPDATE_LIBRARY', '{}', 'Three', 'd', 'running', 0.25, 'x', NULL, 2, NULL, 30, 30);
+        PRAGMA user_version = 1")?
+}
+
+/// Source: DAT-23, and LNReader's `InterruptedTaskRecovery`.
+test "queued tasks survive the upgrade from version 1 and a killed app" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        old_tasks(files)?
+        let db = tasks.open(files, 99)?
+        defer db.close()
+        assert number(db, "PRAGMA user_version")? == 2
+        assert lines_of(db, "SELECT id, payload, queueName, state, progress, progressText, checkpoint, attempt, workId, updatedAt FROM background_tasks ORDER BY id")? == "a|{\"chapterId\":1}|lnreader-background-task-queue|queued|null|null|null|0|null|10\nb|{}|lnreader-background-task-queue|running|0.5|half|cp|1|w|20\nc|{}|lnreader-background-task-queue|failed|0.25|${tasks.INTERRUPTED}|null|2|null|99"
+        assert tasks.found_interrupted(files)
+        // Only the first opening of a start may fail running tasks: later ones are this start's own.
+        let _ = db.exec("UPDATE background_tasks SET state = 'running' WHERE id = 'c'", [])?
+        let other = tasks.open(files, 100)?
+        defer other.close()
+        assert number(other, "SELECT count(*) FROM background_tasks WHERE state = 'running'")? == 2
+    }
+}
+
+fn waiting(id: str, type: str, queue: str, at: i64) -> tasks.Task {
+    tasks.Task { id: id.clone(), type: type.clone(), payload: "{}", title: id.clone(), description: "", queue_name: queue.clone(), created_at: at, updated_at: at }
+}
+
+/// Source: LNReader's `BackgroundTaskDao.claimQueuedTask`.
+test "downloads run within their limit and a restore waits for earlier backups" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = tasks.open(dir.path(), 0)?
+        defer db.close()
+        let all: [(str, str, str, i64); 5] = [("d1", tasks.DOWNLOAD, "q", 1), ("d2", tasks.DOWNLOAD, "q", 2), ("d3", tasks.DOWNLOAD, "q", 3), ("save", "DRIVE_BACKUP", tasks.REMOTE_BACKUP_QUEUE, 4), ("load", "LOCAL_RESTORE", tasks.LOCAL_BACKUP_QUEUE, 5)]
+        for (id, type, queue, at) in all {
+            assert tasks.add(db, waiting(id, type, queue, at), false)? == id
+        }
+        assert tasks.start(db, "d1", 2, 10)? && tasks.start(db, "d2", 2, 10)? && !tasks.start(db, "d3", 2, 10)?
+        assert tasks.finish(db, "d1", tasks.SUCCEEDED, 11)? && tasks.start(db, "d3", 2, 12)? && !tasks.start(db, "d3", 9, 12)?
+        assert !tasks.start(db, "load", 2, 13)? && tasks.start(db, "save", 2, 13)? && !tasks.start(db, "load", 2, 14)?
+        assert tasks.finish(db, "save", tasks.FAILED, 15)? && tasks.start(db, "load", 2, 16)?
+        assert !tasks.pause(db, "save", 17)? && tasks.pause(db, "load", 17)? && tasks.resume(db, "load", 18)?
+        assert tasks.add(db, waiting("again", "LOCAL_RESTORE", "q", 19), true)? == "load"
+    }
+}

@@ -1,0 +1,21 @@
+/// Where LNReader's files are.
+namespace data.storage
+
+/// The app's folder on the shared storage, where the person can reach downloads and covers. It is the
+/// app's own folder when the phone has no shared storage.
+@derive(Eq)
+pub struct Folders { pub root: str, pub documents: str }
+
+pub fn Folders.of(documents: str, external: str) -> Folders {
+    let own = if documents.is_empty() { external.clone() } else { documents.clone() }
+    Folders { root: if external.is_empty() { own.clone() } else { external.clone() }, documents: own }
+}
+
+pub fn Folders.novels(f: Folders) -> str { "${f.root}/Novels" }
+pub fn Folders.plugins(f: Folders) -> str { "${f.documents}/Plugins" }
+/// Where old versions kept plugins.
+pub fn Folders.legacy_plugins(f: Folders) -> str { "${f.root}/Plugins" }
+
+pub fn novel(novels: str, plugin: str, id: i64) -> str { "$novels/$plugin/$id" }
+pub fn chapter(novels: str, plugin: str, novel_id: i64, id: i64) -> str { "$novels/$plugin/$novel_id/$id" }
+pub fn cover(novels: str, plugin: str, id: i64) -> str { "$novels/$plugin/$id/cover.png" }

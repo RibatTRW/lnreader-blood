@@ -1,0 +1,54 @@
+/// Numbers for the statistics screen.
+namespace data.stats
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Totals {
+    pub novels_count: i64
+    pub sources_count: i64
+    pub chapters_count: i64
+    pub chapters_read: i64
+    pub chapters_unread: i64
+    pub chapters_downloaded: i64
+    pub total_time_spent: i64
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct TopNovel { pub id: i64, pub plugin_id: str, pub cover: Option<str>, pub name: str, pub time_spent: i64 }
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct TopCategory { pub id: i64, pub name: str, pub time_spent: i64 }
+
+/// A library novel with what the genre and status counts need.
+@derive(std.Json, Eq)
+pub struct Described { @std.Json(flatten) pub novel: data.Brief, pub genres: Option<str>, pub status: Option<str> }
+
+/// Everything over the novels in the library, from the counters each novel keeps.
+pub fn totals(db: data.Db) -> Totals needs { data.Sqlite } fails { data.SqlError } {
+    let found = db.first("SELECT COUNT(*), COUNT(DISTINCT pluginId), COALESCE(SUM(totalChapters), 0), COALESCE(SUM(chaptersUnread), 0), COALESCE(SUM(chaptersDownloaded), 0), COALESCE((SELECT SUM(c.timeSpent) FROM Chapter c JOIN Novel n ON c.novelId = n.id WHERE n.inLibrary = 1), 0) FROM Novel WHERE inLibrary = 1", []) { r =>
+        Totals { novels_count: r.int(0), sources_count: r.int(1), chapters_count: r.int(2), chapters_read: r.int(2) - r.int(3), chapters_unread: r.int(3), chapters_downloaded: r.int(4), total_time_spent: r.int(5) }
+    }?
+    found ?? Totals { novels_count: 0, sources_count: 0, chapters_count: 0, chapters_read: 0, chapters_unread: 0, chapters_downloaded: 0, total_time_spent: 0 }
+}
+
+/// The ten library novels read longest.
+pub fn top_novels(db: data.Db) -> Vec<TopNovel> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT n.id, n.pluginId, n.cover, n.name, SUM(c.timeSpent) FROM Novel n JOIN Chapter c ON c.novelId = n.id WHERE n.inLibrary = 1 GROUP BY n.id HAVING SUM(c.timeSpent) > 0 ORDER BY SUM(c.timeSpent) DESC LIMIT 10", []) { r =>
+        TopNovel { id: r.int(0), plugin_id: r.text(1), cover: r.maybe(2), name: r.text(3), time_spent: r.int(4) }
+    }?
+}
+
+/// The ten categories read longest.
+pub fn top_categories(db: data.Db) -> Vec<TopCategory> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT g.id, g.name, SUM(c.timeSpent) FROM Category g JOIN NovelCategory l ON g.id = l.categoryId JOIN Novel n ON n.id = l.novelId JOIN Chapter c ON n.id = c.novelId GROUP BY g.id HAVING SUM(c.timeSpent) > 0 ORDER BY SUM(c.timeSpent) DESC LIMIT 10", []) { r =>
+        TopCategory { id: r.int(0), name: r.text(1), time_spent: r.int(2) }
+    }?
+}
+
+pub fn described(db: data.Db) -> Vec<Described> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT id, pluginId, name, path, cover, genres, status FROM Novel WHERE inLibrary = 1", []) { r =>
+        Described { novel: data.brief(r), genres: r.maybe(5), status: r.maybe(6) }
+    }?
+}

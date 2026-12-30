@@ -1,0 +1,105 @@
+/// Finds a chapter's number in its name when its source gives none.
+namespace data
+
+/// What JavaScript's `trim` and `\s` count as space.
+const SPACE: str = "\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}"
+
+fn digit(b: u8) -> bool { b >= '0' && b <= '9' }
+fn small(b: u8) -> bool { b >= 'a' && b <= 'z' }
+fn word(b: u8) -> bool { digit(b) || small(b) || b == '_' || (b >= 'A' && b <= 'Z') }
+
+fn skip(s: [u8], at: u64, kind: fn(u8) -> bool) -> u64 {
+    let i = at
+    while i < s.len() && kind(s[i]) { i += 1 }
+    i
+}
+
+/// `s` without its first `what`.
+fn without_first(s: str, what: str, instead: str) -> str {
+    if what.is_empty() { return s.clone() }
+    if (try s.find(what)) is .Ok(at) { "${s[..at]}$instead${s[at + what.len()..]}" } else { s.clone() }
+}
+
+/// Where the character that starts at `at` ends.
+fn after(s: str, at: u64) -> u64 {
+    let i = at + 1
+    while !std.text.is_char_boundary(s, i) { i += 1 }
+    i
+}
+
+/// Where a space ends that stands right before "extra", "special" or "omake", or `at` when none does.
+fn space_before_kind(s: str, at: u64) -> u64 {
+    let end = after(s, at)
+    let rest = s[end..]
+    if SPACE.contains(s[at..end]) && (rest.starts_with("extra") || rest.starts_with("special") || rest.starts_with("omake")) { end } else { at }
+}
+
+/// Where a volume or season number such as "vol. 3" ends, or `at` when none starts there.
+fn volume_end(s: str, at: u64) -> u64 {
+    if at > 0 && word(s.byte(at - 1)) { return at }
+    for name in ["volume", "version", "season", "ver", "vol", "v", "s"] {
+        if !s[at..].starts_with(name) { continue }
+        let i = at + name.len()
+        if i == s.len() || small(s.byte(i)) { continue }
+        // One character may part name and number. JavaScript counts one beyond U+FFFF as two.
+        if s.byte(i) >= 0xf0 { continue }
+        if !digit(s.byte(i)) { i = after(s, i) }
+        let end = skip(std.bytes.of_str(s), i, digit)
+        if end > i { return end }
+    }
+    at
+}
+
+fn removed(s: str, end_of: fn(str, u64) -> u64) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < s.len() {
+        let end = end_of(s, i)
+        if end == i {
+            end = after(s, i)
+            out.push(s[i..end])
+        }
+        i = end
+    }
+    out
+}
+
+/// The number that starts at `at`, with what follows it: ".5" is a half, and a letter after another
+/// character counts tenths, so "12.b" is 12.2.
+fn number_at(s: [u8], at: u64) -> f64 {
+    let whole = skip(s, at, digit)
+    let n = std.num.parse_f64_bytes(s[at..whole]) ?? 0.0
+    let dot = whole < s.len() && s[whole] == '.'
+    if dot && skip(s, whole + 1, digit) > whole + 1 {
+        return n + (std.num.parse_f64_bytes(s[whole..skip(s, whole + 1, digit)]) ?? 0.0)
+    }
+    let start = if dot { whole + 1 } else { whole }
+    let end = skip(s, start, small)
+    if end == start { return n }
+    let letters = std.text.from_utf8_lossy(s[start..end])
+    if letters.contains("extra") { return n + 0.99 }
+    if letters.contains("omake") { return n + 0.98 }
+    if letters.contains("special") { return n + 0.97 }
+    if end != whole + 2 { return n }
+    let place = s[end - 1] - 'a' + 1
+    if place >= 10 { n } else { n + place.to_f64() / 10.0 }
+}
+
+/// `given` when the source knows the number, else the first number after "ch" in the chapter's name, else
+/// the first number in it, else -1. The novel's own name, volumes and seasons do not count.
+pub fn chapter_number(novel_name: str, chapter_name: str, given: Option<f64>) -> f64 {
+    let fallback = given ?? -1.0
+    if fallback > -1.0 || chapter_name.is_empty() { return fallback }
+    // JavaScript turns this letter into two characters, and Blood into one.
+    let name = std.text.lower(chapter_name.replace("\u{130}", "i\u{307}"))
+    let novel = std.text.lower(novel_name.replace("\u{130}", "i\u{307}"))
+    name = std.text.trim_matches(without_first(name, novel, ""), SPACE)
+    name = without_first(without_first(name, ",", "."), "-", ".")
+    name = removed(removed(name, space_before_kind), volume_end)
+    let s = std.bytes.of_str(name)
+    let said = name.find("ch") ?? s.len()
+    for start in [said, 0] {
+        for i in start..s.len() { if digit(s[i]) { return number_at(s, i) } }
+    }
+    fallback
+}

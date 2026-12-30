@@ -1,0 +1,21 @@
+/// Compares the numbers read from chapter names with what LNReader's own function reads from them.
+///
+/// `fixtures/chapter_numbers.jsonl` holds one array per line: the novel's name, the chapter's name, the
+/// number its source gave, and LNReader's answer at the version this port follows.
+namespace data;
+
+test "chapter names give the numbers LNReader reads from them" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let file = std.sys.Env.var("LNB_NUMBERS") ?? "parts/data/fixtures/chapter_numbers.jsonl"
+        let count: u64 = 0
+        let wrong: Vec<str> = []
+        for line in std.sys.Fs.read_text(file)?.lines() {
+            let v = items(std.json.Value.parse(line)?)
+            let got = chapter_number(v[0].as_str() ?? "", v[1].as_str() ?? "", v[2].as_f64())
+            count += 1
+            if got != (v[3].as_f64() ?? -9.0) { wrong.push("$line: $got") }
+        }
+        for i in 0..std.num.min(wrong.len(), 40) { std.sys.Stdio.eprintln(wrong[i]) }
+        assert count > 900 && wrong.is_empty()
+    }
+}

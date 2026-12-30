@@ -1,0 +1,172 @@
+/// Background tasks as they are stored, so that they outlive the app. The `tasks` part decides when they run.
+/// Times are in milliseconds since 1970, and the caller gives them.
+namespace data.tasks
+
+/// A task's states. The first three are the active ones.
+pub const QUEUED: str = "queued"
+pub const RUNNING: str = "running"
+pub const PAUSED: str = "paused"
+pub const SUCCEEDED: str = "succeeded"
+pub const FAILED: str = "failed"
+pub const CANCELLED: str = "cancelled"
+
+pub const DOWNLOAD: str = "DOWNLOAD_CHAPTER"
+pub const LOCAL_BACKUP_QUEUE: str = "lnreader-background-task:backup:local"
+pub const REMOTE_BACKUP_QUEUE: str = "lnreader-background-task:backup:remote"
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Task {
+    pub id: str
+    pub type: str
+    pub payload: str
+    pub title: str
+    pub description: str
+    pub queue_name: str
+    pub state: str = QUEUED
+    pub progress: Option<f64> = .None
+    pub progress_text: Option<str> = .None
+    pub checkpoint: Option<str> = .None
+    pub attempt: i64 = 0
+    pub work_id: Option<str> = .None
+    pub created_at: i64
+    pub updated_at: i64
+}
+
+const NAME: str = "lnreader-background-tasks.db"
+const FIELDS: str = "id, type, payload, title, description, queueName, state, progress, progressText, checkpoint, attempt, workId, createdAt, updatedAt"
+const ACTIVE: str = "state IN ('queued', 'running', 'paused')"
+const BACKUPS: str = "queueName IN ('$LOCAL_BACKUP_QUEUE', '$REMOTE_BACKUP_QUEUE')"
+const INTERRUPTED: str = "Interrupted because the app was closed. You can start it again."
+
+fn task(r: data.Row) -> Task needs { data.Sqlite } {
+    Task {
+        id: r.text(0), type: r.text(1), payload: r.text(2), title: r.text(3), description: r.text(4), queue_name: r.text(5)
+        state: r.text(6), progress: r.maybe_real(7), progress_text: r.maybe(8), checkpoint: r.maybe(9), attempt: r.int(10)
+        work_id: r.maybe(11), created_at: r.int(12), updated_at: r.int(13)
+    }
+}
+
+/// Creates or upgrades the table. Then it fails the tasks that a killed app left running: nothing else
+/// would, and a running one keeps new tasks of its type out. Types that may run side by side stay as they are.
+fn prepare(db: data.Db, files: str, now: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let left = db.write() {
+        let version = db.first("PRAGMA user_version", [], data.id_of)? ?? 0
+        if version == 0 {
+            let _ = db.exec("CREATE TABLE IF NOT EXISTS background_tasks (id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, queueName TEXT NOT NULL, state TEXT NOT NULL, progress REAL, progressText TEXT, checkpoint TEXT, attempt INTEGER NOT NULL, workId TEXT, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(id))", [])?
+        }
+        if version == 1 { let _ = db.exec("ALTER TABLE background_tasks ADD COLUMN queueName TEXT NOT NULL DEFAULT 'lnreader-background-task-queue'", [])? }
+        if version < 2 { let _ = db.run("PRAGMA user_version = 2")? }
+        db.exec("UPDATE background_tasks SET state = 'failed', progressText = ?, updatedAt = ? WHERE state = 'running' AND type NOT IN ('DOWNLOAD_CHAPTER', 'IMPORT_EPUB', 'EXPORT_EPUB', 'MIGRATE_NOVEL')", [.Text(INTERRUPTED), .Int(now)])?
+    }?
+    if left > 0 { data.Sqlite.set_ready(std.bytes.of_str("$files/$NAME:left")) }
+}
+
+pub fn open(files: str, now: i64) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    data.open_once(files, NAME) { db => try prepare(db, files, now) }?
+}
+
+/// Whether this start of the app found a task that a killed app had left running.
+pub fn found_interrupted(files: str) -> bool needs { data.Sqlite } { data.Sqlite.is_ready(std.bytes.of_str("$files/$NAME:left")) != 0 }
+
+fn change(db: data.Db, sql: str, args: [data.Value]) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() { db.exec(sql, args)? }? > 0
+}
+
+fn add_now(db: data.Db, t: Task) needs { data.Sqlite } fails { data.SqlError } {
+    let progress: data.Value = if t.progress is .Some(p) { .Real(p) } else { .Null }
+    let _ = db.exec("INSERT INTO background_tasks ($FIELDS) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [data.text(t.id), data.text(t.type), data.text(t.payload), data.text(t.title), data.text(t.description), data.text(t.queue_name), data.text(t.state), progress, data.maybe(t.progress_text), data.maybe(t.checkpoint), .Int(t.attempt), data.maybe(t.work_id), .Int(t.created_at), .Int(t.updated_at)])?
+}
+
+/// Stores a new task and answers its ID, or with `alone` the ID of an active task of the same type instead.
+pub fn add(db: data.Db, t: Task, alone: bool) -> str needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() {
+        let other = if alone { active_of_type(db, t.type)? } else { Option<Task>.None }
+        if other is .Some(o) { o.id.clone() } else {
+            add_now(db, t)?
+            t.id.clone()
+        }
+    }?
+}
+
+pub fn get(db: data.Db, id: str) -> Option<Task> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT $FIELDS FROM background_tasks WHERE id = ?", [data.text(id)], task)?
+}
+
+/// The active tasks, the oldest first.
+pub fn active(db: data.Db) -> Vec<Task> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT $FIELDS FROM background_tasks WHERE $ACTIVE ORDER BY createdAt ASC", [], task)?
+}
+
+pub fn active_of_type(db: data.Db, type: str) -> Option<Task> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT $FIELDS FROM background_tasks WHERE type = ? AND $ACTIVE LIMIT 1", [data.text(type)], task)?
+}
+
+pub fn queued_in(db: data.Db, queue: str) -> Vec<Task> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT $FIELDS FROM background_tasks WHERE queueName = ? AND state = 'queued' ORDER BY createdAt ASC", [data.text(queue)], task)?
+}
+
+/// Starts a queued task when its turn has come: at most `downloads` downloads run at once, one backup or
+/// restore runs at a time, and a restore waits for all backups before it, so that a backup that is still
+/// waiting for the network does not store the restored library. False means it has to wait.
+pub fn start(db: data.Db, id: str, downloads: i64, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() {
+        let ready = if get(db, id)? is .Some(t) {
+            let count = "SELECT COUNT(*) FROM background_tasks WHERE"
+            let backup = t.queue_name == LOCAL_BACKUP_QUEUE || t.queue_name == REMOTE_BACKUP_QUEUE
+            if t.type == DOWNLOAD && (db.first("$count type = '$DOWNLOAD' AND state = 'running'", [], data.id_of)? ?? 0) >= downloads { false }
+            else if backup && (db.first("$count $BACKUPS AND state = 'running'", [], data.id_of)? ?? 0) > 0 { false }
+            else if backup && t.type.ends_with("_RESTORE") {
+                (db.first("$count $BACKUPS AND $ACTIVE AND (createdAt < ?1 OR (createdAt = ?1 AND id < ?2))", [.Int(t.created_at), data.text(id)], data.id_of)? ?? 0) == 0
+            } else { true }
+        } else { false }
+        ready && db.exec("UPDATE background_tasks SET state = 'running', attempt = attempt + 1, updatedAt = ? WHERE id = ? AND state = 'queued'", [.Int(now), data.text(id)])? > 0
+    }?
+}
+
+/// These answer false, and change nothing, when the task is not in a state that allows it.
+pub fn pause(db: data.Db, id: str, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE background_tasks SET state = 'paused', updatedAt = ? WHERE id = ? AND state IN ('queued', 'running')", [.Int(now), data.text(id)])?
+}
+
+pub fn resume(db: data.Db, id: str, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE background_tasks SET state = 'queued', updatedAt = ? WHERE id = ? AND state = 'paused'", [.Int(now), data.text(id)])?
+}
+
+pub fn cancel(db: data.Db, id: str, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE background_tasks SET state = 'cancelled', updatedAt = ? WHERE id = ? AND $ACTIVE", [.Int(now), data.text(id)])?
+}
+
+/// Moves a running task to `state`, and keeps its progress.
+pub fn finish(db: data.Db, id: str, state: str, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE background_tasks SET state = ?, updatedAt = ? WHERE id = ? AND state = 'running'", [data.text(state), .Int(now), data.text(id)])?
+}
+
+/// Moves a running task to `state` with its last words, such as why it failed.
+pub fn finish_with(db: data.Db, id: str, state: str, progress: Option<f64>, words: Option<str>, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let part: data.Value = if progress is .Some(p) { .Real(p) } else { .Null }
+    change(db, "UPDATE background_tasks SET state = ?, progress = ?, progressText = ?, updatedAt = ? WHERE id = ? AND state = 'running'", [data.text(state), part, data.maybe(words), .Int(now), data.text(id)])?
+}
+
+pub fn set_progress(db: data.Db, id: str, progress: Option<f64>, words: Option<str>, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    finish_with(db, id, RUNNING, progress, words, now)?
+}
+
+/// Keeps where a running task has got to, to go on from there after a stop.
+pub fn set_checkpoint(db: data.Db, id: str, checkpoint: Option<str>, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE background_tasks SET checkpoint = ?, updatedAt = ? WHERE id = ? AND state = 'running'", [data.maybe(checkpoint), .Int(now), data.text(id)])?
+}
+
+/// Keeps which job of Android's scheduler runs the task.
+pub fn set_work(db: data.Db, id: str, work: str, now: i64) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "UPDATE background_tasks SET workId = ?, updatedAt = ? WHERE id = ?", [data.text(work), .Int(now), data.text(id)])?
+}
+
+pub fn delete_if(db: data.Db, id: str, state: str) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, "DELETE FROM background_tasks WHERE id = ? AND state = ?", [data.text(id), data.text(state)])?
+}
+
+/// Deletes tasks that ended before `cutoff`.
+pub fn delete_ended(db: data.Db, cutoff: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = change(db, "DELETE FROM background_tasks WHERE state IN ('succeeded', 'failed', 'cancelled') AND updatedAt < ?", [.Int(cutoff)])?
+}

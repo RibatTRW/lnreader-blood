@@ -1,0 +1,517 @@
+/// Runs calls that were recorded from LNReader's own query code, and compares every answer and every table.
+///
+/// `fixtures/calls.jsonl` holds LNReader's database tests as recorded at the version this port follows. Its
+/// first line lists each table's columns and every statement. Then, for each test, comes a line that names
+/// it, the statements that set the library up, and each call with its arguments, its answer or error, and
+/// the rows of each table that it changed. `<utc>` and `<local>` mark a time that LNReader wrote during the
+/// call. `LNB_REPLAY` names another recording to run.
+namespace data;
+
+
+struct Call { fn_name: str, args: std.json.Value, preferred: Option<i64>, whole: std.json.Value }
+
+fn Call.at(c: Call, i: u64) -> std.json.Value { c.args.at(i) ?? std.json.Value.Null }
+fn Call.int(c: Call, i: u64) -> i64 { c.at(i).as_i64() ?? 0 }
+fn Call.str(c: Call, i: u64) -> str { c.at(i).as_str() ?? "" }
+fn Call.flag(c: Call, i: u64) -> bool { truthy(c.at(i)) }
+fn Call.maybe(c: Call, i: u64) -> Option<str> { c.at(i).as_str() }
+fn Call.ids(c: Call, i: u64) -> Vec<i64> { if c.at(i).as_i64() is .Some(one) { [one] } else { ints(c.at(i)) } }
+fn Call.strs(c: Call, i: u64) -> Vec<str> { [v.as_str() ?? "" for v in items(c.at(i))] }
+
+fn truthy(v: std.json.Value) -> bool { v.as_bool() ?? ((v.as_f64() ?? 0.0) != 0.0) }
+fn key(v: std.json.Value, name: str) -> std.json.Value { v.get(name) ?? std.json.Value.Null }
+fn items(v: std.json.Value) -> Vec<std.json.Value> { if v.is_array() { [v.at(i) ?? std.json.Value.Null for i in 0..v.len()] } else { [] } }
+fn ints(v: std.json.Value) -> Vec<i64> { [n.as_i64() ?? 0 for n in items(v)] }
+fn said(v: std.json.Value, name: str) -> Option<str> { key(v, name).as_str() }
+
+fn json<T: std.Json>(v: T) -> std.json.Value { std.json.Value.parse(std.json.encode(v)) ?? std.json.Value.Null }
+fn one<T: std.Json>(v: Option<T>) -> std.json.Value { if v is .Some(x) { std.json.Value.parse(std.json.encode(x)) ?? std.json.Value.Null } else { std.json.Value.Null } }
+
+fn which(order: std.json.Value, filter: std.json.Value, page: Option<str>, excluded: std.json.Value) -> chapters.Which {
+    chapters.Which {
+        order: std.json.decode<chapters.Order>(order.encode()) ?? chapters.Order.PositionAsc
+        filter: std.json.decode<Vec<chapters.Filter>>(filter.encode()) ?? []
+        page: page.clone(), excluded: [v.as_str() ?? "" for v in items(excluded)]
+    }
+}
+
+fn page_or_first(page: Option<str>) -> Option<str> { if page is .Some(p) && !p.is_empty() { .Some(p.clone()) } else { .Some("1") } }
+
+fn chapter_found(v: std.json.Value) -> chapters.Found {
+    let by = key(v, "scanlator")
+    chapters.Found {
+        path: said(v, "path") ?? "", name: said(v, "name") ?? "", release_time: said(v, "releaseTime")
+        chapter_number: key(v, "chapterNumber").as_f64(), page: said(v, "page")
+        scanlators: if by.is_array() { .Some([s.as_str() ?? "" for s in items(by)]) } else if by.as_str() is .Some(s) && !s.is_empty() { .Some([s.clone()]) } else { .None }
+    }
+}
+
+fn novel_found(v: std.json.Value) -> novels.Found {
+    novels.Found {
+        path: said(v, "path") ?? "", name: said(v, "name") ?? "", cover: said(v, "cover") ?? "", summary: said(v, "summary") ?? ""
+        author: said(v, "author") ?? "", artist: said(v, "artist") ?? "", status: said(v, "status") ?? "", genres: said(v, "genres") ?? ""
+        total_pages: key(v, "totalPages").as_i64() ?? 0
+    }
+}
+
+/// LNReader stores the novel, then downloads its cover. The recording shows whether that worked.
+fn insert_found(db: Db, plugin: str, from: std.json.Value, c: Call) -> Option<i64> needs { Sqlite, std.sys.Clock } fails { SqlError } {
+    let id = novels.insert(db, plugin, novel_found(from), [chapter_found(v) for v in items(key(from, "chapters"))])?
+    if id is .Some(new) && !(said(from, "cover") ?? "").is_empty() {
+        let uri = "file://${storage.cover("/mock/novel/storage", plugin, new)}"
+        if key(c.whole, "after").encode().contains("\"$uri\"") { novels.set_cover(db, new, uri)? }
+    }
+    id
+}
+
+fn joined(ids: [i64]) -> std.json.Value { if ids.is_empty() { std.json.Value.Null } else { json(std.text.join(["$n" for n in ids], ",")) } }
+
+fn library_shown(c: Call) -> library.Shown {
+    library.Shown {
+        sort: c.str(0), filters: std.json.decode<library.Filters>(c.at(1).encode()) ?? library.Filters {}
+        search: c.str(2), only_downloaded: c.flag(3), without_local: c.flag(4)
+    }
+}
+
+/// Answers `c` with the Blood function that stands for LNReader's, in the shape LNReader answers it.
+/// `.None` is a function this list does not know.
+fn answer(db: Db, c: Call) -> Option<std.json.Value> needs { Sqlite, std.sys.Clock, std.sys.Fs } fails { SqlError, categories.EmptyName, chapters.FilesStay, novels.Unknown } {
+    let folder = "/mock/novel/storage"
+    .Some(match c.fn_name {
+        "getCategoriesFromDb" => {
+            let all: Vec<std.json.Value> = []
+            for g in categories.all(db)? {
+                let row = std.json.object()
+                row.push("id", std.json.Value.from_i64(g.id))
+                row.push("name", json(g.name))
+                row.push("sort", json(g.sort))
+                row.push("novelIds", joined(g.novel_ids))
+                row.push("pinnedNovelIds", joined(g.pinned_novel_ids))
+                all.push(row.finish())
+            }
+            json(all)
+        }
+        "hasUserCategories" => json(categories.has_own(db)?)
+        "getCategoriesWithCount" => json(categories.counting(db, c.ids(0))?)
+        "createCategory" => json(categories.create(db, c.str(0))?)
+        "deleteCategoryById" => { let _ = categories.delete(db, key(c.at(0), "id").as_i64() ?? 0)?; std.json.Value.Null }
+        "setNovelsPinnedInCategory" => { categories.pin(db, c.ids(0), c.int(1), c.flag(2))?; std.json.Value.Null }
+        "updateCategory" => { categories.rename(db, c.int(0), c.str(1))?; std.json.Value.Null }
+        "isCategoryNameDuplicate" => json(categories.is_taken(db, c.str(0))?)
+        "updateCategoryOrderInDb" => { categories.reorder(db, [key(v, "id").as_i64() ?? 0 for v in items(c.at(0))])?; std.json.Value.Null }
+        "getAllNovelCategories" => json(categories.links(db)?)
+        "_restoreCategory" => {
+            let from = c.at(0)
+            let moved: Map<i64, i64> = Map.new()
+            for pair in items(c.at(1)) { let _ = moved.insert(ints(pair)[0], ints(pair)[1]) }
+            let saved = categories.Saved { id: key(from, "id").as_i64() ?? 0, name: said(from, "name") ?? "", sort: key(from, "sort").as_i64(), novel_ids: ints(key(from, "novelIds")), pinned_novel_ids: ints(key(from, "pinnedNovelIds")) }
+            json(categories.restore(db, saved, moved, "categories.default")?)
+        }
+        "insertChapters" => {
+            let how = c.at(2)
+            chapters.insert(db, c.int(0), [chapter_found(v) for v in items(c.at(1))], chapters.Storing { page: said(how, "page"), updating: truthy(key(how, "touchUpdatedTime")), no_date: truthy(key(how, "preferNullReleaseTime")) })?
+            std.json.Value.Null
+        }
+        "markChapterRead" | "markChaptersRead" => { chapters.mark_read(db, c.ids(0), true)?; std.json.Value.Null }
+        "markChapterUnread" | "markChaptersUnread" => { chapters.mark_read(db, c.ids(0), false)?; std.json.Value.Null }
+        "markAllChaptersRead" => { chapters.mark_all_read(db, c.ids(0), true)?; std.json.Value.Null }
+        "markAllChaptersUnread" => { chapters.mark_all_read(db, c.ids(0), false)?; std.json.Value.Null }
+        "deleteChapter" | "deleteChapters" => { chapters.delete_novel_downloads(db, folder, c.str(0), c.int(1), c.ids(2))?; std.json.Value.Null }
+        "deleteDownloads" => {
+            if c.at(0).is_null() { chapters.delete_all_downloads(db, folder)? } else {
+                chapters.delete_downloads(db, folder, [chapters.Downloaded { id: key(d, "id").as_i64() ?? 0, novel_id: key(d, "novelId").as_i64() ?? 0, plugin_id: said(d, "pluginId") ?? "" } for d in items(c.at(0))])?
+            }
+            std.json.Value.Null
+        }
+        "deleteReadChaptersFromDb" => { chapters.delete_read_downloads(db, folder)?; std.json.Value.Null }
+        "increaseTimeSpent" => { chapters.add_time(db, c.int(0), c.int(1))?; std.json.Value.Null }
+        "updateChapterProgress" | "updateChapterProgressByIds" => { chapters.set_progress(db, c.ids(0), c.int(1))?; std.json.Value.Null }
+        "bookmarkChapter" | "bookmarkChapters" => { chapters.toggle_bookmark(db, c.ids(0))?; std.json.Value.Null }
+        "markPreviuschaptersRead" => { chapters.mark_previous_read(db, c.int(0), c.int(1), true)?; std.json.Value.Null }
+        "markPreviousChaptersUnread" => { chapters.mark_previous_read(db, c.int(0), c.int(1), false)?; std.json.Value.Null }
+        "clearUpdates" => { chapters.clear_updates(db)?; std.json.Value.Null }
+        "getCustomPages" => {
+            let all: Vec<std.json.Value> = []
+            for p in chapters.pages(db, c.int(0))? {
+                let row = std.json.object()
+                row.push("page", json(p))
+                all.push(row.finish())
+            }
+            json(all)
+        }
+        "getNovelChapters" => {
+            let page = c.maybe(3)
+            if page is .Some(p) && p.is_empty() { page = .None }
+            let w = which(c.at(1), c.at(2), page, c.at(5))
+            w.limit = c.at(4).as_i64() ?? chapters.BATCH
+            json(chapters.list(db, c.int(0), w)?)
+        }
+        "getPageChapters" => {
+            let w = which(c.at(1), c.at(2), page_or_first(c.maybe(3)), c.at(6))
+            w.offset = c.int(4)
+            w.limit = c.at(5).as_i64() ?? -1
+            json(chapters.list(db, c.int(0), w)?)
+        }
+        "getPageChaptersBatched" => {
+            let w = which(c.at(1), c.at(2), page_or_first(c.maybe(3)), c.at(5))
+            w.offset = c.int(4) * chapters.BATCH
+            w.limit = chapters.BATCH
+            json(chapters.list(db, c.int(0), w)?)
+        }
+        "getPageChapterIds" => json(chapters.list_ids(db, c.int(0), which(std.json.Value.Null, c.at(1), page_or_first(c.maybe(2)), c.at(3)))?)
+        "getChapterCount" | "getChapterCountSync" => json(chapters.count(db, c.int(0), which(std.json.Value.Null, c.at(2), .Some(c.maybe(1) ?? "1"), c.at(3)))?)
+        "getFirstUnreadChapter" => one(chapters.first_unread(db, c.int(0), which(std.json.Value.Null, c.at(1), page_or_first(c.maybe(2)), c.at(3)))?)
+        "getAllNovelChapters" => json(chapters.all(db, c.int(0))?)
+        "getUnreadNovelChapters" => json(chapters.list(db, c.int(0), chapters.Which { filter: [.NotRead] })?)
+        "getAllUndownloadedChapters" => json(chapters.undownloaded(db, c.int(0))?)
+        "getAllUndownloadedAndUnreadChapters" => json(chapters.undownloaded(db, c.int(0), true)?)
+        "getChapter" => one(chapters.by_id(db, c.int(0))?)
+        "getChapterByPath" | "getChapterByPathSync" => one(chapters.by_path(db, c.int(0), c.str(1))?)
+        "getLastReadChapter" | "getLastReadChapterSync" => one(chapters.last_read(db, c.int(0))?)
+        "getChaptersByIds" => json(chapters.by_ids(db, c.ids(0))?)
+        "getNovelChaptersByNumber" => json(chapters.by_number(db, c.int(0), c.int(1))?)
+        "getNovelChaptersByName" => json(chapters.by_name(db, c.int(0), c.str(1))?)
+        "getPrevChapter" => one(chapters.before(db, c.int(0), c.int(1), c.str(2), c.strs(3))?)
+        "getNextChapter" => one(chapters.after(db, c.int(0), c.int(1), c.str(2), c.strs(3))?)
+        "getDownloadsOverview" => json(chapters.downloads_overview(db)?)
+        "getDownloadedChapters" => json(chapters.downloaded(db, if c.at(0).is_array() { .Some(c.ids(0)) } else { .None })?)
+        "getDownloadedChapterIds" => json(chapters.downloaded_ids(db, c.int(0))?)
+        "getNovelDownloadedChapters" => json(chapters.novel_downloaded(db, c.int(0), if c.at(1).is_null() { .None } else { .Some((c.int(1), c.int(2))) })?)
+        "getUpdatedOverviewFromDb" => json(chapters.update_days(db)?)
+        "getDetailedUpdatesFromDb" => json(chapters.updates(db, c.int(0), c.flag(1), c.maybe(2), c.at(3).as_i64() ?? -1)?)
+        "getGroupedUpdateChaptersQuery" => json(chapters.updates_of(db, [chapters.NovelDay { novel: (g.at(0) ?? std.json.Value.Null).as_i64() ?? 0, day: (g.at(1) ?? std.json.Value.Null).as_str() ?? "" } for g in items(c.at(0))])?)
+        "isChapterDownloaded" => json(chapters.is_downloaded(db, c.int(0))?)
+        "getNovelScanlators" | "getNovelScanlatorsSync" => json(chapters.scanlators(db, c.int(0))?)
+        "getHistoryFromDb" => json(history.latest(db)?)
+        "insertHistory" => { history.add(db, c.int(0))?; std.json.Value.Null }
+        "deleteChapterHistory" => { history.remove(db, c.int(0))?; std.json.Value.Null }
+        "deleteNovelHistory" => { history.clear(db, .Some(c.int(0)))?; std.json.Value.Null }
+        "deleteAllHistory" => { history.clear(db, .None)?; std.json.Value.Null }
+        "getLibraryNovelsFromDb" => json(library.list(db, library_shown(c))?)
+        "getLibraryNovelKeysFromDb" => json(library.keys(db)?)
+        "getLibraryNovelsForGlobalUpdate" => json(library.to_update(db, std.json.decode<library.Categories>(c.at(0).encode()) ?? library.Categories {}, std.json.decode<library.Skip>(c.at(1).encode()) ?? library.Skip {})?)
+        "getLibraryWithCategory" => json(library.in_category(db, if c.int(0) == 0 { .None } else { .Some(c.int(0)) }, c.flag(1))?)
+        "getUpcomingNovelsQuery" => json(library.upcoming(db, std.json.decode<library.Categories>(c.at(0).encode()) ?? library.Categories {}, c.str(1))?)
+        "insertNovelAndChapters" => one(insert_found(db, c.str(0), c.at(1), c)?)
+        "getAllNovels" => json(novels.all(db)?)
+        "getNovelById" => one(novels.by_id(db, c.int(0))?)
+        "getNovelByPath" => one(novels.by_path(db, c.str(0), c.str(1))?)
+        "getNovelByPathPrefix" => one(novels.by_path_prefix(db, c.str(0), c.str(1))?)
+        "switchNovelToLibraryQuery" => {
+            let picked: Option<Vec<i64>> = if c.at(2).is_array() { .Some(c.ids(2)) } else { .None }
+            if novels.by_path(db, c.str(0), c.str(1))?.is_some() { json(novels.toggle(db, c.str(0), c.str(1), picked, c.preferred)?) }
+            else if insert_found(db, c.str(1), key(c.whole, "fetched"), c)? is .Some(id) {
+                novels.add(db, id, picked, c.preferred)?
+                one(novels.by_id(db, id)?)
+            } else { std.json.Value.Null }
+        }
+        "removeNovelsFromLibrary" => { novels.remove(db, c.ids(0))?; std.json.Value.Null }
+        "getCachedNovels" => json(novels.cached(db)?)
+        "deleteCachedNovels" => { novels.delete_cached(db)?; std.json.Value.Null }
+        // Choosing the picture is the novel screen's work; a cancelled choice stores nothing.
+        "pickCustomNovelCover" => {
+            let to = key(c.whole, "result")
+            if to.as_str() is .Some(uri) { novels.set_cover(db, key(c.at(0), "id").as_i64() ?? 0, uri)? }
+            to
+        }
+        "updateNovelInfo" => {
+            let v = c.at(0)
+            novels.update_info(db, Novel { id: key(v, "id").as_i64() ?? 0, path: said(v, "path") ?? "", plugin_id: "", name: said(v, "name") ?? "", cover: said(v, "cover"), summary: said(v, "summary"), author: said(v, "author"), artist: said(v, "artist"), status: said(v, "status"), genres: said(v, "genres"), is_local: truthy(key(v, "isLocal")), last_read_at: .None, last_updated_at: .None, next_update: .None })?
+            std.json.Value.Null
+        }
+        "updateNovelCategoryById" => { novels.add_categories(db, c.int(0), c.ids(1))?; std.json.Value.Null }
+        "updateNovelCategories" => { novels.set_categories(db, c.ids(0), c.ids(1), c.preferred)?; std.json.Value.Null }
+        "_restoreNovelsAndChapters" => {
+            let moves = key(c.at(1), "withChapterMappings").as_bool() ?? true
+            let all: Vec<std.json.Value> = []
+            for r in restore.novels(db, folder, [v.encode() for v in items(c.at(0))], moves)? {
+                let row = std.json.object()
+                match r {
+                    .Ok(done) => row.push("mapping", json(done))
+                    .Err(e) => row.push("error", json(e.why))
+                }
+                all.push(row.finish())
+            }
+            json(all)
+        }
+        "getRepositoriesQuery" => json(repositories.all(db)?)
+        "getEnabledRepositoriesFromDb" => json(repositories.enabled(db)?)
+        "isRepoUrlDuplicated" => json(repositories.is_known(db, c.str(0))?)
+        "createRepository" => json(repositories.create(db, c.str(0))?)
+        "deleteRepositoryById" => { repositories.delete(db, c.int(0))?; std.json.Value.Null }
+        "updateRepository" => { repositories.update(db, c.int(0), c.str(1))?; std.json.Value.Null }
+        "setRepositoryEnabled" => { repositories.enable(db, c.int(0), c.flag(1))?; std.json.Value.Null }
+        "getTopNovelsByTimeSpentFromDb" => wrapped("topNovelsByTimeSpent", json(stats.top_novels(db)?))
+        "getTopCategoriesByTimeSpentFromDb" => wrapped("topCategoriesByTimeSpent", json(stats.top_categories(db)?))
+        "getNovelsWithGenresFromDb" => json(stats.described(db)?)
+        "getAggregateStatsFromDb" => json(stats.totals(db)?)
+        "getWidgetReadingFromDb" => json(widgets.reading(db, c.int(0))?)
+        "getWidgetUpdatesFromDb" => json(widgets.updates(db, c.int(0))?)
+        "getWidgetUpdatesCountFromDb" => json(widgets.updates_count(db)?)
+        "getWidgetReadDaysFromDb" => json(widgets.days(db, c.int(0))?)
+        "getWidgetReadDatesFromDb" => json(widgets.dates(db)?)
+        "getRandomLibraryNovelFromDb" => one(widgets.random(db)?)
+        _ => return .None
+    })
+}
+
+fn wrapped(name: str, v: std.json.Value) -> std.json.Value {
+    let row = std.json.object()
+    row.push(name, v)
+    row.finish()
+}
+
+/// Columns that may hold NULL and that Blood reads as false or 0, as LNReader's screens do.
+fn counts_as_none(name: str) -> bool {
+    match name {
+        "bookmark" | "unread" | "isDownloaded" | "inLibrary" | "isLocal" | "totalPages" | "chaptersDownloaded" | "chaptersUnread" | "totalChapters" | "fetchInterval" => true
+        _ => false
+    }
+}
+
+/// Where `got` first differs from `want`, or `.None`.
+fn differs(want: std.json.Value, got: std.json.Value, at: str, name: str) -> Option<str> {
+    let no = Option<str>.Some("$at: LNReader ${want.encode()}, Blood ${got.encode()}")
+    if want.as_str() is .Some(w) {
+        let g = got.as_str() ?? return no
+        if w == g { return .None }
+        // A time that was written while the call ran.
+        if w.starts_with("<utc>") { return if g.len() == 24 && g.ends_with("Z") { .None } else { no } }
+        if w.starts_with("<local>") { return if g.len() == 19 && !g.contains("T") { .None } else { no } }
+        // The tests' SQLite library stores the number 2 as "2.0" in a text column; the phone's stores "2".
+        return if at.ends_with(" page") && w == "$g.0" { .None } else { no }
+    }
+    if want.is_null() { return if got.is_null() || (counts_as_none(name) && !truthy(got)) { .None } else { no } }
+    if want.is_bool() || got.is_bool() {
+        return if (got.is_bool() || got.is_number()) && (want.is_bool() || want.is_number()) && truthy(want) == truthy(got) { .None } else { no }
+    }
+    if want.as_f64() is .Some(w) { return if got.as_f64() is .Some(g) && g == w { .None } else { no } }
+    if want.is_array() {
+        if !got.is_array() || got.len() != want.len() { return .Some("$at: LNReader has ${want.len()}, Blood ${got.len()}: ${want.encode()} and ${got.encode()}") }
+        for i in 0..want.len() {
+            if differs(want.at(i) ?? std.json.Value.Null, got.at(i) ?? std.json.Value.Null, "$at[$i]", name) is .Some(d) { return .Some(d) }
+        }
+        return .None
+    }
+    if want is .Object { keys, .. } {
+        for n in 0..keys.len() {
+            let k = keys[n]
+            // Each has its own words for what went wrong.
+            if k == "error" { if key(got, k).is_null() { return no }; continue }
+            if differs(key(want, k), key(got, k), "$at.$k", k) is .Some(d) { return .Some(d) }
+        }
+        if got is .Object { keys: more, .. } {
+            // One list holds this more than LNReader's does.
+            for n in 0..more.len() { let k = more[n]; if (try want.get(k)) is .Err(_) && !key(got, k).is_null() && k != "inLibrary" { return .Some("$at.$k: only Blood has ${key(got, k).encode()}") } }
+        } else { return no }
+    }
+    .None
+}
+
+fn cell(v: Value) -> std.json.Value {
+    match v {
+        .Null => std.json.Value.Null
+        .Int(n) => std.json.Value.from_i64(n)
+        .Real(n) => std.json.Value.from_f64(n)
+        .Text(s) => json(s)
+    }
+}
+
+/// Where a table's stored rows differ from the recorded ones. A time that both wrote during the run becomes
+/// LNReader's, so that later answers can be compared to the second.
+fn table_differs(db: Db, name: str, want: std.json.Value, named: [str], unplanned: bool) -> Option<str> needs { Sqlite } fails { SqlError } {
+    let (columns, rows) = db.table("SELECT * FROM $name ORDER BY id", [])?
+    let expected = items(want)
+    if rows.len() != expected.len() { return .Some("$name: LNReader has ${expected.len()} rows, Blood ${rows.len()}") }
+    let written: Vec<(str, Value, Value)> = []
+    for i in 0..rows.len() {
+        for j in 0..named.len() {
+            if unplanned && (named[j] == "fetchInterval" || named[j] == "nextUpdate") { continue }
+            let k = columns.index_of(named[j]) ?? return .Some("$name has no column ${named[j]}")
+            let want = expected[i].at(j) ?? std.json.Value.Null
+            if differs(want, cell(rows[i][k]), "$name row $i ${named[j]}", "") is .Some(d) { return .Some(d) }
+            if want.as_str() is .Some(w) && (w.starts_with("<utc>") || w.starts_with("<local>")) {
+                let time = w.replace("<utc>", "").replace("<local>", "")
+                written.push(("UPDATE $name SET ${named[j]} = ? WHERE id = ?", Value.Text(time), rows[i][0].clone()))
+            }
+        }
+    }
+    if written.is_empty() { return .None }
+    let triggers = db.query("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'", []) { r => (r.text(0), r.text(1)) }?
+    for (t, _) in triggers { db.run("DROP TRIGGER $t")? }
+    for (sql, time, id) in written { let _ = db.exec(sql, [time.clone(), id.clone()])? }
+    for (_, sql) in triggers { db.run(sql)? }
+    .None
+}
+
+fn param(v: std.json.Value) -> Value {
+    if v.as_str() is .Some(s) { return .Text(s.clone()) }
+    if v.is_bool() { return flag(truthy(v)) }
+    if v.as_i64() is .Some(n) { return .Int(n) }
+    if v.as_f64() is .Some(n) { return .Real(n) }
+    .Null
+}
+
+/// What LNReader sorts by, where several rows may share one.
+fn ordered_by(c: Call) -> Option<str> {
+    match c.fn_name {
+        "getHistoryFromDb" => .Some("readTime")
+        "getGroupedUpdateChaptersQuery" | "getDetailedUpdatesFromDb" => .Some("updatedTime")
+        "getNovelDownloadedChapters" => .Some("page,position")
+        "getNovelChapters" => if c.str(1).starts_with("readTime") { .Some("readTime") } else { .None }
+        _ => .None
+    }
+}
+
+/// `have` in the order of `want`, where rows that share `k` may stand in any order. SQLite also
+/// chooses which of them a limit leaves, and which chapter stands for a novel in the history.
+fn untied(want: std.json.Value, have: std.json.Value, k: str, history: bool) -> std.json.Value {
+    let (rows, all) = (items(want), items(have))
+    if rows.is_empty() || rows.len() != all.len() { return have.clone() }
+    let (first, last) = (place(rows[0], k), place(rows[rows.len() - 1], k))
+    let out: Vec<std.json.Value> = []
+    for i in 0..rows.len() {
+        let same = [r.clone() for r in all if key(r, "id").encode() == key(rows[i], "id").encode()]
+        let cut = place(rows[i], k) == first || place(rows[i], k) == last || (history && [r.clone() for r in all if key(r, "novelId").encode() == key(rows[i], "novelId").encode()].len() == 1)
+        out.push(if !same.is_empty() { same[0].clone() } else if cut { rows[i].clone() } else { std.json.Value.Null })
+    }
+    json(out)
+}
+
+fn place(row: std.json.Value, by: str) -> str { std.text.join([key(row, k).encode() for k in by.split(",")], ",").replace("<utc>", "").replace("<local>", "") }
+
+/// The queries for which LNReader asks SQLite for no order.
+fn any_order(c: Call) -> bool {
+    match c.fn_name {
+        "getUnreadNovelChapters" | "getAllUndownloadedChapters" | "getAllUndownloadedAndUnreadChapters" | "getNovelScanlators" | "getNovelScanlatorsSync" | "getNovelChaptersByName" | "getLibraryWithCategory" | "getLibraryNovelKeysFromDb" | "getNovelsWithGenresFromDb" | "getPageChapterIds" | "getDownloadedChapterIds" => true
+        "getPageChapters" => c.at(1).is_null()
+        _ => false
+    }
+}
+
+fn sorted(v: std.json.Value) -> std.json.Value {
+    let all = items(v)
+    all.sort_by_key { x => (key(x, "id").as_i64() ?? x.as_i64() ?? 0, x.as_str() ?? said(x, "path") ?? "") }
+    json(all)
+}
+
+/// `got` with the next update that LNReader planned, which is the tasks part's work.
+fn unplanned(got: std.json.Value, want: std.json.Value) -> std.json.Value {
+    if got is .Object { keys, .. } {
+        let row = std.json.object()
+        for i in 0..keys.len() {
+            let k = keys[i]
+            row.push(k, key(if k == "fetchInterval" || k == "nextUpdate" { want } else { got }, k))
+        }
+        return row.finish()
+    }
+    if got.is_array() && got.len() == want.len() { return json([unplanned(got.at(i) ?? std.json.Value.Null, want.at(i) ?? std.json.Value.Null) for i in 0..got.len()]) }
+    got.clone()
+}
+
+struct Tally { calls: u64, tables: u64, wrong: Vec<str> }
+
+/// Answers that depend on the time zone the recording was made in.
+fn by_day(name: str) -> bool {
+    match name {
+        "getUpdatedOverviewFromDb" | "getDetailedUpdatesFromDb" | "getGroupedUpdateChaptersQuery" | "getWidgetReadDaysFromDb" | "getWidgetReadDatesFromDb" => true
+        _ => false
+    }
+}
+
+/// One recorded test on a new library.
+fn replay(db: Db, head: std.json.Value, lines: [std.json.Value], mut t: Tally) needs { Sqlite, std.sys.Clock, std.sys.Fs } fails { SqlError } {
+    let test_name = said(lines[0], "test") ?? "?"
+    let same_zone = said(lines[0], "epoch") == db.first("SELECT datetime(0, 'unixepoch', 'localtime')", [], first_text)?
+    let stored: Map<str, std.json.Value> = Map.new()
+    let scheduled = false
+    for i in 1..lines.len() {
+        let e = lines[i]
+        if key(e, "sql").as_u64() is .Some(n) {
+            let sql = (key(head, "sqls").at(n) ?? std.json.Value.Null).as_str() ?? ""
+            if (try db.query(sql, [param(p) for p in items(key(e, "params"))]) { _ => () }) is .Err(why) {
+                // Some tests make a write of their own fail.
+                if why.why.contains("forced failure") { continue }
+                t.wrong.push("$test_name, line ${i + 1}, $sql: ${why.why}")
+                return
+            }
+            continue
+        }
+        let c = Call { fn_name: said(e, "fn") ?? "", args: key(e, "args"), preferred: key(e, "preferred").as_i64(), whole: e.clone() }
+        let wrong: Option<str> = .None
+        let got: Result<Option<std.json.Value>, str> = try { .Ok(answer(db, c)?) } catch {
+            SqlError { why, .. } => .Err(why)
+            categories.EmptyName {} => .Err("empty name")
+            chapters.FilesStay { why, .. } => .Err(why)
+            novels.Unknown {} => .Err("no such novel")
+        }
+        t.calls += 1
+        // LNReader also plans the novel's next update here, which is the tasks part's work.
+        if c.fn_name == "switchNovelToLibraryQuery" { scheduled = true }
+        let failed = said(e, "error")
+        match got {
+            .Err(why) => if failed.is_none() { wrong = .Some("Blood fails: $why") }
+            .Ok(.None) => { wrong = .Some("no such function here") }
+            .Ok(.Some(v)) => {
+                if failed is .Some(why) { wrong = .Some("LNReader fails: $why") } else if same_zone || !by_day(c.fn_name) {
+                    let (want, have) = if any_order(c) { (sorted(key(e, "result")), sorted(v)) } else { (key(e, "result"), v.clone()) }
+                    // Without an order, which rows a limit leaves is up to SQLite.
+                    if c.fn_name == "getPageChapters" && c.at(1).is_null() && !c.at(5).is_null() { want = json(want.len()); have = json(have.len()) }
+                    if ordered_by(c) is .Some(k) {
+                        wrong = differs(json([place(r, k) for r in items(want)]), json([place(r, k) for r in items(have)]), "order", "")
+                        have = untied(want, have, k, c.fn_name == "getHistoryFromDb")
+                    }
+                    if wrong is .None { wrong = differs(want, if scheduled { unplanned(have, want) } else { have }, "answer", "") }
+                }
+            }
+        }
+        if wrong is .None && !key(e, "after").is_null() {
+            let after = key(e, "after")
+            for name in ["Category", "Chapter", "Novel", "NovelCategory", "Repository"] {
+                if !key(after, name).is_null() { let _ = stored.insert(name.clone(), key(after, name)) }
+                if (stored.get_str(name) ?? std.json.Value.Null).is_null() || wrong.is_some() { continue }
+                t.tables += 1
+                wrong = table_differs(db, name, stored.get_str(name) ?? std.json.Value.Null, [v.as_str() ?? "" for v in items(key(key(head, "columns"), name))], scheduled)?
+            }
+            let triggers = db.query("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name", [], first_text)?
+            if wrong is .None && !key(after, "triggers").is_null() { wrong = differs(key(after, "triggers"), json(triggers), "triggers", "") }
+        }
+        if wrong is .Some(w) {
+            t.wrong.push("$test_name, line ${i + 1}, ${c.fn_name}(${c.args.encode()}): $w")
+            // The tables no longer hold what the next call expects.
+            return
+        }
+    }
+}
+
+fn replay_all(text: str, dir: str) -> Tally needs { Sqlite, std.sys.Clock, std.sys.Fs } fails { SqlError, std.sys.IoError, std.json.Bad } {
+    let t = Tally { calls: 0, tables: 0, wrong: [] }
+    let sessions: Vec<Vec<std.json.Value>> = []
+    let head = std.json.Value.Null
+    for line in text.lines() {
+        let v = std.json.Value.parse(line)?
+        if !key(v, "sqls").is_null() { head = v; continue }
+        if !key(v, "test").is_null() { sessions.push([]) }
+        sessions[sessions.len() - 1].push(v)
+    }
+    for i in 0..sessions.len() {
+        let db = open_library("$dir/$i", BuiltIn { default: "Default", local: "Local" })?
+        let ran = try replay(db, head, sessions[i], mut t)
+        db.close()
+        if ran is .Err(e) { t.wrong.push("session $i: ${e.why}") }
+    }
+    t
+}
+
+test "the queries answer and store what LNReader's do" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Clock.Live, Sqlite } {
+        let file = std.sys.Env.var("LNB_REPLAY") ?? "parts/data/fixtures/calls.jsonl"
+        let text = std.sys.Fs.read_text(file)?
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let t = replay_all(text, dir.path())?
+        std.sys.Stdio.eprintln("${t.calls} calls, ${t.tables} tables, ${t.wrong.len()} differ")
+        for w in t.wrong { std.sys.Stdio.eprintln(w) }
+        assert t.calls > 0 && t.wrong.is_empty()
+    }
+}

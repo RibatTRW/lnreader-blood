@@ -1,0 +1,172 @@
+/// Bringing novels and their chapters back from a backup.
+namespace data.restore
+
+@derive(Copy, Eq)
+enum Kind { Text, Flag, Number }
+
+/// The columns a backup's object may hold, with what a missing key stands for. NULL stands for no default.
+const NOVEL: [(str, Kind, str); 19] = [
+    ("path", .Text, "null"), ("pluginId", .Text, "null"), ("name", .Text, "null"), ("cover", .Text, "null")
+    ("summary", .Text, "null"), ("author", .Text, "null"), ("artist", .Text, "null"), ("status", .Text, "\"Unknown\"")
+    ("genres", .Text, "null"), ("inLibrary", .Flag, "false"), ("isLocal", .Flag, "false"), ("totalPages", .Number, "0")
+    ("chaptersDownloaded", .Number, "0"), ("chaptersUnread", .Number, "0"), ("totalChapters", .Number, "0")
+    ("lastReadAt", .Text, "null"), ("lastUpdatedAt", .Text, "null"), ("fetchInterval", .Number, "0"), ("nextUpdate", .Text, "null")
+]
+
+const CHAPTER: [(str, Kind, str); 14] = [
+    ("path", .Text, "null"), ("name", .Text, "null"), ("releaseTime", .Text, "null"), ("bookmark", .Flag, "false")
+    ("unread", .Flag, "true"), ("readTime", .Text, "null"), ("isDownloaded", .Flag, "false"), ("updatedTime", .Text, "null")
+    ("chapterNumber", .Number, "null"), ("page", .Text, "\"1\""), ("position", .Number, "0"), ("progress", .Number, "null")
+    ("scanlator", .Text, "null"), ("timeSpent", .Number, "0")
+]
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Moved { pub backup_chapter_id: i64, pub restored_chapter_id: i64 }
+
+/// Which IDs a novel and its chapters had in the backup and have now, to move their files.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Restored { pub plugin_id: str, pub backup_novel_id: i64, pub restored_novel_id: i64, pub chapters: Vec<Moved> }
+
+/// A novel of the backup that cannot be stored. What was there before is still as it was.
+@derive(Eq, Show)
+pub struct Refused { pub why: str }
+
+/// A JSON value as LNReader binds it: a flag by whether JavaScript counts it as true, and all else as it is.
+fn bound(v: std.json.Cursor, kind: Kind) -> data.Value fails { std.json.Bad } {
+    let value: data.Value = match v.kind()? {
+        .Null => return .Null
+        .Bool => data.flag(v.as_bool()?)
+        .Str => .Text(v.as_str()?)
+        .Number => if (try v.as_i64()) is .Ok(n) { .Int(n) } else { .Real(v.as_f64()?) }
+        _ => .Text(std.text.from_utf8_lossy(v.raw()?))
+    }
+    if kind != .Flag { return value }
+    data.flag(match value {
+        .Int(n) => n != 0
+        .Real(n) => n != 0.0
+        .Text(s) => !s.is_empty()
+        .Null => false
+    })
+}
+
+/// The values of `columns` in one backup object, and which of them the object has.
+fn values(object: std.json.Cursor, columns: [(str, Kind, str)]) -> (Vec<data.Value>, Vec<bool>) fails { std.json.Bad } {
+    let all: Vec<data.Value> = []
+    let given: Vec<bool> = []
+    for (_, kind, instead) in columns {
+        all.push(bound(std.json.Cursor.new(std.bytes.of_str(instead)), kind)?)
+        given.push(false)
+    }
+    let fields = object
+    loop {
+        if fields.next_field()? is .Some(f) {
+            for i in 0..columns.len() {
+                let (name, kind, _) = columns[i]
+                if f.key_raw == std.bytes.of_str(name) {
+                    all[i] = bound(f.value, kind)?
+                    given[i] = true
+                }
+            }
+        } else { return (all, given) }
+    }
+}
+
+fn names(columns: [(str, Kind, str)]) -> str { std.text.join([name.clone() for (name, _, _) in columns], ", ") }
+
+/// What the insert trigger leaves behind once all chapters are in. It takes the first chapter that has
+/// the latest date. A text that is no date is taken only while there is none, and then stays.
+const COUNT: str = r"UPDATE Novel SET totalChapters = totalChapters + ?1, chaptersDownloaded = chaptersDownloaded + ?2, chaptersUnread = chaptersUnread + ?3,
+  lastReadAt = COALESCE((SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id), lastReadAt),
+  lastUpdatedAt = CASE
+    WHEN lastUpdatedAt IS NOT NULL AND julianday(lastUpdatedAt) IS NULL THEN lastUpdatedAt
+    WHEN lastUpdatedAt IS NOT NULL THEN COALESCE(
+      (SELECT updatedTime FROM Chapter WHERE novelId = Novel.id AND updatedTime IS NOT NULL AND julianday(updatedTime) > julianday(Novel.lastUpdatedAt)
+        ORDER BY julianday(updatedTime) DESC, id ASC LIMIT 1), lastUpdatedAt)
+    ELSE (SELECT CASE WHEN julianday(f.updatedTime) IS NULL THEN f.updatedTime
+        ELSE (SELECT updatedTime FROM Chapter WHERE novelId = Novel.id AND id >= f.id AND julianday(updatedTime) IS NOT NULL
+          ORDER BY julianday(updatedTime) DESC, id ASC LIMIT 1) END
+      FROM (SELECT id, updatedTime FROM Chapter WHERE novelId = Novel.id AND updatedTime IS NOT NULL ORDER BY id ASC LIMIT 1) f)
+  END WHERE id = ?4"
+
+/// The cover's address for the ID a novel has now, when the backup's cover is a file of the app.
+fn cover_for(cover: str, folder: str, plugin: str, id: i64) -> Option<str> {
+    if !cover.starts_with("file://$folder/") { return .None }
+    let cut = cover.len()
+    for i in 0..cover.len() {
+        if cover.byte(i) == '?' || cover.byte(i) == '#' {
+            cut = i
+            break
+        }
+    }
+    .Some("file://${data.storage.cover(folder, plugin, id)}${cover[cut..]}")
+}
+
+fn one(db: data.Db, folder: str, saved: str, moves: bool) -> Restored needs { data.Sqlite } fails { Refused } {
+    store(db, folder, saved, moves) catch {
+        data.SqlError { why, .. } => fail Refused { why }
+        std.json.Bad { at, expected, .. } => fail Refused { why: "the backup needs $expected at byte $at" }
+    }
+}
+
+fn store(db: data.Db, folder: str, saved: str, moves: bool) -> Restored needs { data.Sqlite } fails { data.SqlError, std.json.Bad } {
+    let object = std.json.Cursor.new(std.bytes.of_str(saved))
+    let (novel, given) = values(object, NOVEL)?
+    let set: Vec<str> = []
+    for i in 0..NOVEL.len() {
+        let (name, _, _) = NOVEL[i]
+        if name == "chaptersDownloaded" || name == "chaptersUnread" || name == "totalChapters" { novel[i] = .Int(0) } else if !given[i] { continue }
+        // Only what the backup has replaces what is there.
+        set.push("$name = excluded.$name")
+    }
+    let id = db.first("INSERT INTO Novel (${names(NOVEL)}) VALUES (${std.text.join(["?" for _ in NOVEL], ", ")}) ON CONFLICT (path, pluginId) DO UPDATE SET ${std.text.join(set, ", ")} RETURNING id", novel, data.id_of)? ?? 0
+    let plugin = object.field("pluginId")?.as_str()?
+    if novel[3] is .Text(cover) {
+        if cover_for(cover, folder, plugin, id) is .Some(uri) { let _ = db.exec("UPDATE Novel SET cover = ? WHERE id = ?", [.Text(uri), .Int(id)])? }
+    }
+    if db.exec("DELETE FROM Chapter WHERE novelId = ?", [.Int(id)])? > 0 {
+        // What the delete trigger leaves behind once the last chapter is gone.
+        let _ = db.exec("UPDATE Novel SET lastReadAt = NULL, lastUpdatedAt = NULL WHERE id = ?", [.Int(id)])?
+    }
+    let insert = "INSERT INTO Chapter (${names(CHAPTER)}, novelId) VALUES (${std.text.join(["?" for _ in CHAPTER], ", ")}, ?) RETURNING id"
+    let (total, downloaded, unread): (i64, i64, i64) = (0, 0, 0)
+    let moved: Vec<Moved> = []
+    let chapters = object.field("chapters")?
+    loop {
+        if chapters.next_elem()? is .Some(c) {
+            let (row, _) = values(c, CHAPTER)?
+            total += 1
+            if row[4] == .Int(1) { unread += 1 }
+            if row[6] == .Int(1) { downloaded += 1 }
+            row.push(.Int(id))
+            let now = db.first(insert, row, data.id_of)? ?? 0
+            if moves { moved.push(Moved { backup_chapter_id: c.field("id")?.as_i64()?, restored_chapter_id: now }) }
+        } else { break }
+    }
+    if total > 0 { let _ = db.exec(COUNT, [.Int(total), .Int(downloaded), .Int(unread), .Int(id)])? }
+    Restored { plugin_id: plugin, backup_novel_id: object.i64_or("id", 0)?, restored_novel_id: id, chapters: moved }
+}
+
+/// Stores the novels of a backup, each the JSON text of a novel with its `chapters`, all in one
+/// transaction. A novel is found again by its source and path, and the backup's chapters replace its own.
+/// One that cannot be stored is `Refused`, and the others still go in. The answers are in the same order.
+/// `folder` is the Novels folder. Without `moves`, no chapter IDs are answered.
+pub fn novels(db: data.Db, folder: str, saved: [str], moves: bool = true) -> Vec<Result<Restored, Refused>>
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if saved.is_empty() { return [] }
+    db.write() {
+        // Both triggers count again for every chapter, which takes minutes for a large library.
+        for name in ["update_novel_stats_on_delete", "update_novel_stats"] { let _ = db.exec("DROP TRIGGER IF EXISTS $name", [])? }
+        let all: Vec<Result<Restored, Refused>> = []
+        for text in saved {
+            let _ = db.run("SAVEPOINT restore_novel")?
+            let done = try one(db, folder, text, moves)
+            if done is .Err(_) { let _ = db.run("ROLLBACK TO restore_novel")? }
+            all.push(done)
+            let _ = db.run("RELEASE restore_novel")?
+        }
+        for sql in [data.DELETE_TRIGGER, data.INSERT_TRIGGER] { let _ = db.exec(sql, [])? }
+        all
+    }?
+}

@@ -1,12 +1,9 @@
+#ifdef __ANDROID__
 #include <jni.h>
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
-static JavaVM *vm;
-static jclass shell;
-static jmethodID shell_call;
-static jmethodID shell_words;
 
 // Each thread keeps its own answer, so two parts can call Java at once.
 static _Thread_local struct { uint8_t *at; size_t len; } answer;
@@ -28,6 +25,13 @@ static int32_t keep(int32_t status, const void *at, size_t len) {
   answer.len = len;
   return status;
 }
+
+#ifdef __ANDROID__
+
+static JavaVM *vm;
+static jclass shell;
+static jmethodID shell_call;
+static jmethodID shell_words;
 
 // Must run inside JNI_OnLoad: only there does FindClass see the app's own classes.
 int32_t bridge_attach(uint64_t java_vm) {
@@ -90,6 +94,19 @@ int32_t bridge_send(const uint8_t *op, size_t op_len, const uint8_t *arg, size_t
   (*env)->PopLocalFrame(env, NULL);
   return status;
 }
+
+#else
+
+// `blood test` runs on the build computer, where a part's Blood code works and Java is refused.
+int32_t bridge_attach(uint64_t java_vm) { return java_vm ? -1 : 0; }
+
+int32_t bridge_send(const uint8_t *op, size_t op_len, const uint8_t *arg, size_t arg_len) {
+  (void)op, (void)op_len, (void)arg, (void)arg_len;
+  static const char none[] = "there is no Java here";
+  return keep(REFUSED, none, sizeof none - 1);
+}
+
+#endif
 
 uint64_t bridge_take(uint8_t *out, size_t cap) {
   size_t len = answer.len;

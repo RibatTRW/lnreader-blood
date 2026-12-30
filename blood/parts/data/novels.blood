@@ -1,0 +1,142 @@
+/// Novels: storing them, taking them in and out of the library, and their details.
+namespace data.novels
+
+/// A novel as its source gives it.
+@derive(Eq)
+pub struct Found {
+    pub path: str
+    pub name: str
+    pub cover: str = ""
+    pub summary: str = ""
+    pub author: str = ""
+    pub artist: str = ""
+    pub status: str = ""
+    pub genres: str = ""
+    pub total_pages: i64 = 0
+}
+
+/// `novels.toggle` found no such novel: fetch it, `insert` it and `add` it.
+@derive(Copy, Eq, Show)
+pub struct Unknown {}
+
+const SELECT: str = "SELECT ${data.NOVEL} FROM Novel n"
+
+/// The source of novels that were imported from files.
+const LOCAL_PLUGIN: str = "local"
+
+/// Stores a new novel with its chapters and answers its ID, or `.None` when that source's novel is stored
+/// already. Its cover is still the source's address: download it to `data.storage.cover`, then `set_cover`.
+pub fn insert(db: data.Db, plugin: str, novel: Found, chapters: [data.chapters.Found]) -> Option<i64>
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() {
+        let id = db.first("INSERT INTO Novel (path, pluginId, name, cover, summary, author, artist, status, genres, totalPages) VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?) ON CONFLICT DO NOTHING RETURNING id", [data.text(novel.path), data.text(plugin), data.text(novel.name), data.text(novel.cover), data.text(novel.summary), data.text(novel.author), data.text(novel.artist), data.text(novel.status), data.text(novel.genres), .Int(novel.total_pages)], data.id_of)?
+        if id is .Some(new) { data.chapters.store(db, new, chapters, data.chapters.Storing {})? }
+        id
+    }?
+}
+
+pub fn all(db: data.Db) -> Vec<data.Novel> needs { data.Sqlite } fails { data.SqlError } { db.query(SELECT, [], data.novel)? }
+
+pub fn by_id(db: data.Db, id: i64) -> Option<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("$SELECT WHERE n.id = ?", [.Int(id)], data.novel)?
+}
+
+pub fn by_path(db: data.Db, path: str, plugin: str) -> Option<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("$SELECT WHERE n.path = ? AND n.pluginId = ?", [data.text(path), data.text(plugin)], data.novel)?
+}
+
+/// The novel at `path` or at a longer path below it, library novels first. A shared link holds a site's
+/// long form ("fiction/1/title") where browsing gives the short one ("fiction/1").
+pub fn by_path_prefix(db: data.Db, path: str, plugin: str) -> Option<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    db.first("$SELECT WHERE n.pluginId = ? AND (n.path = ? OR n.path LIKE ?) ORDER BY n.inLibrary DESC, n.id", [data.text(plugin), data.text(path), .Text("$path/%")], data.novel)?
+}
+
+/// The categories a new library novel goes into: those the person picked that still exist, or without a
+/// pick their preferred one (`data.settings.default_category`), and else Default.
+fn categories_for(db: data.Db, picked: Option<Vec<i64>>, preferred: Option<i64>) -> Vec<i64> needs { data.Sqlite } fails { data.SqlError } {
+    let wanted: Vec<i64> = if picked is .Some(p) { p.clone() } else if preferred is .Some(id) { [id] } else { [] }
+    let there = db.query("SELECT id FROM Category WHERE id ${data.LISTED_IDS}", [data.ids(wanted)], data.id_of)?
+    if !there.is_empty() { return there }
+    db.query("SELECT id FROM Category WHERE id = 1", [], data.id_of)?
+}
+
+fn put_in(db: data.Db, novel: i64, categories: [i64]) needs { data.Sqlite } fails { data.SqlError } {
+    for id in categories { let _ = db.exec("INSERT INTO NovelCategory (novelId, categoryId) VALUES (?, ?) ON CONFLICT DO NOTHING", [.Int(novel), .Int(id)])? }
+}
+
+fn add_now(db: data.Db, id: i64, picked: Option<Vec<i64>>, preferred: Option<i64>) needs { data.Sqlite } fails { data.SqlError } {
+    let _ = db.exec("UPDATE Novel SET inLibrary = 1 WHERE id = ?", [.Int(id)])?
+    put_in(db, id, categories_for(db, picked, preferred)?)?
+    let _ = db.exec("INSERT INTO NovelCategory (novelId, categoryId) SELECT id, 2 FROM Novel WHERE id = ? AND pluginId = '$LOCAL_PLUGIN' ON CONFLICT DO NOTHING", [.Int(id)])?
+}
+
+/// Adds a stored novel to the library. Then its schedule needs an update, and
+/// `browseScreen.addedToLibrary` says so.
+pub fn add(db: data.Db, id: i64, picked: Option<Vec<i64>>, preferred: Option<i64>) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() { add_now(db, id, picked, preferred)? }?
+}
+
+/// Adds a stored novel to the library as `add` does, or takes it out as `remove` does, and answers it as
+/// it is then.
+pub fn toggle(db: data.Db, path: str, plugin: str, picked: Option<Vec<i64>>, preferred: Option<i64>) -> data.Novel
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, Unknown } {
+    db.write() {
+        let found = by_path(db, path, plugin)?
+        if found is .Some(novel) {
+            if novel.in_library { remove_now(db, [novel.id])? } else { add_now(db, novel.id, picked, preferred)? }
+            data.Novel { in_library: !novel.in_library, ..novel.clone() }
+        } else { fail Unknown {} }
+    }?
+}
+
+fn remove_now(db: data.Db, novels: [i64]) needs { data.Sqlite } fails { data.SqlError } {
+    let _ = db.exec("UPDATE Novel SET inLibrary = 0 WHERE id ${data.LISTED_IDS}", [data.ids(novels)])?
+    let _ = db.exec("DELETE FROM NovelCategory WHERE novelId ${data.LISTED_IDS}", [data.ids(novels)])?
+}
+
+/// Takes novels out of the library and their categories; then `browseScreen.removeFromLibrary` says so.
+pub fn remove(db: data.Db, novels: [i64]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if novels.is_empty() { return }
+    db.write() { remove_now(db, novels)? }?
+}
+
+/// Novels that were opened but never added to the library.
+pub fn cached(db: data.Db) -> Vec<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("$SELECT WHERE n.inLibrary = 0", [], data.novel)?
+}
+
+/// Then `advancedSettingsScreen.cachedNovelsDeletedToast` says so. Their chapters stay in the table, as in LNReader.
+pub fn delete_cached(db: data.Db) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("DELETE FROM Novel WHERE inLibrary = 0", [])? }?
+}
+
+/// Stores the details of `novel`: name, address, cover, summary, author, artist, genres, status and whether it is local.
+pub fn update_info(db: data.Db, novel: data.Novel) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() {
+        db.exec("UPDATE Novel SET name = ?, cover = IFNULL(?, ''), path = ?, summary = IFNULL(?, ''), author = IFNULL(?, ''), artist = IFNULL(?, ''), genres = IFNULL(?, ''), status = IFNULL(?, ''), isLocal = ? WHERE id = ?", [data.text(novel.name), data.maybe(novel.cover), data.text(novel.path), data.maybe(novel.summary), data.maybe(novel.author), data.maybe(novel.artist), data.maybe(novel.genres), data.maybe(novel.status), data.flag(novel.is_local), .Int(novel.id)])?
+    }?
+}
+
+pub fn set_cover(db: data.Db, id: i64, uri: str) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Novel SET cover = ? WHERE id = ?", [data.text(uri), .Int(id)])? }?
+}
+
+/// Puts a novel in more categories.
+pub fn add_categories(db: data.Db, id: i64, categories: [i64]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    db.write() { put_in(db, id, categories)? }?
+}
+
+/// Puts novels in the library and in exactly these categories. Local stays, and so do the pins of
+/// categories that stay. Without any category, a novel that is in none goes where a new one would.
+pub fn set_categories(db: data.Db, novels: [i64], categories: [i64], preferred: Option<i64>) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if novels.is_empty() { return }
+    db.write() {
+        let _ = db.exec("UPDATE Novel SET inLibrary = 1 WHERE id ${data.LISTED_IDS}", [data.ids(novels)])?
+        let _ = db.exec("DELETE FROM NovelCategory WHERE novelId ${data.LISTED_IDS} AND categoryId <> 2 AND categoryId NOT ${data.LISTED_IDS}", [data.ids(novels), data.ids(categories)])?
+        let new = if categories.is_empty() { categories_for(db, .None, preferred)? } else { categories.to_vec() }
+        for novel in novels {
+            if categories.is_empty() && db.first("SELECT id FROM NovelCategory WHERE novelId = ?", [.Int(novel)], data.id_of)?.is_some() { continue }
+            put_in(db, novel, new)?
+        }
+    }?
+}

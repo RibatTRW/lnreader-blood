@@ -1,0 +1,31 @@
+/// The reading history: when each chapter was last read.
+namespace data.history
+
+/// The chapter read last in each novel, newest first.
+pub fn latest(db: data.Db) -> Vec<data.Listed> needs { data.Sqlite } fails { data.SqlError } {
+    // The inner query seeks one row per novel in chapterNovelReadTimeIndex. Grouping all read chapters
+    // instead would scan the whole Chapter table.
+    db.query("SELECT ${data.LISTED} FROM Novel n JOIN Chapter c ON c.id = (SELECT l.id FROM Chapter l WHERE l.novelId = n.id AND l.readTime IS NOT NULL ORDER BY l.readTime DESC LIMIT 1) ORDER BY c.readTime DESC", [], data.listed)?
+}
+
+/// Records that a chapter is being read now.
+pub fn add(db: data.Db, chapter: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Chapter SET readTime = datetime('now', 'localtime') WHERE id = ?", [.Int(chapter)])? }?
+}
+
+pub fn remove(db: data.Db, chapter: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Chapter SET readTime = NULL WHERE id = ?", [.Int(chapter)])? }?
+}
+
+/// Forgets when one novel was read, or with `.None` every novel; then `historyScreen.deleted` says so.
+pub fn clear(db: data.Db, novel: Option<i64>) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    data.without_update_trigger(db) {
+        if novel is .Some(id) {
+            let _ = db.exec("UPDATE Chapter SET readTime = NULL WHERE novelId = ? AND readTime IS NOT NULL", [.Int(id)])?
+            let _ = db.exec("UPDATE Novel SET lastReadAt = NULL WHERE id = ?", [.Int(id)])?
+        } else {
+            let _ = db.exec("UPDATE Chapter SET readTime = NULL WHERE readTime IS NOT NULL", [])?
+            let _ = db.exec("UPDATE Novel SET lastReadAt = NULL WHERE lastReadAt IS NOT NULL", [])?
+        }
+    }?
+}

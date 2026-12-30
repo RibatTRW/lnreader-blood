@@ -4,6 +4,6 @@ Package {
     caps: []
     ffi: Ffi {
         symbols: ["bridge_*"]
-        common: Link { c_sources: ["c/bridge.c"], c_flags: ["-std=c23"], libs: ["log"] }
+        common: Link { c_sources: ["c/bridge.c"], c_flags: ["-std=c23"] }
     }
 }
