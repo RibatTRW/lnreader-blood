@@ -38,7 +38,7 @@ priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite
     }
     make_folder(folder(t.id)?)?
     write_file(index_file(t.id)?, raw(t.code))?
-    let said = if t.flow == "app" { try all_answers(t.id) } else {
+    let said = if t.flow == "app" { try all_answers(t.id) } else if t.flow == "chapters" { try chapters(t.id, t.args) } else {
         try run_asking(t.id, t.flow, t.args, |h, item| settle(h, item) { op, head, body => try recorded(server, op, head, body) })
     }
     uninstall(t.id)?
@@ -58,6 +58,13 @@ priv fn all_answers(id: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sy
         std.json.encode(about(id)?)
     ]
     std.json.encode(all)
+}
+
+/// The chapters at `paths`, one after the other in the plugin's own engine, each its text or why it failed.
+priv fn chapters(id: str, paths: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let said: Vec<str> = []
+    for path in read<Vec<str>>(paths)? { said.push(chapter(id, path) catch { Failed { why } => why.clone() }) }
+    std.json.encode(said)
 }
 
 /// Sends the plugin's request as `fulfil` would, but to the server that has the recording. The answer carries no

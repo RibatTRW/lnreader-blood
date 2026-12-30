@@ -42,6 +42,16 @@ ANSWERS = [
     },
 ]
 CHAPTER, ADDRESS = 4, 6
+# What fixtures/counts.js is asked for, and what a person sees. Its count starts afresh after each stop.
+LIMITS = [
+    ("a", "1"),
+    ("loop", "The plugin ran too long and was stopped."),
+    ("b", "1"),
+    ("fill", "The plugin used too much memory and was stopped."),
+    ("b", "1"),
+    ("never", "The plugin stopped without an answer."),
+    ("b", "3"),
+]
 RESOLVE = {
     None: "",
     "prefix_n_or_c": "resolveUrl: (p, isNovel) => `https://custom.invalid/${isNovel ? 'n' : 'c'}/${p}`,",
@@ -110,17 +120,28 @@ def flows_differ(told: dict) -> list[str]:
     return wrong + [f"wanted {w!r}\n   got {g!r}" for w, g in zip(ANSWERS, got) if w != g]
 
 
+def limits_differ(told: dict) -> list[str]:
+    """How the app stops a plugin that misbehaves, where it is not as LIMITS says."""
+    said = json.loads(told["said"]) if told["ok"] else [told["said"]]
+    wanted = [text for _, text in LIMITS]
+    return [] if said == wanted else [f"wanted {wanted!r}\n   got {said!r}"]
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("out"), p.add_argument("--serial", required=True)
     a = p.parse_args()
     rows = [r for r in map(json.loads, ROWS.read_text().splitlines()) if r["part"] == "plugins" and "inputs" in r]
     jobs = [{"row": r["id"], "reqs": [], **j} for r in rows for j in jobs_of(r)]
-    flows = {"id": "flows", "code": FLOWS.read_text(), "flow": "app", "args": [], "reqs": []}
-    board = through_app(a.serial, [*jobs, flows])
+    own = [
+        {"id": "counts", "code": FLOWS.with_name("counts.js").read_text(), "flow": "chapters", "args": [path for path, _ in LIMITS], "reqs": []},
+        {"id": "flows", "code": FLOWS.read_text(), "flow": "app", "args": [], "reqs": []},
+    ]
+    board = through_app(a.serial, [*jobs, *own])
     silent = {"ok": False, "said": "the app gave no answer"}
-    wrong = flows_differ(board.done.get(len(jobs), silent))
-    print("\n".join(wrong) or "the app's own calls: all 8 answers as wanted")
+    limits, flows = (board.done.get(len(jobs) + n, silent) for n in range(2))
+    wrong = limits_differ(limits) + flows_differ(flows)
+    print("\n".join(wrong) or f"the app's own calls: all 8 answers as wanted\nstopped plugins: as wanted in {limits['ms'] / 1000:.0f} s")
     actual = {}
     for n, j in enumerate(jobs):
         told = board.done.get(n, silent)
