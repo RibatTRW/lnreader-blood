@@ -1,6 +1,6 @@
 /// The app's one screen: which page is drawn, and what goes to and from Android around it.
 ///
-/// `kit` decides and draws without calling out. This file carries what it wants to `look`'s Java and
+/// `kit` decides and draws without calling out. This file carries what it wants to `look` and
 /// brings Android's news back.
 namespace app
 

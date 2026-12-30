@@ -1,4 +1,4 @@
-/// Theme, controls and moving between screens: what the look asks Java for. `kit` draws it.
+/// Theme, controls and moving between screens: what the look asks Java for, and its settings in `data.settings`. `kit` draws it.
 namespace look
 
 /// Answers `look.name` calls from Java. `.None` means this part has no such operation.
