@@ -1,4 +1,6 @@
 const rootConfig = require('../../jest.config.js');
+// Root jest.config.js overrides TZ to America/Los_Angeles; pin UTC to match TS/SQL rows.
+process.env.TZ = 'UTC';
 const dbProject = rootConfig.projects.find(p => p.displayName === 'db');
 
 module.exports = {

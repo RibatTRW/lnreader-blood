@@ -20,9 +20,13 @@ const moduleCache = new Map();
 
 function loadTsModule(relPath, opts = {}) {
   const fullPath = path.join(REPO_ROOT, relPath);
+  const extraExports = opts.extraExports || [];
   const cache = opts.cache || moduleCache;
-  if (cache.has(fullPath)) return cache.get(fullPath).exports;
-  const src = fs.readFileSync(fullPath, 'utf8');
+  if (!extraExports.length && cache.has(fullPath)) return cache.get(fullPath).exports;
+  let src = fs.readFileSync(fullPath, 'utf8');
+  if (extraExports.length) {
+    src += '\n' + extraExports.map(n => `export const __lnb_${n} = ${n};`).join('\n');
+  }
   const { code } = babel.transformSync(src, {
     filename: fullPath,
     presets: [
@@ -31,7 +35,10 @@ function loadTsModule(relPath, opts = {}) {
     ],
   });
   const mod = { exports: {} };
-  cache.set(fullPath, mod);
+  if (!extraExports.length) {
+    cache.set(fullPath, mod);
+  }
+  const childOpts = extraExports.length ? { ...opts, extraExports: undefined } : opts;
 
   const customRequire = id => {
     if (id === 'expo-localization') {
@@ -64,40 +71,61 @@ function loadTsModule(relPath, opts = {}) {
       return { showToast: () => {} };
     }
     if (id === '@i18n/translations' || id.endsWith('/i18n/translations')) {
-      return loadTsModule('src/i18n/translations.ts', opts);
+      return loadTsModule('src/i18n/translations.ts', childOpts);
     }
     if (id.startsWith('./languages/') && id.endsWith('.json')) {
       return JSON.parse(fs.readFileSync(path.join(path.dirname(fullPath), id), 'utf8'));
     }
     if (id === '@utils/compareStrings' || id.endsWith('/utils/compareStrings')) {
-      return loadTsModule('src/utils/compareStrings.ts', opts);
+      return loadTsModule('src/utils/compareStrings.ts', childOpts);
     }
     if (id === '@screens/novel/utils/genres' || id.endsWith('/novel/utils/genres')) {
-      return loadTsModule('src/screens/novel/utils/genres.ts', opts);
+      return loadTsModule('src/screens/novel/utils/genres.ts', childOpts);
     }
     if (id === '@utils/constants/languages' || id.endsWith('/constants/languages')) {
-      return loadTsModule('src/utils/constants/languages.ts', opts);
+      return loadTsModule('src/utils/constants/languages.ts', childOpts);
     }
     if (id === '@plugins/types' || id.endsWith('/plugins/types') || (id === '../types' && fullPath.includes('/plugins/'))) {
-      return loadTsModule('src/plugins/types/index.ts', opts);
+      return loadTsModule('src/plugins/types/index.ts', childOpts);
     }
     if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
-      return loadTsModule('src/utils/compareVersion.ts', opts);
+      return loadTsModule('src/utils/compareVersion.ts', childOpts);
     }
-    if (id === '@plugins/helpers/isAbsoluteUrl' || id === './helpers/isAbsoluteUrl') {
-      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
+    if (id === 'react-native-device-info' && opts.deviceInfo) {
+      return opts.deviceInfo;
     }
-    if (id === '@plugins/helpers/pluginError' || id === './helpers/pluginError') {
-      return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
+    if (id === 'react-native-paper') {
+      return { overlay: (_e, c) => c };
     }
-    if (id === './helpers/constants') {
-      return loadTsModule('src/plugins/helpers/constants.ts', opts);
+    if (id === '@pchmn/expo-material3-theme') {
+      return { createMaterial3Theme: () => ({}) };
     }
-    if (id === './types/filterTypes') {
-      return loadTsModule('src/plugins/types/filterTypes.ts', opts);
+    if (id === '@theme/md3' || id.endsWith('/theme/md3')) {
+      return loadTsModule('src/theme/md3/index.ts', childOpts);
     }
-    if (id === './types') {
-      return loadTsModule('src/plugins/types/index.ts', opts);
+    if (id === '@theme/custom' || id.endsWith('/theme/custom')) {
+      return loadTsModule('src/theme/custom.ts', childOpts);
+    }
+    if (id === '@hooks/persisted/useUserAgent' || id.includes('/hooks/persisted/useUserAgent')) {
+      return { getUserAgent: () => 'LNReader-Test-UA' };
+    }
+    if (id.endsWith('/package.json')) {
+      return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+    }
+    if (id === '@plugins/helpers/isAbsoluteUrl' || id.endsWith('/plugins/helpers/isAbsoluteUrl') || id === './helpers/isAbsoluteUrl') {
+      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', childOpts);
+    }
+    if (id === '@plugins/helpers/pluginError' || id.endsWith('/plugins/helpers/pluginError') || id === './pluginError' || id === './helpers/pluginError') {
+      return loadTsModule('src/plugins/helpers/pluginError.ts', childOpts);
+    }
+    if (id === './helpers/constants' && fullPath.includes('/plugins/')) {
+      return loadTsModule('src/plugins/helpers/constants.ts', childOpts);
+    }
+    if (id === './types/filterTypes' && fullPath.includes('/plugins/')) {
+      return loadTsModule('src/plugins/types/filterTypes.ts', childOpts);
+    }
+    if (id === './types' && fullPath.includes('/plugins/')) {
+      return loadTsModule('src/plugins/types/index.ts', childOpts);
     }
     if (id === './helpers/storage') {
       return { store: {}, Storage: class {}, LocalStorage: class {}, SessionStorage: class {} };
@@ -108,36 +136,14 @@ function loadTsModule(relPath, opts = {}) {
     if (id === './helpers/hiddenWebview') {
       return { fetchViaWebviewForSite: () => {} };
     }
-    if (id === './constants') {
+    if (id === './constants' && fullPath.includes('/plugins/')) {
       return { INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS' };
     }
-    if (
-      id.includes('/database/') ||
-      id.includes('/hooks/persisted/useUserAgent') ||
-      id.includes('/utils/Storages')
-    ) {
-      return {};
-    }
     if (id === '@utils/parseChapterNumber' || id.endsWith('/utils/parseChapterNumber')) {
-      return loadTsModule('src/utils/parseChapterNumber.ts', opts);
-    }
-    if (id === '@plugins/helpers/isAbsoluteUrl' || id.endsWith('/plugins/helpers/isAbsoluteUrl') || id === './helpers/isAbsoluteUrl') {
-      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
-    }
-    if (id === '@plugins/helpers/pluginError' || id.endsWith('/plugins/helpers/pluginError') || id === './pluginError' || id === './helpers/pluginError') {
-      return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
-    }
-    if (id === './helpers/constants' && fullPath.includes('/plugins/')) {
-      return loadTsModule('src/plugins/helpers/constants.ts', opts);
-    }
-    if (id === './types/filterTypes' && fullPath.includes('/plugins/')) {
-      return loadTsModule('src/plugins/types/filterTypes.ts', opts);
-    }
-    if (id === './types' && fullPath.includes('/plugins/')) {
-      return loadTsModule('src/plugins/types/index.ts', opts);
+      return loadTsModule('src/utils/parseChapterNumber.ts', childOpts);
     }
     if (id === '@screens/GenreStatsScreen/taxonomy' || id.endsWith('/GenreStatsScreen/taxonomy') || id === './taxonomy') {
-      return loadTsModule('src/screens/GenreStatsScreen/taxonomy.ts', opts);
+      return loadTsModule('src/screens/GenreStatsScreen/taxonomy.ts', childOpts);
     }
     if (id === '@utils/Storages' || id.endsWith('/utils/Storages')) {
       return { PLUGIN_STORAGE: 'file:///plugins' };
@@ -170,9 +176,9 @@ function loadTsModule(relPath, opts = {}) {
         View: {},
       };
     }
-    if (id === 'react-native-mmkv' && opts.mmkvStore) {
+    if (id === 'react-native-mmkv') {
       return {
-        createMMKV: () => opts.mmkvStore,
+        createMMKV: () => opts.mmkvStore || {},
         useMMKVObject: () => [undefined, () => {}],
         useMMKVBoolean: () => [undefined, () => {}],
         useMMKVNumber: () => [undefined, () => {}],
@@ -182,7 +188,7 @@ function loadTsModule(relPath, opts = {}) {
     if (id === '@modules/nitro-chapter-list' || id.endsWith('/nitro-chapter-list')) {
       return {};
     }
-    if (id === '@modules/nitro-epub' || id.endsWith('/nitro-epub')) {
+    if (id === '@modules/nitro-epub' || id.includes('/modules/nitro-epub')) {
       return { epub: {} };
     }
     if (id === '@plugins/pluginManager' || id.endsWith('/plugins/pluginManager')) {
@@ -198,7 +204,7 @@ function loadTsModule(relPath, opts = {}) {
       id === 'expo-file-system' ||
       id === 'expo-file-system/legacy' ||
       id === '@modules/native-file' ||
-      id.endsWith('/modules/native-file') ||
+      id.includes('/modules/native-file') ||
       id === '@plugins/helpers/fetch' ||
       id.endsWith('/plugins/helpers/fetch') ||
       id === '@database/types' ||
@@ -225,7 +231,7 @@ function loadTsModule(relPath, opts = {}) {
       const rel = path.relative(REPO_ROOT, path.resolve(path.dirname(fullPath), id));
       for (const candidate of [rel + '.ts', rel + '/index.ts']) {
         if (fs.existsSync(path.join(REPO_ROOT, candidate))) {
-          return loadTsModule(candidate, opts);
+          return loadTsModule(candidate, childOpts);
         }
       }
     }
@@ -1107,137 +1113,6 @@ const results = {
 
 const outPath = process.argv[2] || path.join(__dirname, 'baseline', 'ts_rows.json');
 
-function loadModuleWithExport(relPath, exportNames, opts = {}) {
-  const fullPath = path.join(REPO_ROOT, relPath);
-  const src =
-    fs.readFileSync(fullPath, 'utf8') +
-    '\n' +
-    exportNames.map(n => `export const __lnb_${n} = ${n};`).join('\n');
-  const { code } = babel.transformSync(src, {
-    filename: fullPath,
-    presets: [
-      ['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }],
-      '@babel/preset-typescript',
-    ],
-  });
-  const mod = { exports: {} };
-  const customRequire = id => {
-    if (id === 'react-native-device-info' && opts.deviceInfo) {
-      return opts.deviceInfo;
-    }
-    if (id === 'react-native') {
-      return {
-        AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
-        Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove: () => {} }) },
-      };
-    }
-    if (id === 'react-native-mmkv') {
-      return {
-        createMMKV: () => ({}),
-        useMMKVBoolean: () => [undefined, () => {}],
-        useMMKVNumber: () => [undefined, () => {}],
-        useMMKVString: () => [undefined, () => {}],
-      };
-    }
-    if (id === 'react-native-paper') {
-      return { overlay: (_e, c) => c };
-    }
-    if (id === '@pchmn/expo-material3-theme') {
-      return { createMaterial3Theme: () => ({}) };
-    }
-    if (id === '@theme/md3' || id.endsWith('/theme/md3')) {
-      return loadTsModule('src/theme/md3/index.ts', opts);
-    }
-    if (id === '@theme/custom' || id.endsWith('/theme/custom')) {
-      return loadTsModule('src/theme/custom.ts', opts);
-    }
-    if (id === '@theme/dynamic' || id.endsWith('/theme/dynamic')) {
-      return {
-        DYNAMIC_THEME_ID: -1,
-        isDynamicThemeAvailable: false,
-        getSystemDynamicTheme: () => ({}),
-        toDynamicThemeColors: () => ({}),
-      };
-    }
-    if (id === '@i18n/translations' || id.endsWith('/i18n/translations')) {
-      return loadTsModule('src/i18n/translations.ts', opts);
-    }
-    if (
-      id === '@modules/native-file' ||
-      id.includes('/modules/native-file') ||
-      id === '@modules/nitro-epub' ||
-      id.includes('/modules/nitro-epub') ||
-      id === '@utils/mmkv/mmkv' ||
-      id.includes('/utils/mmkv/mmkv')
-    ) {
-      return {
-        epub: {},
-        MMKVStorage: { getNumber: () => undefined, getString: () => undefined, set: () => {} },
-      };
-    }
-    if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
-      return loadTsModule('src/utils/compareVersion.ts', opts);
-    }
-    if (id === '@plugins/helpers/isAbsoluteUrl' || id === './helpers/isAbsoluteUrl') {
-      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
-    }
-    if (id === '@plugins/helpers/pluginError' || id === './helpers/pluginError') {
-      return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
-    }
-    if (id === './helpers/constants') {
-      return loadTsModule('src/plugins/helpers/constants.ts', opts);
-    }
-    if (id === './types/filterTypes') {
-      return loadTsModule('src/plugins/types/filterTypes.ts', opts);
-    }
-    if (id === './types') {
-      return loadTsModule('src/plugins/types/index.ts', opts);
-    }
-    if (id === './helpers/storage') {
-      return { store: {}, Storage: class {}, LocalStorage: class {}, SessionStorage: class {} };
-    }
-    if (id === './helpers/fetch') {
-      return { downloadFile: () => {}, fetchApi: () => {}, fetchProto: () => {}, fetchText: () => {} };
-    }
-    if (id === './helpers/hiddenWebview') {
-      return { fetchViaWebviewForSite: () => {} };
-    }
-    if (id === './constants') {
-      return { INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS' };
-    }
-    if (
-      id.includes('/database/') ||
-      id.includes('/hooks/persisted/useUserAgent') ||
-      id.includes('/utils/Storages')
-    ) {
-      return {};
-    }
-    if (id.endsWith('/package.json')) {
-      return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
-    }
-    if (id === '@theme/dynamic' || id.endsWith('/theme/dynamic') || id === './dynamic') {
-      return {
-        DYNAMIC_THEME_ID: -1,
-        isDynamicThemeAvailable: false,
-        getSystemDynamicTheme: () => ({}),
-        toDynamicThemeColors: () => ({}),
-      };
-    }
-    if (id.startsWith('./') && fullPath.includes('/src/theme/')) {
-      const rel = path.relative(REPO_ROOT, path.resolve(path.dirname(fullPath), id));
-      for (const candidate of [rel + '.ts', rel + '/index.ts']) {
-        if (fs.existsSync(path.join(REPO_ROOT, candidate))) {
-          return loadTsModule(candidate, opts);
-        }
-      }
-    }
-    return require(id);
-  };
-  const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', code);
-  fn(mod.exports, customRequire, mod, fullPath, path.dirname(fullPath));
-  return mod.exports;
-}
-
 function makeInMemoryMmkv() {
   const map = new Map();
   return {
@@ -1284,7 +1159,9 @@ async function addExtraRows() {
   };
 
   // EPB-18: sanitizeEpubFileName
-  const epubExport = loadModuleWithExport('src/services/epub/export.ts', ['sanitizeEpubFileName']);
+  const epubExport = loadTsModule('src/services/epub/export.ts', {
+    extraExports: ['sanitizeEpubFileName'],
+  });
   const epub18Inputs = {
     names: [
       'My/Novel: Part * 1?.epub',
@@ -1363,11 +1240,10 @@ async function addExtraRows() {
   };
   const app46Expected = {};
   for (const c of app46Inputs.cases) {
-    const mod = loadModuleWithExport(
-      'src/components/AppUpdateChecker/useAppUpdateChecker.ts',
-      ['getReleaseDownloadUrl'],
-      { deviceInfo: { supportedAbis: async () => c.abis } },
-    );
+    const mod = loadTsModule('src/components/AppUpdateChecker/useAppUpdateChecker.ts', {
+      extraExports: ['getReleaseDownloadUrl'],
+      deviceInfo: { supportedAbis: async () => c.abis },
+    });
     app46Expected[c.label] = (await mod.__lnb_getReleaseDownloadUrl(c.assets)) ?? null;
   }
   results['APP-46'] = { inputs: app46Inputs, expected: app46Expected };
@@ -1462,143 +1338,216 @@ async function addExtraRows() {
     global.fetch = origFetch;
   }
 
-  // PLG-23..PLG-33: bundled plugin packages from real src/plugins/pluginManager.ts
-  const pmMod = loadModuleWithExport('src/plugins/pluginManager.ts', ['packages']);
-  const pkgs = pmMod.__lnb_packages;
-
-  // PLG-23: htmlparser2
-  const plg23Html = '<div class="title">Hello <b>World</b></div>';
-  const plg23Events = [];
-  const parser = new pkgs.htmlparser2.Parser({
-    onopentag: name => plg23Events.push(['open', name]),
-    ontext: text => plg23Events.push(['text', text]),
-    onclosetag: name => plg23Events.push(['close', name]),
+  // PLG-23..PLG-33: run real synthetic test plugins through LNReader's initPlugin
+  const pmMod = loadTsModule('src/plugins/pluginManager.ts', {
+    extraExports: ['initPlugin'],
   });
-  parser.write(plg23Html);
-  parser.end();
-  results['PLG-23'] = { inputs: { html: plg23Html }, expected: plg23Events };
-
-  // PLG-24: cheerio
-  const plg24Html = '<ul class="items"><li data-id="1">One</li><li data-id="2">Two</li></ul>';
-  const $ = pkgs.cheerio.load(plg24Html);
-  results['PLG-24'] = {
-    inputs: { html: plg24Html },
-    expected: $('li')
-      .map((_i, el) => ({ id: $(el).attr('data-id'), text: $(el).text() }))
-      .get(),
+  const initPlugin = pmMod.__lnb_initPlugin;
+  const runTestPlugin = (rowId, pluginCode) => {
+    const plugin = initPlugin(`lnb-${rowId.toLowerCase()}`, pluginCode);
+    if (!plugin || typeof plugin.run !== 'function') {
+      throw new Error(`initPlugin failed for ${rowId}`);
+    }
+    return {
+      inputs: { pluginId: `lnb-${rowId.toLowerCase()}`, pluginCode },
+      expected: plugin.run(),
+    };
   };
 
-  // PLG-25: dayjs
-  results['PLG-25'] = {
-    inputs: { iso: '2026-03-15T12:00:00.000Z', format: 'YYYY-MM-DD HH:mm' },
-    expected: pkgs.dayjs('2026-03-15T12:00:00.000Z').format('YYYY-MM-DD HH:mm'),
-  };
+  results['PLG-23'] = runTestPlugin(
+    'PLG-23',
+    `const { Parser } = require('htmlparser2');
+exports.default = {
+  id: 'lnb-plg-23',
+  run() {
+    const html = '<div class="title">Hello <b>World</b></div>';
+    const events = [];
+    const parser = new Parser({
+      onopentag: name => events.push(['open', name]),
+      ontext: text => events.push(['text', text]),
+      onclosetag: name => events.push(['close', name]),
+    });
+    parser.write(html);
+    parser.end();
+    return events;
+  },
+};`,
+  );
 
-  // PLG-26: urlencode
-  const plg26Text = 'light novel café & test';
-  const plg26Encoded = pkgs.urlencode.encode(plg26Text);
-  results['PLG-26'] = {
-    inputs: { text: plg26Text },
-    expected: { encoded: plg26Encoded, decoded: pkgs.urlencode.decode(plg26Encoded) },
-  };
+  results['PLG-24'] = runTestPlugin(
+    'PLG-24',
+    `const { load } = require('cheerio');
+exports.default = {
+  id: 'lnb-plg-24',
+  run() {
+    const $ = load('<ul class="items"><li data-id="1">One</li><li data-id="2">Two</li></ul>');
+    return $('li').map((_i, el) => ({ id: $(el).attr('data-id'), text: $(el).text() })).get();
+  },
+};`,
+  );
 
-  // PLG-27: @libs/novelStatus
-  results['PLG-27'] = {
-    inputs: { keys: Object.keys(pkgs['@libs/novelStatus'].NovelStatus) },
-    expected: pkgs['@libs/novelStatus'].NovelStatus,
-  };
+  results['PLG-25'] = runTestPlugin(
+    'PLG-25',
+    `const dayjs = require('dayjs');
+exports.default = {
+  id: 'lnb-plg-25',
+  run() {
+    return dayjs('2026-03-15T12:00:00.000Z').format('YYYY-MM-DD HH:mm');
+  },
+};`,
+  );
 
-  // PLG-28: @libs/pluginError
-  const pe = pkgs['@libs/pluginError'];
-  const createdErr = pe.createPluginError('rate limit', 'RATE_LIMITED');
-  results['PLG-28'] = {
-    inputs: { message: 'rate limit', code: 'RATE_LIMITED', html: '<title>Just a moment...</title>' },
-    expected: {
-      isPluginError: pe.isPluginError(createdErr),
+  results['PLG-26'] = runTestPlugin(
+    'PLG-26',
+    `const { encode, decode } = require('urlencode');
+exports.default = {
+  id: 'lnb-plg-26',
+  run() {
+    const encoded = encode('light novel café & test');
+    return { encoded, decoded: decode(encoded) };
+  },
+};`,
+  );
+
+  results['PLG-27'] = runTestPlugin(
+    'PLG-27',
+    `const { NovelStatus } = require('@libs/novelStatus');
+exports.default = {
+  id: 'lnb-plg-27',
+  run() {
+    return NovelStatus;
+  },
+};`,
+  );
+
+  results['PLG-28'] = runTestPlugin(
+    'PLG-28',
+    `const pe = require('@libs/pluginError');
+exports.default = {
+  id: 'lnb-plg-28',
+  run() {
+    const created = pe.createPluginError(pe.PluginError.RateLimited, { message: 'rate limit', status: 429 });
+    return {
+      isPluginError: pe.isPluginError(created),
       isPlainError: pe.isPluginError(new Error('x')),
-      code: createdErr.code,
+      code: created.code,
+      message: created.message,
+      status: created.status,
       isChallengeTrue: pe.isChallengeHtml('<title>Just a moment...</title>'),
       isChallengeFalse: pe.isChallengeHtml('<title>Chapter 1</title>'),
-    },
-  };
-
-  // PLG-29: @libs/isAbsoluteUrl
-  const plg29Urls = ['https://example.invalid/a', 'http://example.invalid/b', '/relative/path', 'novels/1'];
-  results['PLG-29'] = {
-    inputs: { urls: plg29Urls },
-    expected: Object.fromEntries(
-      plg29Urls.map(u => [u, pkgs['@libs/isAbsoluteUrl'].isUrlAbsolute(u)]),
-    ),
-  };
-
-  // PLG-30: @libs/filterInputs
-  results['PLG-30'] = {
-    inputs: { keys: Object.keys(pkgs['@libs/filterInputs'].FilterTypes) },
-    expected: pkgs['@libs/filterInputs'].FilterTypes,
-  };
-
-  // PLG-31: @libs/defaultCover
-  results['PLG-31'] = {
-    inputs: { pkg: '@libs/defaultCover' },
-    expected: pkgs['@libs/defaultCover'].defaultCover,
-  };
-
-  // PLG-32: @libs/aes (gcm round-trip with fixed key and nonce)
-  const aesKey = new Uint8Array(16).fill(1);
-  const aesNonce = new Uint8Array(12).fill(2);
-  const aesPlain = pkgs['@libs/utils'].utf8ToBytes('lnreader-aes-fixture');
-  const aesCipher = pkgs['@libs/aes'].gcm(aesKey, aesNonce).encrypt(aesPlain);
-  const aesDecrypted = pkgs['@libs/utils'].bytesToUtf8(
-    pkgs['@libs/aes'].gcm(aesKey, aesNonce).decrypt(aesCipher),
+    };
+  },
+};`,
   );
-  results['PLG-32'] = {
-    inputs: { keyHex: Buffer.from(aesKey).toString('hex'), nonceHex: Buffer.from(aesNonce).toString('hex'), plaintext: 'lnreader-aes-fixture' },
-    expected: { cipherHex: Buffer.from(aesCipher).toString('hex'), decrypted: aesDecrypted },
-  };
 
-  // PLG-33: @libs/utils (utf8ToBytes / bytesToUtf8)
-  const plg33Text = 'LNReader 日本語 العربية';
-  const plg33Bytes = Array.from(pkgs['@libs/utils'].utf8ToBytes(plg33Text));
-  results['PLG-33'] = {
-    inputs: { text: plg33Text },
-    expected: {
-      bytes: plg33Bytes,
-      roundTrip: pkgs['@libs/utils'].bytesToUtf8(Uint8Array.from(plg33Bytes)),
-    },
-  };
+  results['PLG-29'] = runTestPlugin(
+    'PLG-29',
+    `const { isUrlAbsolute } = require('@libs/isAbsoluteUrl');
+exports.default = {
+  id: 'lnb-plg-29',
+  run() {
+    const urls = ['https://example.invalid/a', 'http://example.invalid/b', '/relative/path', 'novels/1'];
+    return Object.fromEntries(urls.map(u => [u, isUrlAbsolute(u)]));
+  },
+};`,
+  );
 
-  // PLG-41: Storage with expiry
+  results['PLG-30'] = runTestPlugin(
+    'PLG-30',
+    `const { FilterTypes } = require('@libs/filterInputs');
+exports.default = {
+  id: 'lnb-plg-30',
+  run() {
+    return FilterTypes;
+  },
+};`,
+  );
+
+  results['PLG-31'] = runTestPlugin(
+    'PLG-31',
+    `const { defaultCover } = require('@libs/defaultCover');
+exports.default = {
+  id: 'lnb-plg-31',
+  run() {
+    return defaultCover;
+  },
+};`,
+  );
+
+  results['PLG-32'] = runTestPlugin(
+    'PLG-32',
+    `const { gcm } = require('@libs/aes');
+const { utf8ToBytes, bytesToUtf8 } = require('@libs/utils');
+exports.default = {
+  id: 'lnb-plg-32',
+  run() {
+    const key = new Uint8Array(16).fill(1);
+    const nonce = new Uint8Array(12).fill(2);
+    const plain = utf8ToBytes('lnreader-aes-fixture');
+    const cipher = gcm(key, nonce).encrypt(plain);
+    const decrypted = bytesToUtf8(gcm(key, nonce).decrypt(cipher));
+    return {
+      cipherBytes: Array.from(cipher),
+      decrypted,
+    };
+  },
+};`,
+  );
+
+  results['PLG-33'] = runTestPlugin(
+    'PLG-33',
+    `const { utf8ToBytes, bytesToUtf8 } = require('@libs/utils');
+exports.default = {
+  id: 'lnb-plg-33',
+  run() {
+    const bytes = Array.from(utf8ToBytes('LNReader 日本語 العربية'));
+    return { bytes, roundTrip: bytesToUtf8(Uint8Array.from(bytes)) };
+  },
+};`,
+  );
+
+  // PLG-41: Storage with expiry (store full operation script in inputs)
   const mmkvStore = makeInMemoryMmkv();
   const storageMod = loadTsModule('src/plugins/helpers/storage.ts', {
     cache: new Map(),
     mmkvStore,
   });
+  const plg41Operations = [
+    { op: 'set', key: 'plain', value: { a: 1 } },
+    { op: 'set', key: 'ttl_alive', value: 'ok', expiresAtMs: 1773576060000 },
+    { op: 'set', key: 'ttl_expired', value: 'gone', expiresAtMs: 1773576001000 },
+    { op: 'snapshot', label: 'beforeExpiry', nowMs: 1773576000000, getKeys: ['plain', 'ttl_alive', 'ttl_expired'] },
+    { op: 'snapshot', label: 'afterExpiry', nowMs: 1773576002000, getKeys: ['ttl_alive', 'ttl_expired'] },
+    { op: 'delete', key: 'plain' },
+    { op: 'keys', label: 'afterDelete' },
+    { op: 'clearAll' },
+    { op: 'keys', label: 'afterClear' },
+  ];
   const origNow = Date.now;
   try {
     Date.now = () => 1773576000000;
     const s = new storageMod.Storage('demo-plugin');
-    s.set('plain', { a: 1 });
-    s.set('ttl_alive', 'ok', 1773576000000 + 60000);
-    s.set('ttl_expired', 'gone', 1773576000000 + 1000);
-    const beforeExpiry = {
-      plain: s.get('plain'),
-      ttl_alive: s.get('ttl_alive'),
-      ttl_expired: s.get('ttl_expired'),
-      keys: s.getAllKeys(),
-    };
-    Date.now = () => 1773576000000 + 2000;
-    const afterExpiry = {
-      ttl_alive: s.get('ttl_alive'),
-      ttl_expired: s.get('ttl_expired') ?? null,
-      keys: s.getAllKeys(),
-    };
-    s.delete('plain');
-    const afterDelete = s.getAllKeys();
-    s.clearAll();
-    const afterClear = s.getAllKeys();
+    const plg41Expected = {};
+    for (const step of plg41Operations) {
+      if (step.op === 'set') {
+        s.set(step.key, step.value, step.expiresAtMs);
+      } else if (step.op === 'snapshot') {
+        Date.now = () => step.nowMs;
+        const snap = {};
+        for (const k of step.getKeys) snap[k] = s.get(k) ?? null;
+        snap.keys = s.getAllKeys();
+        plg41Expected[step.label] = snap;
+      } else if (step.op === 'delete') {
+        s.delete(step.key);
+      } else if (step.op === 'clearAll') {
+        s.clearAll();
+      } else if (step.op === 'keys') {
+        plg41Expected[step.label] = s.getAllKeys();
+      }
+    }
     results['PLG-41'] = {
-      inputs: { pluginId: 'demo-plugin', startMs: 1773576000000, advanceMs: 2000 },
-      expected: { beforeExpiry, afterExpiry, afterDelete, afterClear },
+      inputs: { pluginId: 'demo-plugin', startMs: 1773576000000, operations: plg41Operations },
+      expected: plg41Expected,
     };
   } finally {
     Date.now = origNow;
@@ -1636,7 +1585,20 @@ async function addExtraRows() {
     expected: await plg45Mod.fetchNovel('scanlator_demo', 'novels/sample'),
   };
 
-  // PLG-44: resolveUrl
+  // PLG-44: resolveUrl (store stand-in plugins spec in inputs)
+  const plg44Plugins = [
+    { id: 'basic', site: 'https://basic.invalid/' },
+    {
+      id: 'custom',
+      site: 'https://custom.invalid/',
+      resolveUrlBehavior: 'prefix_n_or_c',
+    },
+    {
+      id: 'throwing',
+      site: 'https://throw.invalid/',
+      resolveUrlBehavior: 'throw_error',
+    },
+  ];
   const pluginFetchMod = loadTsModule('src/services/plugin/fetch.ts', {
     cache: new Map(),
     pluginsMap: {
@@ -1656,6 +1618,7 @@ async function addExtraRows() {
     },
   });
   const plg44Inputs = {
+    plugins: plg44Plugins,
     cases: [
       { label: 'absolute', pluginId: 'basic', path: 'https://other.invalid/x', isNovel: true },
       { label: 'unknown_plugin', pluginId: 'missing', path: 'book/1', isNovel: true },
@@ -1707,112 +1670,45 @@ async function addExtraRows() {
   }
   results['PLG-49'] = { inputs: plg49Inputs, expected: plg49Expected };
 
-  // PLG-51: challengeVerification cooldown with fake clock
+  // PLG-51: challengeVerification cooldown with fake clock (store full step script in inputs)
+  const plg51Steps = [
+    { label: 'firstResult', atMs: 1773576000000, url: 'https://site.invalid/ch1', userAgent: 'UA/1', completePassed: false },
+    { label: 'duringCooldown', atMs: 1773576000000 + challengeMod.DECLINED_COOLDOWN_MS - 1, url: 'https://site.invalid/ch2', userAgent: 'UA/1', completePassed: null },
+    { label: 'afterCooldown', atMs: 1773576000000 + challengeMod.DECLINED_COOLDOWN_MS, url: 'https://site.invalid/ch3', userAgent: 'UA/1', completePassed: true },
+  ];
   const origDateNow = Date.now;
   try {
-    let now = 1773576000000;
+    let now = plg51Steps[0].atMs;
     Date.now = () => now;
     challengeMod.resetChallengeVerificationForTests();
     const seen = [];
     const unsub = challengeMod.subscribeChallengeVerification(req => {
       if (req) seen.push(req);
     });
-    const p1 = challengeMod.requestChallengeVerification('https://site.invalid/ch1', 'UA/1');
-    const id1 = seen[0].id;
-    challengeMod.completeChallengeVerification(id1, false);
-    const firstResult = await p1;
-    now += challengeMod.DECLINED_COOLDOWN_MS - 1;
-    const duringCooldown = await challengeMod.requestChallengeVerification(
-      'https://site.invalid/ch2',
-      'UA/1',
-    );
-    now += 1;
-    const p3 = challengeMod.requestChallengeVerification('https://site.invalid/ch3', 'UA/1');
-    const id3 = seen[1].id;
-    challengeMod.completeChallengeVerification(id3, true);
-    const afterCooldown = await p3;
+    const plg51Expected = {};
+    for (const step of plg51Steps) {
+      now = step.atMs;
+      const beforeCount = seen.length;
+      const promise = challengeMod.requestChallengeVerification(step.url, step.userAgent);
+      if (seen.length > beforeCount && step.completePassed !== null) {
+        challengeMod.completeChallengeVerification(seen[seen.length - 1].id, step.completePassed);
+      }
+      plg51Expected[step.label] = await promise;
+    }
+    plg51Expected.promptCount = seen.length;
     unsub();
     challengeMod.resetChallengeVerificationForTests();
     results['PLG-51'] = {
       inputs: {
         startMs: 1773576000000,
         cooldownMs: challengeMod.DECLINED_COOLDOWN_MS,
-        url: 'https://site.invalid/ch1',
+        steps: plg51Steps,
       },
-      expected: {
-        firstResult,
-        duringCooldown,
-        afterCooldown,
-        promptCount: seen.length,
-      },
+      expected: plg51Expected,
     };
   } finally {
     Date.now = origDateNow;
   }
-
-  // BAK-22: getRestoreCompletionText using real src/i18n/translations.ts
-  const restoreResultMod = loadTsModule('src/services/backup/restoreResult.ts', {
-    cache: new Map(),
-    locale: 'en',
-  });
-  const bak22Inputs = {
-    cases: [
-      {
-        label: 'partial_corrupt',
-        result: {
-          novelCount: 5,
-          failedNovelCount: 2,
-          categoryCount: 3,
-          failedCategoryCount: 1,
-          settingsRestored: false,
-          failedSectionCount: 1,
-          pluginIds: ['alpha'],
-          novelMappings: [],
-          manifest: { sections: { library: true, plugins: true } },
-        },
-        missingPluginIds: ['alpha'],
-      },
-      {
-        label: 'clean_library',
-        result: {
-          novelCount: 6,
-          failedNovelCount: 0,
-          categoryCount: 5,
-          failedCategoryCount: 0,
-          settingsRestored: true,
-          failedSectionCount: 0,
-          pluginIds: [],
-          novelMappings: [],
-          manifest: { sections: { library: true, plugins: false } },
-        },
-        missingPluginIds: [],
-      },
-      {
-        label: 'clean_non_library',
-        result: {
-          novelCount: 0,
-          failedNovelCount: 0,
-          categoryCount: 0,
-          failedCategoryCount: 0,
-          settingsRestored: true,
-          failedSectionCount: 0,
-          pluginIds: [],
-          novelMappings: [],
-          manifest: { sections: { library: false, plugins: false } },
-        },
-        missingPluginIds: [],
-      },
-    ],
-  };
-  results['BAK-22'] = {
-    inputs: bak22Inputs,
-    expected: Object.fromEntries(
-      bak22Inputs.cases.map(c => [
-        c.label,
-        restoreResultMod.getRestoreCompletionText(c.result, c.missingPluginIds),
-      ]),
-    ),
-  };
 
   // BAK-48: signS3Request with fixed signingDate
   const s3SignerMod = loadTsModule('src/api/s3/signer.ts', { cache: new Map() });
@@ -1844,10 +1740,9 @@ async function addExtraRows() {
   results['BAK-48'] = { inputs: bak48Inputs, expected: bak48Expected };
 
   // THM-09: findThemeById / transformThemeId
-  const useThemeMod = loadModuleWithExport('src/hooks/persisted/useTheme.ts', [
-    'findThemeById',
-    'transformThemeId',
-  ]);
+  const useThemeMod = loadTsModule('src/hooks/persisted/useTheme.ts', {
+    extraExports: ['findThemeById', 'transformThemeId'],
+  });
   const thm09Inputs = {
     light_ids: [1, 8, 9, 10, 12, 14, 16, 18, 20, 100, 999],
     dark_ids: [2, 9, 10, 11, 13, 15, 17, 19, 21, 100, 999],

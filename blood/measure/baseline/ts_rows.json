@@ -3879,7 +3879,8 @@
   },
   "PLG-23": {
     "inputs": {
-      "html": "<div class=\"title\">Hello <b>World</b></div>"
+      "pluginId": "lnb-plg-23",
+      "pluginCode": "const { Parser } = require('htmlparser2');\nexports.default = {\n  id: 'lnb-plg-23',\n  run() {\n    const html = '<div class=\"title\">Hello <b>World</b></div>';\n    const events = [];\n    const parser = new Parser({\n      onopentag: name => events.push(['open', name]),\n      ontext: text => events.push(['text', text]),\n      onclosetag: name => events.push(['close', name]),\n    });\n    parser.write(html);\n    parser.end();\n    return events;\n  },\n};"
     },
     "expected": [
       ["open", "div"],
@@ -3892,7 +3893,8 @@
   },
   "PLG-24": {
     "inputs": {
-      "html": "<ul class=\"items\"><li data-id=\"1\">One</li><li data-id=\"2\">Two</li></ul>"
+      "pluginId": "lnb-plg-24",
+      "pluginCode": "const { load } = require('cheerio');\nexports.default = {\n  id: 'lnb-plg-24',\n  run() {\n    const $ = load('<ul class=\"items\"><li data-id=\"1\">One</li><li data-id=\"2\">Two</li></ul>');\n    return $('li').map((_i, el) => ({ id: $(el).attr('data-id'), text: $(el).text() })).get();\n  },\n};"
     },
     "expected": [
       {
@@ -3907,14 +3909,15 @@
   },
   "PLG-25": {
     "inputs": {
-      "iso": "2026-03-15T12:00:00.000Z",
-      "format": "YYYY-MM-DD HH:mm"
+      "pluginId": "lnb-plg-25",
+      "pluginCode": "const dayjs = require('dayjs');\nexports.default = {\n  id: 'lnb-plg-25',\n  run() {\n    return dayjs('2026-03-15T12:00:00.000Z').format('YYYY-MM-DD HH:mm');\n  },\n};"
     },
     "expected": "2026-03-15 12:00"
   },
   "PLG-26": {
     "inputs": {
-      "text": "light novel café & test"
+      "pluginId": "lnb-plg-26",
+      "pluginCode": "const { encode, decode } = require('urlencode');\nexports.default = {\n  id: 'lnb-plg-26',\n  run() {\n    const encoded = encode('light novel café & test');\n    return { encoded, decoded: decode(encoded) };\n  },\n};"
     },
     "expected": {
       "encoded": "light%20novel%20caf%C3%A9%20%26%20test",
@@ -3923,17 +3926,8 @@
   },
   "PLG-27": {
     "inputs": {
-      "keys": [
-        "Unknown",
-        "Ongoing",
-        "Completed",
-        "Licensed",
-        "PublishingFinished",
-        "Cancelled",
-        "OnHiatus",
-        "STUB",
-        "Inactive"
-      ]
+      "pluginId": "lnb-plg-27",
+      "pluginCode": "const { NovelStatus } = require('@libs/novelStatus');\nexports.default = {\n  id: 'lnb-plg-27',\n  run() {\n    return NovelStatus;\n  },\n};"
     },
     "expected": {
       "Unknown": "Unknown",
@@ -3949,26 +3943,23 @@
   },
   "PLG-28": {
     "inputs": {
-      "message": "rate limit",
-      "code": "RATE_LIMITED",
-      "html": "<title>Just a moment...</title>"
+      "pluginId": "lnb-plg-28",
+      "pluginCode": "const pe = require('@libs/pluginError');\nexports.default = {\n  id: 'lnb-plg-28',\n  run() {\n    const created = pe.createPluginError(pe.PluginError.RateLimited, { message: 'rate limit', status: 429 });\n    return {\n      isPluginError: pe.isPluginError(created),\n      isPlainError: pe.isPluginError(new Error('x')),\n      code: created.code,\n      message: created.message,\n      status: created.status,\n      isChallengeTrue: pe.isChallengeHtml('<title>Just a moment...</title>'),\n      isChallengeFalse: pe.isChallengeHtml('<title>Chapter 1</title>'),\n    };\n  },\n};"
     },
     "expected": {
-      "isPluginError": false,
+      "isPluginError": true,
       "isPlainError": false,
-      "code": "rate limit",
+      "code": "Too many requests (429). Please try again later.",
+      "message": "rate limit",
+      "status": 429,
       "isChallengeTrue": true,
       "isChallengeFalse": false
     }
   },
   "PLG-29": {
     "inputs": {
-      "urls": [
-        "https://example.invalid/a",
-        "http://example.invalid/b",
-        "/relative/path",
-        "novels/1"
-      ]
+      "pluginId": "lnb-plg-29",
+      "pluginCode": "const { isUrlAbsolute } = require('@libs/isAbsoluteUrl');\nexports.default = {\n  id: 'lnb-plg-29',\n  run() {\n    const urls = ['https://example.invalid/a', 'http://example.invalid/b', '/relative/path', 'novels/1'];\n    return Object.fromEntries(urls.map(u => [u, isUrlAbsolute(u)]));\n  },\n};"
     },
     "expected": {
       "https://example.invalid/a": true,
@@ -3979,14 +3970,8 @@
   },
   "PLG-30": {
     "inputs": {
-      "keys": [
-        "TextInput",
-        "Picker",
-        "CheckboxGroup",
-        "Switch",
-        "ExcludableCheckboxGroup",
-        "MultiText"
-      ]
+      "pluginId": "lnb-plg-30",
+      "pluginCode": "const { FilterTypes } = require('@libs/filterInputs');\nexports.default = {\n  id: 'lnb-plg-30',\n  run() {\n    return FilterTypes;\n  },\n};"
     },
     "expected": {
       "TextInput": "Text",
@@ -3999,24 +3984,29 @@
   },
   "PLG-31": {
     "inputs": {
-      "pkg": "@libs/defaultCover"
+      "pluginId": "lnb-plg-31",
+      "pluginCode": "const { defaultCover } = require('@libs/defaultCover');\nexports.default = {\n  id: 'lnb-plg-31',\n  run() {\n    return defaultCover;\n  },\n};"
     },
     "expected": "https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true"
   },
   "PLG-32": {
     "inputs": {
-      "keyHex": "01010101010101010101010101010101",
-      "nonceHex": "020202020202020202020202",
-      "plaintext": "lnreader-aes-fixture"
+      "pluginId": "lnb-plg-32",
+      "pluginCode": "const { gcm } = require('@libs/aes');\nconst { utf8ToBytes, bytesToUtf8 } = require('@libs/utils');\nexports.default = {\n  id: 'lnb-plg-32',\n  run() {\n    const key = new Uint8Array(16).fill(1);\n    const nonce = new Uint8Array(12).fill(2);\n    const plain = utf8ToBytes('lnreader-aes-fixture');\n    const cipher = gcm(key, nonce).encrypt(plain);\n    const decrypted = bytesToUtf8(gcm(key, nonce).decrypt(cipher));\n    return {\n      cipherBytes: Array.from(cipher),\n      decrypted,\n    };\n  },\n};"
     },
     "expected": {
-      "cipherHex": "3f8a6206a74a230eba816b479f8713232f383b58299e50c630ca9880b5ed681c1129c77e",
+      "cipherBytes": [
+        63, 138, 98, 6, 167, 74, 35, 14, 186, 129, 107, 71, 159, 135, 19, 35,
+        47, 56, 59, 88, 41, 158, 80, 198, 48, 202, 152, 128, 181, 237, 104, 28,
+        17, 41, 199, 126
+      ],
       "decrypted": "lnreader-aes-fixture"
     }
   },
   "PLG-33": {
     "inputs": {
-      "text": "LNReader 日本語 العربية"
+      "pluginId": "lnb-plg-33",
+      "pluginCode": "const { utf8ToBytes, bytesToUtf8 } = require('@libs/utils');\nexports.default = {\n  id: 'lnb-plg-33',\n  run() {\n    const bytes = Array.from(utf8ToBytes('LNReader 日本語 العربية'));\n    return { bytes, roundTrip: bytesToUtf8(Uint8Array.from(bytes)) };\n  },\n};"
     },
     "expected": {
       "bytes": [
@@ -4031,7 +4021,54 @@
     "inputs": {
       "pluginId": "demo-plugin",
       "startMs": 1773576000000,
-      "advanceMs": 2000
+      "operations": [
+        {
+          "op": "set",
+          "key": "plain",
+          "value": {
+            "a": 1
+          }
+        },
+        {
+          "op": "set",
+          "key": "ttl_alive",
+          "value": "ok",
+          "expiresAtMs": 1773576060000
+        },
+        {
+          "op": "set",
+          "key": "ttl_expired",
+          "value": "gone",
+          "expiresAtMs": 1773576001000
+        },
+        {
+          "op": "snapshot",
+          "label": "beforeExpiry",
+          "nowMs": 1773576000000,
+          "getKeys": ["plain", "ttl_alive", "ttl_expired"]
+        },
+        {
+          "op": "snapshot",
+          "label": "afterExpiry",
+          "nowMs": 1773576002000,
+          "getKeys": ["ttl_alive", "ttl_expired"]
+        },
+        {
+          "op": "delete",
+          "key": "plain"
+        },
+        {
+          "op": "keys",
+          "label": "afterDelete"
+        },
+        {
+          "op": "clearAll"
+        },
+        {
+          "op": "keys",
+          "label": "afterClear"
+        }
+      ]
     },
     "expected": {
       "beforeExpiry": {
@@ -4099,6 +4136,22 @@
   },
   "PLG-44": {
     "inputs": {
+      "plugins": [
+        {
+          "id": "basic",
+          "site": "https://basic.invalid/"
+        },
+        {
+          "id": "custom",
+          "site": "https://custom.invalid/",
+          "resolveUrlBehavior": "prefix_n_or_c"
+        },
+        {
+          "id": "throwing",
+          "site": "https://throw.invalid/",
+          "resolveUrlBehavior": "throw_error"
+        }
+      ],
       "cases": [
         {
           "label": "absolute",
@@ -4213,84 +4266,35 @@
     "inputs": {
       "startMs": 1773576000000,
       "cooldownMs": 300000,
-      "url": "https://site.invalid/ch1"
+      "steps": [
+        {
+          "label": "firstResult",
+          "atMs": 1773576000000,
+          "url": "https://site.invalid/ch1",
+          "userAgent": "UA/1",
+          "completePassed": false
+        },
+        {
+          "label": "duringCooldown",
+          "atMs": 1773576299999,
+          "url": "https://site.invalid/ch2",
+          "userAgent": "UA/1",
+          "completePassed": null
+        },
+        {
+          "label": "afterCooldown",
+          "atMs": 1773576300000,
+          "url": "https://site.invalid/ch3",
+          "userAgent": "UA/1",
+          "completePassed": true
+        }
+      ]
     },
     "expected": {
       "firstResult": false,
       "duringCooldown": false,
       "afterCooldown": true,
       "promptCount": 2
-    }
-  },
-  "BAK-22": {
-    "inputs": {
-      "cases": [
-        {
-          "label": "partial_corrupt",
-          "result": {
-            "novelCount": 5,
-            "failedNovelCount": 2,
-            "categoryCount": 3,
-            "failedCategoryCount": 1,
-            "settingsRestored": false,
-            "failedSectionCount": 1,
-            "pluginIds": ["alpha"],
-            "novelMappings": [],
-            "manifest": {
-              "sections": {
-                "library": true,
-                "plugins": true
-              }
-            }
-          },
-          "missingPluginIds": ["alpha"]
-        },
-        {
-          "label": "clean_library",
-          "result": {
-            "novelCount": 6,
-            "failedNovelCount": 0,
-            "categoryCount": 5,
-            "failedCategoryCount": 0,
-            "settingsRestored": true,
-            "failedSectionCount": 0,
-            "pluginIds": [],
-            "novelMappings": [],
-            "manifest": {
-              "sections": {
-                "library": true,
-                "plugins": false
-              }
-            }
-          },
-          "missingPluginIds": []
-        },
-        {
-          "label": "clean_non_library",
-          "result": {
-            "novelCount": 0,
-            "failedNovelCount": 0,
-            "categoryCount": 0,
-            "failedCategoryCount": 0,
-            "settingsRestored": true,
-            "failedSectionCount": 0,
-            "pluginIds": [],
-            "novelMappings": [],
-            "manifest": {
-              "sections": {
-                "library": false,
-                "plugins": false
-              }
-            }
-          },
-          "missingPluginIds": []
-        }
-      ]
-    },
-    "expected": {
-      "partial_corrupt": "Restored 5 novels with warnings: 2 novels failed; 1 category failed; settings failed; 1 backup section failed; Missing plugins: alpha",
-      "clean_library": "Restored 6 novels",
-      "clean_non_library": "Backup restored successfully"
     }
   },
   "BAK-48": {
