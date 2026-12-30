@@ -1,0 +1,54 @@
+/// Where LNReader's files are.
+namespace data.storage
+
+/// The app's folder on the shared storage, where the person can reach downloads and covers. It is the
+/// app's own folder when the phone has no shared storage.
+@derive(Eq)
+pub struct Folders { pub root: str, pub documents: str }
+
+pub fn Folders.of(documents: str, external: str) -> Folders {
+    let own = if documents.is_empty() { external.clone() } else { documents.clone() }
+    Folders { root: if external.is_empty() { own.clone() } else { external.clone() }, documents: own }
+}
+
+pub fn Folders.novels(f: Folders) -> str { "${f.root}/Novels" }
+pub fn Folders.plugins(f: Folders) -> str { "${f.documents}/Plugins" }
+/// Where old versions kept plugins.
+pub fn Folders.legacy_plugins(f: Folders) -> str { "${f.root}/Plugins" }
+
+pub fn novel(novels: str, plugin: str, id: i64) -> str { "$novels/$plugin/$id" }
+pub fn chapter(novels: str, plugin: str, novel_id: i64, id: i64) -> str { "$novels/$plugin/$novel_id/$id" }
+pub fn cover(novels: str, plugin: str, id: i64) -> str { "$novels/$plugin/$id/cover.png" }
+
+@derive(std.Json)
+struct Places { documents: str, external: str }
+
+/// Asks Android where the app's folders are. The first time after the app was killed inside `put_file`, a
+/// file that was moved aside gets its name back before the answer comes.
+pub fn folders() -> Folders needs { bridge.Java } fails { bridge.Refused } {
+    let said = bridge.ask("data.folders", "")?
+    let at = std.json.decode<Places>(said) catch { _ => fail bridge.Refused { why: "unreadable folders: $said" } }
+    Folders.of(at.documents, at.external)
+}
+
+/// A file to copy into a folder the person picked.
+@derive(std.Json, Eq)
+pub struct Put {
+    pub source: str
+    /// The tree address Android gave for the picked folder.
+    pub folder: str
+    pub name: str
+    /// The MIME type.
+    pub type: str
+    /// An existing `name` goes only once the new one is there in full. Without this it is an error.
+    pub replace: bool
+}
+
+/// A file that now is in a folder the person picked.
+@derive(std.Json, Eq, Show)
+pub struct Stored { pub uri: str, pub size: u64 }
+
+pub fn put_file(file: Put) -> Stored needs { bridge.Java } fails { bridge.Refused } {
+    let said = bridge.ask("data.put_file", std.json.encode(file))?
+    std.json.decode<Stored>(said) catch { _ => fail bridge.Refused { why: "unreadable answer: $said" } }
+}

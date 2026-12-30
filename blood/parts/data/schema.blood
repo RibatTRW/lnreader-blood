@@ -1,0 +1,460 @@
+/// The library's tables, and how an older or interrupted database is brought up to them.
+namespace data
+
+pub struct Migration { pub name: str, pub at: i64, pub steps: Vec<str> }
+
+/// LNReader's migrations, statement for statement, in the order it applies them. A database moved over
+/// from LNReader has some of them recorded by name, so neither a name nor a statement here may change.
+pub fn migrations() -> Vec<Migration> {
+    [
+        Migration { name: "20251222152612_past_mandrill", at: 1766417172000, steps: [
+            r"CREATE TABLE IF NOT EXISTS `Category` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`name` text NOT NULL,
+	`sort` integer
+);",
+            r"CREATE UNIQUE INDEX IF NOT EXISTS `category_name_unique` ON `Category` (`name`);",
+            r"CREATE INDEX IF NOT EXISTS `category_sort_idx` ON `Category` (`sort`);",
+            r"CREATE TABLE IF NOT EXISTS `Chapter` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`novelId` integer NOT NULL,
+	`path` text NOT NULL,
+	`name` text NOT NULL,
+	`releaseTime` text,
+	`bookmark` integer DEFAULT false,
+	`unread` integer DEFAULT true,
+	`readTime` text,
+	`isDownloaded` integer DEFAULT false,
+	`updatedTime` text,
+	`chapterNumber` real,
+	`page` text DEFAULT '1',
+	`position` integer DEFAULT 0,
+	`progress` integer
+);",
+            r"CREATE UNIQUE INDEX IF NOT EXISTS `chapter_novel_path_unique` ON `Chapter` (`novelId`,`path`);",
+            r"CREATE INDEX IF NOT EXISTS `chapterNovelIdIndex` ON `Chapter` (`novelId`,`position`,`page`,`id`);",
+            r"CREATE TABLE IF NOT EXISTS `Novel` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`path` text NOT NULL,
+	`pluginId` text NOT NULL,
+	`name` text NOT NULL,
+	`cover` text,
+	`summary` text,
+	`author` text,
+	`artist` text,
+	`status` text DEFAULT 'Unknown',
+	`genres` text,
+	`inLibrary` integer DEFAULT false,
+	`isLocal` integer DEFAULT false,
+	`totalPages` integer DEFAULT 0,
+	`chaptersDownloaded` integer DEFAULT 0,
+	`chaptersUnread` integer DEFAULT 0,
+	`totalChapters` integer DEFAULT 0,
+	`lastReadAt` text,
+	`lastUpdatedAt` text
+);",
+            r"CREATE UNIQUE INDEX IF NOT EXISTS `novel_path_plugin_unique` ON `Novel` (`path`,`pluginId`);",
+            r"CREATE INDEX IF NOT EXISTS `NovelIndex` ON `Novel` (`pluginId`,`path`,`id`,`inLibrary`);",
+            r"CREATE TABLE IF NOT EXISTS `NovelCategory` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`novelId` integer NOT NULL,
+	`categoryId` integer NOT NULL
+);",
+            r"CREATE UNIQUE INDEX IF NOT EXISTS `novel_category_unique` ON `NovelCategory` (`novelId`,`categoryId`);",
+            r"CREATE TABLE IF NOT EXISTS `Repository` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`url` text NOT NULL
+);",
+            r"CREATE UNIQUE INDEX IF NOT EXISTS `repository_url_unique` ON `Repository` (`url`);",
+        ] },
+        Migration { name: "20260612232322_normal_saracen", at: 1781306602000, steps: [
+            r"ALTER TABLE `Chapter` ADD `scanlator` text;",
+        ] },
+        Migration { name: "20260719143427_long_moondragon", at: 1784471667000, steps: [
+            r"ALTER TABLE `Chapter` ADD `timeSpent` integer DEFAULT 0;",
+        ] },
+        Migration { name: "20260727081855_calm_chimera", at: 1785140335000, steps: [
+            r"DROP TRIGGER IF EXISTS `update_novel_stats`;",
+            r"DROP TRIGGER IF EXISTS `update_novel_stats_on_update`;",
+            r"DROP TRIGGER IF EXISTS `update_novel_stats_on_delete`;",
+            r"CREATE TABLE IF NOT EXISTS `__migration_Novel` AS SELECT * FROM `Novel`;",
+            r"CREATE TABLE IF NOT EXISTS `__migration_Chapter` AS SELECT * FROM `Chapter`;",
+            r"CREATE TABLE IF NOT EXISTS `__migration_NovelCategory` AS SELECT * FROM `NovelCategory`;",
+            r"DROP TABLE IF EXISTS `__new_Novel`;",
+            r"CREATE TABLE `__new_Novel` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`path` text NOT NULL,
+	`pluginId` text NOT NULL,
+	`name` text NOT NULL,
+	`cover` text,
+	`summary` text,
+	`author` text,
+	`artist` text,
+	`status` text DEFAULT 'Unknown',
+	`genres` text,
+	`inLibrary` integer DEFAULT false,
+	`isLocal` integer DEFAULT false,
+	`totalPages` integer DEFAULT 0,
+	`chaptersDownloaded` integer DEFAULT 0,
+	`chaptersUnread` integer DEFAULT 0,
+	`totalChapters` integer DEFAULT 0,
+	`lastReadAt` text,
+	`lastUpdatedAt` text
+);",
+            r"INSERT INTO `__new_Novel` (
+	`id`,
+	`path`,
+	`pluginId`,
+	`name`,
+	`cover`,
+	`summary`,
+	`author`,
+	`artist`,
+	`status`,
+	`genres`,
+	`inLibrary`,
+	`isLocal`,
+	`totalPages`,
+	`chaptersDownloaded`,
+	`chaptersUnread`,
+	`totalChapters`,
+	`lastReadAt`,
+	`lastUpdatedAt`
+)
+SELECT
+	`__migration_Novel`.`id`,
+	`__migration_Novel`.`path`,
+	`__migration_Novel`.`pluginId`,
+	`__migration_Novel`.`name`,
+	`__migration_Novel`.`cover`,
+	`__migration_Novel`.`summary`,
+	`__migration_Novel`.`author`,
+	`__migration_Novel`.`artist`,
+	`__migration_Novel`.`status`,
+	`__migration_Novel`.`genres`,
+	`__migration_Novel`.`inLibrary`,
+	`__migration_Novel`.`isLocal`,
+	`__migration_Novel`.`totalPages`,
+	COALESCE(`chapter_stats`.`chaptersDownloaded`, 0),
+	COALESCE(`chapter_stats`.`chaptersUnread`, 0),
+	COALESCE(`chapter_stats`.`totalChapters`, 0),
+	`chapter_stats`.`lastReadAt`,
+	`chapter_stats`.`lastUpdatedAt`
+FROM `__migration_Novel`
+LEFT JOIN (
+	SELECT
+		`novelId`,
+		SUM(CASE WHEN `isDownloaded` = 1 THEN 1 ELSE 0 END) AS `chaptersDownloaded`,
+		SUM(CASE WHEN `unread` = 1 THEN 1 ELSE 0 END) AS `chaptersUnread`,
+		COUNT(*) AS `totalChapters`,
+		MAX(`readTime`) AS `lastReadAt`,
+		MAX(`updatedTime`) AS `lastUpdatedAt`
+	FROM `__migration_Chapter`
+	GROUP BY `novelId`
+) AS `chapter_stats`
+	ON `chapter_stats`.`novelId` = `__migration_Novel`.`id`;",
+            r"DELETE FROM `NovelCategory`;",
+            r"DELETE FROM `Chapter`;",
+            r"DROP TABLE IF EXISTS `Novel`;",
+            r"ALTER TABLE `__new_Novel` RENAME TO `Novel`;",
+            r"INSERT OR REPLACE INTO `Chapter` (
+	`id`,
+	`novelId`,
+	`path`,
+	`name`,
+	`releaseTime`,
+	`bookmark`,
+	`unread`,
+	`readTime`,
+	`isDownloaded`,
+	`updatedTime`,
+	`chapterNumber`,
+	`page`,
+	`position`,
+	`progress`,
+	`scanlator`,
+	`timeSpent`
+)
+SELECT
+	`id`,
+	`novelId`,
+	`path`,
+	`name`,
+	`releaseTime`,
+	`bookmark`,
+	`unread`,
+	`readTime`,
+	`isDownloaded`,
+	`updatedTime`,
+	`chapterNumber`,
+	`page`,
+	`position`,
+	`progress`,
+	`scanlator`,
+	`timeSpent`
+FROM `__migration_Chapter`;",
+            r"INSERT OR REPLACE INTO `NovelCategory` SELECT * FROM `__migration_NovelCategory`;",
+            r"DROP TABLE `__migration_Novel`;",
+            r"DROP TABLE `__migration_Chapter`;",
+            r"DROP TABLE `__migration_NovelCategory`;",
+            r"CREATE UNIQUE INDEX `novel_path_plugin_unique` ON `Novel` (`path`,`pluginId`);",
+            r"CREATE INDEX `NovelIndex` ON `Novel` (`pluginId`,`path`,`id`,`inLibrary`);",
+        ] },
+        Migration { name: "20260811071655_parched_human_torch", at: 1786432615000, steps: [
+            r"ALTER TABLE `Repository` ADD `enabled` integer DEFAULT true NOT NULL;",
+        ] },
+        Migration { name: "20261122113536_ancient_darkhawk", at: 1795347336000, steps: [
+            r"ALTER TABLE `Novel` ADD `fetchInterval` integer DEFAULT 0;",
+            r"ALTER TABLE `Novel` ADD `nextUpdate` text;",
+        ] },
+        Migration { name: "20261122122157_open_dexter_bennett", at: 1795350117000, steps: [
+            r"CREATE INDEX `NovelUpcomingIndex` ON `Novel` (`inLibrary`,`nextUpdate`);",
+        ] },
+        Migration { name: "20261201101744_downloaded_chapter_index", at: 1796120264000, steps: [
+            r#"CREATE INDEX `chapterDownloadedNovelIndex` ON `Chapter` (`novelId`) WHERE "isDownloaded" = 1;"#,
+        ] },
+        Migration { name: "20261207194930_blushing_barracuda", at: 1796672970000, steps: [
+            r"CREATE INDEX `chapterNovelUnreadIndex` ON `Chapter` (`novelId`,`unread`);",
+            r#"CREATE INDEX `chapterNovelReadTimeIndex` ON `Chapter` (`novelId`,`readTime`) WHERE "readTime" IS NOT NULL;"#,
+            r#"CREATE INDEX `chapterNovelUpdatedTimeIndex` ON `Chapter` (`novelId`,`updatedTime`) WHERE "updatedTime" IS NOT NULL;"#,
+        ] },
+        Migration { name: "20261217210358_panoramic_iron_monger", at: 1797541438000, steps: [
+            r"ALTER TABLE `NovelCategory` ADD `pinned` integer DEFAULT false NOT NULL;",
+        ] },
+    ]
+}
+
+/// Counts a new chapter into its novel.
+pub const INSERT_TRIGGER: str = r"CREATE TRIGGER IF NOT EXISTS update_novel_stats 
+AFTER INSERT ON Chapter
+BEGIN
+    UPDATE Novel
+    SET 
+        totalChapters = totalChapters + 1,
+        chaptersDownloaded = chaptersDownloaded + CASE WHEN NEW.isDownloaded = 1 THEN 1 ELSE 0 END,
+        chaptersUnread = chaptersUnread + CASE WHEN NEW.unread = 1 THEN 1 ELSE 0 END,
+        lastUpdatedAt = CASE 
+            WHEN NEW.updatedTime IS NOT NULL 
+                 AND (
+                    lastUpdatedAt IS NULL
+                    OR julianday(NEW.updatedTime) > julianday(lastUpdatedAt)
+                 )
+            THEN NEW.updatedTime
+            ELSE lastUpdatedAt
+        END
+    WHERE id = NEW.novelId;
+END;"
+
+/// Counts a novel's chapters again when one changes.
+pub const UPDATE_TRIGGER: str = r"CREATE TRIGGER IF NOT EXISTS update_novel_stats_on_update 
+AFTER UPDATE OF isDownloaded, unread, readTime, updatedTime ON Chapter
+BEGIN
+    UPDATE Novel
+    SET 
+        chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1),
+        chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.unread = 1),
+        lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE Chapter.novelId = Novel.id AND readTime IS NOT NULL),
+        lastUpdatedAt = (
+            SELECT updatedTime
+            FROM Chapter
+            WHERE Chapter.novelId = Novel.id AND updatedTime IS NOT NULL
+            ORDER BY julianday(updatedTime) DESC
+            LIMIT 1
+        )
+    WHERE id = NEW.novelId;
+END;"
+
+/// Counts a novel's chapters again when one goes.
+pub const DELETE_TRIGGER: str = r"CREATE TRIGGER IF NOT EXISTS update_novel_stats_on_delete 
+AFTER DELETE ON Chapter
+BEGIN
+    UPDATE Novel
+    SET 
+        chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1),
+        chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.unread = 1),
+        totalChapters = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id),
+        lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE Chapter.novelId = Novel.id AND readTime IS NOT NULL),
+        lastUpdatedAt = (
+            SELECT updatedTime
+            FROM Chapter
+            WHERE Chapter.novelId = Novel.id AND updatedTime IS NOT NULL
+            ORDER BY julianday(updatedTime) DESC
+            LIMIT 1
+        )
+    WHERE id = OLD.novelId;
+END;"
+
+/// Gives a new category without a place the place of its ID.
+pub const CATEGORY_TRIGGER: str = r"CREATE TRIGGER IF NOT EXISTS add_category AFTER INSERT ON Category
+  BEGIN
+    UPDATE Category SET sort = (SELECT IFNULL(sort, new.id)) WHERE id = new.id;
+  END;"
+const DEFAULT_CATEGORY: i64 = 1
+const LOCAL_CATEGORY: i64 = 2
+
+/// The columns that two migrations add to Chapter: name, definition and which migration.
+const ADDED: [(str, str, str); 2] = [
+    ("scanlator", "text", "20260612232322_normal_saracen"),
+    ("timeSpent", "integer DEFAULT 0", "20260719143427_long_moondragon"),
+]
+
+/// What the two built-in categories are called in the person's language.
+pub struct BuiltIn { pub default: str, pub local: str }
+
+fn first_text(r: Row) -> str needs { Sqlite } { r.text(0) }
+fn column_name(r: Row) -> str needs { Sqlite } { r.text(1) }
+fn first_id(r: Row) -> Option<i64> needs { Sqlite } { r.maybe_int(0) }
+
+fn columns(db: Db, table: str) -> Vec<str> needs { Sqlite } fails { SqlError } {
+    db.query("PRAGMA table_info(`$table`)", [], column_name)?
+}
+
+fn tables(db: Db) -> Vec<str> needs { Sqlite } fails { SqlError } {
+    db.query("SELECT name FROM sqlite_master WHERE type = 'table'", [], first_text)?
+}
+
+/// A migration of an older LNReader could stop after it dropped Novel and before it renamed the copy.
+fn repair_dropped_novel(db: Db) needs { Sqlite } fails { SqlError } {
+    let has = tables(db)?
+    let started = has.contains("__new_Novel") || has.contains("__migration_Chapter") || has.contains("__migration_NovelCategory")
+    if !started || has.contains("Novel") || has.contains("__migration_Novel") { return }
+    if !has.contains("__new_Novel") {
+        fail SqlError { code: 1, why: "Cannot recover interrupted Novel migration: no source table remains" }
+    }
+    let _ = db.exec("ALTER TABLE '__new_Novel' RENAME TO 'Novel'", [])?
+}
+
+/// The snapshots of an interrupted migration can be older than novels that were added after it. The retry
+/// restores from them, so those novels are copied in, and rows whose novel no longer exists anywhere are
+/// left out: they would break a foreign key that databases from before the migrations still carry.
+fn repair_stale_novels(db: Db) needs { Sqlite } fails { SqlError } {
+    let has = tables(db)?
+    if !has.contains("Novel") || !has.contains("__migration_Novel") { return }
+    let users = [t.clone() for t in ["Chapter", "NovelCategory", "__migration_Chapter", "__migration_NovelCategory"] if has.contains(t)]
+    if users.is_empty() { return }
+    let used = std.text.join([("SELECT novelId FROM `$t`") for t in users], " UNION ")
+    if db.first("SELECT 1 FROM ($used) LIMIT 1", [], first_id)?.is_none() { return }
+    // The snapshot can have fewer columns than the table does now.
+    let live = columns(db, "Novel")?
+    let shared = ["`$c`" for c in columns(db, "__migration_Novel")? if live.contains(c)]
+    if !shared.is_empty() {
+        let list = std.text.join(shared, ", ")
+        let _ = db.exec("INSERT INTO __migration_Novel ($list) SELECT $list FROM Novel WHERE id IN ($used) AND id NOT IN (SELECT id FROM __migration_Novel WHERE id IS NOT NULL)", [])?
+    }
+    for t in ["__migration_Chapter", "__migration_NovelCategory"] {
+        if has.contains(t) { let _ = db.exec("DELETE FROM `$t` WHERE novelId NOT IN (SELECT id FROM __migration_Novel)", [])? }
+    }
+}
+
+/// A chapter snapshot can be older than columns the retried migration reads from it.
+fn repair_stale_chapters(db: Db) needs { Sqlite } fails { SqlError } {
+    let has = columns(db, "__migration_Chapter")?
+    if has.is_empty() { return }
+    for (name, definition, _) in ADDED {
+        if !has.contains(name) { let _ = db.exec("ALTER TABLE '__migration_Chapter' ADD COLUMN '$name' $definition", [])? }
+    }
+}
+
+/// Older versions recorded their migrations without a name.
+fn repair_history(db: Db, all: [Migration]) needs { Sqlite } fails { SqlError } {
+    let has = columns(db, "__drizzle_migrations")?
+    if has.is_empty() { return }
+    for name in ["name", "applied_at"] {
+        if !has.contains(name) { let _ = db.exec("ALTER TABLE '__drizzle_migrations' ADD COLUMN '$name' text", [])? }
+    }
+    let _ = db.exec("UPDATE __drizzle_migrations SET name = ? WHERE name IS NULL AND created_at = ?", [text(all[0].name), .Int(all[0].at)])?
+}
+
+/// Drizzle's own words, so that LNReader can open a library this app made.
+const HISTORY: str = r#"CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (
+				id INTEGER PRIMARY KEY,
+				hash text NOT NULL,
+				created_at numeric,
+				name text,
+				applied_at TEXT
+		)"#
+
+/// Older versions also added a column without a record. SQLite cannot add a column only when it is missing,
+/// so such a migration counts as done. LNReader fails its first start on such a library when it has no
+/// history yet, and opens it on the second. Here a failed start leaves nothing behind for a second one.
+fn adds_what_is_there(db: Db, m: Migration) -> bool needs { Sqlite } fails { SqlError } {
+    for (column, _, name) in ADDED {
+        if m.name == name { return columns(db, "Chapter")?.contains(column) }
+    }
+    false
+}
+
+fn migrate(db: Db, all: [Migration]) needs { Sqlite } fails { SqlError } {
+    let _ = db.exec(HISTORY, [])?
+    let done = db.query("SELECT name FROM __drizzle_migrations WHERE name IS NOT NULL", [], first_text)?
+    for m in all {
+        if done.contains(m.name) { continue }
+        if !adds_what_is_there(db, m)? {
+            for step in m.steps { let _ = db.exec(step, [])? }
+        }
+        let _ = db.exec("INSERT INTO __drizzle_migrations (hash, created_at, name, applied_at) VALUES ('', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))", [.Int(m.at), text(m.name)])?
+    }
+}
+
+fn create_triggers(db: Db) needs { Sqlite } fails { SqlError } {
+    for name in ["update_novel_stats", "update_novel_stats_on_update", "update_novel_stats_on_delete", "add_category"] {
+        let _ = db.exec("DROP TRIGGER IF EXISTS $name", [])?
+    }
+    for sql in [CATEGORY_TRIGGER, DELETE_TRIGGER, INSERT_TRIGGER, UPDATE_TRIGGER] { let _ = db.exec(sql, [])? }
+}
+
+fn create_categories(db: Db, names: BuiltIn) needs { Sqlite } fails { SqlError } {
+    let _ = db.exec("INSERT OR IGNORE INTO Category (id, name, sort) VALUES (1, ?, 1), (2, ?, 2)", [text(names.default), text(names.local)])?
+    let _ = db.exec("UPDATE Category SET name = ? WHERE id = 1 AND TRIM(name) = ''", [text(names.default)])?
+}
+
+/// Brings a new, old or interrupted database up to date in one transaction: a crash or a failure on the
+/// way leaves it as it was.
+fn prepare(db: Db, names: BuiltIn) needs { Sqlite, std.sys.Clock } fails { SqlError } {
+    let all = migrations()
+    db.write() {
+        repair_dropped_novel(db)?
+        repair_stale_novels(db)?
+        repair_stale_chapters(db)?
+        repair_history(db, all)?
+        migrate(db, all)?
+        create_triggers(db)?
+        create_categories(db, names)?
+    }?
+}
+
+/// Opens `$files/SQLite/$name`. The first opening since the app started runs `ready` on it, and any other
+/// thread waits for that. When `ready` fails, the next opening runs it again.
+fn open_once(files: str, name: str, ready: Db -> Result<(), SqlError> from { ready }) -> Db needs { Sqlite, std.sys.Fs } fails { SqlError, std.sys.IoError } {
+    let path = "$files/SQLite/$name"
+    Sqlite.lock()
+    defer Sqlite.unlock()
+    // Under Android's ARM translation, making a folder that is there already fails with "File exists".
+    if !std.sys.Fs.exists("$files/SQLite")? { std.sys.Fs.make_dir_all("$files/SQLite")? }
+    let db = open_locked(path)?
+    if Sqlite.is_ready(std.bytes.of_str(path)) != 0 { return db }
+    if ready(db) is .Err(e) {
+        let kept = e.clone()
+        db.close()
+        fail kept
+    }
+    Sqlite.set_ready(std.bytes.of_str(path))
+    db
+}
+
+/// Opens the library that lives under `files`, the app's own folder. The first opening since the app
+/// started creates or upgrades it; `names` counts only then.
+pub fn open_library(files: str, names: BuiltIn) -> Db needs { Sqlite, std.sys.Fs, std.sys.Clock } fails { SqlError, std.sys.IoError } {
+    open_once(files, "lnreader.db") { db => try prepare(db, names) }?
+}
+
+/// Changes many chapters in one transaction without the update trigger, which counts a novel's chapters
+/// again for every changed row. `work` brings the novels' own numbers up to date itself. A failure or a
+/// crash brings the trigger back with everything else.
+fn without_update_trigger(db: Db, work: () -> () from { work } fails E) needs { Sqlite, std.sys.Clock } fails { SqlError, E } {
+    db.write() {
+        let _ = db.exec("DROP TRIGGER IF EXISTS update_novel_stats_on_update", [])?
+        work()?
+        let _ = db.exec(UPDATE_TRIGGER, [])?
+    }?
+}

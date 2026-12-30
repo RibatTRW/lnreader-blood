@@ -1,6 +1,7 @@
 Package {
     name: "data"
     caps: [.Clock, .Fs, .Random]
+    test_caps: [.Env, .Stdio, .Process, .Scheduler]
     deps: [Dep { name: "bridge", allow_ffi: true }]
     ffi: Ffi {
         symbols: ["lnb_sqlite_*"]

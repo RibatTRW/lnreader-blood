@@ -36,9 +36,11 @@ Build once first: the build fetches the packages and SQLite that these need.
 ```bash
 blood/build.sh preview
 cd blood
-blood check && blood lint && blood test
+blood check && blood lint && TZ=UTC blood test
 python3 tools/checklist_test.py && python3 tools/checklist.py
 ```
+
+`parts/data/fixtures/` holds what LNReader's own code answered and stored: 481 query calls, 37 old or interrupted databases and 1,000 chapter names. The tests in `parts/data` run the same inputs through Blood and compare every answer, table and row. Where LNReader leaves the order of rows to SQLite, any order passes, and where a limit cuts such rows off, any of them that the tables hold. Some answers are local days, so the calls were recorded in UTC and the test fails in another time zone.
 
 On a device, open the app. "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 

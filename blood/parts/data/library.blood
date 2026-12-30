@@ -1,0 +1,131 @@
+/// Which novels of the library a screen or an update takes.
+namespace data.library
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub enum Take { Include, Exclude }
+
+/// The library's filters as LNReader's settings hold them. One that is not set is off; all others must hold.
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Filters {
+    @std.Json(omit_empty) pub downloaded: Option<Take> = .None
+    @std.Json(omit_empty) pub unread: Option<Take> = .None
+    @std.Json(omit_empty) pub started: Option<Take> = .None
+    @std.Json(omit_empty) pub completed: Option<Take> = .None
+    @std.Json(omit_empty) pub custom_update_frequency: Option<Take> = .None
+}
+
+/// Categories an update looks at: all when none is included, and never an excluded one.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Categories { pub included_category_ids: Vec<i64> = [], pub excluded_category_ids: Vec<i64> = [] }
+
+/// Novels an update leaves out.
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Skip { pub skip_completed: bool = false, pub skip_unstarted: bool = false, pub skip_with_unread: bool = false }
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Key { pub plugin_id: str, pub path: str }
+
+/// A novel that should have new chapters on the local day `next_update`.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Upcoming { @std.Json(flatten) pub novel: data.Brief, pub next_update: str }
+
+const SELECT: str = "SELECT ${data.NOVEL} FROM Novel n WHERE n.inLibrary = 1"
+const HAS_FILES: str = "(n.chaptersDownloaded > 0 OR n.isLocal = 1)"
+const NOT_LOCAL: str = " AND n.isLocal = 0"
+
+/// ` ORDER BY` for one of LNReader's sort settings, such as "name ASC".
+fn order(sort: str) -> str {
+    for (column, by) in [("name", "n.name"), ("chaptersDownloaded", "n.chaptersDownloaded"), ("totalChapters", "n.totalChapters"), ("chaptersUnread", "n.chaptersUnread"), ("id", "n.id"), ("lastReadAt", "n.lastReadAt"), ("lastUpdatedAt", "julianday(n.lastUpdatedAt)")] {
+        for way in ["ASC", "DESC"] {
+            if sort == "$column $way" { return " ORDER BY $by $way" }
+        }
+    }
+    ""
+}
+
+/// What the library's screen shows.
+@derive(Eq)
+pub struct Shown {
+    /// LNReader's setting, such as "name ASC".
+    pub sort: str = ""
+    pub filters: Filters = Filters {}
+    pub search: str = ""
+    /// Only novels with files are there, whatever `filters.downloaded` says.
+    pub only_downloaded: bool = false
+    pub without_local: bool = false
+}
+
+pub fn list(db: data.Db, shown: Shown) -> Vec<data.Novel>
+    needs { data.Sqlite } fails { data.SqlError } {
+    let Shown { sort, filters, search, only_downloaded, without_local } = shown.clone()
+    let sql = SELECT.clone()
+    if without_local { sql.push(NOT_LOCAL) }
+    for (take, holds) in [
+        (if only_downloaded { Option<Take>.None } else { filters.downloaded }, HAS_FILES)
+        (filters.unread, "n.lastReadAt IS NULL")
+        (filters.started, "n.lastReadAt IS NOT NULL")
+        (filters.completed, "n.status LIKE 'Completed'")
+        (filters.custom_update_frequency, "n.fetchInterval < 0")
+    ] {
+        // A NULL column makes both a condition and its NOT fail, so it counts as false.
+        if take is .Some(t) { sql.push(if t == .Include { " AND $holds" } else { " AND NOT COALESCE($holds, 0)" }) }
+    }
+    if only_downloaded { sql.push(" AND $HAS_FILES") }
+    let args: Vec<data.Value> = []
+    if !search.is_empty() {
+        sql.push(" AND n.name LIKE ?")
+        args.push(.Text("%$search%"))
+    }
+    sql.push(order(sort))
+    db.query(sql, args, data.novel)?
+}
+
+/// Which novels are in the library, to mark them in a source's list.
+pub fn keys(db: data.Db) -> Vec<Key> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT pluginId, path FROM Novel WHERE inLibrary = 1", []) { r => Key { plugin_id: r.text(0), path: r.text(1) } }?
+}
+
+fn Categories.sql(c: Categories) -> (str, Vec<data.Value>) {
+    let sql = ""
+    let args: Vec<data.Value> = []
+    for (listed, way) in [(c.included_category_ids.clone(), "EXISTS"), (c.excluded_category_ids.clone(), "NOT EXISTS")] {
+        if listed.is_empty() { continue }
+        sql.push(" AND $way (SELECT 1 FROM NovelCategory l WHERE l.novelId = n.id AND l.categoryId ${data.LISTED_IDS})")
+        args.push(data.ids(listed))
+    }
+    (sql, args)
+}
+
+/// The novels a library update looks at.
+pub fn to_update(db: data.Db, categories: Categories, skip: Skip) -> Vec<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    let (inside, args) = categories.sql()
+    let sql = "$SELECT$NOT_LOCAL$inside"
+    if skip.skip_with_unread { sql.push(" AND COALESCE(n.chaptersUnread, 0) = 0") }
+    if skip.skip_unstarted { sql.push(" AND n.lastReadAt IS NOT NULL") }
+    if skip.skip_completed { sql.push(" AND n.status <> 'Completed'") }
+    db.query(sql, args, data.novel)?
+}
+
+/// The library novels in one category, or with `.None` in any.
+pub fn in_category(db: data.Db, category: Option<i64>, without_local: bool = false) -> Vec<data.Novel> needs { data.Sqlite } fails { data.SqlError } {
+    let args: Vec<data.Value> = if category is .Some(id) { [.Int(id)] } else { [] }
+    let here = if args.is_empty() { "" } else { " WHERE categoryId = ?" }
+    db.query("$SELECT AND n.id IN (SELECT novelId FROM NovelCategory$here)${if without_local { NOT_LOCAL } else { "" }} ORDER BY n.id", args, data.novel)?
+}
+
+/// Library novels that should have new chapters on or after `today`, the soonest first. Finished and
+/// stopped novels are left out; sources often say Unknown, so those stay.
+pub fn upcoming(db: data.Db, categories: Categories, today: str) -> Vec<Upcoming> needs { data.Sqlite } fails { data.SqlError } {
+    let (inside, listed) = categories.sql()
+    let args: Vec<data.Value> = [data.text(today)]
+    for v in listed { args.push(v.clone()) }
+    db.query("SELECT n.id, n.pluginId, n.name, n.path, n.cover, n.nextUpdate FROM Novel n WHERE n.inLibrary = 1$NOT_LOCAL AND n.nextUpdate >= ? AND (n.status IS NULL OR n.status IN ('Ongoing', 'Unknown', 'Publishing Finished'))$inside ORDER BY n.nextUpdate ASC, n.name ASC", args) { r =>
+        Upcoming { novel: data.brief(r), next_update: r.text(5) }
+    }?
+}

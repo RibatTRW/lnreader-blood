@@ -1,0 +1,126 @@
+/// The rows the queries answer with. Their JSON has LNReader's names, which its backup files use.
+///
+/// A flag or a count that LNReader's tables let be NULL is an `Option` here, because a backup has to give
+/// NULL back as NULL. A screen shows it as false or 0, as LNReader's screens do.
+namespace data
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Novel {
+    pub id: i64
+    pub path: str
+    pub plugin_id: str
+    pub name: str
+    pub cover: Option<str>
+    pub summary: Option<str>
+    pub author: Option<str>
+    pub artist: Option<str>
+    pub status: Option<str>
+    pub genres: Option<str>
+    pub in_library: Option<bool> = .None
+    pub is_local: Option<bool> = .None
+    pub total_pages: Option<i64> = .None
+    pub chapters_downloaded: Option<i64> = .None
+    pub chapters_unread: Option<i64> = .None
+    pub total_chapters: Option<i64> = .None
+    pub last_read_at: Option<str>
+    pub last_updated_at: Option<str>
+    /// 0 is not worked out yet, above 0 is an estimate in days, below 0 is what the person set.
+    pub fetch_interval: Option<i64> = .None
+    /// The start of the local day on which to look for chapters again.
+    pub next_update: Option<str>
+}
+
+const NOVEL: str = "n.id, n.path, n.pluginId, n.name, n.cover, n.summary, n.author, n.artist, n.status, n.genres, n.inLibrary, n.isLocal, n.totalPages, n.chaptersDownloaded, n.chaptersUnread, n.totalChapters, n.lastReadAt, n.lastUpdatedAt, n.fetchInterval, n.nextUpdate"
+
+fn novel(r: Row) -> Novel needs { Sqlite } {
+    Novel {
+        id: r.int(0), path: r.text(1), plugin_id: r.text(2), name: r.text(3), cover: r.maybe(4)
+        summary: r.maybe(5), author: r.maybe(6), artist: r.maybe(7), status: r.maybe(8), genres: r.maybe(9)
+        in_library: r.maybe_flag(10), is_local: r.maybe_flag(11), total_pages: r.maybe_int(12), chapters_downloaded: r.maybe_int(13)
+        chapters_unread: r.maybe_int(14), total_chapters: r.maybe_int(15), last_read_at: r.maybe(16)
+        last_updated_at: r.maybe(17), fetch_interval: r.maybe_int(18), next_update: r.maybe(19)
+    }
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Chapter {
+    pub id: i64
+    pub novel_id: i64
+    pub path: str
+    pub name: str
+    pub release_time: Option<str>
+    pub bookmark: Option<bool> = .None
+    pub unread: Option<bool> = .None
+    pub read_time: Option<str>
+    pub is_downloaded: Option<bool> = .None
+    pub updated_time: Option<str>
+    pub chapter_number: Option<f64>
+    pub page: Option<str>
+    pub position: Option<i64>
+    pub progress: Option<i64>
+    pub scanlator: Option<str>
+    pub time_spent: Option<i64>
+}
+
+const CHAPTER: str = "c.id, c.novelId, c.path, c.name, c.releaseTime, c.bookmark, c.unread, c.readTime, c.isDownloaded, c.updatedTime, c.chapterNumber, c.page, c.position, c.progress, c.scanlator, c.timeSpent"
+
+fn chapter(r: Row) -> Chapter needs { Sqlite } {
+    Chapter {
+        id: r.int(0), novel_id: r.int(1), path: r.text(2), name: r.text(3), release_time: r.maybe(4)
+        bookmark: r.maybe_flag(5), unread: r.maybe_flag(6), read_time: r.maybe(7), is_downloaded: r.maybe_flag(8)
+        updated_time: r.maybe(9), chapter_number: r.maybe_real(10), page: r.maybe(11), position: r.maybe_int(12)
+        progress: r.maybe_int(13), scanlator: r.maybe(14), time_spent: r.maybe_int(15)
+    }
+}
+
+/// A chapter with the novel it belongs to, for lists that mix novels.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Listed {
+    @std.Json(flatten) pub chapter: Chapter
+    pub plugin_id: str
+    pub novel_name: str
+    pub novel_path: str
+    pub novel_cover: Option<str>
+    pub in_library: Option<bool> = .None
+}
+
+const LISTED: str = "$CHAPTER, n.pluginId, n.name, n.path, n.cover, n.inLibrary"
+
+fn listed(r: Row) -> Listed needs { Sqlite } {
+    Listed {
+        chapter: chapter(r), plugin_id: r.text(16), novel_name: r.text(17), novel_path: r.text(18)
+        novel_cover: r.maybe(19), in_library: r.maybe_flag(20)
+    }
+}
+
+/// The novel's cover, name and address, for lists that need no more.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Brief { pub id: i64, pub plugin_id: str, pub name: str, pub path: str, pub cover: Option<str> }
+
+fn brief(r: Row) -> Brief needs { Sqlite } {
+    Brief { id: r.int(0), plugin_id: r.text(1), name: r.text(2), path: r.text(3), cover: r.maybe(4) }
+}
+
+@derive(std.Json, Eq)
+pub struct Category { pub id: i64, pub name: str, pub sort: Option<i64> }
+
+fn category(r: Row) -> Category needs { Sqlite } { Category { id: r.int(0), name: r.text(1), sort: r.maybe_int(2) } }
+
+@derive(std.Json, Eq)
+pub struct Repository { pub id: i64, pub url: str, pub enabled: bool }
+
+fn repository(r: Row) -> Repository needs { Sqlite } { Repository { id: r.int(0), url: r.text(1), enabled: r.flag(2) } }
+
+fn id_of(r: Row) -> i64 needs { Sqlite } { r.int(0) }
+fn text_of(r: Row) -> str needs { Sqlite } { r.text(0) }
+
+/// IDs as one bound JSON text, for `IN (SELECT value FROM json_each(?))`. SQLite limits how many values
+/// one statement may bind, but not how long a text is.
+fn ids(all: [i64]) -> Value { .Text(std.json.encode(all.to_vec())) }
+fn texts(all: [str]) -> Value { .Text(std.json.encode(all.to_vec())) }
+
+const LISTED_IDS: str = "IN (SELECT value FROM json_each(?))"

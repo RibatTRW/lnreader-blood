@@ -15,6 +15,7 @@
 - `Calls` is found by name, so a part adds it without editing the shell.
 - It runs on the thread that called. A thread Blood started itself is unknown to Java and is refused; start work from Java.
 - Operations named `app.*` belong to the shell.
+- In `blood test` on a computer there is no Java, and `bridge.call` is refused. `parts/data` made that change to `bridge/` itself, an exception to the rule in `MODULES.md` that a part edits only its own folders.
 - There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.PACKAGE)`; the installed package ID differs between kinds.
 
 ## The screen
@@ -28,8 +29,17 @@
 ## Storage
 
 - `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.
-- `Db.run` is for fixed statements. Text from a person, a site or a file needs bound parameters, which `parts/data` adds with the real queries.
+- `data.open_library`, `data.settings.open` and `data.tasks.open` open the library, the settings and the background tasks. The first opening after the app starts creates or upgrades that database while other threads wait.
+- Ask through the functions of `parts/data`, such as `data.novels.add`. Where none fits, add one there rather than SQL in another part.
+- Text from a person, a site or a file goes into `?` parameters, never into the SQL. `Db.run` takes no parameters and is for fixed statements.
+- Changes that belong together go into one `Db.write`: all of it is stored, or after a failure or a crash none of it. It waits while another connection writes, so nothing slow, such as a download, belongs inside.
+- `data.version(tables)` goes up when a commit changed those tables. A screen compares it with the number it saw, and reads again.
 - Databases use write-ahead logging: `Db.open` turns it on, and refuses a database that cannot use it. A commit survives the app being killed.
+- Settings keep LNReader's keys and JSON texts, so its backup files fit. Those of plugins are in the store `.Plugins`.
+- `data.storage.folders` says where novels and plugins go. Ask it when the app starts: it also gives a file its name back that `put_file` had moved aside when the app was killed.
+- `data.storage.put_file` copies a file into a folder the person picked without risking the old one.
+- A flag or a count in `data.Novel` and `data.Chapter` can be `.None`, as in LNReader's tables. Show that as false or 0, and give it back unchanged.
+- `data.chapters.mark_previous_read` follows the reading order. LNReader goes by ID and can mark the wrong chapters, so NOV-80 and NOV-81 differ on purpose.
 - `app.files_dir` names the app's own folder. Keep everything under it: Android's backup covers it.
 
 ## Parity

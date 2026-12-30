@@ -1,0 +1,128 @@
+/// Upgrades old and interrupted libraries, and compares every table, index, trigger and row with what
+/// LNReader's own start-up code makes of the same file.
+///
+/// `fixtures/upgrades.jsonl` was made with LNReader at the version this port follows: the databases its own
+/// migration tests build, and one at each of its versions, empty of and after use. The first line lists the
+/// long texts; the others name them by number. A line with `runs` is a test of LNReader's that calls single
+/// repairs instead of the whole start: it names them, with the SQL the test runs in between.
+namespace data;
+
+fn sql_of(head: std.json.Value, v: std.json.Value) -> str {
+    let t = if v.as_u64() is .Some(n) { key(head, "texts").at(n) ?? std.json.Value.Null } else { v.clone() }
+    t.as_str() ?? ""
+}
+
+/// Builds the old library at `path` with the C SQLite alone.
+fn build(path: str, steps: [str]) needs { Sqlite, std.sys.Fs } fails { SqlError, std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$path/SQLite")?
+    let db = Db.open("$path/SQLite/lnreader.db")?
+    let ran = try build_in(db, steps)
+    db.close()
+    if ran is .Err(e) { fail e.clone() }
+}
+
+fn build_in(db: Db, steps: [str]) needs { Sqlite } fails { SqlError } {
+    let _ = db.run("PRAGMA foreign_keys = OFF")?
+    for sql in steps { let _ = db.exec(sql, [])? }
+}
+
+/// Every object and row, as text.
+fn contents(db: Db) -> Vec<str> needs { Sqlite } fails { SqlError } {
+    let out: Vec<str> = []
+    let objects = db.query("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name", []) { r => (r.text(0), r.text(1), r.text(2), r.text(3)) }?
+    for (kind, name, on, sql) in objects {
+        out.push("$kind $name on $on: $sql")
+        if kind == "table" && name != "__drizzle_migrations" {
+            let (_, rows) = db.table("SELECT * FROM `$name` ORDER BY rowid", [])?
+            for row in rows { out.push("$name ${json([cell(v) for v in row]).encode()}") }
+        }
+    }
+    let has = db.query("SELECT name FROM sqlite_master WHERE name IN ('__drizzle_migrations', 'sqlite_sequence')", [], first_text)?
+    if has.contains("__drizzle_migrations") {
+        for line in db.query("SELECT name || ' ' || created_at FROM __drizzle_migrations ORDER BY id", [], first_text)? { out.push(line.clone()) }
+    }
+    if has.contains("sqlite_sequence") {
+        for line in db.query("SELECT 'last ' || name || ' ' || seq FROM sqlite_sequence ORDER BY name", [], first_text)? { out.push(line.clone()) }
+    }
+    out
+}
+
+fn expected(head: std.json.Value, e: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in items(key(e, "schema")) {
+        let part = items(o)
+        let name = part[1].as_str() ?? ""
+        out.push("${part[0].as_str() ?? ""} $name on ${part[2].as_str() ?? ""}: ${sql_of(head, part[3])}")
+        if (part[0].as_str() ?? "") == "table" { for row in items(key(key(e, "rows"), name)) { out.push("$name ${json(row).encode()}") } }
+    }
+    for m in items(key(e, "migrations")) { out.push("${items(m)[0].as_str() ?? ""} ${items(m)[1].as_i64() ?? 0}") }
+    for s in items(key(e, "sequence")) { out.push("last ${items(s)[0].as_str() ?? ""} ${items(s)[1].as_i64() ?? 0}") }
+    out
+}
+
+fn library_contents(path: str) -> Vec<str> needs { Sqlite } fails { SqlError } {
+    let db = Db.open("$path/SQLite/lnreader.db")?
+    let got = try contents(db)
+    db.close()
+    match got {
+        .Ok(lines) => lines.clone()
+        .Err(e) => fail e.clone()
+    }
+}
+
+/// What opening the library fails with, or "" when it opens.
+fn opens(path: str) -> str needs { Sqlite, std.sys.Fs, std.sys.Clock } {
+    let db = open_library(path, BuiltIn { default: "categories.default", local: "categories.local" }) catch {
+        SqlError { why, .. } => return why.clone()
+        std.sys.IoError { .. } => return "no folder"
+    }
+    db.close()
+    ""
+}
+
+fn run_only(path: str, runs: [str]) -> str needs { Sqlite } fails { SqlError } {
+    let db = Db.open("$path/SQLite/lnreader.db")?
+    let ran = try run_each(db, runs)
+    db.close()
+    if ran is .Err(e) { e.why.clone() } else { "" }
+}
+
+fn run_each(db: Db, runs: [str]) needs { Sqlite } fails { SqlError } {
+    for run in runs {
+        match run {
+            "dropped novel" => repair_dropped_novel(db)?
+            "chapter snapshot" => repair_stale_chapters(db)?
+            "history" => repair_history(db, migrations())?
+            "migrate" => migrate(db, migrations())?
+            _ => { let _ = db.exec(run, [])? }
+        }
+    }
+}
+
+test "old and interrupted libraries become what LNReader makes of them" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Clock.Live, Sqlite } {
+        let lines = [std.json.Value.parse(l)? for l in std.sys.Fs.read_text("parts/data/fixtures/upgrades.jsonl")?.lines()]
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let wrong: Vec<str> = []
+        for i in 1..lines.len() {
+            let e = lines[i]
+            let name = said(e, "name") ?? ""
+            let path = "${dir.path()}/$i"
+            build(path, [sql_of(lines[0], s) for s in items(key(e, "before"))])?
+            let before = library_contents(path)?
+            let runs = [sql_of(lines[0], s) for s in items(key(e, "runs"))]
+            let why = if runs.is_empty() { opens(path) } else { run_only(path, runs)? }
+            let failed = !key(e, "error").is_null()
+            let want = if failed { before } else { expected(lines[0], e) }
+            let same = if failed { !why.is_empty() && (said(e, "error") ?? "").contains(why) } else { why.is_empty() }
+            if !same { wrong.push("$name: LNReader ${if failed { "fails otherwise" } else { "does not fail" }}, and here: $why"); continue }
+            let got = library_contents(path)?
+            for l in want { if !got.contains(l) { wrong.push("$name: missing $l") } }
+            for l in got { if !want.contains(l) { wrong.push("$name: only here $l") } }
+            if want.len() != got.len() { wrong.push("$name: ${want.len()} things in LNReader, ${got.len()} here") }
+        }
+        for w in wrong { std.sys.Stdio.eprintln(w) }
+        assert lines.len() > 30 && wrong.is_empty()
+    }
+}

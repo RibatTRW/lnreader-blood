@@ -1,0 +1,33 @@
+/// The addresses plugins are listed from.
+namespace data.repositories
+
+const FIELDS: str = "id, url, enabled"
+
+pub fn all(db: data.Db) -> Vec<data.Repository> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT $FIELDS FROM Repository", [], data.repository)?
+}
+
+pub fn enabled(db: data.Db) -> Vec<data.Repository> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT $FIELDS FROM Repository WHERE enabled = 1 ORDER BY id", [], data.repository)?
+}
+
+pub fn is_known(db: data.Db, url: str) -> bool needs { data.Sqlite } fails { data.SqlError } {
+    db.first("SELECT id FROM Repository WHERE url = ?", [data.text(url)], data.id_of)?.is_some()
+}
+
+pub fn create(db: data.Db, url: str) -> data.Repository needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let made = db.write() { db.first("INSERT INTO Repository (url) VALUES (?) RETURNING $FIELDS", [data.text(url)], data.repository)? }?
+    made ?? data.Repository { id: 0, url: url.clone(), enabled: true }
+}
+
+pub fn delete(db: data.Db, id: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("DELETE FROM Repository WHERE id = ?", [.Int(id)])? }?
+}
+
+pub fn update(db: data.Db, id: i64, url: str) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Repository SET url = ? WHERE id = ?", [data.text(url), .Int(id)])? }?
+}
+
+pub fn enable(db: data.Db, id: i64, enabled: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Repository SET enabled = ? WHERE id = ?", [data.flag(enabled), .Int(id)])? }?
+}
