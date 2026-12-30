@@ -14,9 +14,9 @@ python3 replay_android.py <plugins> <recordings> /tmp/phone --serial emulator-55
 python3 compare.py /tmp/node /tmp/phone
 ```
 
-The first replay is quick but leaves out the Blood code around the engine. The second goes through the installed debug build: its receiver installs each plugin, calls it, and gets every page from the computer. `compare.py` compares what each plugin says of itself and every answer or error in full.
+The first replay is quick but leaves out the Blood code around the engine. The second goes through the installed debug build: its receiver installs each plugin, calls it, and gets every page from the computer. `compare.py` compares what each plugin says of itself and every answer or error in full. V8 and QuickJS word two errors differently; it lists every such pair it accepts.
 
-`rows_android.py` runs the rows of `measure/baseline/rows.jsonl` that need a plugin in the same way:
+`rows_android.py` runs the rows of `measure/baseline/rows.jsonl` that need a plugin in the same way. It also makes each call other parts make, on the made-up plugin of `fixtures/flows.js`, and checks the answers:
 
 ```bash
 python3 rows_android.py /tmp/rows.jsonl --serial emulator-5554

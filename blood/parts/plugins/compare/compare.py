@@ -1,22 +1,35 @@
 #!/usr/bin/env python3
 """Compares two result folders in full: python3 compare.py <reference folder> <other folder> [all-200|as-recorded]
 
-Two failures count as equal when they carry the same words, or when both are the JavaScript engine's own
-errors: V8 and QuickJS word those differently, and no plugin reads them.
+Two failures are equal when they carry the same words, or when both say the same JavaScript error in V8's and in
+QuickJS's own words, which no plugin reads. Every such pair is listed at the end.
 """
 
+import collections
 import json
 import re
 import sys
 from pathlib import Path
 
-ENGINE = re.compile(r"not a function|undefined|null|not defined|JSON|not iterable|Invalid URL|unexpected|Unexpected|invalid|not an object", re.I)
+# V8's words, and what QuickJS says for the same error, with the names V8 gave filled in.
+ENGINE = [
+    (r"Cannot read properties of (undefined|null) \(reading '(.*)'\)", r"cannot read property '\2' of \1"),
+    (r"Unexpected token '(.)', .* is not valid JSON", r"unexpected token: '\1'"),
+]
+accepted = collections.Counter()
 
 
 def same(a: dict, b: dict) -> bool:
-    if "err" in a and "err" in b:
-        return a["err"] == b["err"] or bool(ENGINE.search(a["err"]) and ENGINE.search(b["err"]))
-    return a == b
+    if a == b:
+        return True
+    if a.keys() != {"err"} or b.keys() != {"err"}:
+        return False
+    for v8, quick in ENGINE:
+        said = re.fullmatch(v8, a["err"], re.S)
+        if said and said.expand(quick) == b["err"]:
+            accepted[a["err"], b["err"]] += 1
+            return True
+    return False
 
 
 def main() -> int:
@@ -48,6 +61,8 @@ def main() -> int:
                 at = next((k for k in range(min(len(lt), len(rt))) if lt[k] != rt[k]), min(len(lt), len(rt)))
                 at = max(at - 60, 0)
                 print(f"{name} {l['method']}\n   ref {lt[at:at + 220]}\n   got {rt[at:at + 220]}\n   unseen {l.get('unseen')} {r.get('unseen')}"[:1500])
+    for (v8, quick), times in accepted.most_common():
+        print(f"same error {times} times: {v8!r} = {quick!r}")
     print(f"{calls} calls, {failures} of them failing in the reference, {bad} different")
     return 1 if wrong or bad else 0
 
