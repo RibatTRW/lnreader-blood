@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the recorded rows of measure/baseline/rows.jsonl that need a plugin through the app itself.
+"""Runs the recorded rows of measure/baseline/rows.jsonl of the part plugins through the app itself.
 
   python3 rows_android.py <output .jsonl> --serial S
 
@@ -42,6 +42,8 @@ ANSWERS = [
     },
 ]
 CHAPTER, ADDRESS = 4, 6
+# Rows about the Plugins tab's lists, by what the app does with the lists. No plugin runs for them.
+LISTS = {"PLG-01": "rows", "PLG-02": "offered", "PLG-13": "reconciled"}
 # What fixtures/counts.js is asked for, and what a person sees. Its count starts afresh after each stop.
 LIMITS = [
     ("a", "1"),
@@ -79,6 +81,8 @@ exports.default = { id: 'demo-plugin', run(start, steps) {
 
 def jobs_of(row: dict) -> list[dict]:
     d = row["inputs"]
+    if row["id"] in LISTS:
+        return [{"id": "", "code": "", "flow": LISTS[row["id"]], "args": d}]
     if "pluginCode" in d:
         return [{"id": d["pluginId"], "code": d["pluginCode"], "args": ["run", []]}]
     if row["id"] == "PLG-41":
@@ -105,6 +109,21 @@ def bare(value):
     if isinstance(value, dict):
         return {k: bare(v) for k, v in value.items() if v is not None}
     return [bare(v) for v in value] if isinstance(value, list) else value
+
+
+def as_plugin(item: dict) -> dict:
+    """A plugin without the texts the app keeps empty where the list says nothing of them."""
+    return {k: v for k, v in item.items() if v not in ("", None)}
+
+
+def as_entry(shown: dict) -> dict:
+    """A row of the Plugins tab with the key and action LNReader's own rows carry, which the app draws without."""
+    kind, title = shown["kind"], shown["title"]
+    if kind == "plugin":
+        status, plugin = shown["status"].lower(), as_plugin(shown["plugin"])
+        return {"key": f"{status}-{plugin['id']}", "plugin": plugin, "status": status, "type": "plugin"}
+    key = {"updates": "updates-header", "installed": "installed-plugins-header", "language": f"available-language-{title}"}[kind]
+    return {"key": key, "title": title, "type": "header"} | ({"action": "updateAll"} if kind == "updates" else {})
 
 
 def flows_differ(told: dict) -> list[str]:
@@ -151,7 +170,9 @@ def main() -> int:
             actual.setdefault(j["row"], {})[j["label"]] = told["said"]
         else:
             said = json.loads(told["said"])
-            actual[j["row"]] = bare(said) if j["row"] == "PLG-45" else said
+            shape = {"PLG-45": bare, "PLG-01": lambda all: [as_entry(e) for e in all]}
+            shape |= dict.fromkeys(("PLG-02", "PLG-13"), lambda all: [as_plugin(p) for p in all])
+            actual[j["row"]] = shape.get(j["row"], lambda x: x)(said)
     Path(a.out).write_text("".join(json.dumps({"id": k, "actual": v}, ensure_ascii=False) + "\n" for k, v in actual.items()))
     print(f"{len(actual)} rows, {sum(isinstance(v, dict) and 'error' in v for v in actual.values())} failed")
     return 1 if wrong else 0

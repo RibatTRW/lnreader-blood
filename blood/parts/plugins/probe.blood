@@ -4,12 +4,27 @@ namespace plugins
 
 /// `code` is installed as the plugin `id`, called once, and removed again; the flow `app` is `all_answers`. Without code the installed plugin is
 /// called with its own requests and storage. `image` then answers how many bytes the picture at `args` has, `reload`
-/// does what follows a restored backup and answers which plugins it dropped, and `address` is `resolve_url`.
+/// does what follows a restored backup and answers which plugins it dropped, `address` is `resolve_url`, and
+/// `rows`, `offered` and `reconciled` are what the Plugins tab makes of the lists in `args`.
 @derive(std.Json)
 priv struct Trial { number: u64, id: str, code: str, flow: str, args: str }
 
 @derive(std.Json)
 priv struct Tried { number: u64, ok: bool, said: str, ms: u64 }
+
+/// The inputs of the recorded rows PLG-01, 02 and 13, by their names there.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Shelves {
+    installed_plugins: Vec<PluginItem>
+    available_plugins: Vec<PluginItem>
+    languages_filter: Vec<str> = []
+    search_text: str = ""
+    clear_unavailable_updates: bool = false
+}
+
+@derive(std.Json)
+priv struct Shown { kind: str, title: str = "", status: Option<Status> = .None, plugin: Option<PluginItem> = .None }
 
 /// The server's word for a page the recording lacks, which counts as an unreachable site.
 const NOT_RECORDED: u64 = 599
@@ -33,6 +48,7 @@ priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite
             "image" => "${(image("${t.id} ${t.args}") catch { Failed { why } => fail Failed { why }, network.Failed { why } => fail Failed { why } }).len()}"
             "address" => resolve_url(t.id, t.args, true)
             "reload" => std.json.encode(reload()?)
+            "rows" | "offered" | "reconciled" => listed(t.flow, read<Shelves>(t.args)?)?
             _ => run(t.id, t.flow, t.args)?
         }
     }
@@ -43,6 +59,24 @@ priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite
     }
     uninstall(t.id)?
     said?
+}
+
+priv fn listed(what: str, s: Shelves) -> str needs { bridge.Java } fails { Failed } {
+    if what == "offered" { return std.json.encode(offered(s.available_plugins, s.installed_plugins, s.languages_filter)) }
+    if what == "reconciled" { return std.json.encode(reconciled(s.installed_plugins, s.available_plugins, s.clear_unavailable_updates)) }
+    let all = ordered(s.installed_plugins, s.available_plugins, 0)?
+    let w = words.Words.open("en", "")
+    let out: Vec<Shown> = []
+    for e in entries(all.installed, all.offered, s.search_text) {
+        out.push(match e {
+            .Results => Shown { kind: "results", title: w.get(.BrowseScreen_SearchResults) }
+            .Updates => Shown { kind: "updates", title: w.get(.BrowseScreen_UpdatesPending) }
+            .Installed => Shown { kind: "installed", title: w.get(.BrowseScreen_Installed) }
+            .Language(l) => Shown { kind: "language", title: l.clone() }
+            .Plugin { at, status } => Shown { kind: "plugin", status: .Some(status), plugin: .Some(if status is .Available { all.offered[at].item.clone() } else { all.installed[at].item.clone() }) }
+        })
+    }
+    std.json.encode(out)
 }
 
 /// What each function of answers.blood gives for the plugin that rows_android.py installs, in their order there.

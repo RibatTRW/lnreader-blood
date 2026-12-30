@@ -65,7 +65,11 @@ priv fn lists() -> Lists needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { 
     db.close()
     let (have, all, chosen, failed) = match kept { .Ok(r) => r.clone(), .Err(e) => fail sql(e) }
     let languages = chosen ?? first_languages(bridge.ask("words.device", "") ?? "")
-    let rest = offered(all, have, languages)
+    ordered(have, offered(all, have, languages), failed)?
+}
+
+/// The installed plugins by name and the offered ones by language and name, in the order the phone's language gives.
+priv fn ordered(have: [PluginItem], rest: [PluginItem], failed: u64) -> Lists needs { bridge.Java } fails { Failed } {
     let names = [p.name.clone() for p in have]
     for p in rest { names.push(p.name.clone()) }
     for p in rest { names.push(p.lang.clone()) }
