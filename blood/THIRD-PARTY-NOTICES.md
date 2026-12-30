@@ -182,4 +182,4 @@ SOFTWARE.
 
 ## JavaScript packages for plugins
 
-`parts/plugins/shell/assets/plugins_runtime.txt` holds the packages that LNReader gives its plugins, and those they need. `parts/plugins/runtime/LICENCES.txt` has the name, version and licence of each.
+`parts/plugins/shell/assets/plugins_runtime.txt` holds the packages that LNReader gives its plugins, and those they need. `parts/plugins/runtime/LICENCES.txt` has the name, version and licence of each. The APK holds that file as `assets/notices/plugin-packages-LICENCES.txt`.
