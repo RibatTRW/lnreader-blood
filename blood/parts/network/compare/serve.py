@@ -3,7 +3,8 @@
 usage: serve.py OUT PORT HOST    (HOST is how the phone reaches this computer: 10.0.2.2 or 127.0.0.1)
 
 An app asks /plan for groups of calls, runs each group's calls side by side and posts the answers
-back. OUT gets one JSON line per request (wire.jsonl) and one per answer (answers.jsonl).
+back. OUT gets one JSON line per request (wire.jsonl), one per group of answers (such as plan.jsonl), and
+in expected.json how many answers each list owes. /plan is handed out once per start of the server.
 PORT + 1 is the same server as another origin.
 """
 import gzip, json, os, pathlib, socket, socketserver, subprocess, sys, threading, time, zlib
@@ -27,6 +28,7 @@ def page(body, title="Page", script=""):
 late = "setTimeout(function(){document.getElementById('x').textContent='made by a script'},%d)"
 bytes_ = bytes(range(256))
 raw = text.encode()
+long = "".join(f"<p>Line {i}: {i * i % 9973}</p>\n" for i in range(4000)).encode()
 # path: (status and reason, headers, body), or a function of the request.
 PAGES = {
     "/text": ("200 OK", ["Content-Type: text/html; charset=utf-8", "X-Two: a", "X-Two: b", "x-lower: é"], raw),
@@ -59,6 +61,7 @@ PAGES = {
     "/unset": ("200 OK", ["Set-Cookie: a=; Path=/; Max-Age=0"], b"unset"),
     "/set-and-go": ("302 Found", ["Set-Cookie: moved=4; Path=/", "Location: /echo?n=set-and-go"], b""),
     "/cached": ("200 OK", ["Cache-Control: max-age=600"], b"kept"),
+    "/validated": ("200 OK", ["Cache-Control: max-age=600", 'ETag: "one"'], b"kept while it is the same"),
     "/plain-page": ("200 OK", ["Content-Type: text/html"], page("<p>still</p>").encode()),
     "/js-page": ("200 OK", ["Content-Type: text/html"], page("<div id=x></div>", "Before", "document.title='After';" + late % 50).encode()),
     "/late-page": ("200 OK", ["Content-Type: text/html"], page("<div id=x></div>", "Late", late % 1500).encode()),
@@ -79,7 +82,18 @@ PAGES = {
 COOKIE = "<script>setTimeout(function(){document.cookie='%s=1; path=/';location.reload()},1500)</script>"
 
 
+# Bodies that end early, whole length promised: (headers, all bytes, bytes sent).
+CUT = {
+    "/cut": ([], bytes(100), b"only this much"),
+    "/cut-gzip": (["Content-Encoding: gzip"], PACKED := gzip.compress(long, mtime=0), PACKED[:len(PACKED) // 2]),
+    "/cut-zstd": (["Content-Encoding: zstd"], PACKED := pipe(["zstd", "-c"], long), PACKED[:len(PACKED) // 2]),
+    "/cut-br": (["Content-Encoding: br"], PACKED := pipe(["brotli", "-c"], long), PACKED[:len(PACKED) // 2]),
+}
+
+
 def answer(method, path, head, body):
+    if path == "/validated" and 'if-none-match: "one"' in head.lower():
+        return "304 Not Modified", ['ETag: "one"'], b""
     if path == "/echo":
         return "200 OK", ["Content-Type: text/plain"], b"%s %d\n" % (method.encode(), len(body)) + body
     # A stand-in for a site check: it lets a visitor through once its own script has set a cookie.
@@ -108,7 +122,7 @@ def plan():
     said = lambda path, **more: alone.append(c("fetch_text", path, len(alone), **more))
     seen = lambda path, site_=site, **page_: alone.append(c("fetch_via_webview", path, len(alone), site=site_, page=page_))
     for path in ("/text", "/bytes", "/bad-utf8", "/bom", "/gzip", "/GZIP", "/br", "/zstd", "/deflate", "/not-gzip",
-                 "/gzip-file", "/404", "/403", "/500", "/503", "/204", "/302", "/away", "/loop", "/cut", "/chunked", "/drop"):
+                 "/gzip-file", "/404", "/403", "/500", "/503", "/204", "/302", "/away", "/loop", *CUT, "/chunked", "/drop"):
         api(path)
     for path in ("/302", "/303", "/307", "/308"):
         api(path, method="POST", body="a=1&b=2")
@@ -155,6 +169,19 @@ def plan():
     api("/echo")
     api("/cached")
     alone.append(c("fetch_api", "/cached", len(alone) - 1))
+    api("/validated")
+    alone.append(c("fetch_api", "/validated", len(alone) - 1))
+    # The bare fetch of trackers, updates and backups, and the time limits its callers set.
+    bare = lambda path, **more: alone.append(c("fetch", path, len(alone), **more))
+    bare("/echo")
+    bare("/echo", headers=h(("pragma", "no-cache"), ("cache-control", "no-cache")))
+    bare("/echo", standard=True, headers=h(("X-One", "1")))
+    bare("/echo", method="POST", body='{"a":1}', headers=h(("Content-Type", "application/json"), ("Authorization", "Bearer x")))
+    bare("/check-403")
+    for send in (bare, api):
+        send("/slow", timeout_ms=300)
+        send("/stall", timeout_ms=600)
+        send("/slow", timeout_ms=5000)
     for path, encoding in (("/text", ""), ("/gbk", "gbk"), ("/gbk", ""), ("/sjis", "shift_jis"), ("/1251", "windows-1251"),
                            ("/1251", "latin1"), ("/text", "utf-16"), ("/text", "nonsense"), ("/404", ""), ("/bom", ""), ("/bad-utf8", "utf-8"), ("/cut", "")):
         said(path, encoding=encoding)
@@ -207,23 +234,33 @@ def handle(sock, at):
         path = target.split("?")[0]
         send = lambda status, headers, data: sock.sendall(
             "\r\n".join([f"HTTP/1.1 {status}", *headers, f"Content-Length: {len(data)}", "", ""]).encode() + (b"" if method == "HEAD" else data))
-        if path == "/plan" or path in STATIC:
+        if path in STATIC:
             if method == "POST":
-                with lock, open(out / ("answers.jsonl" if path == "/plan" else f"{path[1:]}.jsonl"), "a") as log:
+                with lock, open(out / f"{path[1:]}.jsonl", "a") as log:
                     log.write(json.dumps({"at": time.time(), **json.loads(body)}, ensure_ascii=False) + "\n")
                 send("200 OK", [], b"")
-                print("group", json.loads(body)["group"], flush=True)
+                print("group", path[1:], json.loads(body)["group"], flush=True)
             else:
-                send("200 OK", ["Content-Type: application/json"], STATIC[path] if path in STATIC else json.dumps(plan()).encode())
+                with lock:
+                    told = STATIC[path]
+                    # LNReader runs it whenever the plugin is opened.
+                    if path == "/plan": STATIC[path] = b"[]"
+                send("200 OK", ["Content-Type: application/json"], told)
             continue
         with lock, open(out / "wire.jsonl", "a") as log:
             log.write(json.dumps({"at": time.time(), "port": at, "head": head.decode("latin1"), "body": body.hex()}) + "\n")
         if path == "/drop":
             return
-        if path == "/cut":
-            sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nonly this much")
+        if path in CUT:
+            headers, whole, part = CUT[path]
+            sock.sendall("\r\n".join(["HTTP/1.1 200 OK", *headers, f"Content-Length: {len(whole)}", "", ""]).encode() + part)
             time.sleep(0.2)
             return
+        if path == "/stall":
+            sock.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\nbegun and ")
+            time.sleep(2)
+            sock.sendall(b"ended.")
+            continue
         if path == "/chunked":
             sock.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n")
             time.sleep(0.2)
@@ -250,26 +287,40 @@ class One(socketserver.BaseRequestHandler):
 
 
 here = pathlib.Path(__file__).parent
-# Lists an app asks for by path. The ones after the two plugin files are for this app alone.
+
+
+def agents(when):
+    return [[c("fetch_api", "/echo", f"{when}-request")], [c("fetch_via_webview", "/plain-page", f"{when}-page", site=site, page={})]]
+
+
+# Lists both apps answer: in LNReader the plugin's opening runs the first, and a search for its name each other.
+SHARED = {
+    "plan": plan(),
+    # A check that never passes: the person closes it, and the next request must not show it again.
+    "closing": [[{"call": "fetch_api", "url": site + "/check-403"}], [{"call": "fetch_api", "url": site + "/check-403"}]],
+    "agent-default": agents("default"), "agent-own": agents("own"), "agent-reset": agents("reset"),
+}
+(out / "expected.json").write_text(json.dumps({name: [len(g) for g in groups] for name, groups in SHARED.items()}))
+# The ones after the two plugin files are for this app alone.
 STATIC = {
+    **{f"/{name}": json.dumps(groups).encode() for name, groups in SHARED.items()},
     "/plugins.min.json": json.dumps([{"id": "compare", "name": "Compare", "site": site, "lang": "English", "version": "1.0.0",
                                 "url": site + "/plugin.js", "iconUrl": "", "customJS": site + "/plain-page?n=js", "customCSS": site + "/style.css?n=css"}]).encode(),
-    "/downloads": json.dumps([[{"call": "download_file", "url": site + "/plain-page?n=js", "path": "FILES/one.js"}],
+    "/downloads": json.dumps([[{"call": "download_file", "url": site + "/plain-page?n=js", "path": "FILES/custom.js"}],
                               [{"call": "download_file", "url": site + "/style.css?n=css", "path": "FILES/custom.css"}],
                               [{"call": "download_file", "url": site + "/404?n=none", "path": "FILES/none"}]]).replace(
                                   "FILES", "/data/user/0/io.github.ribattrw.lnreaderblood.debug/cache").encode(),
     # LNReader opens the same screen from the plugin's globe button.
     "/open": json.dumps([[{"call": "open_web_page", "url": site, "site": "Compare", "keep_for": "compare"}]]).encode(),
-    "/closing": json.dumps([[{"call": "fetch_api", "url": site + "/check-403"}], [{"call": "fetch_api", "url": site + "/check-403"}]]).encode(),
+    "/open-novel": json.dumps([[{"call": "open_web_page", "url": site + "/two?n=novel", "site": "Second"}]]).encode(),
+    "/set-agent": json.dumps([[{"call": "set_user_agent", "method": "Mine/1.0"}]]).encode(),
+    "/reset-agent": json.dumps([[{"call": "set_user_agent", "method": ""}]]).encode(),
     "/named": json.dumps([[{"call": "fetch", "url": "https://example.com/"}]]).encode(),
-    "/choose": json.dumps([[{"call": "set_dns_provider", "method": "3"}], [{"call": "fetch", "url": "https://example.com/"}],
-                           [{"call": "set_user_agent", "method": "Mine/1.0"}], [{"call": "fetch", "url": site + "/echo?n=agent"}],
-                           [{"call": "fetch_via_webview", "url": site + "/plain-page?n=agent", "site": site}],
-                           [{"call": "set_user_agent", "method": ""}]]).encode(),
+    "/choose": json.dumps([[{"call": "set_dns_provider", "method": "3"}], [{"call": "fetch", "url": "https://example.com/"}]]).encode(),
     "/kept": json.dumps([[{"call": "kept_storage", "keep_for": "compare"}]]).encode(),
     "/plugin.js": (here / "plugin.js").read_text().replace("SITE", site).encode(),
 }
 second = Server(("0.0.0.0", port + 1), One)
 threading.Thread(target=second.serve_forever, daemon=True).start()
-print("ready", len(plan()), "groups", flush=True)
+print("ready", len(SHARED["plan"]), "groups", flush=True)
 Server(("0.0.0.0", port), One).serve_forever()

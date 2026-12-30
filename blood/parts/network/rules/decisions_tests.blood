@@ -38,6 +38,7 @@ struct Timer { key: str, at: u64 }
 /// A phone in miniature: a clock, the timers the desk set, and what a person or plugin would see.
 struct Phone { desk: Desk, now: u64, timers: Vec<Timer>, prompt: bool, front: bool, log: Vec<str> }
 
+/// Only for scripts: LNReader's are indented otherwise.
 priv fn one_line(script: str) -> str {
     std.text.join([w.clone() for w in script.replace("\n", " ").split(" ") if !w.is_empty()], " ")
 }
@@ -130,9 +131,7 @@ test "the desk decides what LNReader decided" {
                 step(mut p, s.steps[i])?
                 let mine = p.log.clone()
                 mine.sort()
-                let theirs = [one_line(x) for x in s.seen[i]]
-                let ours = [one_line(x) for x in mine]
-                std.test.assert_eq("${s.name}, step $i (${s.steps[i].r#do})", std.text.join(ours, "\n"), std.text.join(theirs, "\n"))
+                std.test.assert_eq("${s.name}, step $i (${s.steps[i].r#do})", std.text.join(mine, "\n"), std.text.join(s.seen[i], "\n"))
             }
         }
     }

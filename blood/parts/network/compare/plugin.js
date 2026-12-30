@@ -19,6 +19,11 @@ const init = c => {
   if (c.method) out.method = c.method;
   if (c.credentials) out.credentials = c.credentials;
   if (c.redirect) out.redirect = c.redirect;
+  if (c.timeout_ms) {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), c.timeout_ms);
+    out.signal = controller.signal;
+  }
   if (c.headers) {
     out.headers = {};
     c.headers.forEach(h => (out.headers[h.name] = h.value));
@@ -56,7 +61,7 @@ const run = async c => {
     };
     return { page: await fetchViaWebview(c.url, options) };
   }
-  const r = await fetchApi(c.url, init(c));
+  const r = await (c.call === 'fetch' ? fetch : fetchApi)(c.url, init(c));
   const headers = [];
   r.headers.forEach((value, name) => headers.push({ name, value }));
   const told = {
@@ -88,7 +93,6 @@ const runAll = async path => {
       body: JSON.stringify({ group: g, answers }),
     });
   }
-  return [];
 };
 
 const plugin = {
@@ -98,10 +102,16 @@ const plugin = {
   site: 'SITE',
   icon: '',
   webStorageUtilized: true,
-  popularNovels: () => runAll('/plan'),
-  parseNovel: async () => ({}),
+  popularNovels: async page => {
+    if (page > 1) return [];
+    await runAll('/plan');
+    return [{ name: 'Second', path: '/two?n=novel' }];
+  },
+  parseNovel: async path => ({ name: 'Second', path, chapters: [] }),
   parseChapter: async () => '',
-  // A check that never passes, so a person has to close it.
-  searchNovels: () => runAll('/closing'),
+  searchNovels: async (list, page) => {
+    if (page === 1) await runAll('/' + list);
+    return [];
+  },
 };
 exports.default = plugin;

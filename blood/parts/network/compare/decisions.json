@@ -32,12 +32,12 @@
         {
           "do": "page_said",
           "id": 1,
-          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T  wo\", \"html\": \"<html>\\n  <pre>two  spaces\\tand a tab</pre>\\n</html>\"}"
         },
         {
           "do": "page_said",
           "id": 1,
-          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T  wo\", \"html\": \"<html>\\n  <pre>two  spaces\\tand a tab</pre>\\n</html>\"}"
         }
       ],
       "seen": [
@@ -50,7 +50,10 @@
         [
           "page 1 runs (function() { if (window.__lnrHiddenExtracting) return; window.__lnrHiddenExtracting = true; var reqId = 1; var selector = null; var settleMs = 300; var startedAt = Date.now(); var maxWaitMs = 14500; function sendResult(ok) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'result', id: reqId, ok: ok, url: window.location.href || '', title: document.title || '', html: document.documentElement ? document.documentElement.outerHTML : '' })); } catch (err) { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', id: reqId, message: String(err && err.message ? err.message : err) })); } } function checkReady() { if (document.readyState !== 'complete') { setTimeout(checkReady, 150); return; } if (selector) { var matches = document.querySelectorAll(selector); var hasContent = Array.prototype.some.call(matches, function(el) { return (el.textContent || '').trim().length > 0; }); if (hasContent) { setTimeout(function() { sendResult(true); }, settleMs); return; } if (Date.now() - startedAt >= maxWaitMs) { sendResult(false); return; } setTimeout(checkReady, 250); return; } setTimeout(function() { sendResult(true); }, settleMs); } checkReady(); })(); true;"
         ],
-        ["answer 1 true https://site.test/a T <html>x</html>", "page gone 1"],
+        [
+          "answer 1 true https://site.test/a T  wo <html>\n  <pre>two  spaces\tand a tab</pre>\n</html>",
+          "page gone 1"
+        ],
         []
       ]
     },

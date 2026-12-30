@@ -24,10 +24,5 @@
         android:enableOnBackInvokedCallback="false"
         android:windowSoftInputMode="adjustResize"
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection|navigation"/>
-    <!-- adb's shell user holds DUMP; ordinary apps cannot. -->
-    <receiver
-        android:name="io.github.ribattrw.lnreaderblood.network.ProbeReceiver"
-        android:permission="android.permission.DUMP"
-        android:exported="true"/>
   </application>
 </manifest>

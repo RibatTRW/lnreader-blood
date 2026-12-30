@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.webkit.WebSettings;
 import io.github.ribattrw.lnreaderblood.Shell;
+import java.io.IOException;
 
 /** This part's few settings. They are kept here because a request may start before Blood's screen does. */
 final class Settings {
@@ -27,8 +28,14 @@ final class Settings {
 
     static int dnsProvider() { return dnsProvider(Shell.context()); }
 
-    /** On disk before it returns: the app restarts right after this. */
-    static void setDnsProvider(int id) { of().edit().putInt(DNS, id).commit(); }
+    /** On disk before it returns: the app restarts right after this, and would come back with the old one. */
+    static void setDnsProvider(int id) throws IOException {
+        int before = dnsProvider();
+        if (of().edit().putInt(DNS, id).commit()) return;
+        // Android keeps the new choice in memory even so, and would answer it when asked.
+        of().edit().putInt(DNS, before).apply();
+        throw new IOException("The DNS provider could not be saved");
+    }
 
     static boolean siteChecks() { return of().getBoolean(CHECKS, true); }
 

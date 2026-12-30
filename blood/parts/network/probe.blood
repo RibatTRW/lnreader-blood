@@ -25,6 +25,7 @@ struct ProbeCall {
     path: str = ""
     page: PageOptions = PageOptions {}
     keep_for: str = ""
+    timeout_ms: u64 = 0
 }
 
 @derive(std.Json)
@@ -78,7 +79,7 @@ priv fn probe_init(c: ProbeCall) -> Init {
     if c.form is .Some(parts) {
         body = .Form([Part { name: p.name.clone(), bytes: std.bytes.of_str(p.text), file: p.file.clone(), kind: p.kind.clone() } for p in parts])
     }
-    Init { method: c.method.clone(), headers, body, credentials: c.credentials.clone(), redirect: c.redirect.clone() }
+    Init { method: c.method.clone(), headers, body, credentials: c.credentials.clone(), redirect: c.redirect.clone(), timeout_ms: c.timeout_ms }
 }
 
 priv fn shown(r: Response) -> Probed {

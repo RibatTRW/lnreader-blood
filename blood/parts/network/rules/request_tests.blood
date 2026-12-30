@@ -59,8 +59,15 @@ test "gzip, br and zstd are undone and deflate is not" {
 
 test "a body cut short is handed over as far as it came, and says so" {
     let whole = std.text.from_hex("1f8b080000000000000373ce482c28492d5230e40200d6f0079f0a000000")?
-    let r = answered("gzip", whole.slice(0, whole.len() - 9))?
+    let r = answered("gzip", whole.slice(0, whole.len() - 12))?
     assert r.broken.is_some()
+    std.test.assert_eq("what zlib reads from the same bytes", std.text.from_utf8_lossy(r.body), "Chapter")
+}
+
+test "a request without site checks carries only its caller's headers" {
+    std.test.assert_eq("none", lines(own_headers(.Absent)), "")
+    std.test.assert_eq("plain", lines(own_headers(.Plain([Header { name: "Pragma", value: "no-cache" }]))), "Pragma: no-cache")
+    std.test.assert_eq("a Headers object", lines(own_headers(.Standard([Header { name: "Pragma", value: "no-cache" }]))), "pragma: no-cache")
 }
 
 test "java's refusal reads as LNReader's error" {

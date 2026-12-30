@@ -1,11 +1,13 @@
-"""Compares two runs of serve.py in full: every request's bytes and every answer.
+"""Compares two runs of serve.py in full: every request's bytes, every answer and the plugin's saved files.
 
-usage: compare.py LNREADER_OUT THIS_APP_OUT    (exit 1 when anything differs)
-Only what must differ is evened out: the app's package name, the form boundary, the clock and numbers a run makes up.
+usage: compare.py LNREADER_OUT THIS_APP_OUT    (exit 1 when anything differs, 2 when a run is not whole)
+Only what must differ is evened out: the app's package name, the form boundary, and Chromium's own
+second try of a request whose connection was closed under it.
 """
-import base64, json, pathlib, re, sys
+import base64, collections, json, pathlib, re, sys
 
 ours, theirs = "io.github.ribattrw.lnreaderblood", "com.rajarsheechatterjee.LNReader"
+FILES = ("custom.js", "custom.css")
 
 
 def even(s):
@@ -21,23 +23,36 @@ def shown(headers):
     return {name: ", ".join(values) for name, values in out.items()}
 
 
-def body_of(a):
-    """The random form boundary also stands in bodies that say what they were sent."""
-    if a and "body" in a:
+def told(a):
+    # LNReader never tells that a body stopped early; this app does, beside the same bytes.
+    a = {k: v for k, v in a.items() if k != "broken" and v is not None}
+    if "headers" in a:
+        a["headers"] = shown(a["headers"])
+    a = json.loads(even(json.dumps(a)))
+    if "body" in a:
         a["body"] = even(base64.b64decode(a["body"]).decode("latin1"))
     return a
 
 
 def answers(folder):
-    out = {}
-    for line in open(folder / "answers.jsonl"):
-        told = json.loads(line)
-        for i, a in enumerate(told["answers"]):
-            # LNReader never tells that a body stopped early; this app does, beside the same bytes.
-            told_here = {k: v for k, v in a.items() if k != "broken" and v is not None}
-            if "headers" in told_here:
-                told_here["headers"] = shown(told_here["headers"])
-            out[told["group"], i] = told_here
+    """Every answer the lists owe, each exactly once."""
+    out, seen, wrong = {}, collections.Counter(), []
+    expected = json.loads((folder / "expected.json").read_text())
+    for name in expected:
+        log = folder / f"{name}.jsonl"
+        for line in log.read_text().splitlines() if log.exists() else []:
+            group = json.loads(line)
+            seen[name, group["group"]] += 1
+            for i, a in enumerate(group["answers"]):
+                out[f"{name} {group['group']}.{i}"] = told(a)
+    owed = {(name, g): size for name, sizes in expected.items() for g, size in enumerate(sizes)}
+    wrong += [f"{name} {g}: answered {seen[name, g]} times" for name, g in sorted(owed.keys() | seen.keys())
+              if seen[name, g] != 1 or (name, g) not in owed]
+    wrong += [f"{name} {g}.{i}: no answer" for (name, g), size in owed.items() for i in range(size)
+              if seen[name, g] and f"{name} {g}.{i}" not in out]
+    if wrong:
+        print(f"{folder} is not a whole run:", *wrong, sep="\n  ")
+        sys.exit(2)
     return out
 
 
@@ -47,24 +62,34 @@ def wire(folder):
         r = json.loads(line)
         first = r["head"].split(" ")[1]
         # A page asks for its icon when it likes, and other programs knock on every open port.
-        if "favicon" in first or "Host: 127.0.0.1" in r["head"] or "host: 127.0.0.1" in r["head"]:
+        if "favicon" in first or "host: 127.0.0.1" in r["head"].lower():
             continue
-        body = even(bytes.fromhex(r["body"]).decode("latin1"))
         n = re.search(r"[?&]n=([\w-]+)", first)
-        out.setdefault(n.group(1) if n else first, []).append(even(r["head"]) + body)
+        sent = out.setdefault(n.group(1) if n else first, [])
+        request = even(r["head"]) + even(bytes.fromhex(r["body"]).decode("latin1"))
+        if not (first.startswith("/drop") and request in sent):
+            sent.append(request)
     return out
 
 
-a, b = (pathlib.Path(p) for p in sys.argv[1:3])
-bad = 0
-for what, x, y in (("answer", answers(a), answers(b)), ("request", wire(a), wire(b))):
-    for key in sorted(set(x) | set(y), key=str):
-        one, two = x.get(key), y.get(key)
-        if what == "answer":
-            one, two = (body_of(json.loads(even(json.dumps(v)))) if v else v for v in (one, two))
-        if one != two:
-            bad += 1
-            print(f"--- {what} {key}\n  LNReader: {json.dumps(one, ensure_ascii=False)[:1500]}\n  this app: {json.dumps(two, ensure_ascii=False)[:1500]}")
-    print(f"{what}s: {len(set(x) | set(y))} compared")
-print("same" if not bad else f"{bad} differ")
-sys.exit(bool(bad))
+def files(folder):
+    missing = [name for name in FILES if not (folder / "files" / name).is_file()]
+    if missing:
+        print(f"{folder}/files lacks", *missing)
+        sys.exit(2)
+    return {name: (folder / "files" / name).read_bytes().decode("latin1") for name in FILES}
+
+
+if __name__ == "__main__":
+    a, b = (pathlib.Path(p) for p in sys.argv[1:3])
+    bad = 0
+    for what, read in (("answer", answers), ("request", wire), ("file", files)):
+        x, y = read(a), read(b)
+        for key in sorted(x.keys() | y.keys()):
+            if x.get(key) != y.get(key):
+                bad += 1
+                print(f"--- {what} {key}", *(f"{who}: {json.dumps(v.get(key), ensure_ascii=False, indent=1)}"
+                                             for who, v in (("LNReader", x), ("this app", y))), sep="\n")
+        print(f"{what}s: {len(x.keys() | y.keys())} compared")
+    print("same" if not bad else f"{bad} differ")
+    sys.exit(bool(bad))

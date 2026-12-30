@@ -1,6 +1,7 @@
 /**
- * Records what LNReader's own hidden page and site check decide for the steps in decisions.json, so
- * the Blood port can be held to them. It runs inside a checkout of LNReader; README.md says how.
+ * Not a test of the port: it writes the recording that `blood test` holds the port to. It asks
+ * LNReader's own hidden page and site check to decide the steps in decisions.json, inside a checkout
+ * of LNReader (README.md says how), and writes nothing when what it saw cannot be a whole recording.
  */
 import { readFileSync, writeFileSync } from 'fs';
 
@@ -199,7 +200,7 @@ const play = async (steps: any[]) => {
   return out;
 };
 
-it('records', async () => {
+it('records a whole run of every scenario', async () => {
   const file = JSON.parse(readFileSync(FILE, 'utf8'));
   for (const s of file.scenarios) s.seen = await play(s.steps);
   const {
@@ -213,5 +214,18 @@ it('records', async () => {
       }),
     );
   }
+  for (const s of file.scenarios) {
+    expect(s.seen).toHaveLength(s.steps.length);
+    // Some scenarios end while their last check is still open; every earlier caller got one answer.
+    const asked = s.steps.flatMap((x: any) => (x.ticket ? [x.ticket] : []));
+    const answered = s.seen
+      .flat()
+      .flatMap((x: string) => /^answer (\d+) /.exec(x)?.[1] ?? [])
+      .map(Number);
+    expect(answered).toHaveLength(new Set(answered).size);
+    expect(answered).toEqual(expect.arrayContaining(asked.slice(0, -1)));
+  }
+  const decided = file.responses.map((r: any) => r.challenge);
+  expect(new Set(decided)).toEqual(new Set([true, false]));
   writeFileSync(FILE, JSON.stringify(file, null, 1) + '\n');
-});
+}, 60_000);

@@ -26,6 +26,10 @@ public final class WebActivity extends PageActivity {
     private String state = "";
     /** Its last value the main thread has seen, for drawing. */
     private JSONObject seen = new JSONObject();
+    private boolean keeps;
+    private boolean lost;
+    /** What the page's storages held at its last load, or none yet. */
+    private volatile String storages;
     private TextView title;
     private TextView address;
     private ImageView back;
@@ -43,20 +47,66 @@ public final class WebActivity extends PageActivity {
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
-        show(saved, new Web(this, "", STORAGE, new Web.Heard() {
+        keeps = !asked.optString("keep_for").isEmpty();
+        show(made());
+        String url = asked.optString("url");
+        tell(Desk.event("open", "url", url, "title", asked.optString("title"), "keep_for", asked.optString("keep_for")));
+        web.page.loadUrl(url);
+    }
+
+    private Web made() {
+        Web made = new Web(this, "", keeps ? STORAGE : null, new Web.Heard() {
             @Override public void moved(String url, boolean loading) {
                 tell(Desk.event("moved", "loading", loading, "title", web.page.getTitle(), "url", url,
                         "can_back", web.page.canGoBack(), "can_forward", web.page.canGoForward()));
             }
             @Override public void progress(double done) { tell(Desk.event("progress", "progress", done)); }
-            @Override public void said(String text) { tell(Desk.event("said", "text", text)); }
+            @Override public void said(String text) { if (keeps) hold(text); }
+            @Override public void gone() { renew(); }
             @Override public boolean mayGo(String url) { return Links.stays(WebActivity.this, url); }
-        }));
-        web.page.getSettings().setBuiltInZoomControls(false);
-        web.page.getSettings().setDisplayZoomControls(true);
-        String url = asked.optString("url");
-        tell(Desk.event("open", "url", url, "title", asked.optString("title"), "keep_for", asked.optString("keep_for")));
-        web.page.loadUrl(url);
+        });
+        made.page.getSettings().setBuiltInZoomControls(false);
+        made.page.getSettings().setDisplayZoomControls(true);
+        return made;
+    }
+
+    /**
+     * An empty page in place of the lost one, whose history went with it. It loads when the person comes
+     * back or asks for Refresh, never by itself: a page that ends its process would do so again.
+     */
+    private void renew() {
+        lost = true;
+        show(made());
+        tell(Desk.event("moved", "loading", true, "url", seen.optString("url")));
+        tell(Desk.event("progress", "progress", 1));
+    }
+
+    private void reload() {
+        if (lost) web.page.loadUrl(seen.optString("url")); else web.page.reload();
+        lost = false;
+    }
+
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (lost) reload();
+    }
+
+    /** On the deciding thread, so that leaving finds what the page said last. */
+    private void hold(String text) {
+        Desk.brain.post(() -> {
+            String told = Native.ask("network.storage", text);
+            if (!told.isEmpty()) storages = told;
+        });
+    }
+
+    private void keep() {
+        if (storages == null) return;
+        try {
+            JSONObject s = new JSONObject(storages);
+            Settings.keep(seen.optString("keep_for"), s.getString("local"), s.getString("session"));
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @Override void heard(String event) { tell(Desk.event(event)); }
@@ -86,7 +136,7 @@ public final class WebActivity extends PageActivity {
         switch (a.optString("act")) {
             case "back": web.page.goBack(); break;
             case "forward": web.page.goForward(); break;
-            case "reload": web.page.reload(); break;
+            case "reload": reload(); break;
             case "clear_cache": web.page.clearCache(true); break;
             case "toast": Toast.makeText(this, text, Toast.LENGTH_SHORT).show(); break;
             case "share":
@@ -94,7 +144,7 @@ public final class WebActivity extends PageActivity {
                         .putExtra(Intent.EXTRA_TEXT, text), null));
                 break;
             case "browse": Links.browse(this, text); break;
-            case "keep": Settings.keep(seen.optString("keep_for"), text, a.optString("session")); break;
+            case "keep": keep(); break;
             case "close": finish(); break;
             default: throw new IllegalStateException("the WebView screen has no act " + a);
         }

@@ -75,7 +75,11 @@ library=$!
 trap 'kill "$library" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
-python3 -I tools/merge_manifest.py shell/AndroidManifest.xml "$work/AndroidManifest.xml" parts/*/shell/manifest.xml
+# What only a comparison on a developer's phone needs stays out of the kinds people install.
+debug=()
+if [ "$kind" = debug ]; then debug=(parts/*/debug); fi
+python3 -I tools/merge_manifest.py shell/AndroidManifest.xml "$work/AndroidManifest.xml" \
+  parts/*/shell/manifest.xml "${debug[@]/%//manifest.xml}"
 # The three kinds install side by side, so a name Android wants only once carries the kind's own ID.
 sed -i "s/\${applicationId}/$id/g" "$work/AndroidManifest.xml"
 
@@ -118,7 +122,7 @@ while read -r sha path; do
 done < <(cat /dev/null parts/*/shell/jars.txt | grep -v '^#' | sort -u)
 classpath=$(IFS=:; echo "$jar${jars[*]:+:${jars[*]}}")
 
-java=$(find shell/java "$android/java" parts/*/shell/java -name '*.java')
+java=$(find shell/java "$android/java" parts/*/shell/java "${debug[@]/%//java}" -name '*.java')
 # shellcheck disable=SC2086 # one path per word; the repository has no spaces in them
 javac -Xlint:-options -nowarn -source 17 -target 17 -cp "$classpath" -d "$work/classes" $java
 python3 -I tools/api_floor.py "$sdk/platforms/android-$PLATFORM_VERSION/data/api-versions.xml" "$work/classes"

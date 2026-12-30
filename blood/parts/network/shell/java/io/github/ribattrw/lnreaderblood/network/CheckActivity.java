@@ -41,10 +41,11 @@ public final class CheckActivity extends PageActivity {
         }
         shown = this;
         site = getIntent().getStringExtra("site");
-        show(saved, new Web(this, getIntent().getStringExtra("agent"), null, new Web.Heard() {
+        show(new Web(this, getIntent().getStringExtra("agent"), null, new Web.Heard() {
             @Override public void finished() { Desk.tell(Desk.event("check_loaded", "id", id)); }
             @Override public void said(String text) { Desk.tell(Desk.event("check_said", "id", id, "text", text)); }
             @Override public void progress(double done) { bar.show(progress = done); }
+            @Override public void gone() { heard("close"); }
             @Override public boolean mayGo(String url) { return Links.stays(CheckActivity.this, url); }
         }));
         web.page.loadUrl(getIntent().getStringExtra("url"));

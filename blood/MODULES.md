@@ -44,6 +44,7 @@ parts/<part>/
   shell/assets/        files packed into the APK as they are
   shell/manifest.xml   its permissions, services and receivers
   shell/jars.txt       Java libraries it needs, each pinned by its SHA-256
+  debug/               a manifest.xml and java/ that only the debug kind gets, such as a test receiver
 ```
 
 The build picks up `shell/` by itself. Name resources and assets `<part>_...`, so two parts never collide. In a manifest, `${applicationId}` becomes the package ID of the kind being built; Android wants a provider's authority to be unique on the phone.

@@ -34,6 +34,8 @@ final class Web extends FrameLayout {
         default void httpError(int status, String url, String text) {}
         default void said(String text) {}
         default void progress(double done) {}
+        /** Android ended the page's process, and this WebView is of no more use. */
+        void gone();
         boolean mayGo(String url);
     }
 
@@ -41,6 +43,7 @@ final class Web extends FrameLayout {
     private final Heard heard;
     private LinearLayout fault;
     private boolean failed;
+    private boolean ended;
 
     /** {@code injected} runs after every load that did not fail. */
     Web(Context context, String agent, String injected, Heard heard) {
@@ -67,9 +70,11 @@ final class Web extends FrameLayout {
         page.setWebViewClient(new Client(injected));
     }
 
-    void run(String script) { page.evaluateJavascript(script, null); }
+    void run(String script) { if (!ended) page.evaluateJavascript(script, null); }
 
     void end() {
+        if (ended) return;
+        ended = true;
         if (getParent() != null) ((android.view.ViewGroup) getParent()).removeView(this);
         removeView(page);
         page.destroy();
@@ -136,7 +141,11 @@ final class Web extends FrameLayout {
         }
 
         /** Unanswered, Android would end the whole app with the page. */
-        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { return true; }
+        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            end();
+            heard.gone();
+            return true;
+        }
     }
 
     private static String words(int code) {

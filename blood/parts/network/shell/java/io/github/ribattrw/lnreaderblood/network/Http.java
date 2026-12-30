@@ -9,6 +9,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.PushbackInputStream;
 import java.net.InetAddress;
@@ -43,6 +44,8 @@ final class Http {
     private static final long CACHE = 10L << 20;
     /** LNReader names a local file so; its answers show it. */
     private static final String FILES = "http://filesystem.local";
+    /** What LNReader says when a request is given up before its answer began. */
+    private static final String CANCELED = "Fetch request has been canceled";
     private static final String ASSETS = "/android_asset/";
 
     /** Read once: a new choice waits for the next start, as in LNReader. */
@@ -124,7 +127,10 @@ final class Http {
             OkHttpClient.Builder b = pages().newBuilder();
             if (!f.head.getBoolean("cookies")) b.cookieJar(CookieJar.NO_COOKIES);
             if (!redirect.equals("follow")) b.followRedirects(false).followSslRedirects(false);
-            try (Response r = wait(b.build().newCall(request))) {
+            long most = f.head.getLong("timeout_ms");
+            b.callTimeout(most, TimeUnit.MILLISECONDS);
+            Call call = b.build().newCall(request);
+            try (Response r = wait(call)) {
                 if (r.isRedirect() && redirect.equals("error")) {
                     return refused("Redirect is not allowed when redirect mode is 'error'");
                 }
@@ -133,10 +139,14 @@ final class Http {
                 try {
                     copy(r.body().byteStream(), out);
                 } catch (IOException e) {
+                    // Only its deadline cancels a call from here, and then half an answer is none.
+                    if (call.isCanceled()) return Frame.of(new JSONObject().put("cut", true), new byte[0]);
                     told.put("broken", e.toString());
                 }
                 body = out.toByteArray();
             }
+        } catch (InterruptedIOException late) {
+            return refused(late.getMessage() != null && late.getMessage().equals("timeout") ? CANCELED : late.toString());
         } catch (IOException | RuntimeException e) {
             return refused(e.toString());
         }
@@ -171,6 +181,9 @@ final class Http {
         });
         try {
             return answer.get();
+        } catch (InterruptedException e) {
+            call.cancel();
+            throw e;
         } catch (ExecutionException e) {
             throw (IOException) e.getCause();
         }
@@ -216,7 +229,9 @@ final class Http {
                 b.post(RequestBody.create(f.body, null));
             }
             CompletableFuture<String> end = new CompletableFuture<>();
-            files().newCall(b.build()).enqueue(new Callback() {
+            Call call = files().newBuilder().callTimeout(f.head.getLong("timeout_ms"), TimeUnit.MILLISECONDS).build()
+                    .newCall(b.build());
+            call.enqueue(new Callback() {
                 @Override public void onFailure(Call c, IOException e) { end.complete(why(e, "Download failed")); }
 
                 // The copy runs here, so a file still counts as one of its site's five while it arrives.
@@ -226,7 +241,12 @@ final class Http {
                     }
                 }
             });
-            return end.get();
+            try {
+                return end.get();
+            } catch (InterruptedException e) {
+                call.cancel();
+                throw e;
+            }
         } catch (IOException | RuntimeException | ExecutionException e) {
             return why(e, "Download error");
         }

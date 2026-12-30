@@ -10,26 +10,33 @@ python3 parts/network/compare/serve.py /tmp/blood 18300 10.0.2.2      # run this
 python3 parts/network/compare/compare.py /tmp/lnreader /tmp/blood
 ```
 
-- **LNReader:** add the repository `http://10.0.2.2:18300/plugins.min.json`, install the "Compare" plugin and open it. That downloads the plugin's files and runs all calls. Wait until the server prints the last group.
-- **This app:** build and install the `debug` kind, open it, and start the calls with adb. The second line repeats LNReader's plugin downloads.
+Start both apps without cookies and cache: a cookie left from an earlier run changes every request. The server hands out `/plan` once, so start it again for another run. `compare.py` refuses a run that lacks an answer, has one twice, or has no saved files.
+
+| Step                        | LNReader                                                                                            | This app, `debug` kind                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Save the plugin's two files | add the repository `http://10.0.2.2:18300/plugins.min.json` and install "Compare"                   | `/downloads`                                                        |
+| Run all calls               | open "Compare" and wait for the server's last `group plan` line                                     | `/plan`                                                             |
+| A check that never passes   | search `closing` in "Compare", and close the check when it opens                                    | `/closing`, the same                                                |
+| User agent of the phone     | search `agent-default`, then open the globe in "Compare" and in the novel "Second"                  | `/agent-default`, `/open`, `/open-novel`                            |
+| User agent of the person    | set `Mine/1.0` under Settings > Advanced, start the app again, search `agent-own`, open both globes | `/set-agent`, start again, `/agent-own`, `/open`, `/open-novel`     |
+| Back to the phone's         | reset it there, start again, search `agent-reset`, open both globes                                 | `/reset-agent`, start again, `/agent-reset`, `/open`, `/open-novel` |
+
+This app takes each path as a broadcast. Only the `debug` kind has the receiver.
 
 ```bash
 probe=io.github.ribattrw.lnreaderblood.debug/io.github.ribattrw.lnreaderblood.network.ProbeReceiver
 adb shell am broadcast -n $probe --es url http://10.0.2.2:18300/plan
-adb shell am broadcast -n $probe --es url http://10.0.2.2:18300/downloads
 ```
 
-Start both apps without cookies and cache: a cookie left from an earlier run changes every request. `answers.jsonl` and `wire.jsonl` in the output folders hold everything that was compared.
+After the steps, copy the saved files beside the recording, as `files/custom.js` and `files/custom.css`: from `files/Plugins/compare/` of LNReader's storage and from `cache/` of this app's.
 
-More for the same broadcast, in place of `/plan`:
+More paths for this app alone:
 
-| Path       | What it does                                        | In LNReader                   |
-| ---------- | --------------------------------------------------- | ----------------------------- |
-| `/open`    | opens the WebView screen                            | the globe button of "Compare" |
-| `/kept`    | tells what that screen kept                         |                               |
-| `/closing` | asks twice for a page whose site check never passes | search in "Compare"           |
-| `/named`   | one request to a host that needs DNS                |                               |
-| `/choose`  | sets a DNS provider and a user agent, and uses them |                               |
+| Path      | What it does                               |
+| --------- | ------------------------------------------ |
+| `/kept`   | tells what the WebView screen kept         |
+| `/named`  | one request to a host that needs DNS       |
+| `/choose` | sets a DNS provider and asks for that host |
 
 `packets.py` reads what the emulator's `-tcpdump` option captured, and names the plain DNS questions and the addresses called. Turn the emulator's Wi-Fi off first, because the capture holds only its other connection.
 
@@ -37,7 +44,7 @@ One difference stays:
 
 LNReader's fault text for JSON that is not JSON comes from its JavaScript engine. This app names the same fault in other words.
 
-Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` arrives once or twice, in either app.
+Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` arrives once or twice, in either app; `compare.py` counts equal ones once.
 
 ## Decisions
 

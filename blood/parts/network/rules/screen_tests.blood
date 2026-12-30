@@ -9,7 +9,7 @@ priv fn send_event(mut v: Visit, move e: ScreenEvent) fails { std.json.Bad } {
     let out = std.text.from_utf8_lossy(screen_call(std.bytes.of_str("${v.state}\n${std.json.encode(e)}"))).split("\n")
     v.state = out[0].clone()
     let turn: ScreenTurn = std.json.decode(out[1])?
-    v.acts = std.text.join([std.text.trim("${a.act} ${a.text} ${a.session}") for a in turn.acts], ", ")
+    v.acts = std.text.join([std.text.trim("${a.act} ${a.text}") for a in turn.acts], ", ")
 }
 
 priv fn screen_of(v: Visit) -> Screen fails { std.json.Bad } { std.json.decode(v.state)? }
@@ -17,8 +17,6 @@ priv fn screen_of(v: Visit) -> Screen fails { std.json.Bad } { std.json.decode(v
 test "system back closes the menu, then goes back, then leaves with the sign-in" {
     let v = Visit { state: "", acts: "" }
     send_event(mut v, ScreenEvent { event: "open", url: "https://site.test/", title: "Source", keep_for: "plug" })?
-    send_event(mut v, ScreenEvent { event: "said", text: "{\"localStorage\":{\"token\":\"a\\nb\"},\"sessionStorage\":{}}" })?
-    send_event(mut v, ScreenEvent { event: "said", text: "a page's own message" })?
     send_event(mut v, ScreenEvent { event: "moved", url: "https://site.test/two", title: "Two", can_back: true })?
     send_event(mut v, ScreenEvent { event: "menu" })?
     send_event(mut v, ScreenEvent { event: "system_back" })?
@@ -31,15 +29,21 @@ test "system back closes the menu, then goes back, then leaves with the sign-in"
     send_event(mut v, ScreenEvent { event: "forward" })?
     std.test.assert_eq("a page ahead", v.acts, "forward")
     send_event(mut v, ScreenEvent { event: "system_back" })?
-    std.test.assert_eq("leaving", v.acts, "keep {\"token\":\"a\\nb\"} {}, close")
+    std.test.assert_eq("leaving", v.acts, "keep, close")
 }
 
 test "only a plugin that asks has its page storage kept" {
     let v = Visit { state: "", acts: "" }
     send_event(mut v, ScreenEvent { event: "open", url: "https://site.test/", title: "Source" })?
-    send_event(mut v, ScreenEvent { event: "said", text: "{\"localStorage\":{\"token\":\"x\"},\"sessionStorage\":{}}" })?
     send_event(mut v, ScreenEvent { event: "close" })?
     std.test.assert_eq("close", v.acts, "close")
+}
+
+test "the storages a page posts are told from its own messages" {
+    let said = std.text.from_utf8_lossy(storage_call(std.bytes.of_str("{\"localStorage\":{\"token\":\"a\\nb\"},\"sessionStorage\":null}")))
+    let s: Storages = std.json.decode(said)?
+    std.test.assert_eq("both", "${s.local} ${s.session}", "{\"token\":\"a\\nb\"} {}")
+    for other in ["a page's own message", "[1]", "7"] { assert storage_call(std.bytes.of_str(other)).is_empty() }
 }
 
 test "the bar keeps its title until a page has loaded, and skips small steps of progress" {

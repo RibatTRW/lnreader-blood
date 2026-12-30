@@ -12,9 +12,6 @@ pub struct Screen {
     menu: bool = false
     /// The plugin whose sign-in the page holds, when that plugin wants it kept.
     keep_for: str = ""
-    /// The page's storages as JSON objects, as of its last load.
-    local: Option<str> = .None
-    session: str = "{}"
 }
 
 @derive(std.Json)
@@ -22,7 +19,6 @@ pub struct ScreenEvent {
     event: str
     url: str = ""
     title: str = ""
-    text: str = ""
     keep_for: str = ""
     loading: bool = false
     can_back: bool = false
@@ -32,7 +28,7 @@ pub struct ScreenEvent {
 
 /// `back`, `forward`, `reload`, `clear_cache`, `toast`, `share`, `browse`, `keep` and `close`.
 @derive(std.Json, Eq, Show)
-pub struct ScreenAct { act: str, text: str = "", session: str = "" }
+pub struct ScreenAct { act: str, text: str = "" }
 
 @derive(std.Json)
 pub struct ScreenTurn { acts: Vec<ScreenAct> = [] }
@@ -52,7 +48,6 @@ priv fn screen_event(mut s: Screen, e: ScreenEvent) -> ScreenTurn {
             let step = if e.progress > s.progress { e.progress - s.progress } else { s.progress - e.progress }
             if e.progress == 1.0 || step >= 0.05 { s.progress = e.progress }
         }
-        "said" => page_storage(mut s, e.text)
         "menu" => s.menu = true
         "menu_away" => s.menu = false
         "close" => leave(s, mut acts)
@@ -78,18 +73,22 @@ priv fn screen_event(mut s: Screen, e: ScreenEvent) -> ScreenTurn {
 }
 
 priv fn leave(s: Screen, mut acts: Vec<ScreenAct>) {
-    if !s.keep_for.is_empty() && s.local is .Some(local) {
-        acts.push(ScreenAct { act: "keep", text: local.clone(), session: s.session.clone() })
-    }
+    if !s.keep_for.is_empty() { acts.push(ScreenAct { act: "keep" }) }
     acts.push(ScreenAct { act: "close" })
 }
 
-/// Only the screen's own script speaks in this shape; what else a page posts is left alone.
-priv fn page_storage(mut s: Screen, text: str) {
-    let said = std.json.Value.parse(text) catch { std.json.Bad { .. } => return }
-    if !said.is_object() { return }
-    s.local = .Some(storage_of(said, "localStorage"))
-    s.session = storage_of(said, "sessionStorage")
+/// A page's storages, each as the text of a JSON object.
+@derive(std.Json)
+pub struct Storages { local: str, session: str }
+
+/// What a page posted, when it is its storages. Only the screen's own script speaks in this shape;
+/// the answer is empty for anything else. Java holds it until the screen closes, because it can be
+/// large and every step of the screen's memory crosses as text.
+pub fn storage_call(arg: [u8]) -> Vec<u8> {
+    let nothing: Vec<u8> = []
+    let said = std.json.Value.parse(std.text.from_utf8_lossy(arg)) catch { std.json.Bad { .. } => return nothing }
+    if !said.is_object() { return nothing }
+    std.bytes.of_str(std.json.encode(Storages { local: storage_of(said, "localStorage"), session: storage_of(said, "sessionStorage") }))
 }
 
 priv fn storage_of(said: std.json.Value, name: str) -> str {

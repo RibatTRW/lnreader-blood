@@ -32,6 +32,9 @@ pub struct Init {
     /// Cookies travel only with `include` and `same-origin`.
     pub credentials: str = "include"
     pub redirect: str = "follow"
+    /// How long one sending may take, body included, in milliseconds; 0 is no limit. A request repeated
+    /// after a site check starts its time again, so what the person spends on the check costs it nothing.
+    pub timeout_ms: u64 = 0
 }
 
 pub struct Response {
@@ -58,6 +61,15 @@ pub fn Response.header(r: Response, name: str) -> Option<str> {
 /// No answer came. `why` reads as LNReader's own message.
 @derive(Eq, Show)
 pub struct Failed { pub why: str }
+
+/// The caller's headers and nothing else.
+pub fn own_headers(headers: Headers) -> Vec<Header> {
+    match headers {
+        .Standard(own) => [Header { name: std.text.ascii_lower_str(h.name), value: h.value.clone() } for h in own]
+        .Plain(own) => own.clone()
+        .Absent => []
+    }
+}
 
 /// The defaults every plugin request carries, then what the plugin set itself.
 pub fn with_defaults(headers: Headers, user_agent: str) -> Vec<Header> {
@@ -161,12 +173,14 @@ pub const BOUNDARY_CHARS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstu
 
 /// What Java sends as it stands. The body follows it in the frame.
 @derive(std.Json)
-pub struct Wire { url: str, method: str, headers: Vec<Header>, cookies: bool, redirect: str, has_body: bool }
+pub struct Wire { url: str, method: str, headers: Vec<Header>, cookies: bool, redirect: str, has_body: bool, timeout_ms: u64 }
 
 /// What Java answers: `error`, or the rest with the body following it in the frame.
 @derive(std.Json)
 pub struct Answer {
     error: Option<str>
+    /// The time ran out after the answer had begun.
+    cut: bool = false
     status: u64 = 0
     status_text: str = ""
     url: str = ""
@@ -179,6 +193,7 @@ pub struct Answer {
 pub fn read_answer(raw: Vec<u8>) -> Response fails { Failed } {
     let .Some((head, at)) = unframed(raw) else { fail Failed { why: "fetch failed: an unreadable answer" } }
     let a: Answer = std.json.decode(head) catch { _ => fail Failed { why: "fetch failed: an unreadable answer" } }
+    if a.cut { fail Failed { why: "The operation was aborted." } }
     if a.error is .Some(why) { fail Failed { why: "fetch failed: $why" } }
     let r = Response {
         status: a.status, status_text: a.status_text.clone(), url: a.url.clone(), redirected: a.redirected
@@ -187,9 +202,6 @@ pub fn read_answer(raw: Vec<u8>) -> Response fails { Failed } {
     if a.has_body { decoded(move r) } else { r }
 }
 
-/// More than any page or cover, and still short of what would end the app.
-pub const LARGEST_BODY: u64 = 268_435_456
-
 /// Undoes the three encodings LNReader undoes. Any other stays as it came, `deflate` too, although
 /// the default headers offer it.
 priv fn decoded(move r: Response) -> Response {
@@ -197,14 +209,32 @@ priv fn decoded(move r: Response) -> Response {
     let out: Vec<u8> = []
     let fault: Option<str> = .None
     match encoding {
-        "gzip" => { let _ = std.compress.gzip.decompress_into(r.body, LARGEST_BODY, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
-        "br" => { let _ = brotli.decompress_into(r.body, LARGEST_BODY, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
-        "zstd" => { let _ = std.compress.zstd.decompress_into(r.body, LARGEST_BODY, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
+        "gzip" => gunzip(r.body, mut out) catch { e => fault = .Some("$e") }
+        "br" => { let _ = brotli.decompress_into(r.body, std.u64.MAX, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
+        "zstd" => unzstd(r.body, mut out) catch { e => fault = .Some("$e") }
         _ => return r
     }
     let headers = r.headers.clone()
     headers.retain { h => !std.text.eq_ignore_ascii_case(h.name, "content-encoding") && !std.text.eq_ignore_ascii_case(h.name, "content-length") }
     Response { headers, body: out, broken: if r.broken is .None { fault } else { r.broken.clone() }, ..r }
+}
+
+/// These two keep in `out` what a broken body held up to its fault, which LNReader hands over. The
+/// library's brotli has no such decoder, so a broken brotli body is empty here.
+priv fn gunzip(body: Vec<u8>, mut out: Vec<u8>) fails { std.compress.gzip.Error } {
+    let d = std.compress.gzip.Decoder.new()
+    loop (at: u64 = 0) {
+        let (taken, made) = d.push_bounded(body[at..], 0, mut out)?
+        if taken == 0 && made == 0 { break }
+        continue(at + taken)
+    }
+    let _ = d.finish(mut out)?
+}
+
+priv fn unzstd(body: Vec<u8>, mut out: Vec<u8>) fails { std.compress.zstd.Error } {
+    let d = std.compress.zstd.Decoder.new()
+    d.push(body, mut out)?
+    let _ = d.finish_reuse(mut out)?
 }
 
 /// A four-byte length, that much JSON, then bytes. Java reads and writes the same.
@@ -229,4 +259,4 @@ priv fn unframed(raw: [u8]) -> Option<(str, u64)> {
 pub struct Charset { charset: str }
 
 @derive(std.Json)
-pub struct Download { url: str, path: str, method: str, headers: Vec<Header>, has_body: bool }
+pub struct Download { url: str, path: str, method: str, headers: Vec<Header>, has_body: bool, timeout_ms: u64 }

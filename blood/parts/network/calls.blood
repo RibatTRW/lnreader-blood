@@ -1,9 +1,9 @@
 /// What the other parts call. Each of these waits for its answer, so none belongs on the main thread.
 namespace network
 
-/// A request without site checks, answered whatever its status.
+/// A request with only the caller's own headers and no site checks, answered whatever its status.
 pub fn fetch(url: str, init: Init) -> Response needs { bridge.Java, std.sys.Random } fails { Failed } {
-    send(url, init, with_defaults(init.headers, user_agent()?))?
+    send(url, init, own_headers(init.headers))?
 }
 
 priv fn send(url: str, init: Init, move headers: Vec<Header>) -> Response needs { bridge.Java, std.sys.Random } fails { Failed } {
@@ -12,7 +12,7 @@ priv fn send(url: str, init: Init, move headers: Vec<Header>) -> Response needs 
     let wire = Wire {
         url: url.clone(), method: normal_method(init.method), headers: packed.headers.clone()
         cookies: init.credentials == "include" || init.credentials == "same-origin"
-        redirect: init.redirect.clone(), has_body: packed.bytes.is_some(),
+        redirect: init.redirect.clone(), has_body: packed.bytes.is_some(), timeout_ms: init.timeout_ms
     }
     let nothing: Vec<u8> = []
     let frame = framed(std.json.encode(wire), packed.bytes ?? nothing)
@@ -54,7 +54,7 @@ pub fn download_file(url: str, path: str, init: Init) needs { bridge.Java } fail
     let body: Option<str> = if init.body is .Text(t) { .Some(t.clone()) } else { .None }
     let ask = Download {
         url: url.clone(), path: path.clone(), method: if init.method.is_empty() { "get" } else { init.method.clone() }
-        headers: with_defaults(init.headers, user_agent()?), has_body: body.is_some(),
+        headers: with_defaults(init.headers, user_agent()?), has_body: body.is_some(), timeout_ms: init.timeout_ms
     }
     let frame = framed(std.json.encode(ask), std.bytes.of_str(body ?? ""))
     let why = bridge.call("network.download", frame) catch { bridge.Refused { why } => fail Failed { why } }

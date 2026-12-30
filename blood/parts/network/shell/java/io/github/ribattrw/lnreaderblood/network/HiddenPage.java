@@ -35,6 +35,7 @@ final class HiddenPage {
                 Desk.tell(Desk.event("page_http_error", "id", page, "status", status, "url", at, "text", text));
             }
             @Override public void said(String text) { Desk.tell(Desk.event("page_said", "id", page, "text", text)); }
+            @Override public void gone() { failed(""); }
             @Override public boolean mayGo(String to) {
                 return Desk.mayGo(Desk.event("page_may_go", "id", page, "url", to));
             }

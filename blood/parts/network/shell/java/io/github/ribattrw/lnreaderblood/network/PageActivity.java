@@ -38,7 +38,8 @@ abstract class PageActivity extends Activity {
     /** An event for Blood, or none. */
     abstract void heard(String event);
 
-    final void show(Bundle saved, Web made) {
+    /** Also takes the place of one Android has ended. */
+    final void show(Web made) {
         web = made;
         web.page.setWebChromeClient(web.new Chrome() {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> to, FileChooserParams asked) {
