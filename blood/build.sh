@@ -6,10 +6,11 @@ cd "$(dirname "$0")"
 . ./versions.env
 
 kind=${1:-preview}
+# A launcher cuts long names short, so the word that tells the kinds apart comes first.
 case "$kind" in
   release) id=io.github.ribattrw.lnreaderblood; label="LNReader Blood"; suffix= ;;
-  preview) id=io.github.ribattrw.lnreaderblood.preview; label="LNReader Blood Preview"; suffix=-preview ;;
-  debug) id=io.github.ribattrw.lnreaderblood.debug; label="LNReader Blood Debug"; suffix=-debug ;;
+  preview) id=io.github.ribattrw.lnreaderblood.preview; label="Preview LNReader Blood"; suffix=-preview ;;
+  debug) id=io.github.ribattrw.lnreaderblood.debug; label="Debug LNReader Blood"; suffix=-debug ;;
   *) echo "usage: build.sh [release|preview|debug]" >&2; exit 64 ;;
 esac
 stop() { echo "build.sh: $*" >&2; exit 1; }
@@ -84,6 +85,15 @@ for dir in shell/res parts/*/shell/res "../assets/android-icons/$kind/res" "$wor
   overlays+=(-R "$work/res/$n.zip")
 done
 for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
+# These licences ask for their text in every copy handed out, and the APK is one.
+notices=$work/assets/notices
+home=$(dirname "$(readlink -f "$blood")")
+mkdir -p "$notices"
+cp ../LICENSE "$notices/LNReader-LICENSE.txt"
+cp THIRD-PARTY-NOTICES.md "$notices/"
+cp "$home/LICENSE" "$notices/Blood-LICENSE.txt"
+cp "$home/THIRD-PARTY-NOTICES.md" "$notices/Blood-THIRD-PARTY-NOTICES.md"
+cp "$home/UNICODE-LICENSE.txt" "$notices/Unicode-LICENSE.txt"
 "$tools/aapt2" link -o "$work/app.apk" -I "$jar" --manifest "$work/AndroidManifest.xml" \
   --rename-manifest-package "$id" --auto-add-overlay "${overlays[@]}" -A "$work/assets" \
   --version-name "$VERSION_NAME$suffix" --version-code "${LNREADER_BLOOD_VERSION_CODE:-$VERSION_CODE}"
@@ -91,6 +101,7 @@ for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
 java=$(find shell/java "$android/java" parts/*/shell/java -name '*.java')
 # shellcheck disable=SC2086 # one path per word; the repository has no spaces in them
 javac -Xlint:-options -nowarn -source 17 -target 17 -cp "$jar" -d "$work/classes" $java
+python3 -I tools/api_floor.py "$sdk/platforms/android-$PLATFORM_VERSION/data/api-versions.xml" "$work/classes"
 find "$work/classes" -name '*.class' -print0 | xargs -0 "$tools/d8" --release --min-api 28 --lib "$jar" --output "$work"
 
 wait "$library" || stop "Blood did not build the app"

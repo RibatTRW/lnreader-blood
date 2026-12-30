@@ -1,5 +1,6 @@
 package io.github.ribattrw.lnreaderblood;
 
+import android.app.Activity;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
@@ -8,7 +9,12 @@ import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
@@ -16,14 +22,29 @@ import java.lang.reflect.InvocationTargetException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.CertPathValidatorException;
+import java.security.cert.CertificateException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.net.ssl.SSLException;
 import org.bloodlang.ui.BloodView;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** The door out of Blood: {@code bridge.call("part.name", arg)} arrives in {@link #call}. */
 public final class Shell {
+    /** The Java package. The installed package ID differs between release, preview and debug. */
+    public static final String PACKAGE = "io.github.ribattrw.lnreaderblood";
     static final String TAG = "LNReaderBlood";
     /** Codes for {@link BloodView#postEvent}, matched by app/main.blood. */
     static final int TOLD = 1;
     static final int DARK = 2;
+    static final int DONE = 3;
+
+    /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
+    private static final long DRAW_LIMIT_MS = 10_000;
+    /** No phone check needs more; the network part owns real downloads. */
+    private static final int BODY_LIMIT = 8 << 20;
+    private static final AtomicBoolean checking = new AtomicBoolean();
 
     private static Context app;
     private static volatile WeakReference<BloodView> screen = new WeakReference<>(null);
@@ -34,18 +55,50 @@ public final class Shell {
     static void start(Context context) { app = context.getApplicationContext(); }
 
     /**
-     * Shows {@code view}, and holds Android's splash until Blood has presented a frame: the view's
-     * surface is black until then, whatever colour the window behind it has.
+     * Holds Android's splash until Blood has presented a frame in {@code view}: the view's surface
+     * is black until then, whatever colour the window behind it has. BloodView does not say when its
+     * drawing fails, so a frame that never comes ends in words instead of an endless splash.
      */
-    static void show(BloodView view) {
+    static void show(Activity activity, BloodView view) {
         screen = new WeakReference<>(view);
+        TextView failed = new TextView(activity);
+        failed.setText("LNReader Blood could not draw its screen.\n\n"
+                + "Close the app and open it again. If this stays, restart the phone.");
+        failed.setTextSize(18);
+        failed.setTextColor(isDark(activity) ? 0xfff4f4f5 : 0xff18181b);
+        failed.setBackgroundColor(isDark(activity) ? 0xff111113 : 0xffffffff);
+        failed.setGravity(Gravity.CENTER);
+        failed.setPadding(64, 64, 64, 64);
+
         view.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
-                if (view != drawn.get()) return false;
-                view.getViewTreeObserver().removeOnPreDrawListener(this);
+                boolean ready = view == drawn.get();
+                if (!ready && failed.getParent() == null) return false;
+                // A slow first frame may still arrive after the words; it then replaces them.
+                if (ready) {
+                    view.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (failed.getParent() != null) {
+                        view.post(() -> ((ViewGroup) failed.getParent()).removeView(failed));
+                    }
+                }
                 return true;
             }
         });
+
+        Handler main = new Handler(Looper.getMainLooper());
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (view == drawn.get() || activity.isDestroyed()) return;
+                // Android gives a window in the background nothing to draw on, so its time does not count.
+                if (view.getWindowVisibility() != View.VISIBLE) {
+                    main.postDelayed(this, DRAW_LIMIT_MS);
+                    return;
+                }
+                Log.e(TAG, "no frame from Blood after " + DRAW_LIMIT_MS + " ms");
+                activity.addContentView(failed, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+        }, DRAW_LIMIT_MS);
     }
 
     /** Called on Blood's thread before the frame's native call returns, so it answers after that. */
@@ -67,7 +120,7 @@ public final class Shell {
         String name = op.substring(dot + 1);
         if (part.equals("app")) return own(name, arg);
         try {
-            return (byte[]) Class.forName(Shell.class.getPackageName() + "." + part + ".Calls")
+            return (byte[]) Class.forName(PACKAGE + "." + part + ".Calls")
                     .getMethod("call", String.class, byte[].class).invoke(null, name, arg);
         } catch (InvocationTargetException e) {
             throw e.getCause();
@@ -82,6 +135,7 @@ public final class Shell {
             case "dark": return text(isDark(app) ? "1" : "0");
             case "log": Log.i(TAG, text); return new byte[0];
             case "get": return get(text);
+            case "checking": return text(checking.get() ? "1" : "0");
             case "run_checks": runChecks(); return new byte[0];
             case "schedule_job": scheduleJob(); return new byte[0];
             default: throw new IllegalArgumentException("the shell has no " + name);
@@ -95,6 +149,20 @@ public final class Shell {
                 == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    /** Matched by app/checks.blood, to tell a bad certificate from any other TLS failure. */
+    private static final String CERTIFICATE_REFUSED = "certificate refused: ";
+
+    /** {@code InputStream.readAllBytes} needs Android 13. */
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] part = new byte[16 << 10];
+        for (int n; (n = in.read(part)) != -1; ) {
+            if (out.size() + n > BODY_LIMIT) throw new IOException("the page is over " + BODY_LIMIT + " bytes");
+            out.write(part, 0, n);
+        }
+        return out.toByteArray();
+    }
+
     /** Enough for the phone checks; the network part owns the app's real requests. */
     private static byte[] get(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -103,34 +171,68 @@ public final class Shell {
             c.setReadTimeout(15_000);
             int status = c.getResponseCode();
             if (status != 200) throw new IOException("status " + status);
-            try (InputStream in = c.getInputStream()) { return in.readAllBytes(); }
+            try (InputStream in = c.getInputStream()) { return readAll(in); }
+        } catch (SSLException e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof CertificateException || t instanceof CertPathValidatorException) {
+                    throw new IOException(CERTIFICATE_REFUSED + t.getMessage(), e);
+                }
+            }
+            throw e;
         } finally {
             c.disconnect();
         }
     }
 
-    /** Runs one check in Blood, logs it, and shows it when a screen is open. */
+    /** Runs one check in Blood, then logs and shows its result. */
     static void check(String name, String arg) {
-        byte[] told = Native.call("app." + name, text(arg));
-        Log.i(TAG, "process " + android.os.Process.myPid() + " " + new String(told, StandardCharsets.UTF_8));
-        BloodView view = screen.get();
-        if (view != null) view.postEvent(TOLD, told);
+        byte[] told;
+        try {
+            told = Native.call("app." + name, text(arg));
+        } catch (IllegalArgumentException e) {
+            told = result(name, false, "there is no check with this name");
+        }
+        tell(told);
     }
 
+    private static byte[] result(String id, boolean ok, String detail) {
+        try {
+            return text(new JSONObject().put("id", id).put("ok", ok).put("detail", detail).toString());
+        } catch (JSONException e) {
+            throw new AssertionError(e); // Only a number that is not finite is refused.
+        }
+    }
+
+    private static void tell(byte[] result) {
+        Log.i(TAG, "process " + android.os.Process.myPid() + " " + new String(result, StandardCharsets.UTF_8));
+        post(TOLD, result);
+    }
+
+    private static void post(int code, byte[] news) {
+        BloodView view = screen.get();
+        if (view != null) view.postEvent(code, news);
+    }
+
+    /** The checks share files and rows, so only one run is under way at a time. */
     private static void runChecks() {
+        if (!checking.compareAndSet(false, true)) return;
         Native.start("checks", () -> {
-            check("folders", "");
-            check("wal", "");
-            check("https", "https://raw.githubusercontent.com/lnreader/lnreader/40443a6c/LICENSE");
-            check("refused_https", "https://expired.badssl.com/");
-            check("http", "http://example.com/");
+            try {
+                for (String name : new String[] {"folders", "wal", "https", "refused_https"}) check(name, "");
+            } finally {
+                checking.set(false);
+                post(DONE, new byte[0]);
+            }
         });
     }
 
     private static void scheduleJob() {
-        app.getSystemService(JobScheduler.class).schedule(
+        int answer = app.getSystemService(JobScheduler.class).schedule(
                 new JobInfo.Builder(1, new ComponentName(app, CheckJob.class))
                         .setMinimumLatency(20_000).setOverrideDeadline(40_000).build());
-        Log.i(TAG, "process " + android.os.Process.myPid() + " scheduled a job");
+        boolean ok = answer == JobScheduler.RESULT_SUCCESS;
+        tell(result("schedule", ok, ok
+                ? "Android accepted the job and runs it in 20 to 40 seconds"
+                : "Android refused the job"));
     }
 }

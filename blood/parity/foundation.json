@@ -13,7 +13,7 @@
   {
     "id": "APP-15",
     "area": "App shell",
-    "function": "Release, preview and debug variants ship distinct launcher, splash and notification icons.",
+    "function": "Release, preview and debug variants ship distinct launcher and splash icons, and share one notification icon.",
     "source": "plugins/withAndroidCustomizations.js:22",
     "needs": ["ui"],
     "proof": "same-flow",
@@ -40,8 +40,8 @@
     "needs": ["network"],
     "proof": "same-input",
     "check": "Fetch an http:// URL through a plugin and confirm it succeeds.",
-    "status": "passed",
-    "evidence": "http://example.com returned the same bytes as on a computer; a closed port returned an error. Fetched by the shell's request path; the plugins part repeats it through a plugin."
+    "status": "blocked",
+    "reason": "The check needs a plugin, and plugins do not run yet. The plugins part fetches an http:// URL through one and then marks this row. So far only the shell's own request path is shown: on the emulator, http://example.com returned the same bytes as on a computer, and a closed port returned an error."
   },
   {
     "id": "APP-18",

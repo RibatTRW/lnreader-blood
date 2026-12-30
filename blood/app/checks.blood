@@ -39,46 +39,76 @@ fn wal(root: str) -> str needs { data.Sqlite } fails { data.SqlError, Wrong } {
     let _ = db.run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO row SELECT i, 'Chapter ' || i FROM n")?
     // A second connection sees the rows only if the shared WAL index works on this file system.
     let other = data.Db.open("$root/checks.db")?
-    let told = try other.run("SELECT count(*), sum(id), (SELECT name FROM row WHERE id = 5000) FROM row")
+    let told = try other.run("SELECT id, name FROM row ORDER BY id")
     other.close()
     let rows = told?
-    if rows != "5000|12502500|Chapter 5000" { fail Wrong { why: "second connection read $rows" } }
+    let want = std.text.join(["$i|Chapter $i" for i in 1..=5000u64], "\n")
+    if rows != want { fail Wrong { why: "the second connection read ${rows.len()} bytes that are not the 5000 rows" } }
     let version = db.run("SELECT sqlite_version()")?
-    "SQLite $version in $mode mode; second connection read $rows"
+    "SQLite $version in $mode mode; a second connection read all 5000 rows"
 }
 
-/// Commits numbered rows one by one, logging every fiftieth, until the process is killed.
+/// Commits numbered rows one by one, logging every fiftieth, until the process is killed. Each row is
+/// wrong until the last statement of its own transaction.
 fn endless(root: str) needs { data.Sqlite, bridge.Java } fails { data.SqlError, bridge.Refused } {
     let db = data.Db.open("$root/killed.db")?
     defer db.close()
     let _ = db.run("PRAGMA journal_mode = WAL; DROP TABLE IF EXISTS row; CREATE TABLE row(id INTEGER PRIMARY KEY, body TEXT)")?
     for i in 1..=1_000_000u64 {
-        let _ = db.run("BEGIN; INSERT INTO row VALUES($i, hex(zeroblob(50))); COMMIT")?
+        let _ = db.run("BEGIN; INSERT INTO row VALUES($i, 'half'); UPDATE row SET body = hex(zeroblob(50)) WHERE id = $i; COMMIT")?
         if i % 50 == 0 { let _ = bridge.ask("app.log", "committed $i")? }
     }
 }
 
-fn after_kill(root: str) -> str needs { data.Sqlite } fails { data.SqlError } {
+/// `logged` is the last commit `endless` reported before it was killed.
+fn after_kill(root: str, logged: str) -> str needs { data.Sqlite } fails { data.SqlError, Wrong } {
+    let last = logged.parse_u64() catch { _ => fail Wrong { why: "give the last logged commit as arg" } }
     let db = data.Db.open("$root/killed.db")?
-    let told = try db.run("PRAGMA integrity_check; SELECT count(*), max(id) FROM row")
+    let told = try db.run("PRAGMA integrity_check; SELECT count(*), min(id), max(id), sum(body <> hex(zeroblob(50))) FROM row")
     db.close()
-    told?.replace("\n", "; ")
+    survived(told?, last)?
 }
 
-fn web(url: str) -> str needs { bridge.Java } fails { bridge.Refused, Wrong } {
-    let body = bridge.call("app.get", std.bytes.of_str(url))?
-    if body.len() == 0 { fail Wrong { why: "empty body" } }
-    "${body.len()} bytes, SHA-256 ${std.enc.hex_str(std.crypto.sha256(body))}"
+fn survived(told: str, last: u64) -> str fails { Wrong } {
+    let lines = told.split("\n")
+    if lines.len() != 2 || lines[0] != "ok" { fail Wrong { why: "integrity_check said: $told" } }
+    let told_rows = lines[1].split("|")
+    let n = told_rows[0].parse_u64() catch { _ => fail Wrong { why: "unreadable count: ${lines[1]}" } }
+    if lines[1] != "$n|1|$n|0" { fail Wrong { why: "rows are missing or half-written (count|first|last|half): ${lines[1]}" } }
+    if n < last { fail Wrong { why: "$n rows, but commit $last was reported" } }
+    // The fiftieth row after the last report may be in, killed before its own report.
+    if n > last + 50 { fail Wrong { why: "$n rows, far past the last reported commit $last" } }
+    "integrity ok; rows 1 to $n are whole, and the last reported commit was $last"
 }
 
-/// Passes only when Android rejects the site's certificate.
-fn refused(url: str) -> str needs { bridge.Java } fails { Wrong } {
-    let why = web(url) catch {
-        bridge.Refused { why } => why
-        Wrong { why } => why
+const LICENSE: str = "https://raw.githubusercontent.com/lnreader/lnreader/40443a6c/LICENSE"
+const LICENSE_SHA256: str = "ab15fd6a59f27f0373883d98c3f4356133989f95237eb162c85d4bf7ab52dcb7"
+const EXPIRED: str = "https://expired.badssl.com/"
+const PLAIN: str = "http://example.com/"
+
+fn https() -> str needs { bridge.Java } fails { bridge.Refused, Wrong } {
+    let body = bridge.call("app.get", std.bytes.of_str(LICENSE))?
+    let sha = std.enc.hex_str(std.crypto.sha256(body))
+    if sha != LICENSE_SHA256 { fail Wrong { why: "${body.len()} bytes with SHA-256 $sha are not the pinned page" } }
+    "the pinned page, ${body.len()} bytes, SHA-256 $sha"
+}
+
+/// Passes only when Android rejects the site's certificate; no network or another TLS fault fails.
+fn refused() -> str needs { bridge.Java } fails { Wrong } {
+    match try bridge.call("app.get", std.bytes.of_str(EXPIRED)) {
+        .Ok(_) => fail Wrong { why: "a page with an expired certificate opened" }
+        .Err(e) => {
+            if !e.why.contains("certificate refused: ") { fail Wrong { why: "expected a refused certificate, got: ${e.why}" } }
+            e.why.clone()
+        }
     }
-    if !why.contains("SSL") && !why.contains("CertPath") { fail Wrong { why: "expected a certificate error, got: $why" } }
-    "refused: $why"
+}
+
+/// Not part of the run on the screen: it sends an unencrypted request.
+fn http(url: str) -> str needs { bridge.Java } fails { bridge.Refused, Wrong } {
+    let page = bridge.ask("app.get", if url.len() == 0 { PLAIN } else { url })?
+    if !page.contains("<title>Example Domain</title>") { fail Wrong { why: "another page answered: ${page.len()} bytes" } }
+    "${page.len()} bytes of the example page"
 }
 
 /// Records that a scheduled job ran, and in which process.
@@ -97,9 +127,10 @@ fn run_check(name: str, arg: str) -> str
         "folders" => folders(root)?
         "wal" => wal(root)?
         "endless" => { endless(root)?; "stopped by itself" }
-        "after_kill" => after_kill(root)?
-        "https" | "http" => web(arg)?
-        "refused_https" => refused(arg)?
+        "after_kill" => after_kill(root, arg)?
+        "https" => https()?
+        "refused_https" => refused()?
+        "http" => http(arg)?
         "job" => job(root, arg)?
         _ => fail Unknown {}
     }

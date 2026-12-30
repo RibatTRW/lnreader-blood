@@ -9,6 +9,9 @@ pub struct App {
     pub dark: bool = true
     pub tapped: u64 = 0
     pub checks: Vec<Check> = []
+    /// A run of the phone checks is under way in Java.
+    pub running: bool = false
+    pub runs: u64 = 0
     /// Operations for Java, sent after the message is handled: `on` may not call out itself.
     pub outbox: Vec<str> = []
 }
@@ -17,7 +20,13 @@ impl ui.App<Msg> for App {
     fn draw(s: App, mut v: ui.View<Msg>) { app.draw(s, mut v) }
     fn on(mut s: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
         match msg {
-            .Run => { s.checks.clear(); s.outbox.push("app.run_checks") }
+            .Run => {
+                if s.running { return }
+                s.running = true
+                s.runs += 1
+                s.checks.clear()
+                s.outbox.push("app.run_checks")
+            }
             .Schedule => s.outbox.push("app.schedule_job")
             .Row(i) => s.tapped = i
         }
@@ -39,16 +48,19 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.spacer("bar", .Fill, .Fixed(32.0))
         v.text("title", "LNReader Blood", ui.StyleId.none())
         v.text("tapped", "Last row tapped: ${s.tapped}", ui.StyleId.none())
-        let action = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, bg: .Some(t.accent) })
-        v.row("run", ui.Box { style: action }) { mut v =>
+        let main = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, bg: .Some(t.accent) })
+        let on_main = v.style(ui.Style { color: .Some(ui.Color.srgb(255, 255, 255, 1.0)) })
+        v.row("run", ui.Box { style: main }) { mut v =>
             v.on_click(.Run)
-            v.label("Run the phone checks")
+            v.label_styled(if s.running { "Running the phone checks…" } else { "Run the phone checks" }, on_main)
         }
-        v.row("schedule", ui.Box { style: action }) { mut v =>
+        let other = v.style(ui.Style { pad: ui.Insets.xy(16.0, 14.0), radius: 12.0, border_w: 1.0, border: .Some(t.muted) })
+        v.row("schedule", ui.Box { style: other }) { mut v =>
             v.on_click(.Schedule)
             v.label("Schedule a background job")
         }
-        v.scroll("list", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+        // A new key starts a new list at its top, where the results are.
+        v.scroll("list${s.runs}", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
             let row = v.style(ui.Style { pad: ui.Insets.xy(12.0, 12.0), radius: 12.0, bg: .Some(t.surface) })
             for c in s.checks {
                 v.row(c.id, ui.Box { style: row, gap: 8.0 }) { mut v =>
@@ -68,6 +80,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
 /// Codes for `BloodView.postEvent`, matched by `Shell.java`.
 const TOLD: i32 = 1
 const DARK: i32 = 2
+const DONE: i32 = 3
 
 pub struct Host { pub app: App, pub surface: ui.android.Surface<Msg>, pub drawn: bool = false }
 
@@ -85,7 +98,8 @@ pub fn load(vm: u64, _reserved: u64) -> i32 needs { Bridge, bridge.Java } {
 @export("blood_android_open")
 pub fn open(_snapshot: [u8]) -> u64 needs { bridge.Java } {
     let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
-    let h = Host { app: App { dark }, surface: ui.android.Surface.new<Msg>(32768, theme(dark)) }
+    let running = (bridge.ask("app.checking", "") ?? "0") == "1"
+    let h = Host { app: App { dark, running }, surface: ui.android.Surface.new<Msg>(32768, theme(dark)) }
     match std.hot.try_box_new<Host>(move h) {
         .Ok(id) => id
         .Err(_) => 0
@@ -110,6 +124,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _re
             if a == TOLD {
                 if (try std.json.decode<Check>(text.to_vec().to_str() ?? "")) is .Ok(c) { h.app.told(c) }
             }
+            if a == DONE { h.app.running = false }
             if a == DARK {
                 h.app.dark = text.len() == 1 && text[0] == 1
                 h.surface.inner.shell.core.theme = theme(h.app.dark)

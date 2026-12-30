@@ -15,14 +15,14 @@
 - `Calls` is found by name, so a part adds it without editing the shell.
 - It runs on the thread that called. A thread Blood started itself is unknown to Java and is refused; start work from Java.
 - Operations named `app.*` belong to the shell.
-- There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.class.getPackageName())`; the installed package ID differs between kinds.
+- There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.PACKAGE)`; the installed package ID differs between kinds.
 
 ## The screen
 
 - `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.
 - `App.on` may not call out. Push the operation's name to `App.outbox`; it is sent after the message is handled.
 - News for the screen arrives with `BloodView.postEvent(code, bytes)` from any thread. Codes are in `Shell.java` and `app/main.blood`, and must match.
-- The splash stays until Blood presents its first frame. The view's surface is black before that.
+- The splash stays until Blood presents its first frame, or ten seconds; then the shell says in words that nothing was drawn. The view's surface is black before that.
 - Android's text size setting reaches Blood as `ui.android.EV_TEXT_SCALE`. Nothing applies it yet; `parts/look` does.
 
 ## Storage
@@ -36,7 +36,7 @@
 
 - The reference is LNReader `40443a6c`. Match its behavior, including what looks odd.
 - Fix a fault only when it loses or changes a person's data, and mark that row `differs` with the reason.
-- A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a lost row.
+- A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a row lost from or added to `parity/ids.txt`.
 - Third-party plugins and people's custom CSS and JS run unchanged.
 - Never commit novel text or covers from public sites. Make up pages of the same shape.
 

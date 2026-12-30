@@ -9,11 +9,10 @@ public final class CheckReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         String name = intent.getStringExtra("name");
         String arg = intent.getStringExtra("arg");
-        if (name == null) return;
         PendingResult done = goAsync();
         Native.start("adb check", () -> {
             try {
-                Shell.check(name, arg == null ? "" : arg);
+                Shell.check(name == null ? "" : name, arg == null ? "" : arg);
             } finally {
                 done.finish();
             }
