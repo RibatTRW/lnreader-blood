@@ -3,7 +3,7 @@
 
   python3 replay.py <plugins folder> <recordings folder> <output folder> [--as-recorded] [--only NAME]
 
-It uses c/engine.c and the shipped runtime, but not the Blood code around them; debug/ does the same on Android
+It uses c/engine.c and the shipped runtime, but not the Blood code around them; replay_android.py does the same on Android
 through all of it. Compare either result with reference.mjs by compare.py.
 """
 
@@ -128,21 +128,32 @@ def call(code: str, flow: str, args: list, reqs: list, recorded: bool, limit: in
         spent += time.time() - t
 
 
+# Makes a plugin tell its fields and which calls it has.
+DESCRIBE = ";const __p=exports.default;" + "exports.default={parseNovel:async()=>{const p=__p,v={};for(const k of Object.keys(p).sort())if(typeof p[k]!=='function'&&k!=='imageRequestInit')v[k]=p[k];return{values:v,calls:['popularNovels','parseNovel','parseChapter','searchNovels','parsePage','resolveUrl','getFilterSuggestions'].map(k=>typeof p[k])}}}"
+
+
+def code_of(plugins: str, url: str) -> str:
+    return (Path(plugins) / urllib.parse.unquote(url.split("/plugins/v3.0.0/")[1])).read_text()
+
+
+def trials(d: dict) -> list:
+    """The calls of one recording, each with what `raw` takes."""
+    out = []
+    for s in d["log"]:
+        if "method" in s:
+            out.append((s, [s["method"], [{**a, "filters": "$filters"} if isinstance(a, dict) and a.get("filters") == "$" else a for a in s["args"]]]))
+    return out
+
+
 def one(job):
     plugins, path, recorded = job
-    code_of = lambda url: (Path(plugins) / urllib.parse.unquote(url.split("/plugins/v3.0.0/")[1])).read_text()
     if isinstance(path, str) and path.startswith("http"):
-        src = code_of(path)
-        describe = "exports.default={parseNovel:async()=>{const p=__p,v={};for(const k of Object.keys(p).sort())if(typeof p[k]!=='function'&&k!=='imageRequestInit')v[k]=p[k];return{values:v,calls:['popularNovels','parseNovel','parseChapter','searchNovels','parsePage','resolveUrl','getFilterSuggestions'].map(k=>typeof p[k])}}}"
-        ok, said, *_ = call(src + ";const __p=exports.default;" + describe, "raw", ["parseNovel", []], [], False)
+        ok, said, *_ = call(code_of(plugins, path) + DESCRIBE, "raw", ["parseNovel", []], [], False)
         return path, json.loads(said) if ok else {"error": said}
     d = json.loads(Path(path).read_text())
     log, times = [], []
-    for s in d["log"]:
-        if "method" not in s:
-            continue
-        args = [{**a, "filters": "$filters"} if isinstance(a, dict) and a.get("filters") == "$" else a for a in s["args"]]
-        ok, said, unseen, size, spent = call(code_of(d["url"]), "raw", [s["method"], args], s["reqs"], recorded)
+    for s, args in trials(d):
+        ok, said, unseen, size, spent = call(code_of(plugins, d["url"]), "raw", args, s["reqs"], recorded)
         out = '{"ok":' + said + "}" if ok else json.dumps({"err": said}, ensure_ascii=False)
         log.append({"method": s["method"], "args": s["args"], "out": out, "unseen": unseen})
         times.append((spent, size >> 20, Path(path).name, s["method"]))

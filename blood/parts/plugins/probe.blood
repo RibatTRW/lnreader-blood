@@ -1,0 +1,59 @@
+/// Runs the calls that compare/replay_android.py hands out, for comparing every answer with Node's. Only the
+/// receiver in debug/ asks for this, which only a computer connected with adb reaches.
+namespace plugins
+
+/// `code` is installed as the plugin `id`, called once, and removed again.
+@derive(std.Json)
+priv struct Trial { number: u64, id: str, code: str, flow: str, args: str }
+
+@derive(std.Json)
+priv struct Tried { number: u64, ok: bool, said: str, ms: u64 }
+
+/// The server's word for a page the recording lacks, which counts as an unreachable site.
+const NOT_RECORDED: u64 = 599
+
+/// Takes calls from the server at `url` until it has no more.
+priv fn probe(url: str) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    while true {
+        let r = network.fetch("$url/next", network.Init {}) catch { network.Failed { why } => { log("probe: $why"); return } }
+        if r.status != 200 { return }
+        let t = std.json.decode_bytes<Trial>(r.body) catch { b => { log("probe: $b"); return } }
+        let from = std.sys.Clock.now()
+        let done = try trial(t, "$url/ask?number=${t.number}")
+        let told = Tried { number: t.number, ok: done is .Ok(_), said: match done { .Ok(s) => s.clone(), .Err(e) => e.why.clone() }, ms: (std.sys.Clock.now() - from) / 1_000_000 }
+        let _ = network.fetch("$url/done", network.Init { method: "POST", headers: .Plain([]), body: .Text(std.json.encode(told)) }) catch { network.Failed { why } => { log("probe: $why"); return } }
+    }
+}
+
+priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    make_folder(folder(t.id)?)?
+    write_file(index_file(t.id)?, raw(t.code))?
+    let said = try run_asking(t.id, t.flow, t.args, |h, item| settle(h, item) { op, head, body => try recorded(server, op, head, body) })
+    uninstall(t.id)?
+    said?
+}
+
+/// Sends the plugin's request as `fulfil` would, but to the server that has the recording. The answer carries no
+/// address and no headers, as in the reference.
+priv fn recorded(server: str, op: str, head: str, body: [u8]) -> Got needs { bridge.Java, std.sys.Random } fails { network.Failed } {
+    if op == "fetch_via_webview" {
+        let a = unread<AskedPage>(head)?
+        let r = network.fetch("$server&page=1&url=${part_of_url(a.url)}", network.Init {})?
+        if r.status == NOT_RECORDED { fail network.Failed { why: "fetch failed: not recorded" } }
+        return Got { head: std.json.encode(GotPage { ok: r.ok(), url: "", title: "" }), body: r.body.clone() }
+    }
+    let a = unread<Asked>(head)?
+    let at = "$server&encoding=${part_of_url(a.encoding)}&url=${part_of_url(a.url)}"
+    let init = init_of(a, body)?
+    if op == "fetch_text" { return Got { head: "", body: raw(network.fetch_text(at, init, a.encoding)) } }
+    let r = if op == "fetch_api" { network.fetch_api(at, init)? } else { network.fetch(at, init)? }
+    if r.status == NOT_RECORDED { fail network.Failed { why: "fetch failed: not recorded" } }
+    let told = GotAnswer { status: r.status, status_text: "", url: "", redirected: false, headers: [] }
+    Got { head: std.json.encode(told), body: r.body.clone() }
+}
+
+priv fn part_of_url(s: str) -> str {
+    let out = ""
+    std.url.encode_component(mut out, s)
+    out
+}

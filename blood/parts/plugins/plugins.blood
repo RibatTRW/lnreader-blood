@@ -18,6 +18,7 @@ pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>> needs { Js, bridge.Java, da
         }
         "startup" => .Some(counted(try startup()))
         "refresh" => .Some(counted(match try refresh(false) { .Ok(_) => match try installed() { .Ok(all) => .Ok(waiting(all)), .Err(e) => .Err(e.clone()) }, .Err(e) => .Err(e.clone()) }))
+        "probe" => { probe(words); .Some([]) }
         "job" => .Some(raw(std.json.encode(work(arg))))
         _ => .None
     }

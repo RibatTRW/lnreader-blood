@@ -70,6 +70,11 @@ priv fn ready() needs { Js, bridge.Java } fails { Failed } {
 
 /// Runs one flow of `runtime/main.js` in the plugin `id` and answers its words, JSON for all but two of them.
 priv fn run(id: str, flow: str, args: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    run_asking(id, flow, args, |h, item| send_away(h, item))?
+}
+
+/// `run` with the plugin's requests handed to `ask`, which answers each by `settle` or on another thread.
+priv fn run_asking(id: str, flow: str, args: str, ask: |u64, u64| -> ()) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
     ready()?
     let h = Js.open(raw(id), RUN_LIMIT_MS)
     defer Js.close(h)
@@ -83,7 +88,7 @@ priv fn run(id: str, flow: str, args: str) -> str needs { Js, bridge.Java, data.
             if what == FAILED { fail Failed { why: if words == UNKNOWN { "$UNKNOWN: $id" } else { words } } }
             return words
         }
-        if what == ASKED { send_away(h, took) } else if what == LOAD { Js.rest(h, if first_load(h, id) { 1 } else { 0 }) } else {
+        if what == ASKED { ask(h, took) } else if what == LOAD { Js.rest(h, if first_load(h, id) { 1 } else { 0 }) } else {
             fill(h, id)
             Js.run(h)
             keep(h)
@@ -109,16 +114,21 @@ priv fn answer(arg: str) needs { Js, bridge.Java, std.sys.Random } {
     let h = arg[..cut].parse_u64() ?? 0
     let item = arg[cut + 1..].parse_u64() ?? 0
     if h == 0 || item == 0 { return }
+    settle(h, item) { op, head, body => try fulfil(op, head, body) }
+    Js.close(h)
+}
+
+/// Answers the request `item` with what `work` makes of its words and bytes.
+priv fn settle(h: u64, item: u64, work: |str, str, [u8]| -> Result<Got, network.Failed>) needs { Js } {
     let id = Js.item_id(item)
     let op = text_in(|mut out| Js.item_op(item, mut out))
     let head = text_in(|mut out| Js.item_head(item, mut out))
     let body = bytes_in(|mut out| Js.item_body(item, mut out))
     Js.item_free(item)
-    match try fulfil(op, head, body) {
+    match work(op, head, body) {
         .Ok(got) => Js.answer(h, id, 1, raw(got.head), got.body)
         .Err(e) => Js.answer(h, id, 0, raw(e.why), [])
     }
-    Js.close(h)
 }
 
 /// Starts the engine `h` with nothing in it.
