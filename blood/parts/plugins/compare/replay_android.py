@@ -78,7 +78,8 @@ class Handler(BaseHTTPRequestHandler):
             if n is None:
                 return self.answer(204)
             j = b.jobs[n]
-            return self.answer(200, json.dumps({"number": n, "id": f"replay-{n}", "code": j["code"], "flow": "raw", "args": json.dumps(j["args"])}).encode())
+            args = j["args"] if isinstance(j["args"], str) else json.dumps(j["args"])
+            return self.answer(200, json.dumps({"number": n, "id": j.get("id", f"replay-{n}"), "code": j["code"], "flow": j.get("flow", "raw"), "args": args}).encode())
         if at.path == "/done":
             told = json.loads(raw)
             b.done[told["number"]] = told
@@ -103,6 +104,26 @@ def adb(serial: str, *args: str) -> str:
     return subprocess.run(["adb", *(["-s", serial] if serial else []), *args], check=True, capture_output=True, text=True).stdout
 
 
+def through_app(serial: str, jobs: list, workers: int = 1) -> Board:
+    """Runs `jobs` in the installed debug app, each in its own thread there, and waits for the answers."""
+    board = Handler.board = Board(jobs)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    adb(serial, "reverse", f"tcp:{port}", f"tcp:{port}")
+    try:
+        adb(serial, "shell", "am", "broadcast", "-n", f"{APP}/io.github.ribattrw.lnreaderblood.plugins.ProbeReceiver",
+            "--es", "url", f"http://127.0.0.1:{port}", "--ei", "workers", str(workers))
+        while not board.all_done.wait(5):
+            if time.time() - board.last > 180:
+                print("the app stopped asking", file=sys.stderr)
+                break
+    finally:
+        adb(serial, "reverse", "--remove", f"tcp:{port}")
+        server.shutdown()
+    return board
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("plugins"), p.add_argument("recordings"), p.add_argument("out")
@@ -117,22 +138,8 @@ def main() -> int:
     for f in files:
         d = json.loads(f.read_text())
         jobs += [{"file": f.name, "url": d["url"], "step": s, "code": FROZEN + code_of(a.plugins, d["url"]), "args": args, "reqs": s["reqs"]} for s, args in trials(d)]
-    board = Handler.board = Board(jobs)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    port = server.server_address[1]
-    adb(a.serial, "reverse", f"tcp:{port}", f"tcp:{port}")
     began = time.time()
-    try:
-        adb(a.serial, "shell", "am", "broadcast", "-n", f"{APP}/io.github.ribattrw.lnreaderblood.plugins.ProbeReceiver",
-            "--es", "url", f"http://127.0.0.1:{port}", "--ei", "workers", str(a.workers))
-        while not board.all_done.wait(5):
-            if time.time() - board.last > 180:
-                print("the app stopped asking", file=sys.stderr)
-                break
-    finally:
-        adb(a.serial, "reverse", "--remove", f"tcp:{port}")
-        server.shutdown()
+    board = through_app(a.serial, jobs, a.workers)
     loads, logs = {}, {f.name: {"url": "", "log": []} for f in files}
     for n, j in enumerate(jobs):
         told = board.done.get(n, {"ok": False, "said": "the app gave no answer"})
