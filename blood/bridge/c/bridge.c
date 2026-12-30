@@ -6,7 +6,7 @@
 static JavaVM *vm;
 static jclass shell;
 static jmethodID shell_call;
-static jmethodID to_string;
+static jmethodID shell_words;
 
 // Each thread keeps its own answer, so two parts can call Java at once.
 static _Thread_local struct { uint8_t *at; size_t len; } answer;
@@ -38,9 +38,8 @@ int32_t bridge_attach(uint64_t java_vm) {
   if (!found) return -1;
   shell = (*env)->NewGlobalRef(env, found);
   shell_call = (*env)->GetStaticMethodID(env, shell, "call", "([B[B)[B");
-  jclass object = (*env)->FindClass(env, "java/lang/Object");
-  to_string = object ? (*env)->GetMethodID(env, object, "toString", "()Ljava/lang/String;") : NULL;
-  return shell_call && to_string ? 0 : -1;
+  shell_words = shell_call ? (*env)->GetStaticMethodID(env, shell, "words", "(Ljava/lang/Throwable;)[B") : NULL;
+  return shell_words ? 0 : -1;
 }
 
 static jbyteArray bytes(JNIEnv *env, const uint8_t *at, size_t len) {
@@ -49,17 +48,28 @@ static jbyteArray bytes(JNIEnv *env, const uint8_t *at, size_t len) {
   return out;
 }
 
+static int32_t keep_array(JNIEnv *env, int32_t status, jbyteArray from) {
+  jsize n = from ? (*env)->GetArrayLength(env, from) : 0;
+  jbyte *at = n ? (*env)->GetByteArrayElements(env, from, NULL) : NULL;
+  status = n && !at ? NO_MEMORY : keep(status, at, (size_t)n);
+  if (at) (*env)->ReleaseByteArrayElements(env, from, at, JNI_ABORT);
+  (*env)->ExceptionClear(env);
+  return status;
+}
+
+// Java turns its words into bytes itself. JNI's own text functions write a NUL, and half a surrogate pair,
+// in a way that is not UTF-8, and Blood would lose the whole message.
 static int32_t refuse(JNIEnv *env) {
   jthrowable thrown = (*env)->ExceptionOccurred(env);
   (*env)->ExceptionClear(env);
-  jstring text = thrown ? (*env)->CallObjectMethod(env, thrown, to_string) : NULL;
-  if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-  const char *utf = text ? (*env)->GetStringUTFChars(env, text, NULL) : NULL;
-  (*env)->ExceptionClear(env);
-  const char *said = utf ? utf : "Java failed without a message";
-  int32_t status = keep(REFUSED, said, strlen(said));
-  if (utf) (*env)->ReleaseStringUTFChars(env, text, utf);
-  return status;
+  jbyteArray said = thrown ? (*env)->CallStaticObjectMethod(env, shell, shell_words, thrown) : NULL;
+  if ((*env)->ExceptionCheck(env)) {
+    (*env)->ExceptionClear(env);
+    said = NULL;
+  }
+  if (said) return keep_array(env, REFUSED, said);
+  static const char none[] = "Java failed without a message";
+  return keep(REFUSED, none, sizeof none - 1);
 }
 
 int32_t bridge_send(const uint8_t *op, size_t op_len, const uint8_t *arg, size_t arg_len) {
@@ -74,18 +84,9 @@ int32_t bridge_send(const uint8_t *op, size_t op_len, const uint8_t *arg, size_t
   }
   // Without a frame, a long Blood loop would overflow Java's table of local references.
   if ((*env)->PushLocalFrame(env, 8) != 0) return refuse(env);
-  int32_t status;
   jbyteArray a = bytes(env, op, op_len), b = a ? bytes(env, arg, arg_len) : NULL;
   jbyteArray r = b ? (*env)->CallStaticObjectMethod(env, shell, shell_call, a, b) : NULL;
-  if ((*env)->ExceptionCheck(env)) {
-    status = refuse(env);
-  } else {
-    jsize n = r ? (*env)->GetArrayLength(env, r) : 0;
-    jbyte *at = n ? (*env)->GetByteArrayElements(env, r, NULL) : NULL;
-    status = n && !at ? NO_MEMORY : keep(ANSWERED, at, (size_t)n);
-    if (at) (*env)->ReleaseByteArrayElements(env, r, at, JNI_ABORT);
-    (*env)->ExceptionClear(env);
-  }
+  int32_t status = (*env)->ExceptionCheck(env) ? refuse(env) : keep_array(env, ANSWERED, r);
   (*env)->PopLocalFrame(env, NULL);
   return status;
 }

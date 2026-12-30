@@ -144,6 +144,9 @@ public final class Shell {
 
     private static byte[] text(String s) { return s.getBytes(StandardCharsets.UTF_8); }
 
+    /** Called from C with what {@link #call} threw. */
+    static byte[] words(Throwable thrown) { return text(thrown.toString()); }
+
     static boolean isDark(Context c) {
         return (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
