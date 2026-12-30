@@ -2,4 +2,28 @@
 namespace plugins
 
 /// Answers `plugins.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let words = std.text.from_utf8_lossy(arg)
+    match name {
+        "answer" => { answer(words); .Some([]) }
+        "image" => .Some(image(words) catch {
+            // Java draws no cover for an empty answer.
+            Failed { why } => { log("no picture: $why"); [] }
+            network.Failed { why } => { log("no picture: $why"); [] }
+        })
+        "repository" => .Some(raw(repository(words)))
+        "repair" => {
+            if (try std.json.decode<PluginItem>(words)) is .Ok(p) && (try fetched(p, true)) is .Err(e) { log("${p.id} could not be fetched again: ${e.why}") }
+            .Some([])
+        }
+        "startup" => .Some(counted(try startup()))
+        "refresh" => .Some(counted(match try refresh(false) { .Ok(_) => match try installed() { .Ok(all) => .Ok(waiting(all)), .Err(e) => .Err(e.clone()) }, .Err(e) => .Err(e.clone()) }))
+        "job" => .Some(raw(std.json.encode(work(arg))))
+        _ => .None
+    }
+}
+
+/// Plugins with an update as `Startup.java` reads it, -1 for unknown. The app opens without its plugins too.
+priv fn counted(r: Result<u64, Failed>) -> Vec<u8> needs { bridge.Java } {
+    raw(match r { .Ok(n) => "$n", .Err(e) => { log("the plugins did not start: ${e.why}"); "-1" } })
+}

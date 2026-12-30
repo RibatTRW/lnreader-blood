@@ -1,0 +1,166 @@
+/// The lists of plugins: what a repository offers, what is installed, and how the Plugins tab orders them.
+namespace plugins
+
+/// A plugin as repositories and LNReader's settings describe it.
+@derive(std.Json, Eq, Show)
+pub struct PluginItem {
+    pub id: str
+    pub name: str
+    pub site: str = ""
+    pub lang: str = ""
+    pub version: str = ""
+    /// Where its code is.
+    pub url: str = ""
+    @std.Json(rename: "iconUrl") pub icon: str = ""
+    @std.Json(rename: "customJS", omit_empty) pub custom_js: Option<str> = .None
+    @std.Json(rename: "customCSS", omit_empty) pub custom_css: Option<str> = .None
+    @std.Json(rename: "hasUpdate", omit_empty) pub has_update: Option<bool> = .None
+    @std.Json(rename: "hasSettings", omit_empty) pub has_settings: Option<bool> = .None
+}
+
+pub fn PluginItem.updates(p: PluginItem) -> bool { p.has_update ?? false }
+
+/// The plugins in a JSON list. One that cannot be read is left out; `.None` when it is no list at all.
+pub fn read_items(json: str) -> Option<Vec<PluginItem>> {
+    match try items_in(json) { .Ok(all) => .Some(all), .Err(_) => .None }
+}
+
+priv fn items_in(json: str) -> Vec<PluginItem> fails { std.json.Bad } {
+    let c = std.json.Cursor.new(raw(json))
+    let out: Vec<PluginItem> = []
+    while c.next_elem()? is .Some(e) {
+        let one = e.raw()?
+        if (try std.json.decode_bytes<PluginItem>(one)) is .Ok(p) { out.push(p.clone()) }
+    }
+    out
+}
+
+/// LNReader's version numbers: all but digits and dots is dropped, and missing numbers count as 0.
+priv fn numbers(version: str) -> Vec<f64> {
+    let kept = ""
+    for b in raw(version) { if b == 46 || (b >= 48 && b <= 57) { kept.push_byte(b) } }
+    [std.num.parse_f64(part) ?? 0.0 for part in kept.split(".")]
+}
+
+/// Whether version `a` is newer than `b`, by LNReader's rule: with equal beginnings, two versions of different
+/// lengths are each newer than the other.
+pub fn newer(a: str, b: str) -> bool {
+    let (x, y) = (numbers(a), numbers(b))
+    for i in 0..std.num.min<u64>(x.len(), y.len()) {
+        if x[i] != y[i] { return x[i] > y[i] }
+    }
+    x.len() != y.len()
+}
+
+/// Joins the lists of the repositories. The last plugin of an id wins, and the last list comes first.
+pub fn merged(lists: [Vec<PluginItem>]) -> Vec<PluginItem> {
+    let out: Vec<PluginItem> = []
+    let seen: Set<str> = Set.new()
+    for i in 0..lists.len() {
+        let list = lists[lists.len() - 1 - i]
+        for j in 0..list.len() {
+            let p = list[list.len() - 1 - j]
+            if seen.insert(p.id.clone()) { out.push(p.clone()) }
+        }
+    }
+    out
+}
+
+/// The installed plugins with a mark on those that have a newer version. `clear` takes the mark from the others,
+/// which is right only when every repository was heard.
+pub fn reconciled(installed: [PluginItem], available: [PluginItem], clear: bool) -> Vec<PluginItem> {
+    let out: Vec<PluginItem> = []
+    for p in installed {
+        let one = p.clone()
+        let newest: Option<PluginItem> = .None
+        for a in available { if a.id == p.id { newest = .Some(a.clone()) } }
+        if newest is .Some(a) && newer(a.version, p.version) {
+            one.has_update = .Some(true)
+            one.icon = a.icon.clone()
+            one.url = a.url.clone()
+        } else if clear && p.updates() { one.has_update = .Some(false) }
+        out.push(one)
+    }
+    out
+}
+
+/// The id in `LAST_USED_PLUGIN`, which older versions kept as a whole plugin.
+pub fn last_used(json: str) -> Option<str> {
+    match try std.json.Value.parse(json) {
+        .Ok(.Str { value }) => .Some(value.clone())
+        .Ok(v) => match try v.get("id") { .Ok(.Str { value }) => .Some(value.clone()), _ => .None }
+        .Err(_) => .None
+    }
+}
+
+priv fn has(all: [str], one: str) -> bool {
+    for a in all { if a == one { return true } }
+    false
+}
+
+/// What the person can still install in the languages they chose.
+pub fn offered(available: [PluginItem], installed: [PluginItem], languages: [str]) -> Vec<PluginItem> {
+    let have: Set<str> = Set.new()
+    for p in installed { let _ = have.insert(p.id.clone()) }
+    [p.clone() for p in available if has(languages, p.lang) && !have.contains(p.id)]
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Status { Available, Installed, Update }
+
+/// A row of the Plugins tab: a header or the plugin at `at` in its list, the installed one or the offered one.
+@derive(Eq, Show)
+pub enum Entry {
+    Results
+    Updates
+    Installed
+    Language(str)
+    Plugin { at: u64, status: Status }
+}
+
+/// What the tab's list holds. `low` is what a search looks through.
+@derive(std.Json, Eq, Show)
+pub struct Row { pub item: PluginItem, pub low: str }
+
+pub fn Row.of(p: PluginItem) -> Row { Row { item: p.clone(), low: "${std.text.lower(p.name)}\n${std.text.lower(p.id)}" } }
+
+/// The rows in LNReader's order. Both lists are sorted already: the installed ones by name, the others by
+/// language and name.
+pub fn entries(installed: [Row], offered: [Row], search: str) -> Vec<Entry> {
+    let words = std.text.lower(search.trim())
+    let out: Vec<Entry> = []
+    if !words.is_empty() {
+        out.push(.Results)
+        for i in 0..installed.len() { if installed[i].low.contains(words) { out.push(.Plugin { at: i, status: if installed[i].item.updates() { .Update } else { .Installed } }) } }
+        for i in 0..offered.len() { if offered[i].low.contains(words) { out.push(.Plugin { at: i, status: .Available }) } }
+        return if out.len() == 1 { [] } else { out }
+    }
+    for (head, status) in [(Entry.Updates, Status.Update), (Entry.Installed, Status.Installed)] {
+        let some = false
+        for i in 0..installed.len() {
+            if installed[i].item.updates() != (status is .Update) { continue }
+            if !some { out.push(head.clone()) }
+            some = true
+            out.push(.Plugin { at: i, status })
+        }
+    }
+    for i in 0..offered.len() {
+        if i == 0 || offered[i].item.lang != offered[i - 1].item.lang { out.push(.Language(offered[i].item.lang.clone())) }
+        out.push(.Plugin { at: i, status: .Available })
+    }
+    out
+}
+
+/// The names of LNReader's languages by their codes, as repositories write them.
+const LANGUAGES: [(str, str); 16] = [
+    ("id", "Bahasa Indonesia"), ("en", "English"), ("es", "Español"), ("fr", "Français"), ("pl", "Polski"), ("pt", "Português")
+    ("vi", "Tiếng Việt"), ("tr", "Türkçe"), ("ru", "Русский"), ("uk", "Українська"), ("ab", "\u{200e}العربية"), ("th", "ไทย")
+    ("zh", "中文, 汉语, 漢語"), ("ja", "日本語"), ("ko", "조선말, 한국어"), ("multi", "Multi"),
+]
+
+/// The languages shown until the person chooses: the phone's own, or English.
+pub fn first_languages(device: str) -> Vec<str> {
+    let code = (device.split("-"))[0]
+    for (c, name) in LANGUAGES { if c == code { return [name.clone()] } }
+    ["English"]
+}

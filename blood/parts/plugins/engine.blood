@@ -1,0 +1,219 @@
+/// Runs plugin code in QuickJS. `c/engine.c` keeps the engines and says whose turn it is; this file reads the
+/// plugin's code, keeps what the plugin stores, and hands its requests to `network`.
+namespace plugins
+
+pub shareable extern service Js {
+    fn has_runtime() -> i32 = "lnb_js_has_runtime"
+    fn set_runtime(source: [u8]) -> i32 = "lnb_js_set_runtime"
+    fn open(name: [u8], limit_ms: i64) -> u64 = "lnb_js_open"
+    fn hold(h: u64) = "lnb_js_hold"
+    fn close(h: u64) = "lnb_js_close"
+    fn forget(name: [u8]) = "lnb_js_forget"
+    fn forget_all() = "lnb_js_forget_all"
+    fn start(h: u64, flow: [u8], args: [u8]) -> i64 = "lnb_js_start"
+    fn answer(h: u64, id: i64, ok: i32, head: [u8], body: [u8]) = "lnb_js_answer"
+    fn wait(h: u64, id: i64, mut took: u64) -> i32 = "lnb_js_wait"
+    fn begin(h: u64, agent: [u8], zone: [u8], language: [u8]) -> i32 = "lnb_js_begin"
+    fn store_old(h: u64, version: u64) -> i32 = "lnb_js_store_old"
+    fn store(h: u64, version: u64, pairs: [u8]) = "lnb_js_store"
+    fn load(h: u64, id: [u8], code: [u8]) = "lnb_js_load"
+    fn said(h: u64, mut out: [u8]) -> u64 = "lnb_js_said"
+    fn unload(h: u64, id: [u8]) = "lnb_js_unload"
+    fn run(h: u64) = "lnb_js_run"
+    fn write(h: u64) -> u64 = "lnb_js_write"
+    fn rest(h: u64, loaded: i32) = "lnb_js_rest"
+    fn item_id(i: u64) -> i64 = "lnb_js_item_id"
+    fn item_op(i: u64, mut out: [u8]) -> u64 = "lnb_js_item_op"
+    fn item_head(i: u64, mut out: [u8]) -> u64 = "lnb_js_item_head"
+    fn item_body(i: u64, mut out: [u8]) -> u64 = "lnb_js_item_body"
+    fn item_free(i: u64) = "lnb_js_item_free"
+    fn note(name: [u8], text: [u8]) = "lnb_js_note"
+    fn noted(name: [u8], mut out: [u8]) -> u64 = "lnb_js_noted"
+}
+
+/// What `Js.wait` asks of the thread that waits.
+const DONE: i32 = 1
+const FAILED: i32 = 2
+const ASKED: i32 = 3
+const LOAD: i32 = 4
+
+/// What the engine says of a plugin that is not there or does not run.
+const UNKNOWN: str = "Unknown plugin"
+
+/// How long a plugin may run in one call, waiting for sites not counted, before it is stopped. The slowest
+/// recorded page, 27 million characters, takes 4 seconds on a computer.
+const RUN_LIMIT_MS: i64 = 60_000
+/// The same for the code that runs when a plugin is loaded, before the first screen.
+const LOAD_LIMIT_MS: i64 = 10_000
+
+/// A plugin's call failed. `why` is the plugin's own message, which LNReader shows.
+@derive(Eq, Show)
+pub struct Failed { pub why: str }
+
+priv fn raw(s: str) -> Vec<u8> { std.bytes.of_str(s) }
+
+/// Text the C half holds: asked for its length first, then copied.
+priv fn text_in(ask: |mut [u8]| -> u64) -> str { std.text.from_utf8_lossy(bytes_in(ask)) }
+priv fn bytes_in(ask: |mut [u8]| -> u64) -> Vec<u8> {
+    let none: Vec<u8> = []
+    let out = Vec.filled<u8>(ask(mut none), 0)
+    let _ = ask(mut out)
+    out
+}
+
+/// Compiles the bundled modules once in the app's life.
+priv fn ready() needs { Js, bridge.Java } fails { Failed } {
+    if Js.has_runtime() == 1 { return }
+    let source = bridge.call("plugins.runtime", []) catch { bridge.Refused { why } => fail Failed { why } }
+    if Js.set_runtime(source) == 0 { fail Failed { why: "the plugins' JavaScript modules could not be read" } }
+}
+
+/// Runs one flow of `runtime/main.js` in the plugin `id` and answers its words, JSON for all but two of them.
+priv fn run(id: str, flow: str, args: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    ready()?
+    let h = Js.open(raw(id), RUN_LIMIT_MS)
+    defer Js.close(h)
+    let call = Js.start(h, raw(flow), raw(args))
+    while true {
+        let took: u64 = 0
+        let what = Js.wait(h, call, mut took)
+        if what == DONE || what == FAILED {
+            let words = text_in(|mut out| Js.item_head(took, mut out))
+            Js.item_free(took)
+            if what == FAILED { fail Failed { why: if words == UNKNOWN { "$UNKNOWN: $id" } else { words } } }
+            return words
+        }
+        if what == ASKED { send_away(h, took) } else if what == LOAD { Js.rest(h, if first_load(h, id) { 1 } else { 0 }) } else {
+            fill(h, id)
+            Js.run(h)
+            keep(h)
+            Js.rest(h, 1)
+        }
+    }
+    ""
+}
+
+/// Lets a request wait on a thread of its own, so that a plugin's requests run side by side as in LNReader.
+priv fn send_away(h: u64, item: u64) needs { Js, bridge.Java } {
+    Js.hold(h)
+    if (try bridge.ask("plugins.fetch", "$h $item")) is .Err(e) {
+        Js.answer(h, Js.item_id(item), 0, raw("fetch failed: ${e.why}"), [])
+        Js.item_free(item)
+        Js.close(h)
+    }
+}
+
+/// Answers the request `arg` names, on the thread `send_away` asked for.
+priv fn answer(arg: str) needs { Js, bridge.Java, std.sys.Random } {
+    let cut = arg.find(" ") catch { std.NotFound { .. } => return }
+    let h = arg[..cut].parse_u64() ?? 0
+    let item = arg[cut + 1..].parse_u64() ?? 0
+    if h == 0 || item == 0 { return }
+    let id = Js.item_id(item)
+    let op = text_in(|mut out| Js.item_op(item, mut out))
+    let head = text_in(|mut out| Js.item_head(item, mut out))
+    let body = bytes_in(|mut out| Js.item_body(item, mut out))
+    Js.item_free(item)
+    match try fulfil(op, head, body) {
+        .Ok(got) => Js.answer(h, id, 1, raw(got.head), got.body)
+        .Err(e) => Js.answer(h, id, 0, raw(e.why), [])
+    }
+    Js.close(h)
+}
+
+/// Starts the engine `h` with nothing in it.
+priv fn begin(h: u64) -> bool needs { Js, bridge.Java } {
+    let agent = network.user_agent() ?? ""
+    let zone = bridge.ask("plugins.zone", "") ?? "UTC"
+    let language = bridge.ask("words.device", "") ?? "en-US"
+    Js.begin(h, raw(agent), raw(zone), raw(language)) == 1
+}
+
+/// The plugin's code from the phone into its own engine.
+priv fn first_load(h: u64, id: str) -> bool needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let code = std.sys.Fs.read(index_file(id) ?? "") catch { std.sys.IoError { .. } => return false }
+    if !begin(h) { return false }
+    load_code(h, id, code) != ""
+}
+
+/// Runs `code` as the plugin `id` and answers what it says of itself, or "" when it does not run.
+priv fn load_code(h: u64, id: str, code: [u8]) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    fill(h, id)
+    Js.load(h, raw(id), code)
+    keep(h)
+    text_in(|mut out| Js.said(h, mut out))
+}
+
+/// Hands the plugin its stored values when somebody changed them since it last ran.
+priv fn fill(h: u64, id: str) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs } {
+    let (local, session) = (page_store(id, false), page_store(id, true))
+    // The WebView screen's storages are not in the settings, so their own words tell of a change.
+    let sum = std.hash.Xxh64.new(data.version(["Setting"]))
+    sum.update(raw(local))
+    sum.update([0])
+    sum.update(raw(session))
+    let stamp = sum.finish()
+    if Js.store_old(h, stamp) == 0 { return }
+    let pairs = stored(id) catch { e => { log("the values of $id could not be read: ${e.why}"); [] } }
+    if local != "" { pairs.push(("${id}_LocalStorage", local)) }
+    if session != "" { pairs.push(("${id}_SessionStorage", session)) }
+    let flat: Vec<Vec<str>> = []
+    for (key, value) in pairs { flat.push([key.clone(), value.clone()]) }
+    Js.store(h, stamp, raw(std.json.encode(flat)))
+}
+
+priv fn page_store(id: str, session: bool) -> str needs { bridge.Java } { (network.kept_storage(id, session) ?? .None) ?? "" }
+
+/// What the plugin `id` has stored, by LNReader's keys.
+priv fn stored(id: str) -> Vec<(str, str)> needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Failed } {
+    let db = settings()?
+    let all = try data.settings.all(db, "${id}_DB_", .Plugins)
+    db.close()
+    match all {
+        .Ok(rows) => {
+            let out: Vec<(str, str)> = []
+            for (key, value) in rows { if value is .Text(s) { out.push((key.clone(), s.clone())) } }
+            out
+        }
+        .Err(e) => fail sql(e)
+    }
+}
+
+/// A value the plugin stored, or with none, removed.
+@derive(std.Json)
+priv struct Change { key: str, value: Option<str> = .None }
+
+/// Stores what the plugin changed while it ran, before anyone hears its answer.
+priv fn keep(h: u64) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let all: Vec<(str, Option<data.settings.Setting>)> = []
+    while true {
+        let item = Js.write(h)
+        if item == 0 { break }
+        let said = text_in(|mut out| Js.item_head(item, mut out))
+        Js.item_free(item)
+        if (try std.json.decode<Change>(said)) is .Ok(c) {
+            all.push((c.key.clone(), match c.value { .Some(v) => .Some(.Text(v.clone())), .None => .None }))
+        }
+    }
+    if all.len() == 0 { return }
+    if (try change(all, .Plugins)) is .Err(e) { log("a plugin's value could not be stored: ${e.why}") }
+}
+
+priv fn change(all: [(str, Option<data.settings.Setting>)], store: data.settings.Store) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let db = settings()?
+    let done = try data.settings.change(db, all, store)
+    db.close()
+    if done is .Err(e) { fail sql(e) }
+}
+
+priv fn settings() -> data.Db needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Failed } {
+    let files = bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Failed { why } }
+    data.settings.open(files) catch {
+        data.SqlError { code, why } => fail sql(data.SqlError { code, why })
+        std.sys.IoError { kind, path } => fail Failed { why: "$kind at $path" }
+    }
+}
+
+priv fn sql(e: data.SqlError) -> Failed { Failed { why: "SQLite error ${e.code}: ${e.why}" } }
+
+priv fn log(words: str) needs { bridge.Java } { let _ = bridge.ask("app.log", words) ?? "" }

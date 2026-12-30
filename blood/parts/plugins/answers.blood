@@ -1,0 +1,133 @@
+/// What the other parts ask of a plugin. Each call waits for the plugin, so none belongs on the main thread, and
+/// each fails with the plugin's own message.
+namespace plugins
+
+@derive(std.Json, Eq, Show)
+pub struct NovelItem { pub name: str, pub path: str, pub cover: Option<str> = .None }
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct ChapterItem {
+    pub name: str
+    pub path: str
+    pub chapter_number: Option<f64> = .None
+    pub release_time: Option<str> = .None
+    pub page: Option<str> = .None
+    /// Several names are joined with ", ", as LNReader stores them.
+    pub scanlator: Option<str> = .None
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct SourceNovel {
+    pub name: str
+    pub path: str
+    pub cover: Option<str> = .None
+    pub genres: Option<str> = .None
+    pub summary: Option<str> = .None
+    pub author: Option<str> = .None
+    pub artist: Option<str> = .None
+    pub status: Option<str> = .None
+    pub total_pages: Option<f64> = .None
+    pub chapters: Option<Vec<ChapterItem>> = .None
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SourcePage { pub chapters: Option<Vec<ChapterItem>> = .None }
+
+@derive(std.Json, Eq, Show)
+pub struct Suggestion { pub label: str, pub value: str }
+
+/// How a plugin wants its pictures asked for.
+@derive(std.Json, Eq, Show)
+pub struct ImageRequest { pub method: str = "", pub headers: Vec<network.Header> = [], pub body: Option<str> = .None }
+
+/// What a plugin says of itself.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct About {
+    pub id: str
+    pub name: str
+    pub site: str
+    pub version: str
+    /// The plugin's own objects as JSON text, their keys in the plugin's order.
+    pub filters: Option<str> = .None
+    pub settings: Option<str> = .None
+    /// The site's page storages are kept for it when the WebView screen closes.
+    pub web_storage: bool = false
+    /// It answers `novel_page`.
+    pub pages: bool = false
+    /// It answers `suggestions`.
+    pub suggestions: bool = false
+    pub image: ImageRequest = ImageRequest {}
+}
+
+priv fn read<T: std.Json>(said: str) -> T fails { Failed } {
+    std.json.decode<T>(said) catch { b => fail Failed { why: "The plugin's answer cannot be read: $b" } }
+}
+
+/// A page of the source's list. `filters` is the JSON of the chosen filters; without it the plugin's own stand.
+pub fn popular(id: str, page: u64, latest: bool, filters: Option<str>) -> Vec<NovelItem> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    read(run(id, "popular", "[$page,$latest,${filters ?? "null"}]")?)?
+}
+
+pub fn search(id: str, words: str, page: u64) -> Vec<NovelItem> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    read(run(id, "search", "[${std.json.encode(words)},$page]")?)?
+}
+
+/// `.None` when the plugin answered with nothing.
+pub fn novel(id: str, path: str) -> Option<SourceNovel> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    read(run(id, "novel", "[${std.json.encode(path)}]")?)?
+}
+
+/// The chapters of one page of a novel that has several.
+pub fn novel_page(id: str, path: str, page: str) -> SourcePage needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    read(run(id, "page", "[${std.json.encode(path)},${std.json.encode(page)}]")?)?
+}
+
+/// A chapter's HTML.
+pub fn chapter(id: str, path: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    run(id, "chapter", "[${std.json.encode(path)}]")?
+}
+
+/// What a filter's text field offers for `query`; none for a plugin without suggestions.
+pub fn suggestions(id: str, filter: str, query: str) -> Vec<Suggestion> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    read(run(id, "suggestions", "[${std.json.encode(filter)},${std.json.encode(query)}]")?)?
+}
+
+/// The web address of a novel or chapter.
+pub fn resolve_url(id: str, path: str, is_novel: bool) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    run(id, "resolve", "[${std.json.encode(path)},$is_novel]")?
+}
+
+/// What the plugin says of itself; kept once it was asked.
+pub fn about(id: str) -> About needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    if noted(id) is .Some(a) { return a.clone() }
+    let said = run(id, "about", "[]")?
+    let a = read<About>(said)?
+    Js.note(raw(id), raw(said))
+    a
+}
+
+/// What a loaded plugin said of itself. A plugin that is not loaded has none, whatever is on the phone.
+priv fn noted(id: str) -> Option<About> needs { Js } {
+    let said = text_in(|mut out| Js.noted(raw(id), mut out))
+    match try std.json.decode<About>(said) { .Ok(a) => .Some(a.clone()), .Err(_) => .None }
+}
+
+/// The address for `kit.Covers` of a picture that the plugin `id` fetches with its own headers.
+pub fn picture(id: str, url: str) -> str { if url.starts_with("http") { "plugin:$id $url" } else { url.clone() } }
+
+/// The bytes of a picture, asked for as the plugin wants it. A plugin that is gone leaves the default agent.
+priv fn image(arg: str) -> Vec<u8> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed, network.Failed } {
+    let cut = arg.find(" ") catch { std.NotFound { .. } => fail Failed { why: "no address" } }
+    let ask = match try about(arg[..cut]) {
+        .Ok(a) => a.image.clone()
+        .Err(_) => ImageRequest { headers: [network.Header { name: "User-Agent", value: network.user_agent()? }] }
+    }
+    let body: network.Body = match ask.body { .Some(b) => .Text(b.clone()), .None => .Absent }
+    let r = network.fetch(arg[cut + 1..], network.Init { method: ask.method.clone(), headers: .Plain(ask.headers.clone()), body })?
+    if !r.ok() { fail Failed { why: "status ${r.status}" } }
+    if r.broken is .Some(why) { fail Failed { why: why.clone() } }
+    r.body.clone()
+}

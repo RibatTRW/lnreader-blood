@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.util.Log;
+import io.github.ribattrw.lnreaderblood.Native;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -39,7 +40,9 @@ final class Covers {
     private static final int HOPS = 20;
     private static final long CACHE_LIMIT = 100L << 20;
 
-    private static final ExecutorService WORK = Executors.newFixedThreadPool(4);
+    /** A plugin's covers run Blood, which needs the stack that {@link Native#start} gives. */
+    private static final ExecutorService WORK =
+            Executors.newFixedThreadPool(4, r -> new Thread(null, r, "covers", 64L << 20));
     private static final Map<String, byte[]> READY = new ConcurrentHashMap<>();
     /** Counts the screens, so that what an earlier one asked for is not kept for it. */
     private static volatile int screen;
@@ -127,6 +130,8 @@ final class Covers {
     }
 
     private static byte[] bytes(String uri) throws IOException {
+        // "plugin:<id> <address>": the plugin says how its site wants to be asked.
+        if (uri.startsWith("plugin:")) return Native.call("plugins.image", uri.substring(7).getBytes(StandardCharsets.UTF_8));
         if (uri.startsWith("http://") || uri.startsWith("https://")) return web(uri);
         if (uri.startsWith("content://")) {
             try (InputStream in = Shell.context().getContentResolver().openInputStream(Uri.parse(uri))) {

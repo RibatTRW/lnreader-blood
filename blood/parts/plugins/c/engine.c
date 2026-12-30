@@ -71,7 +71,8 @@ enum { DONE = 1, FAILED = 2, ASKED = 3, LOAD = 4, RUN = 5 };
 enum { MEMORY_LIMIT_MB = 1536, IDLE_KEPT = 6 };
 
 static const char too_long[] = "The plugin ran too long and was stopped.";
-static const char broken[] = "The plugin could not be loaded.";
+// Matched by engine.blood, which adds the name: LNReader has the same words for a plugin that is missing or broken.
+static const char broken[] = "Unknown plugin";
 static const char silent[] = "The plugin stopped without an answer.";
 
 static int64_t now_ms(void) {
@@ -509,6 +510,19 @@ void lnb_js_forget(const uint8_t *name, size_t len) {
   }
   pthread_mutex_unlock(&gate);
   if (gone) destroy(gone);
+}
+
+// Forgets every engine and every note, for a restored backup that brings other plugins.
+void lnb_js_forget_all(void) {
+  Engine *gone = NULL;
+  pthread_mutex_lock(&gate);
+  for (Engine *e; (e = engines);) {
+    unlist(e);
+    if (!e->refs) e->next = gone, gone = e;
+  }
+  for (Note *n; (n = notes);) { notes = n->next; let_go(&n->name); let_go(&n->text); free(n); }
+  pthread_mutex_unlock(&gate);
+  for (Engine *e; (e = gone);) { gone = e->next; destroy(e); }
 }
 
 // ---- calls ----

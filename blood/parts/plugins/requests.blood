@@ -1,0 +1,90 @@
+/// The requests of a plugin's `@libs/fetch`, as `runtime/fetch.js` describes them, on their way to `network`.
+namespace plugins
+
+@derive(std.Json)
+priv struct Asked {
+    url: str
+    method: str = ""
+    headers: AskedHeaders = AskedHeaders {}
+    credentials: str = "include"
+    redirect: str = "follow"
+    body: AskedBody = AskedBody {}
+    encoding: str = ""
+}
+
+/// `shape` is "none", "plain" for a plain object, or "standard" for a `Headers`.
+@derive(std.Json)
+priv struct AskedHeaders { shape: str = "none", list: Vec<network.Header> = [] }
+
+/// The body's bytes come beside this text; those of a form stand one after another.
+@derive(std.Json)
+priv struct AskedBody { kind: str = "none", @std.Json(rename: "type") mime: str = "", parts: Vec<AskedPart> = [] }
+
+@derive(std.Json)
+priv struct AskedPart { name: str, size: u64, file: Option<str> = .None, @std.Json(rename: "type") mime: Option<str> = .None }
+
+@derive(std.Json)
+priv struct AskedPage { url: str, site: str = "", selector: str = "", timeout_ms: i64 = 15_000, settle_ms: i64 = 300, user_agent: str = "" }
+
+/// The answer's description and its bytes.
+priv struct Got { head: str, body: Vec<u8> = [] }
+
+@derive(std.Json)
+priv struct GotAnswer { status: u64, status_text: str, url: str, redirected: bool, headers: Vec<network.Header> }
+
+@derive(std.Json)
+priv struct GotPage { ok: bool, url: str, title: str }
+
+priv fn unread<T: std.Json>(head: str) -> T fails { network.Failed } {
+    std.json.decode<T>(head) catch { b => fail network.Failed { why: "fetch failed: unreadable request ($b)" } }
+}
+
+priv fn fulfil(op: str, head: str, body: [u8]) -> Got needs { bridge.Java, std.sys.Random } fails { network.Failed } {
+    if op == "fetch_via_webview" {
+        let a = unread<AskedPage>(head)?
+        let options = network.PageOptions { selector: a.selector.clone(), timeout_ms: a.timeout_ms, settle_ms: a.settle_ms, user_agent: a.user_agent.clone() }
+        let page = network.fetch_via_webview(a.url, a.site, options)?
+        return Got { head: std.json.encode(GotPage { ok: page.ok, url: page.url.clone(), title: page.title.clone() }), body: raw(page.html) }
+    }
+    let a = unread<Asked>(head)?
+    let init = init_of(a, body)?
+    match op {
+        "fetch_text" => Got { head: "", body: raw(network.fetch_text(a.url, init, a.encoding)) }
+        "fetch_api" => got(network.fetch_api(a.url, init)?)
+        "fetch" => got(network.fetch(a.url, init)?)
+        _ => fail network.Failed { why: "fetch failed: no request is called $op" }
+    }
+}
+
+priv fn got(move r: network.Response) -> Got {
+    let head = GotAnswer { status: r.status, status_text: r.status_text.clone(), url: r.url.clone(), redirected: r.redirected, headers: r.headers.clone() }
+    Got { head: std.json.encode(head), body: std.mem.take(mut r.body) }
+}
+
+/// The request in the words of `network`.
+priv fn init_of(a: Asked, bytes: [u8]) -> network.Init fails { network.Failed } {
+    let headers: network.Headers = match a.headers.shape {
+        "plain" => .Plain(a.headers.list.clone())
+        "standard" => .Standard(a.headers.list.clone())
+        _ => .Absent
+    }
+    let body: network.Body = match a.body.kind {
+        "text" => .Text(std.text.from_utf8_lossy(bytes))
+        "bytes" => .Bytes(bytes.to_vec())
+        "blob" => .Blob { kind: a.body.mime.clone(), bytes: bytes.to_vec() }
+        "form" => .Form(form(a.body.parts, bytes)?)
+        _ => .Absent
+    }
+    network.Init { method: a.method.clone(), headers, body, credentials: a.credentials.clone(), redirect: a.redirect.clone() }
+}
+
+priv fn form(parts: [AskedPart], bytes: [u8]) -> Vec<network.Part> fails { network.Failed } {
+    let out: Vec<network.Part> = []
+    let at: u64 = 0
+    for p in parts {
+        if p.size > bytes.len() - at { fail network.Failed { why: "fetch failed: a form shorter than its parts" } }
+        out.push(network.Part { name: p.name.clone(), bytes: bytes[at..at + p.size].to_vec(), file: p.file.clone(), kind: p.mime.clone() })
+        at += p.size
+    }
+    out
+}

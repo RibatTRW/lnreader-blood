@@ -20,7 +20,11 @@ final class Startup {
     static void run(String step) {
         String stub = stub(step);
         if (stub == null) {
-            if (step.equals("data")) Native.start(step, Startup::data); else done(step, null, -1);
+            switch (step) {
+                case "data": Native.start(step, Startup::data); break;
+                case "plugins": case "refresh": Native.start(step, () -> plugins(step)); break;
+                default: done(step, null, -1);
+            }
             return;
         }
         if (stub.equals("stall")) return;
@@ -31,6 +35,11 @@ final class Startup {
     private static void data() {
         String wrong = Native.ask("app.open_library", "");
         done("data", wrong.isEmpty() ? null : wrong, -1);
+    }
+
+    /** A plugin or a repository that fails is logged there and never keeps the app from starting. */
+    private static void plugins(String step) {
+        done(step, null, Integer.parseInt(Native.ask("plugins." + (step.equals("plugins") ? "startup" : step), "")));
     }
 
     /** {@code wrong} is null for a step that worked, {@code updates} -1 when it knows of no plugins. */
