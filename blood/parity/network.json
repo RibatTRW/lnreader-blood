@@ -7,7 +7,8 @@
     "needs": ["plugin-js", "webview", "network", "cookies"],
     "proof": "same-input",
     "check": "JS-rendered test page; compare html, ok, url, title.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator (Android 15), both apps against compare/serve.py: html, ok, url and title are equal for plain, scripted, moving and framed pages."
   },
   {
     "id": "PLG-38",
@@ -17,7 +18,8 @@
     "needs": ["webview", "plugin-js"],
     "proof": "same-input",
     "check": "Concurrent calls with selectors and slow pages; compare results and errors.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator (Android 15), both apps against compare/serve.py: five pages asked for at once, selectors that fill late or never, 0 and 600 ms settle times and short time limits give equal answers. Each page also takes as long as in LNReader, within 50 ms."
   },
   {
     "id": "PLG-39",
@@ -27,7 +29,8 @@
     "needs": ["webview"],
     "proof": "same-input",
     "check": "Request cross-origin and redirecting URLs; compare errors.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator (Android 15), both apps against compare/serve.py: other origins, redirects to them, file addresses and malformed addresses fail with equal errors."
   },
   {
     "id": "PLG-40",
@@ -37,7 +40,8 @@
     "needs": ["webview", "network"],
     "proof": "same-input",
     "check": "Serve 404 and challenge 403; compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator (Android 15), both apps against compare/serve.py: 404, 403, 500 and 503 pages and a 403 site check give equal answers and errors."
   },
   {
     "id": "PLG-49",
@@ -47,7 +51,8 @@
     "needs": ["network", "plugin-js"],
     "proof": "same-input",
     "check": "Replay challenge and ordinary 403/429/503 responses; compare decisions.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "blood test replays 38 answers, with and without a site check, and decides each as LNReader's own code did."
   },
   {
     "id": "PLG-50",
@@ -57,7 +62,8 @@
     "needs": ["ui", "webview", "cookies", "network"],
     "proof": "phone",
     "check": "Real Cloudflare-protected source: pass check, request succeeds.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A real Cloudflare check was recognised and its page opened on the emulator; closing it returned the 403. Passing one needs a person's tap, on a phone. A stand-in check that passes by itself closed the page and repeated the request as in LNReader."
   },
   {
     "id": "PLG-51",
@@ -67,7 +73,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Fake clock: close, re-request, compare prompting.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "blood test replays LNReader's decisions with a fake clock: closing, the five-minute limit and the five quiet minutes. On the emulator, both apps answer the next request at once after closing."
   },
   {
     "id": "BG-60",
@@ -77,7 +84,8 @@
     "needs": ["webview", "plugin-js", "cookies", "network"],
     "proof": "same-input",
     "check": "Call the helper on a JS-rendered test page and compare HTML.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator (Android 15), both apps against compare/serve.py: a page drawn by a script gives equal HTML."
   },
   {
     "id": "BG-61",
@@ -87,7 +95,8 @@
     "needs": ["network", "settings-store"],
     "proof": "phone",
     "check": "Select each provider and capture DNS traffic; restart required.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, one start for each of the 12 providers in both apps, with the packets captured: each app calls the same first address of the chosen provider and asks nothing in the open. Mullvad answered neither app, and neither fell back to plain DNS. With no provider, both ask in the open. A provider chosen while the app runs was saved and is read at the next start."
   },
   {
     "id": "BG-62",
@@ -97,7 +106,8 @@
     "needs": ["cookies", "network", "webview"],
     "proof": "same-input",
     "check": "Set a cookie in WebView and confirm plugin fetch sends it.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator (Android 15), both apps against compare/serve.py: a cookie set by a page's script is sent by the next request, one set by a request reaches the page, HttpOnly cookies are shared and removed ones are not sent."
   },
   {
     "id": "WEB-01",
@@ -107,7 +117,8 @@
     "needs": ["webview", "network", "cookies"],
     "proof": "same-flow",
     "check": "Open from novel and plugin; check user agent.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Opened from a plugin's address with the app's user agent, equal in both apps. Opening it from a novel waits for the novel page, parts/novel."
   },
   {
     "id": "WEB-02",
@@ -117,7 +128,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Navigate and compare header.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: title, address and loading bar are equal at every step."
   },
   {
     "id": "WEB-03",
@@ -127,7 +139,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap close.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: close leaves the screen."
   },
   {
     "id": "WEB-04",
@@ -137,7 +150,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Follow links; use buttons.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: back and forward show the same pages and are enabled at the same moments."
   },
   {
     "id": "WEB-05",
@@ -147,7 +161,8 @@
     "needs": ["ui", "webview", "gestures"],
     "proof": "same-flow",
     "check": "Press system back repeatedly.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: system back closes the menu, then goes back a page, then leaves. blood test covers the same order."
   },
   {
     "id": "WEB-06",
@@ -157,7 +172,8 @@
     "needs": ["webview", "settings-store", "plugin-js"],
     "proof": "same-flow",
     "check": "webStorageUtilized plugin: log in, close, inspect storage.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: after closing, both apps hold the same localStorage and sessionStorage text for a plugin that asks. blood test covers a plugin that does not ask."
   },
   {
     "id": "WEB-07",
@@ -167,7 +183,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Tap Refresh.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: Refresh closes the menu and loads the page again."
   },
   {
     "id": "WEB-08",
@@ -177,7 +194,8 @@
     "needs": ["share-intent", "ui"],
     "proof": "same-flow",
     "check": "Tap Share; compare sheet text.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: the share sheet shows the same address."
   },
   {
     "id": "WEB-09",
@@ -187,7 +205,8 @@
     "needs": ["ui", "deep-link"],
     "proof": "same-flow",
     "check": "Tap item.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: the address opens in Chrome."
   },
   {
     "id": "WEB-10",
@@ -197,6 +216,7 @@
     "needs": ["webview", "ui"],
     "proof": "same-flow",
     "check": "Tap; see toast and reload.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Emulator, the same steps in both apps: the same toast shows and the page loads again."
   }
 ]

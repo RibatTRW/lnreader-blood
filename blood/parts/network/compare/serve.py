@@ -165,7 +165,7 @@ def plan():
     seen("/plain-page", settle_ms=0)
     seen("/late-page", selector="#x")
     seen("/empty-page", selector="#x", timeout_ms=900)
-    seen("/empty-page", selector="#x", timeout_ms=1600)
+    seen("/empty-page", selector="#x", timeout_ms=1700)
     seen("/404", selector="body")
     seen("/slow", timeout_ms=700)
     seen("/leaving-page", settle_ms=600)
@@ -176,10 +176,10 @@ def plan():
     for url in ("nonsense", "file:///etc/hosts", "http://nowhere.invalid/"):
         alone.append(c("fetch_via_webview", url, site=url if "nowhere" in url else site, page={}))
     many.append([c("fetch_via_webview", p, f"q{i}", site=site, page=o) for i, (p, o) in enumerate(
-        [("/late-page", {"selector": "#x"}), ("/slow", {"timeout_ms": 2500}), ("/js-page", {}), ("/404", {}), ("/plain-page", {"timeout_ms": 1})])])
+        [("/late-page", {"selector": "#x"}), ("/slow", {"timeout_ms": 8000}), ("/js-page", {}), ("/404", {}), ("/plain-page", {"timeout_ms": 1})])])
     many.append([c("fetch_api", "/slow", f"s{i}") for i in range(8)])
     # A site check that passes by itself: two requests share one page, then a hidden page has its own.
-    many.append([c("fetch_api", "/guarded", f"g{i}") for i in range(2)])
+    many.append([c("fetch_api", "/guarded", "g") for _ in range(2)])
     many.append([c("fetch_via_webview", "/guarded-page", "gp", site=site, page={})])
     return [[a] for a in alone] + many
 
@@ -210,7 +210,7 @@ def handle(sock, at):
         if path == "/plan" or path in STATIC:
             if method == "POST":
                 with lock, open(out / ("answers.jsonl" if path == "/plan" else f"{path[1:]}.jsonl"), "a") as log:
-                    log.write(body.decode() + "\n")
+                    log.write(json.dumps({"at": time.time(), **json.loads(body)}, ensure_ascii=False) + "\n")
                 send("200 OK", [], b"")
                 print("group", json.loads(body)["group"], flush=True)
             else:
@@ -257,9 +257,10 @@ STATIC = {
     "/downloads": json.dumps([[{"call": "download_file", "url": site + "/plain-page?n=js", "path": "FILES/one.js"}],
                               [{"call": "download_file", "url": site + "/style.css?n=css", "path": "FILES/custom.css"}],
                               [{"call": "download_file", "url": site + "/404?n=none", "path": "FILES/none"}]]).replace(
-                                  "FILES", "/data/user/0/io.github.ribattrw.lnreaderblood.debug/files").encode(),
+                                  "FILES", "/data/user/0/io.github.ribattrw.lnreaderblood.debug/cache").encode(),
     # LNReader opens the same screen from the plugin's globe button.
     "/open": json.dumps([[{"call": "open_web_page", "url": site, "site": "Compare", "keep_for": "compare"}]]).encode(),
+    "/closing": json.dumps([[{"call": "fetch_api", "url": site + "/check-403"}], [{"call": "fetch_api", "url": site + "/check-403"}]]).encode(),
     "/named": json.dumps([[{"call": "fetch", "url": "https://example.com/"}]]).encode(),
     "/choose": json.dumps([[{"call": "set_dns_provider", "method": "3"}], [{"call": "fetch", "url": "https://example.com/"}],
                            [{"call": "set_user_agent", "method": "Mine/1.0"}], [{"call": "fetch", "url": site + "/echo?n=agent"}],

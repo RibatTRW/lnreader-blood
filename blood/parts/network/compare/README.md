@@ -19,10 +19,25 @@ adb shell am broadcast -n $probe --es url http://10.0.2.2:18300/plan
 adb shell am broadcast -n $probe --es url http://10.0.2.2:18300/downloads
 ```
 
-Differences that stay, and why:
+Start both apps without cookies and cache: a cookie left from an earlier run changes every request. `answers.jsonl` and `wire.jsonl` in the output folders hold everything that was compared.
 
-- LNReader's fault text for JSON that is not JSON comes from its JavaScript engine. This app names the same fault in other words.
-- Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` may arrive once or twice.
+More for the same broadcast, in place of `/plan`:
+
+| Path       | What it does                                        | In LNReader                   |
+| ---------- | --------------------------------------------------- | ----------------------------- |
+| `/open`    | opens the WebView screen                            | the globe button of "Compare" |
+| `/kept`    | tells what that screen kept                         |                               |
+| `/closing` | asks twice for a page whose site check never passes | search in "Compare"           |
+| `/named`   | one request to a host that needs DNS                |                               |
+| `/choose`  | sets a DNS provider and a user agent, and uses them |                               |
+
+`packets.py` reads what the emulator's `-tcpdump` option captured, and names the plain DNS questions and the addresses called. Turn the emulator's Wi-Fi off first, because the capture holds only its other connection.
+
+One difference stays:
+
+LNReader's fault text for JSON that is not JSON comes from its JavaScript engine. This app names the same fault in other words.
+
+Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` arrives once or twice, in either app.
 
 ## Decisions
 

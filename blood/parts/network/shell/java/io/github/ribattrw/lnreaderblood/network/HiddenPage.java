@@ -3,6 +3,9 @@ package io.github.ribattrw.lnreaderblood.network;
 import android.app.Activity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import io.github.ribattrw.lnreaderblood.Shell;
 
@@ -10,12 +13,18 @@ import io.github.ribattrw.lnreaderblood.Shell;
 final class HiddenPage {
     private static Web web;
     private static long id;
+    /** Android ends its web process with the last WebView, and a new one costs a page up to half a second. */
+    private static WebView spare;
+    private static final long SPARE_MS = 30_000;
+    private static final Runnable letGo = HiddenPage::endSpare;
 
     private HiddenPage() {}
 
     static void load(long page, String url, String agent) {
         if (web != null) drop(id);
         id = page;
+        Desk.main.removeCallbacks(letGo);
+        if (spare == null) makeSpare();
         web = new Web(Shell.context(), agent, null, new Web.Heard() {
             @Override public void moved(String at, boolean loading) {
                 Desk.tell(Desk.event("page_moved", "id", page, "url", at, "loading", loading));
@@ -58,5 +67,23 @@ final class HiddenPage {
         if (web == null || id != page) return;
         web.end();
         web = null;
+        Desk.main.postDelayed(letGo, SPARE_MS);
+    }
+
+    private static void makeSpare() {
+        spare = new WebView(Shell.context());
+        spare.setWebViewClient(new WebViewClient() {
+            // Unanswered, Android would end the whole app with the page.
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                endSpare();
+                return true;
+            }
+        });
+        spare.loadUrl("about:blank");
+    }
+
+    private static void endSpare() {
+        if (spare != null) spare.destroy();
+        spare = null;
     }
 }

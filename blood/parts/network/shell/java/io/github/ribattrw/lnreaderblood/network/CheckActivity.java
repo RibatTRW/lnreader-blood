@@ -54,7 +54,7 @@ public final class CheckActivity extends PageActivity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackgroundColor(look.surface);
-        int side = Look.dp(this, 4);
+        int side = Look.dp(this, 5.5f);
         row.setPadding(side, 0, side, 0);
         int size = Look.dp(this, 48);
         row.addView(look.button(this, "arrow_left", Look.BACK, () -> heard("close")), size, size);
@@ -62,7 +62,7 @@ public final class CheckActivity extends PageActivity {
         title.setText(Look.CHECK_TITLE);
         title.setTextSize(22);
         title.setTextColor(look.onSurface);
-        title.setPadding(Look.dp(this, 12), 0, 0, 0);
+        title.setPadding(Look.dp(this, 14), 0, 0, 0);
         row.addView(title);
         top.addView(row, ViewGroup.LayoutParams.MATCH_PARENT, Look.dp(this, 64));
         TextView hint = new TextView(this);

@@ -53,6 +53,9 @@ final class Web extends FrameLayout {
         s.setDomStorageEnabled(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
+        // A page made for a wide screen opens zoomed out to fit.
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
         s.setSupportMultipleWindows(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);

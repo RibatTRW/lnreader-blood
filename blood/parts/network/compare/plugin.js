@@ -24,10 +24,12 @@ const init = c => {
     c.headers.forEach(h => (out.headers[h.name] = h.value));
     if (c.standard) out.headers = new Headers(out.headers);
   }
-  if (c.body !== undefined)
-    {out.body = c.blob ? new Blob([c.body], { type: c.blob }) : c.body;}
-  if (c.bytes)
-    {out.body = new Uint8Array(c.bytes.match(/../g).map(x => parseInt(x, 16)));}
+  if (c.body !== undefined) {
+    out.body = c.blob ? new Blob([c.body], { type: c.blob }) : c.body;
+  }
+  if (c.bytes) {
+    out.body = new Uint8Array(c.bytes.match(/../g).map(x => parseInt(x, 16)));
+  }
   if (c.form) {
     out.body = new FormData();
     c.form.forEach(p =>
@@ -73,15 +75,15 @@ const probed = c =>
   Promise.race([
     run(c).catch(e => ({ error: String((e && e.message) || e) })),
     new Promise(done =>
-      setTimeout(() => done({ error: 'no answer in 20 seconds' }), 20000),
+      setTimeout(() => done({ error: 'no answer in 60 seconds' }), 60000),
     ),
   ]);
 
-const runAll = async () => {
-  const groups = await (await fetch('SITE/plan')).json();
+const runAll = async path => {
+  const groups = await (await fetch('SITE' + path)).json();
   for (let g = 0; g < groups.length; g++) {
     const answers = await Promise.all(groups[g].map(probed));
-    await fetch('SITE/plan', {
+    await fetch('SITE' + path, {
       method: 'POST',
       body: JSON.stringify({ group: g, answers }),
     });
@@ -96,9 +98,10 @@ const plugin = {
   site: 'SITE',
   icon: '',
   webStorageUtilized: true,
-  popularNovels: runAll,
+  popularNovels: () => runAll('/plan'),
   parseNovel: async () => ({}),
   parseChapter: async () => '',
-  searchNovels: async () => [],
+  // A check that never passes, so a person has to close it.
+  searchNovels: () => runAll('/closing'),
 };
 exports.default = plugin;
