@@ -94,7 +94,7 @@ pub fn Prefs.on(p: Prefs, key: str, field: str, absent: bool) -> bool {
 }
 
 /// The JSON text of one field, "" when there is none. Unreadable text has none, so LNReader's first value stands.
-fn part(json: str, field: str) -> str { field_of(json, field) catch { _ => "" } }
+fn part(json: str, field: str) -> str { field_of(json, field) ?? "" }
 
 fn field_of(json: str, field: str) -> str fails { std.json.Bad } {
     match std.json.Cursor.new(std.bytes.of_str(json)).get_field(field)? {
@@ -106,7 +106,7 @@ fn field_of(json: str, field: str) -> str fails { std.json.Bad } {
 /// Writes JSON texts into fields of a saved object and leaves its other fields alone; "" removes one.
 pub fn Prefs.put(mut p: Prefs, key: str, fields: [(str, str)]) {
     // `object` answers only readable JSON, so this never drops a change.
-    let joined = merged(p.object(key), fields) catch { _ => return }
+    let joined = merged(p.object(key), fields) catch { std.json.Bad { .. } => return }
     p.set(key, .Text(move joined))
 }
 

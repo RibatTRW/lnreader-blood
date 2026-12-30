@@ -282,7 +282,7 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
         ui.android.SET_PROGRESS => {
             // The sliders say their value in percent, so it is also the place to touch.
             // Another app may send any words here; only a number moves the slider.
-            let percent = std.num.parse_f64(words) catch { _ => return }
+            let percent = std.num.parse_f64(words) catch { std.Malformed { .. } => return }
             if !std.f64.is_finite(percent) || percent < 0.0 || percent > 100.0 { return }
             let r = h.surface.inner.window.rect_of(id) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
             if r.w <= 0.0 { return }
