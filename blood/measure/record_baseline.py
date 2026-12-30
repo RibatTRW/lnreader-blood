@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -363,23 +364,42 @@ def main() -> int:
         dat_checks = _run_schema_and_trigger_checks(db_path)
         settings = load_settings_defaults()
 
+        # Execute real LNReader 40443a6c DB query modules via Jest db harness
+        db_rows_path = out_dir / "db_rows.json"
+        db_env = dict(os.environ)
+        db_env["TZ"] = "UTC"
+        db_env["LNB_FIXTURE_DB"] = str(db_path)
+        db_env["LNB_DB_ROWS_OUT"] = str(db_rows_path)
+        subprocess.run(
+            ["pnpm", "exec", "jest", "--config", str(MEASURE_DIR / "jest.measure.config.js")],
+            cwd=str(REPO_ROOT),
+            env=db_env,
+            check=True,
+        )
+
     i18n = record_i18n_strings()
 
-    # Execute real LNReader 40443a6c TypeScript functions via Node + @babel/core
+    # Execute real LNReader 40443a6c TypeScript functions via Node + @babel/core (TZ=UTC)
     ts_rows_path = out_dir / "ts_rows.json"
+    ts_env = dict(os.environ)
+    ts_env["TZ"] = "UTC"
     subprocess.run(
         ["node", str(MEASURE_DIR / "record_ts_rows.cjs"), str(ts_rows_path)],
+        env=ts_env,
         check=True,
     )
     # Format with repo's oxfmt before hashing so manifest.json matches committed bytes.
     subprocess.run(
-        ["pnpm", "exec", "oxfmt", "--write", str(ts_rows_path)],
+        ["pnpm", "exec", "oxfmt", "--write", str(ts_rows_path), str(db_rows_path)],
         cwd=str(REPO_ROOT),
         check=False,
     )
     ts_rows_raw = json.loads(ts_rows_path.read_text(encoding="utf-8"))
     ts_rows = {rid: val["expected"] for rid, val in ts_rows_raw.items()}
     ts_inputs = {rid: val["inputs"] for rid, val in ts_rows_raw.items()}
+    db_rows_raw = json.loads(db_rows_path.read_text(encoding="utf-8"))
+    db_rows = {rid: val["expected"] for rid, val in db_rows_raw.items()}
+    db_inputs = {rid: val["inputs"] for rid, val in db_rows_raw.items()}
 
     queries_path = out_dir / "fixture_queries.json"
     queries_path.write_text(json.dumps(queries, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
@@ -395,23 +415,9 @@ def main() -> int:
     measure_recorded: dict[str, Any] = {
         **dat_checks,
         **ts_rows,
-        "LIB-02": queries["visible_category_tabs"],
-        "LIB-07": {
-            "ar": queries["search_arabic"],
-            "zh": queries["search_chinese"],
-            "ja": queries["search_japanese"],
-            "ko": queries["search_korean"],
-            "5000_author": queries["search_5000_author"],
-        },
-        "LIB-12": {
-            "include": queries["filter_downloaded_include"],
-            "exclude": queries["filter_downloaded_exclude"],
-        },
-        "LIB-13": {
-            "include": queries["filter_unread_include"],
-            "exclude": queries["filter_unread_exclude"],
-        },
+        **db_rows,
     }
+    row_inputs: dict[str, Any] = {**ts_inputs, **db_inputs}
     # Per-part recordings in blood/measure/parts/*.jsonl are loaded directly by run_parity.py,
     # never merged into rows.jsonl, so measure-owned reserved ids never collide with part files.
     recorded_expected: dict[str, Any] = {**measure_recorded}
@@ -466,8 +472,8 @@ def main() -> int:
             }
             if expected is not None:
                 record["expected"] = expected
-            if rid in ts_inputs:
-                record["inputs"] = ts_inputs[rid]
+            if rid in row_inputs:
+                record["inputs"] = row_inputs[rid]
             if reason is not None:
                 record["reason"] = reason
             if recorded_by is not None:
@@ -492,6 +498,7 @@ def main() -> int:
             "settings_baseline.json": sha256_file(settings_path),
             "i18n_baseline.json": sha256_file(i18n_path),
             "ts_rows.json": sha256_file(ts_rows_path),
+            "db_rows.json": sha256_file(db_rows_path),
             "rows.jsonl": sha256_file(rows_path),
         },
         "notes": [

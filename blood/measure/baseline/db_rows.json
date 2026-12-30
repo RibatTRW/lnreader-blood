@@ -1,0 +1,296 @@
+{
+  "LIB-02": {
+    "inputs": {
+      "fixture_db": "lnreader.db",
+      "non_empty_insert": {
+        "novelId": 1,
+        "categoryId": 1,
+        "pinned": 0
+      }
+    },
+    "expected": {
+      "empty_default": [
+        {
+          "id": 2,
+          "name": "Local",
+          "novel_count": 1
+        },
+        {
+          "id": 3,
+          "name": "Reading Now",
+          "novel_count": 2
+        },
+        {
+          "id": 4,
+          "name": "Multilingual",
+          "novel_count": 4
+        },
+        {
+          "id": 5,
+          "name": "Long Runs",
+          "novel_count": 1
+        }
+      ],
+      "non_empty_default": [
+        {
+          "id": 1,
+          "name": "Default",
+          "novel_count": 1
+        },
+        {
+          "id": 2,
+          "name": "Local",
+          "novel_count": 1
+        },
+        {
+          "id": 3,
+          "name": "Reading Now",
+          "novel_count": 2
+        },
+        {
+          "id": 4,
+          "name": "Multilingual",
+          "novel_count": 4
+        },
+        {
+          "id": 5,
+          "name": "Long Runs",
+          "novel_count": 1
+        }
+      ]
+    }
+  },
+  "LIB-07": {
+    "inputs": {
+      "ar": "الفانوس",
+      "zh": "山间",
+      "ja": "時計店",
+      "ko": "도서관",
+      "5000_author": "fixture author"
+    },
+    "expected": {
+      "ar": [
+        {
+          "id": 1,
+          "name": "حكاية الفانوس البعيد؟"
+        }
+      ],
+      "zh": [
+        {
+          "id": 2,
+          "name": "山间晨雾记"
+        }
+      ],
+      "ja": [
+        {
+          "id": 3,
+          "name": "港町の小さな時計店"
+        }
+      ],
+      "ko": [
+        {
+          "id": 4,
+          "name": "별빛 아래 도서관"
+        }
+      ],
+      "5000_author": [
+        {
+          "id": 5,
+          "name": "The Synthetic 5000-Chapter Chronicle"
+        }
+      ]
+    }
+  },
+  "LIB-12": {
+    "inputs": {
+      "downloaded": ["include", "exclude"]
+    },
+    "expected": {
+      "include": [
+        {
+          "id": 1,
+          "name": "حكاية الفانوس البعيد؟"
+        },
+        {
+          "id": 2,
+          "name": "山间晨雾记"
+        },
+        {
+          "id": 4,
+          "name": "별빛 아래 도서관"
+        },
+        {
+          "id": 5,
+          "name": "The Synthetic 5000-Chapter Chronicle"
+        }
+      ],
+      "exclude": [
+        {
+          "id": 3,
+          "name": "港町の小さな時計店"
+        }
+      ]
+    }
+  },
+  "LIB-13": {
+    "inputs": {
+      "unread": ["include", "exclude"]
+    },
+    "expected": {
+      "include": [
+        {
+          "id": 3,
+          "name": "港町の小さな時計店"
+        }
+      ],
+      "exclude": [
+        {
+          "id": 1,
+          "name": "حكاية الفانوس البعيد؟"
+        },
+        {
+          "id": 2,
+          "name": "山间晨雾记"
+        },
+        {
+          "id": 4,
+          "name": "별빛 아래 도서관"
+        },
+        {
+          "id": 5,
+          "name": "The Synthetic 5000-Chapter Chronicle"
+        }
+      ]
+    }
+  },
+  "LIB-55": {
+    "inputs": {
+      "downloadedOnlyMode": true
+    },
+    "expected": [
+      {
+        "id": 1,
+        "name": "حكاية الفانوس البعيد؟"
+      },
+      {
+        "id": 2,
+        "name": "山间晨雾记"
+      },
+      {
+        "id": 4,
+        "name": "별빛 아래 도서관"
+      },
+      {
+        "id": 5,
+        "name": "The Synthetic 5000-Chapter Chronicle"
+      }
+    ]
+  },
+  "UPD-17": {
+    "inputs": {
+      "categoryFilters": {
+        "includedCategoryIds": [],
+        "excludedCategoryIds": []
+      },
+      "startOfToday": "2026-03-15T00:00:00.000Z"
+    },
+    "expected": [
+      {
+        "id": 3,
+        "name": "港町の小さな時計店",
+        "path": "synthetic/japanese-harbor",
+        "pluginId": "synthetic-fixture",
+        "cover": "covers/novel-3.png",
+        "nextUpdate": "2026-12-30T12:00:00.000Z"
+      },
+      {
+        "id": 1,
+        "name": "حكاية الفانوس البعيد؟",
+        "path": "synthetic/arabic-lantern",
+        "pluginId": "synthetic-fixture",
+        "cover": "covers/novel-1.png",
+        "nextUpdate": "2026-12-31T00:00:00.000Z"
+      },
+      {
+        "id": 5,
+        "name": "The Synthetic 5000-Chapter Chronicle",
+        "path": "synthetic/chronicle-5000",
+        "pluginId": "synthetic-fixture",
+        "cover": "covers/novel-5.png",
+        "nextUpdate": "2027-01-01T00:00:00.000Z"
+      }
+    ]
+  },
+  "CAT-06": {
+    "inputs": {
+      "scratch_category": {
+        "id": 99,
+        "name": "Scratch Exclusive",
+        "sort": 99
+      },
+      "exclusive_novel_id": 6,
+      "deleted_category_id": 99
+    },
+    "expected": {
+      "before": [
+        {
+          "id": 1,
+          "name": "Default",
+          "novelIds": null
+        },
+        {
+          "id": 2,
+          "name": "Local",
+          "novelIds": "4"
+        },
+        {
+          "id": 3,
+          "name": "Reading Now",
+          "novelIds": "1,5"
+        },
+        {
+          "id": 4,
+          "name": "Multilingual",
+          "novelIds": "1,2,3,4"
+        },
+        {
+          "id": 5,
+          "name": "Long Runs",
+          "novelIds": "5"
+        },
+        {
+          "id": 99,
+          "name": "Scratch Exclusive",
+          "novelIds": "6"
+        }
+      ],
+      "after": [
+        {
+          "id": 1,
+          "name": "Default",
+          "novelIds": "6"
+        },
+        {
+          "id": 2,
+          "name": "Local",
+          "novelIds": "4"
+        },
+        {
+          "id": 3,
+          "name": "Reading Now",
+          "novelIds": "1,5"
+        },
+        {
+          "id": 4,
+          "name": "Multilingual",
+          "novelIds": "1,2,3,4"
+        },
+        {
+          "id": 5,
+          "name": "Long Runs",
+          "novelIds": "5"
+        }
+      ]
+    }
+  }
+}

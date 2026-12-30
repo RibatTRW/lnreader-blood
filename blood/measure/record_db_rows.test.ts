@@ -1,0 +1,312 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { open } from '@op-engineering/op-sqlite';
+import { drizzle } from 'drizzle-orm/op-sqlite';
+import { schema } from '@database/schema';
+import {
+  __resetDbManagerForTests,
+  createDbManager,
+} from '@database/manager/manager';
+
+let mockActiveFixtureDb: {
+  sqlite: any;
+  drizzleDb: any;
+  dbManager: any;
+} | null = null;
+
+jest.mock('@database/db', () => ({
+  __esModule: true,
+  get db() {
+    if (!mockActiveFixtureDb)
+      {throw new Error('mockActiveFixtureDb not initialized');}
+    return mockActiveFixtureDb.sqlite;
+  },
+  get drizzleDb() {
+    if (!mockActiveFixtureDb)
+      {throw new Error('mockActiveFixtureDb not initialized');}
+    return mockActiveFixtureDb.drizzleDb;
+  },
+  get dbManager() {
+    if (!mockActiveFixtureDb)
+      {throw new Error('mockActiveFixtureDb not initialized');}
+    return mockActiveFixtureDb.dbManager;
+  },
+  useInitDatabase: jest.fn(),
+}));
+
+import {
+  deleteCategoryById,
+  getCategoriesFromDb,
+} from '@database/queries/CategoryQueries';
+import {
+  getLibraryNovelsFromDb,
+  getUpcomingNovelsQuery,
+} from '@database/queries/LibraryQueries';
+
+/**
+ * Execute LNReader's REAL database query modules against the synthetic fixture DB
+ * (using the repository's existing @op-engineering/op-sqlite + drizzle-orm Jest db harness).
+ *
+ * Writes JSON keyed by exact parity-inventory row id to process.env.LNB_DB_ROWS_OUT.
+ */
+function openFixtureDb(srcDbPath: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lnb-jest-db-'));
+  const copyPath = path.join(dir, 'lnreader.db');
+  fs.copyFileSync(srcDbPath, copyPath);
+  const sqlite = open({ name: 'lnreader.db', location: dir });
+  (sqlite as any).executeAsync ??= async (q: string, p?: any[]) =>
+    sqlite.executeSync(q, p);
+  (sqlite as any).executeRawAsync ??= async (q: string, p?: any[]) => {
+    if (typeof (sqlite as any).executeRaw === 'function') {
+      return (sqlite as any).executeRaw(q, p);
+    }
+    const res = sqlite.executeSync(q, p);
+    return (res.rows ?? []).map((r: any) => Object.values(r));
+  };
+  sqlite.executeSync('PRAGMA foreign_keys = ON');
+  const orm = drizzle(sqlite, { schema });
+  __resetDbManagerForTests();
+  const dbManager = createDbManager(orm);
+  mockActiveFixtureDb = { sqlite, drizzleDb: orm, dbManager };
+  return {
+    sqlite,
+    orm,
+    dbManager,
+    cleanup() {
+      mockActiveFixtureDb = null;
+      try {
+        sqlite.close();
+      } catch {
+        // ignore
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+// Mirrors useLibrary.ts:58-82 toExtendedCategories rule directly on real getCategoriesFromDb() output.
+function visibleCategoryTabs(
+  rows: Awaited<ReturnType<typeof getCategoriesFromDb>>,
+) {
+  const categories = rows.map((c, i) => ({
+    id: c.id,
+    name: c.name,
+    sort: c.sort ?? i,
+    novelIds: (c.novelIds ?? '').split(',').map(Number),
+    pinnedNovelIds: (c.pinnedNovelIds ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(Number),
+  }));
+  return categories
+    .filter(cat => {
+      if (cat.id !== 1) return true;
+      const hasCustomCategories = categories.length > 2;
+      const hasNovels = cat.novelIds.length > 0 && cat.novelIds[0] !== 0;
+      return !hasCustomCategories || hasNovels;
+    })
+    .map(c => ({
+      id: c.id,
+      name: c.name,
+      novel_count:
+        c.novelIds.length > 0 && c.novelIds[0] !== 0 ? c.novelIds.length : 0,
+    }));
+}
+
+// Mirrors LibraryScreen.tsx:277-284 search filter on real getLibraryNovelsFromDb() output.
+function filterBySearch(
+  novels: ReturnType<typeof getLibraryNovelsFromDb>,
+  searchText: string,
+) {
+  const searchLower = searchText.toLowerCase();
+  return novels
+    .filter(
+      n =>
+        n.name.toLowerCase().includes(searchLower) ||
+        (n.author?.toLowerCase().includes(searchLower) ?? false),
+    )
+    .map(n => ({ id: n.id, name: n.name }))
+    .sort((a, b) => a.id - b.id);
+}
+
+test('record LNReader DB query baseline rows from fixture DB', async () => {
+  const fixtureDb = process.env.LNB_FIXTURE_DB;
+  const outPath = process.env.LNB_DB_ROWS_OUT;
+  if (!fixtureDb || !outPath) {
+    throw new Error('LNB_FIXTURE_DB and LNB_DB_ROWS_OUT env vars are required');
+  }
+
+  // Optional deliberate break modes used by prove_runner.py
+  const mode = process.env.LNB_DB_MODE || 'clean';
+
+  const db = openFixtureDb(fixtureDb);
+  try {
+    // 1. LIB-02: empty and non-empty Default category tabs
+    const emptyRows = await getCategoriesFromDb();
+    let emptyVisible = visibleCategoryTabs(emptyRows);
+    if (mode === 'break_lib02') {
+      // Omit empty-Default hiding rule
+      emptyVisible = emptyRows.map(c => ({
+        id: c.id,
+        name: c.name,
+        novel_count: (c.novelIds ?? '').split(',').filter(Boolean).length,
+      }));
+    }
+    db.sqlite.executeSync('SAVEPOINT lib02_non_empty');
+    db.sqlite.executeSync(
+      'INSERT OR IGNORE INTO NovelCategory (novelId, categoryId, pinned) VALUES (1, 1, 0)',
+    );
+    const nonEmptyRows = await getCategoriesFromDb();
+    const nonEmptyVisible = visibleCategoryTabs(nonEmptyRows);
+    db.sqlite.executeSync('ROLLBACK TO SAVEPOINT lib02_non_empty');
+    db.sqlite.executeSync('RELEASE SAVEPOINT lib02_non_empty');
+
+    // 2. LIB-07: Library search (name or author, case-insensitive)
+    const allLib = await getLibraryNovelsFromDb('id ASC');
+    const searchInputs = {
+      ar: 'الفانوس',
+      zh: '山间',
+      ja: '時計店',
+      ko: '도서관',
+      '5000_author': 'fixture author',
+    };
+    const searchExpected = Object.fromEntries(
+      Object.entries(searchInputs).map(([k, q]) => [
+        k,
+        filterBySearch(allLib, q),
+      ]),
+    );
+
+    // 3. LIB-12: Downloaded filter (include & exclude)
+    const mapIdName = (
+      rows: Awaited<ReturnType<typeof getLibraryNovelsFromDb>>,
+    ) => rows.map(r => ({ id: r.id, name: r.name }));
+    let dlInclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { downloaded: 'include' }),
+    );
+    let dlExclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { downloaded: 'exclude' }),
+    );
+    if (mode === 'break_lib12') {
+      // Drop OR isLocal = 1 by using raw query matching the broken filter
+      dlInclude = allLib
+        .filter(n => (n.chaptersDownloaded ?? 0) > 0)
+        .map(n => ({ id: n.id, name: n.name }));
+      dlExclude = allLib
+        .filter(n => (n.chaptersDownloaded ?? 0) === 0)
+        .map(n => ({ id: n.id, name: n.name }));
+    }
+
+    // 4. LIB-13: Unread filter (include & exclude)
+    const unreadInclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { unread: 'include' }),
+    );
+    const unreadExclude = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', { unread: 'exclude' }),
+    );
+
+    // 5. LIB-55: Downloaded-only mode
+    const downloadedOnly = mapIdName(
+      await getLibraryNovelsFromDb('id ASC', {}, undefined, true),
+    );
+
+    // 6. UPD-17: Upcoming novels ordered by nextUpdate
+    const upcomingStart = '2026-03-15T00:00:00.000Z';
+    const upcoming = await getUpcomingNovelsQuery(
+      { includedCategoryIds: [], excludedCategoryIds: [] },
+      upcomingStart,
+    ).all();
+
+    const out = {
+      'LIB-02': {
+        inputs: {
+          fixture_db: 'lnreader.db',
+          non_empty_insert: { novelId: 1, categoryId: 1, pinned: 0 },
+        },
+        expected: {
+          empty_default: emptyVisible,
+          non_empty_default: nonEmptyVisible,
+        },
+      },
+      'LIB-07': {
+        inputs: searchInputs,
+        expected: searchExpected,
+      },
+      'LIB-12': {
+        inputs: { downloaded: ['include', 'exclude'] },
+        expected: {
+          include: dlInclude,
+          exclude: dlExclude,
+        },
+      },
+      'LIB-13': {
+        inputs: { unread: ['include', 'exclude'] },
+        expected: {
+          include: unreadInclude,
+          exclude: unreadExclude,
+        },
+      },
+      'LIB-55': {
+        inputs: { downloadedOnlyMode: true },
+        expected: downloadedOnly,
+      },
+      'UPD-17': {
+        inputs: {
+          categoryFilters: { includedCategoryIds: [], excludedCategoryIds: [] },
+          startOfToday: upcomingStart,
+        },
+        expected: upcoming,
+      },
+    };
+
+    // 7. CAT-06: Deleting a category moves exclusive novels to Default (runs on scratch copy)
+    const catDb = openFixtureDb(fixtureDb);
+    try {
+      // Create a scratch category with one novel exclusively in it (novel 6 is not in any library category).
+      catDb.sqlite.executeSync(
+        "INSERT INTO Category (id, name, sort) VALUES (99, 'Scratch Exclusive', 99)",
+      );
+      catDb.sqlite.executeSync(
+        'INSERT INTO NovelCategory (novelId, categoryId, pinned) VALUES (6, 99, 0)',
+      );
+      const before = await getCategoriesFromDb();
+      const targetCat = before.find(c => c.id === 99);
+      if (!targetCat) {
+        throw new Error('Expected scratch category id=99');
+      }
+      await deleteCategoryById({
+        id: targetCat.id,
+        name: targetCat.name,
+        sort: targetCat.sort ?? 99,
+      });
+      const after = await getCategoriesFromDb();
+      (out as any)['CAT-06'] = {
+        inputs: {
+          scratch_category: { id: 99, name: 'Scratch Exclusive', sort: 99 },
+          exclusive_novel_id: 6,
+          deleted_category_id: 99,
+        },
+        expected: {
+          before: before.map(c => ({
+            id: c.id,
+            name: c.name,
+            novelIds: c.novelIds,
+          })),
+          after: after.map(c => ({
+            id: c.id,
+            name: c.name,
+            novelIds: c.novelIds,
+          })),
+        },
+      };
+    } finally {
+      catDb.cleanup();
+    }
+
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  } finally {
+    db.cleanup();
+  }
+});
