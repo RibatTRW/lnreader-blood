@@ -8,7 +8,7 @@
     "proof": "phone",
     "check": "Record a dark-mode cold start and confirm no white frame.",
     "status": "passed",
-    "evidence": "Emulator (Android 15): every frame of a recorded cold start in dark and in light mode. Dark never gets brighter; light has no dark frame."
+    "evidence": "Emulator (Android 15): every frame of a recorded cold start in dark and in light mode. Dark never gets brighter. Light shows the same dark splash as LNReader, then goes straight to the light screen with no black frame between."
   },
   {
     "id": "APP-15",

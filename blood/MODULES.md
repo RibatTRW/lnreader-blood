@@ -1,6 +1,6 @@
 # Module map
 
-Each part of the port owns one Blood package in `parts/<part>/` and one checklist in `parity/<part>.json`. A part edits only those two, so parts can be built at the same time.
+Each part of the port owns one Blood package in `parts/<part>/` and one checklist in `parity/<part>.json`. A part edits only those two and the shared files listed at the end, so parts can be built at the same time.
 
 | Folder                  | Owns                                                               | Builds on                       |
 | ----------------------- | ------------------------------------------------------------------ | ------------------------------- |
@@ -49,7 +49,8 @@ The build picks up `shell/` by itself. Name resources and assets `<part>_...`, s
 
 ## Files several parts touch
 
-Only these, one line each:
+Only these:
 
-- `app/package.blood`: a capability a part adds to its own `package.blood` must be granted here too.
+- `app/package.blood`: a capability a part adds to its own `package.blood` must be granted here too, one line each.
 - `package.lock`: run `blood pkg lock` after changing any `package.blood`.
+- `BLOOD-ISSUES.md`: add your own section at the end when you meet a problem in Blood itself. When two parts add one at the same time, keep both.
