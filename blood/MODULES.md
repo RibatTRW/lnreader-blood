@@ -43,15 +43,20 @@ parts/<part>/
   shell/res/           its Android resources
   shell/assets/        files packed into the APK as they are
   shell/manifest.xml   its permissions, services and receivers
+  shell/jars.txt       Java libraries it needs, each pinned by its SHA-256
 ```
 
-The build picks up `shell/` by itself. Name resources and assets `<part>_...`, so two parts never collide.
+The build picks up `shell/` by itself. Name resources and assets `<part>_...`, so two parts never collide. In a manifest, `${applicationId}` becomes the package ID of the kind being built; Android wants a provider's authority to be unique on the phone.
+
+Tests cannot run in a package that reaches Java, so `parts/network/rules` holds that part's decisions as a package of its own, with their tests.
 
 ## Files several parts touch
 
 Only these:
 
 - `app/package.blood`: a capability a part adds to its own `package.blood` must be granted here too, one line each.
+- `workspace.blood`: a part with a second package lists it here.
 - `package.lock`: run `blood pkg lock` after changing any `package.blood`.
+- `THIRD-PARTY-NOTICES.md`: every library or picture that is not our own.
 - `BLOOD-ISSUES.md`: add your own section at the end when you meet a problem in Blood itself. When two parts add one at the same time, keep both.
 - `measure/parts/<part>.jsonl`: per-part baseline recordings loaded directly by `measure/run_parity.py` (never merged into `measure/baseline/rows.jsonl`).

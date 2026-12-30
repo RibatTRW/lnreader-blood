@@ -1,0 +1,104 @@
+// The LNReader plugin that runs serve.py's calls through LNReader's own request functions.
+const { fetchApi, fetchText, fetchViaWebview } = require('@libs/fetch');
+
+const LETTERS =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const base64 = b => {
+  let out = '';
+  for (let i = 0; i < b.length; i += 3) {
+    const n = (b[i] << 16) | ((b[i + 1] || 0) << 8) | (b[i + 2] || 0);
+    out += LETTERS[n >> 18] + LETTERS[(n >> 12) & 63];
+    out += i + 1 < b.length ? LETTERS[(n >> 6) & 63] : '=';
+    out += i + 2 < b.length ? LETTERS[n & 63] : '=';
+  }
+  return out;
+};
+
+const init = c => {
+  const out = {};
+  if (c.method) out.method = c.method;
+  if (c.credentials) out.credentials = c.credentials;
+  if (c.redirect) out.redirect = c.redirect;
+  if (c.headers) {
+    out.headers = {};
+    c.headers.forEach(h => (out.headers[h.name] = h.value));
+    if (c.standard) out.headers = new Headers(out.headers);
+  }
+  if (c.body !== undefined)
+    {out.body = c.blob ? new Blob([c.body], { type: c.blob }) : c.body;}
+  if (c.bytes)
+    {out.body = new Uint8Array(c.bytes.match(/../g).map(x => parseInt(x, 16)));}
+  if (c.form) {
+    out.body = new FormData();
+    c.form.forEach(p =>
+      p.file
+        ? out.body.append(p.name, new Blob([p.text], { type: p.kind }), p.file)
+        : out.body.append(p.name, p.text),
+    );
+  }
+  return out;
+};
+
+const run = async c => {
+  if (c.call === 'fetch_text') {
+    return { text: await fetchText(c.url, init(c), c.encoding || undefined) };
+  }
+  if (c.call === 'fetch_via_webview') {
+    plugin.site = c.site;
+    const o = c.page;
+    const options = {
+      waitForSelector: o.selector,
+      timeoutMs: o.timeout_ms,
+      settleMs: o.settle_ms,
+      userAgent: o.user_agent,
+    };
+    return { page: await fetchViaWebview(c.url, options) };
+  }
+  const r = await fetchApi(c.url, init(c));
+  const headers = [];
+  r.headers.forEach((value, name) => headers.push({ name, value }));
+  const told = {
+    status: r.status,
+    status_text: r.statusText,
+    url: r.url,
+    ok: r.ok,
+    redirected: r.redirected,
+    headers,
+  };
+  told.body = base64(new Uint8Array(await r.arrayBuffer()));
+  return told;
+};
+
+const probed = c =>
+  Promise.race([
+    run(c).catch(e => ({ error: String((e && e.message) || e) })),
+    new Promise(done =>
+      setTimeout(() => done({ error: 'no answer in 20 seconds' }), 20000),
+    ),
+  ]);
+
+const runAll = async () => {
+  const groups = await (await fetch('SITE/plan')).json();
+  for (let g = 0; g < groups.length; g++) {
+    const answers = await Promise.all(groups[g].map(probed));
+    await fetch('SITE/plan', {
+      method: 'POST',
+      body: JSON.stringify({ group: g, answers }),
+    });
+  }
+  return [];
+};
+
+const plugin = {
+  id: 'compare',
+  name: 'Compare',
+  version: '1.0.0',
+  site: 'SITE',
+  icon: '',
+  webStorageUtilized: true,
+  popularNovels: runAll,
+  parseNovel: async () => ({}),
+  parseChapter: async () => '',
+  searchNovels: async () => [],
+};
+exports.default = plugin;

@@ -18,6 +18,25 @@
 - In `blood test` on a computer there is no Java, and `bridge.call` is refused. `parts/data` made that change to `bridge/` itself, an exception to the rule in `MODULES.md` that a part edits only its own folders.
 - There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.PACKAGE)`; the installed package ID differs between kinds.
 
+## Requests and pages
+
+`parts/network/calls.blood` has every call. Each waits for its answer, so call them from a `Native.start` thread.
+
+| LNReader                                                       | Here                                                                                                          |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `fetchApi`, `fetchText`, `downloadFile`, `fetchViaWebview`     | `fetch_api`, `fetch_text`, `download_file`, `fetch_via_webview`                                               |
+| `fetch` without site checks, for trackers, updates and backups | `fetch`                                                                                                       |
+| `navigate('WebviewScreen')`                                    | `open_web_page`; pass `keep_for` only for a plugin with `webStorageUtilized`                                  |
+| `getUserAgent`, `setUserAgent`                                 | `user_agent`, `set_user_agent`                                                                                |
+| the site check switch                                          | `site_checks`, `set_site_checks`                                                                              |
+| the DNS over HTTPS setting                                     | `dns_provider`, `set_dns_provider`, and the list in `dns_providers`; it takes effect when the app next starts |
+| a plugin's kept page storage                                   | `kept_storage`                                                                                                |
+
+- `Failed.why` is LNReader's own message, because plugins show it and some compare it.
+- These settings live in the Android preferences `lnreader_network` (`doh_provider`, `user_agent`, `site_check_prompt`), and kept page storage in `plugin_db` as `<plugin>_LocalStorage` and `<plugin>_SessionStorage`. Backup and settings go through the calls above.
+- Requests, downloads and every WebView share Android's one cookie store.
+- `Look.java` has the English words and the colors of the two screens until `parts/words` and `parts/look` supply them.
+
 ## The screen
 
 - `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.

@@ -1,0 +1,67 @@
+namespace network
+
+/// Whether an answer is a site check instead of the site.
+pub fn is_challenge(r: Response) -> bool {
+    if (r.header("cf-mitigated") ?? "") == "challenge" { return true }
+    if r.status != 403 && r.status != 429 && r.status != 503 { return false }
+    if !std.text.ascii_lower_str(r.header("server") ?? "").contains("cloudflare") { return false }
+    is_challenge_html(std.text.from_utf8_lossy(r.body))
+}
+
+/// Whether the page's title is one that site checks use.
+pub fn is_challenge_html(html: str) -> bool {
+    let title = std.text.lower(js_trim(first_title(html) ?? ""))
+    match title {
+        "" => false
+        "bot verification" | "you are being redirected..." | "un instant..." | "one moment..." => true
+        "just a moment..." | "redirecting..." | "attention required! | cloudflare" => true
+        _ => has_word(title, "cloudflare")
+    }
+}
+
+/// The text of the first `<title ...>text</title>` that holds no other tag.
+priv fn first_title(html: str) -> Option<str> {
+    loop (from: u64 = 0) {
+        let at = std.text.find_fold_from(html, "<title", from) catch { std.NotFound { .. } => break .None }
+        let open = html.find_from(">", at + 6) catch { std.NotFound { .. } => break .None }
+        let shut = html.find_from("<", open + 1) catch { std.NotFound { .. } => break .None }
+        if shut + 8 <= html.len() && std.text.eq_ignore_ascii_case(std.text.from_utf8_lossy(std.bytes.of_str(html)[shut..shut + 8]), "</title>") {
+            break .Some(html[open + 1..shut].clone())
+        }
+        continue(at + 1)
+    }
+}
+
+/// JavaScript's idea of white space at either end, wider than ASCII's.
+priv fn js_trim(s: str) -> str {
+    let kept = s.trim()
+    let spaces: Vec<str> = ["\u{a0}", "\u{feff}", "\u{1680}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{205f}", "\u{3000}", "\u{b}", "\u{c}"]
+    for c in 0x2000..=0x200au32 { spaces.push(std.text.from_scalar(c)) }
+    loop (now: str = kept) {
+        let next = now.clone()
+        for w in spaces {
+            if next.starts_with(w) { next = next[w.len()..].clone() }
+            if next.ends_with(w) { next = next[..next.len() - w.len()].clone() }
+        }
+        next = next.trim()
+        if next == now { break next }
+        continue(next)
+    }
+}
+
+priv fn has_word(s: str, word: str) -> bool {
+    loop (from: u64 = 0) {
+        let at = s.find_from(word, from) catch { std.NotFound { .. } => break false }
+        let end = at + word.len()
+        if (at == 0 || !in_word(s.byte(at - 1))) && (end == s.len() || !in_word(s.byte(end))) { break true }
+        continue(at + 1)
+    }
+}
+
+priv fn in_word(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
+
+/// `scheme://host[:port]` of a web address. Anything else has none.
+priv fn web_origin(url: str) -> Option<str> {
+    let u = std.url.parse(url) catch { std.Malformed { .. } => return .None }
+    if u.scheme == "http" || u.scheme == "https" { .Some(u.origin()) } else { .None }
+}

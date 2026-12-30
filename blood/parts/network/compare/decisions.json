@@ -1,0 +1,1730 @@
+{
+  "scenarios": [
+    {
+      "name": "a page is loaded, read and answered",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "user_agent": "mine"
+        },
+        {
+          "do": "page_moved",
+          "id": 1,
+          "url": "https://site.test/a",
+          "loading": true
+        },
+        {
+          "do": "page_moved",
+          "id": 1,
+          "url": "https://site.test/a"
+        },
+        {
+          "do": "page_loaded",
+          "id": 1
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"mine\""],
+        [],
+        [
+          "page 1 runs (function() { if (window.__lnrHiddenExtracting) return; window.__lnrHiddenExtracting = true; var reqId = 1; var selector = null; var settleMs = 300; var startedAt = Date.now(); var maxWaitMs = 14500; function sendResult(ok) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'result', id: reqId, ok: ok, url: window.location.href || '', title: document.title || '', html: document.documentElement ? document.documentElement.outerHTML : '' })); } catch (err) { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', id: reqId, message: String(err && err.message ? err.message : err) })); } } function checkReady() { if (document.readyState !== 'complete') { setTimeout(checkReady, 150); return; } if (selector) { var matches = document.querySelectorAll(selector); var hasContent = Array.prototype.some.call(matches, function(el) { return (el.textContent || '').trim().length > 0; }); if (hasContent) { setTimeout(function() { sendResult(true); }, settleMs); return; } if (Date.now() - startedAt >= maxWaitMs) { sendResult(false); return; } setTimeout(checkReady, 250); return; } setTimeout(function() { sendResult(true); }, settleMs); } checkReady(); })(); true;"
+        ],
+        [
+          "page 1 runs (function() { if (window.__lnrHiddenExtracting) return; window.__lnrHiddenExtracting = true; var reqId = 1; var selector = null; var settleMs = 300; var startedAt = Date.now(); var maxWaitMs = 14500; function sendResult(ok) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'result', id: reqId, ok: ok, url: window.location.href || '', title: document.title || '', html: document.documentElement ? document.documentElement.outerHTML : '' })); } catch (err) { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', id: reqId, message: String(err && err.message ? err.message : err) })); } } function checkReady() { if (document.readyState !== 'complete') { setTimeout(checkReady, 150); return; } if (selector) { var matches = document.querySelectorAll(selector); var hasContent = Array.prototype.some.call(matches, function(el) { return (el.textContent || '').trim().length > 0; }); if (hasContent) { setTimeout(function() { sendResult(true); }, settleMs); return; } if (Date.now() - startedAt >= maxWaitMs) { sendResult(false); return; } setTimeout(checkReady, 250); return; } setTimeout(function() { sendResult(true); }, settleMs); } checkReady(); })(); true;"
+        ],
+        ["answer 1 true https://site.test/a T <html>x</html>", "page gone 1"],
+        []
+      ]
+    },
+    {
+      "name": "one page at a time, in order",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/b",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 3,
+          "url": "https://site.test/c",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 2,
+          "text": "{\"type\": \"result\", \"id\": 2, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 2,
+          "text": "{\"type\": \"result\", \"id\": 2, \"ok\": true, \"url\": \"https://site.test/b\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 3,
+          "text": "{\"type\": \"result\", \"id\": 3, \"ok\": true, \"url\": \"https://site.test/c\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [],
+        [],
+        [
+          "answer 1 true https://site.test/a T <html>x</html>",
+          "page 2 https://site.test/b as \"\"",
+          "page gone 1"
+        ],
+        [
+          "answer 2 true https://site.test/b T <html>x</html>",
+          "page 3 https://site.test/c as \"\"",
+          "page gone 2"
+        ],
+        ["answer 3 true https://site.test/c T <html>x</html>", "page gone 3"]
+      ]
+    },
+    {
+      "name": "settings reach the script",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "selector": ".c \"q\" > p",
+          "timeout_ms": 900,
+          "settle_ms": -5
+        },
+        {
+          "do": "page_loaded",
+          "id": 1
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": false, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "selector": "",
+          "timeout_ms": 4000,
+          "settle_ms": 0
+        },
+        {
+          "do": "page_loaded",
+          "id": 2
+        },
+        {
+          "do": "page_said",
+          "id": 2,
+          "text": "{\"type\": \"result\", \"id\": 2, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [
+          "page 1 runs (function() { if (window.__lnrHiddenExtracting) return; window.__lnrHiddenExtracting = true; var reqId = 1; var selector = \".c \\\"q\\\" > p\"; var settleMs = 0; var startedAt = Date.now(); var maxWaitMs = 1000; function sendResult(ok) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'result', id: reqId, ok: ok, url: window.location.href || '', title: document.title || '', html: document.documentElement ? document.documentElement.outerHTML : '' })); } catch (err) { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', id: reqId, message: String(err && err.message ? err.message : err) })); } } function checkReady() { if (document.readyState !== 'complete') { setTimeout(checkReady, 150); return; } if (selector) { var matches = document.querySelectorAll(selector); var hasContent = Array.prototype.some.call(matches, function(el) { return (el.textContent || '').trim().length > 0; }); if (hasContent) { setTimeout(function() { sendResult(true); }, settleMs); return; } if (Date.now() - startedAt >= maxWaitMs) { sendResult(false); return; } setTimeout(checkReady, 250); return; } setTimeout(function() { sendResult(true); }, settleMs); } checkReady(); })(); true;"
+        ],
+        ["answer 1 false https://site.test/a T <html>x</html>", "page gone 1"],
+        ["page 2 https://site.test/a as \"\""],
+        [
+          "page 2 runs (function() { if (window.__lnrHiddenExtracting) return; window.__lnrHiddenExtracting = true; var reqId = 2; var selector = null; var settleMs = 0; var startedAt = Date.now(); var maxWaitMs = 3500; function sendResult(ok) { try { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'result', id: reqId, ok: ok, url: window.location.href || '', title: document.title || '', html: document.documentElement ? document.documentElement.outerHTML : '' })); } catch (err) { window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'error', id: reqId, message: String(err && err.message ? err.message : err) })); } } function checkReady() { if (document.readyState !== 'complete') { setTimeout(checkReady, 150); return; } if (selector) { var matches = document.querySelectorAll(selector); var hasContent = Array.prototype.some.call(matches, function(el) { return (el.textContent || '').trim().length > 0; }); if (hasContent) { setTimeout(function() { sendResult(true); }, settleMs); return; } if (Date.now() - startedAt >= maxWaitMs) { sendResult(false); return; } setTimeout(checkReady, 250); return; } setTimeout(function() { sendResult(true); }, settleMs); } checkReady(); })(); true;"
+        ],
+        ["answer 2 true https://site.test/a T <html>x</html>", "page gone 2"]
+      ]
+    },
+    {
+      "name": "a page that never answers ends after 15 seconds",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "wait",
+          "ms": 14999
+        },
+        {
+          "do": "wait",
+          "ms": 1
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "wait",
+          "ms": 15000
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [
+          "answer 1 failed: fetchViaWebview: timed out waiting for page",
+          "page gone 1"
+        ],
+        ["page 2 https://site.test/a as \"\""],
+        [
+          "answer 2 failed: fetchViaWebview: timed out waiting for page",
+          "page gone 2"
+        ]
+      ]
+    },
+    {
+      "name": "waiting in line costs no time",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "timeout_ms": 5000
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/b",
+          "site": "https://site.test",
+          "timeout_ms": 4000
+        },
+        {
+          "do": "wait",
+          "ms": 3000
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "wait",
+          "ms": 3999
+        },
+        {
+          "do": "wait",
+          "ms": 1
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [],
+        [
+          "answer 1 true https://site.test/a T <html>x</html>",
+          "page 2 https://site.test/b as \"\"",
+          "page gone 1"
+        ],
+        [],
+        [
+          "answer 2 failed: fetchViaWebview: timed out waiting for page",
+          "page gone 2"
+        ]
+      ]
+    },
+    {
+      "name": "a page can time out in the line",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "timeout_ms": 9000
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/b",
+          "site": "https://site.test",
+          "timeout_ms": 2000
+        },
+        {
+          "do": "want_page",
+          "ticket": 3,
+          "url": "https://site.test/c",
+          "site": "https://site.test",
+          "timeout_ms": 9000
+        },
+        {
+          "do": "wait",
+          "ms": 2000
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 3,
+          "text": "{\"type\": \"result\", \"id\": 3, \"ok\": true, \"url\": \"https://site.test/c\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [],
+        ["answer 2 failed: fetchViaWebview: timed out waiting for page"],
+        [
+          "answer 1 true https://site.test/a T <html>x</html>",
+          "page 3 https://site.test/c as \"\"",
+          "page gone 1"
+        ],
+        ["answer 3 true https://site.test/c T <html>x</html>", "page gone 3"]
+      ]
+    },
+    {
+      "name": "no host until one comes",
+      "steps": [
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "timeout_ms": 3000
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/b",
+          "site": "https://site.test",
+          "timeout_ms": 8000
+        },
+        {
+          "do": "wait",
+          "ms": 3000
+        },
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "page_said",
+          "id": 2,
+          "text": "{\"type\": \"result\", \"id\": 2, \"ok\": true, \"url\": \"https://site.test/b\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        [],
+        [
+          "answer 1 failed: fetchViaWebview: timed out waiting for HiddenWebViewHost"
+        ],
+        ["page 2 https://site.test/b as \"\""],
+        ["answer 2 true https://site.test/b T <html>x</html>", "page gone 2"]
+      ]
+    },
+    {
+      "name": "the host goes away",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/b",
+          "site": "https://site.test"
+        },
+        {
+          "do": "host",
+          "on": false
+        },
+        {
+          "do": "wait",
+          "ms": 14999
+        },
+        {
+          "do": "wait",
+          "ms": 1
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [
+          "answer 1 failed: fetchViaWebview: HiddenWebViewHost unmounted",
+          "page gone 1"
+        ],
+        [],
+        [
+          "answer 2 failed: fetchViaWebview: timed out waiting for HiddenWebViewHost"
+        ]
+      ]
+    },
+    {
+      "name": "addresses that are refused",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://evil.test/x",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "ftp://site.test/x",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 3,
+          "url": "javascript:alert(1)",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 4,
+          "url": "not a url",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 5,
+          "url": "https://site.test/a",
+          "site": ""
+        },
+        {
+          "do": "want_page",
+          "ticket": 6,
+          "url": "https://site.test/a",
+          "site": "nonsense"
+        },
+        {
+          "do": "want_page",
+          "ticket": 7,
+          "url": "http://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 8,
+          "url": "https://site.test:444/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "want_page",
+          "ticket": 9,
+          "url": "https://SITE.test:443/a b?q=é#f",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a%20b\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        [
+          "answer 1 failed: fetchViaWebview: cross-origin URL (https://evil.test) is not allowed for https://site.test"
+        ],
+        ["answer 2 failed: fetchViaWebview: unsupported protocol"],
+        ["answer 3 failed: fetchViaWebview: unsupported protocol"],
+        ["answer 4 failed: fetchViaWebview: invalid URL"],
+        ["answer 5 failed: fetchViaWebview: plugin site is not configured"],
+        ["answer 6 failed: fetchViaWebview: invalid URL"],
+        [
+          "answer 7 failed: fetchViaWebview: cross-origin URL (http://site.test) is not allowed for https://site.test"
+        ],
+        [
+          "answer 8 failed: fetchViaWebview: cross-origin URL (https://site.test:444) is not allowed for https://site.test"
+        ],
+        ["page 1 https://site.test/a%20b?q=%C3%A9#f as \"\""],
+        [
+          "answer 9 true https://site.test/a%20b T <html>x</html>",
+          "page gone 1"
+        ]
+      ]
+    },
+    {
+      "name": "where a page may go",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "https://site.test/b"
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "https://site.test/b"
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "about:blank"
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "https://evil.test/"
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "intent://x"
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "http://site.test/b"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://evil.test/z\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        ["may go false"],
+        ["page 1 https://site.test/a as \"\""],
+        ["may go true"],
+        ["may go true"],
+        ["may go false"],
+        ["may go false"],
+        ["may go false"],
+        [
+          "answer 1 failed: fetchViaWebview: cross-origin URL (https://evil.test) is not allowed for https://site.test",
+          "page gone 1"
+        ]
+      ]
+    },
+    {
+      "name": "http errors",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 1,
+          "status": 404,
+          "url": "https://site.test/a",
+          "text": "Bad"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 2,
+          "status": 500,
+          "url": "https://site.test/a",
+          "text": ""
+        },
+        {
+          "do": "want_page",
+          "ticket": 3,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 3,
+          "status": 399,
+          "url": "https://site.test/a",
+          "text": "Bad"
+        },
+        {
+          "do": "page_http_error",
+          "id": 3,
+          "status": 404,
+          "url": "https://site.test/other.png",
+          "text": "Bad"
+        },
+        {
+          "do": "page_said",
+          "id": 3,
+          "text": "{\"type\": \"result\", \"id\": 3, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 4,
+          "url": "https://site.test/a",
+          "site": "https://site.test",
+          "selector": ".x"
+        },
+        {
+          "do": "page_http_error",
+          "id": 4,
+          "status": 404,
+          "url": "https://site.test/a",
+          "text": "Bad"
+        },
+        {
+          "do": "page_said",
+          "id": 4,
+          "text": "{\"type\": \"result\", \"id\": 4, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        ["answer 1 failed: fetchViaWebview: HTTP 404 (Bad)", "page gone 1"],
+        ["page 2 https://site.test/a as \"\""],
+        ["answer 2 failed: fetchViaWebview: HTTP 500", "page gone 2"],
+        ["page 3 https://site.test/a as \"\""],
+        [],
+        [],
+        ["answer 3 true https://site.test/a T <html>x</html>", "page gone 3"],
+        ["page 4 https://site.test/a as \"\""],
+        [],
+        ["answer 4 true https://site.test/a T <html>x</html>", "page gone 4"]
+      ]
+    },
+    {
+      "name": "an http error of the page it moved to",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_may_go",
+          "id": 1,
+          "url": "https://site.test/b"
+        },
+        {
+          "do": "page_http_error",
+          "id": 1,
+          "status": 410,
+          "url": "https://site.test/b",
+          "text": "Bad"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_moved",
+          "id": 2,
+          "url": "https://site.test/c",
+          "loading": true
+        },
+        {
+          "do": "page_http_error",
+          "id": 2,
+          "status": 410,
+          "url": "https://site.test/d",
+          "text": "Bad"
+        },
+        {
+          "do": "page_http_error",
+          "id": 2,
+          "status": 404,
+          "url": "https://site.test/a",
+          "text": "Bad"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        ["may go true"],
+        ["answer 1 failed: fetchViaWebview: HTTP 410 (Bad)", "page gone 1"],
+        ["page 2 https://site.test/a as \"\""],
+        [],
+        [],
+        ["answer 2 failed: fetchViaWebview: HTTP 404 (Bad)", "page gone 2"]
+      ]
+    },
+    {
+      "name": "403, 429 and 503 wait for the page",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "prompt",
+          "on": false
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 1,
+          "status": 403,
+          "url": "https://site.test/a",
+          "text": "Forbidden"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"type\": \"result\", \"id\": 1, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 2,
+          "status": 403,
+          "url": "https://site.test/a",
+          "text": "Forbidden"
+        },
+        {
+          "do": "page_said",
+          "id": 2,
+          "text": "{\"type\": \"result\", \"id\": 2, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html><head><title>Just a moment...</title></head></html>\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 3,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 3,
+          "status": 503,
+          "url": "https://site.test/a",
+          "text": ""
+        },
+        {
+          "do": "page_said",
+          "id": 3,
+          "text": "{\"type\": \"result\", \"id\": 3, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 4,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 4,
+          "status": 429,
+          "url": "https://site.test/a",
+          "text": "Slow"
+        },
+        {
+          "do": "page_said",
+          "id": 4,
+          "text": "{\"type\": \"result\", \"id\": 4, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html><head><title>Attention Required! | Cloudflare</title></head></html>\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 5,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_http_error",
+          "id": 5,
+          "status": 429,
+          "url": "https://site.test/a",
+          "text": "Bad"
+        },
+        {
+          "do": "page_failed",
+          "id": 5,
+          "text": "net::ERR"
+        },
+        {
+          "do": "want_page",
+          "ticket": 6,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 6,
+          "text": "{\"type\": \"result\", \"id\": 6, \"ok\": true, \"url\": \"https://site.test/a\", \"title\": \"T\", \"html\": \"<html>x</html>\"}"
+        }
+      ],
+      "seen": [
+        [],
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [
+          "answer 1 failed: fetchViaWebview: HTTP 403 (Forbidden)",
+          "page gone 1"
+        ],
+        ["page 2 https://site.test/a as \"\""],
+        [],
+        [
+          "answer 2 true https://site.test/a T <html><head><title>Just a moment...</title></head></html>",
+          "page gone 2"
+        ],
+        ["page 3 https://site.test/a as \"\""],
+        [],
+        ["answer 3 failed: fetchViaWebview: HTTP 503", "page gone 3"],
+        ["page 4 https://site.test/a as \"\""],
+        [],
+        [
+          "answer 4 true https://site.test/a T <html><head><title>Attention Required! | Cloudflare</title></head></html>",
+          "page gone 4"
+        ],
+        ["page 5 https://site.test/a as \"\""],
+        [],
+        ["answer 5 failed: net::ERR", "page gone 5"],
+        ["page 6 https://site.test/a as \"\""],
+        ["answer 6 true https://site.test/a T <html>x</html>", "page gone 6"]
+      ]
+    },
+    {
+      "name": "load failures",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_failed",
+          "id": 1,
+          "text": "net::ERR_CONNECTION_REFUSED"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_failed",
+          "id": 2,
+          "text": ""
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        ["answer 1 failed: net::ERR_CONNECTION_REFUSED", "page gone 1"],
+        ["page 2 https://site.test/a as \"\""],
+        ["answer 2 failed: fetchViaWebview: WebView error", "page gone 2"]
+      ]
+    },
+    {
+      "name": "odd messages",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_page",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "null"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "7"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"id\":2,\"type\":\"result\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"id\":1,\"type\":\"other\"}"
+        },
+        {
+          "do": "page_said",
+          "id": 1,
+          "text": "{\"id\":1,\"type\":\"result\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 2,
+          "text": "{\"id\":2,\"type\":\"error\",\"message\":\"boom\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 3,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 3,
+          "text": "{\"id\":3,\"type\":\"error\"}"
+        },
+        {
+          "do": "want_page",
+          "ticket": 4,
+          "url": "https://site.test/a",
+          "site": "https://site.test"
+        },
+        {
+          "do": "page_said",
+          "id": 4,
+          "text": "{\"id\":4,\"type\":\"result\",\"ok\":1,\"url\":\"\",\"html\":null,\"title\":5}"
+        }
+      ],
+      "seen": [
+        [],
+        ["page 1 https://site.test/a as \"\""],
+        [],
+        [],
+        [],
+        [],
+        ["answer 1 false https://site.test/a  ", "page gone 1"],
+        ["page 2 https://site.test/a as \"\""],
+        ["answer 2 failed: boom", "page gone 2"],
+        ["page 3 https://site.test/a as \"\""],
+        ["answer 3 failed: fetchViaWebview: extraction failed", "page gone 3"],
+        ["page 4 https://site.test/a as \"\""],
+        ["answer 4 true https://site.test/a 5 ", "page gone 4"]
+      ]
+    },
+    {
+      "name": "a check is passed",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "check_loaded",
+          "id": 1
+        },
+        {
+          "do": "check_said",
+          "id": 1,
+          "text": "{\"id\": 1, \"url\": \"https://site.test/a\", \"ready\": true, \"challenge\": true}"
+        },
+        {
+          "do": "check_said",
+          "id": 1,
+          "text": "{\"id\": 1, \"url\": \"https://site.test/a\", \"ready\": false, \"challenge\": false}"
+        },
+        {
+          "do": "check_said",
+          "id": 1,
+          "text": "{\"id\": 1, \"url\": \"https://login.test/a\", \"ready\": true, \"challenge\": false}"
+        },
+        {
+          "do": "check_said",
+          "id": 1,
+          "text": "junk"
+        },
+        {
+          "do": "check_said",
+          "id": 9,
+          "text": "{\"id\": 9, \"url\": \"https://site.test/a\", \"ready\": true, \"challenge\": false}"
+        },
+        {
+          "do": "check_said",
+          "id": 1,
+          "text": "{\"id\": 1, \"url\": \"https://site.test/home\", \"ready\": true, \"challenge\": false}"
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        }
+      ],
+      "seen": [
+        [],
+        ["check 1 https://site.test/a as \"UA\" for site.test"],
+        [
+          "check 1 runs (function() { if (window.__lnrSiteCheckWatch) { window.__lnrSiteCheckWatch(); return; } var titles = ['just a moment...', 'attention required! | cloudflare', 'one moment...', 'un instant...', 'bot verification']; function report() { var title = (document.title || '').trim().toLowerCase(); var challenge = titles.indexOf(title) !== -1 || /\\bcloudflare\\b/.test(title) || !!document.querySelector('#challenge-form, #challenge-stage, #challenge-running, #cf-challenge-running'); window.ReactNativeWebView.postMessage(JSON.stringify({ id: 1, url: window.location.href, ready: document.readyState === 'complete', challenge: challenge })); } window.__lnrSiteCheckWatch = report; setInterval(report, 1000); report(); })(); true;"
+        ],
+        [],
+        [],
+        [],
+        [],
+        [],
+        ["answer 1 passed true", "check gone 1"],
+        ["check 2 https://site.test/a as \"UA\" for site.test"]
+      ]
+    },
+    {
+      "name": "requests of one site share its check",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://site.test/b",
+          "user_agent": "other"
+        },
+        {
+          "do": "want_check",
+          "ticket": 3,
+          "url": "https://other.test/x",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 4,
+          "url": "https://other.test/y",
+          "user_agent": "UA"
+        },
+        {
+          "do": "check_said",
+          "id": 1,
+          "text": "{\"id\": 1, \"url\": \"https://site.test/a\", \"ready\": true, \"challenge\": false}"
+        },
+        {
+          "do": "check_said",
+          "id": 2,
+          "text": "{\"id\": 2, \"url\": \"https://other.test/x\", \"ready\": true, \"challenge\": false}"
+        }
+      ],
+      "seen": [
+        [],
+        ["check 1 https://site.test/a as \"UA\" for site.test"],
+        [],
+        [],
+        [],
+        [
+          "answer 1 passed true",
+          "answer 2 passed true",
+          "check 2 https://other.test/x as \"UA\" for other.test",
+          "check gone 1"
+        ],
+        ["answer 3 passed true", "answer 4 passed true", "check gone 2"]
+      ]
+    },
+    {
+      "name": "a closed check keeps its site quiet for five minutes",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "check_closed",
+          "id": 1
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 3,
+          "url": "https://other.test/x",
+          "user_agent": "UA"
+        },
+        {
+          "do": "check_closed",
+          "id": 2
+        },
+        {
+          "do": "wait",
+          "ms": 299999
+        },
+        {
+          "do": "want_check",
+          "ticket": 4,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "wait",
+          "ms": 1
+        },
+        {
+          "do": "want_check",
+          "ticket": 5,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        }
+      ],
+      "seen": [
+        [],
+        ["check 1 https://site.test/a as \"UA\" for site.test"],
+        ["answer 1 passed false", "check gone 1"],
+        ["answer 2 passed false"],
+        ["check 2 https://other.test/x as \"UA\" for other.test"],
+        ["answer 3 passed false", "check gone 2"],
+        [],
+        ["answer 4 passed false"],
+        [],
+        ["check 3 https://site.test/a as \"UA\" for site.test"]
+      ]
+    },
+    {
+      "name": "a check left open ends after five minutes",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://other.test/x",
+          "user_agent": "UA"
+        },
+        {
+          "do": "wait",
+          "ms": 299999
+        },
+        {
+          "do": "wait",
+          "ms": 1
+        },
+        {
+          "do": "want_check",
+          "ticket": 3,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "wait",
+          "ms": 299999
+        },
+        {
+          "do": "wait",
+          "ms": 1
+        },
+        {
+          "do": "want_check",
+          "ticket": 4,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        }
+      ],
+      "seen": [
+        [],
+        ["check 1 https://site.test/a as \"UA\" for site.test"],
+        [],
+        [],
+        [
+          "answer 1 passed false",
+          "check 2 https://other.test/x as \"UA\" for other.test",
+          "check gone 1"
+        ],
+        ["answer 3 passed false"],
+        [],
+        ["answer 2 passed false", "check gone 2"],
+        ["check 3 https://site.test/a as \"UA\" for site.test"]
+      ]
+    },
+    {
+      "name": "no check without permission, a screen or a web address",
+      "steps": [
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "prompt",
+          "on": false
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "prompt",
+          "on": true
+        },
+        {
+          "do": "front",
+          "on": false
+        },
+        {
+          "do": "want_check",
+          "ticket": 3,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "front",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 4,
+          "url": "ftp://x.test/",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 5,
+          "url": "junk",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 6,
+          "url": "https://site.test:8443/z",
+          "user_agent": "UA"
+        }
+      ],
+      "seen": [
+        ["answer 1 passed false"],
+        [],
+        [],
+        ["answer 2 passed false"],
+        [],
+        [],
+        ["answer 3 passed false"],
+        [],
+        ["answer 4 passed false"],
+        ["answer 5 passed false"],
+        ["check 1 https://site.test:8443/z as \"UA\" for site.test:8443"]
+      ]
+    },
+    {
+      "name": "the host goes away during checks",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://other.test/x",
+          "user_agent": "UA"
+        },
+        {
+          "do": "host",
+          "on": false
+        },
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "want_check",
+          "ticket": 3,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "want_check",
+          "ticket": 4,
+          "url": "https://third.test/",
+          "user_agent": "UA"
+        }
+      ],
+      "seen": [
+        [],
+        ["check 1 https://site.test/a as \"UA\" for site.test"],
+        [],
+        ["answer 1 passed false", "answer 2 passed false", "check gone 1"],
+        [],
+        ["answer 3 passed false"],
+        ["check 3 https://third.test/ as \"UA\" for third.test"]
+      ]
+    },
+    {
+      "name": "a check that did not help",
+      "steps": [
+        {
+          "do": "host",
+          "on": true
+        },
+        {
+          "do": "unhelped",
+          "url": "https://site.test/a"
+        },
+        {
+          "do": "want_check",
+          "ticket": 1,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        },
+        {
+          "do": "unhelped",
+          "url": "junk"
+        },
+        {
+          "do": "wait",
+          "ms": 300000
+        },
+        {
+          "do": "want_check",
+          "ticket": 2,
+          "url": "https://site.test/a",
+          "user_agent": "UA"
+        }
+      ],
+      "seen": [
+        [],
+        [],
+        ["answer 1 passed false"],
+        [],
+        [],
+        ["check 1 https://site.test/a as \"UA\" for site.test"]
+      ]
+    }
+  ],
+  "responses": [
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Shop</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "nginx"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {},
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 429,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": true
+    },
+    {
+      "status": 429,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Shop</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 429,
+      "headers": {
+        "server": "nginx"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 429,
+      "headers": {},
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 503,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": true
+    },
+    {
+      "status": 503,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Shop</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 503,
+      "headers": {
+        "server": "nginx"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 503,
+      "headers": {},
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 200,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 404,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 500,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": false
+    },
+    {
+      "status": 200,
+      "headers": {
+        "cf-mitigated": "challenge"
+      },
+      "body": "fine",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "cf-mitigated": "Challenge"
+      },
+      "body": "x",
+      "challenge": false
+    },
+    {
+      "status": 200,
+      "headers": {
+        "cf-mitigated": "block"
+      },
+      "body": "x",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "Cloudflare-nginx"
+      },
+      "body": "<html><head><title>Just a moment...</title></head></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><TITLE lang=\"en\">\n  ATTENTION REQUIRED! | Cloudflare \n</TITLE></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>One moment...</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Un instant...</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Bot verification</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Redirecting...</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>You are being redirected...</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Just a moment</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Error 1020 | Cloudflare</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>cloudflared docs</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>my-cloudflare!</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>my_cloudflare</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title></title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title><b>Just a moment...</b></title><title>Just a moment...</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title> Just a moment...　</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><titles>Just a moment...</title></head><body>b</body></html>",
+      "challenge": true
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Shop</title><title>Just a moment...</title></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Just a moment...</head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head></head><body>b</body></html>",
+      "challenge": false
+    },
+    {
+      "status": 403,
+      "headers": {
+        "server": "cloudflare"
+      },
+      "body": "<!DOCTYPE html><html><head><title>Écloudflare</title></head><body>b</body></html>",
+      "challenge": true
+    }
+  ]
+}

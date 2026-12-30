@@ -1,0 +1,71 @@
+/// Intent: "ensure 1:1 parity" for what a request says. The expected values are LNReader 40443a6c's:
+/// makeInit in src/plugins/helpers/fetch.ts, and expo/src/winter/fetch for bodies.
+namespace network
+
+priv fn lines(headers: Vec<Header>) -> str { std.text.join(["${h.name}: ${h.value}" for h in headers], "\n") }
+
+test "a plugin's own headers replace the same spelling and follow another" {
+    let own: Vec<Header> = [Header { name: "Accept", value: "text/html" }, Header { name: "user-agent", value: "mine" }, Header { name: "Referer", value: "https://site.test/" }]
+    std.test.assert_eq("plain", lines(with_defaults(.Plain(own.clone()), "phone")), """
+        Connection: keep-alive
+        Accept: text/html
+        Accept-Language: *
+        Sec-Fetch-Mode: cors
+        Accept-Encoding: gzip, deflate
+        Cache-Control: max-age=0
+        User-Agent: phone
+        user-agent: mine
+        Referer: https://site.test/
+        """)
+    std.test.assert_eq("the one that counts", last_value(with_defaults(.Plain(own), "phone"), "User-Agent") ?? "", "mine")
+}
+
+test "a Headers object gains only the user agent" {
+    std.test.assert_eq("without", lines(with_defaults(.Standard([Header { name: "accept", value: "x" }]), "phone")), "accept: x\nuser-agent: phone")
+    std.test.assert_eq("with", lines(with_defaults(.Standard([Header { name: "user-agent", value: "mine" }]), "phone")), "user-agent: mine")
+}
+
+test "a form is written as LNReader writes it" {
+    let parts: Vec<Part> = [
+        Part { name: "q", bytes: std.bytes.of_str("سلام") },
+        Part { name: "f", bytes: std.bytes.of_str("hi"), file: .Some("a/b é.txt"), kind: .Some("text/plain") },
+    ]
+    let p = pack(.Form(parts), [Header { name: "content-type", value: "x" }, Header { name: "A", value: "b" }], "----B")
+    std.test.assert_eq("headers", lines(p.headers), "A: b\nContent-Type: multipart/form-data; boundary=----B")
+    let nothing: Vec<u8> = []
+    std.test.assert_eq("body", std.text.from_utf8_lossy(p.bytes ?? nothing), "------B\r\ncontent-disposition: form-data; name=\"q\"\r\n\r\nسلام\r\n------B\r\ncontent-disposition: form-data; name=\"f\"; filename=\"a_b%20%C3%A9.txt\"\r\ncontent-type: text/plain\r\n\r\nhi\r\n------B--\r\n")
+}
+
+priv fn answered(encoding: str, body: Vec<u8>) -> Response fails { Failed } {
+    read_answer(framed("{\"status\":200,\"has_body\":true,\"headers\":[{\"name\":\"content-encoding\",\"value\":\"$encoding\"},{\"name\":\"Content-Length\",\"value\":\"9\"},{\"name\":\"X\",\"value\":\"y\"}]}", body))?
+}
+
+/// The bytes were made by gzip 1.15, brotli 1.2.1 and zstd 1.6.0 from "Chapter 1\n".
+test "gzip, br and zstd are undone and deflate is not" {
+    let packed: Vec<(str, str)> = [
+        ("GZIP", "1f8b080000000000000373ce482c28492d5230e40200d6f0079f0a000000"),
+        ("zstd", "28b52ffd04585100004368617074657220310ae29ddbdc"),
+        ("br", "8f04804368617074657220310a03"),
+    ]
+    for p in packed {
+        let r = answered(p.0, std.text.from_hex(p.1)?)?
+        std.test.assert_eq(p.0, std.text.from_utf8_lossy(r.body), "Chapter 1\n")
+        std.test.assert_eq("${p.0} headers", lines(r.headers), "X: y")
+    }
+    let kept = answered("deflate", [1, 2, 3])?
+    assert kept.body.len() == 3
+    std.test.assert_eq("kept", kept.header("content-encoding") ?? "", "deflate")
+}
+
+test "a body cut short is handed over as far as it came, and says so" {
+    let whole = std.text.from_hex("1f8b080000000000000373ce482c28492d5230e40200d6f0079f0a000000")?
+    let r = answered("gzip", whole.slice(0, whole.len() - 9))?
+    assert r.broken.is_some()
+}
+
+test "java's refusal reads as LNReader's error" {
+    match try read_answer(framed("{\"error\":\"java.net.UnknownHostException: x\"}", [])) {
+        .Ok(_) => assert false
+        .Err(e) => std.test.assert_eq("why", e.why, "fetch failed: java.net.UnknownHostException: x")
+    }
+}

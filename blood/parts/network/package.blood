@@ -2,7 +2,9 @@ Package {
     name: "network"
     caps: [.Clock, .Fs, .Random]
     deps: [
+        Dep { name: "brotli", source: .Blood },
         Dep { name: "bridge", allow_ffi: true },
         Dep { name: "data", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "network.rules", source: .Path { path: "rules" } },
     ]
 }

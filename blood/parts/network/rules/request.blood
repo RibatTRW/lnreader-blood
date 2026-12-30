@@ -1,0 +1,232 @@
+namespace network
+
+/// One header, in the order and spelling it is sent or was received.
+@derive(std.Json, Eq, Show)
+pub struct Header { pub name: str, pub value: str }
+
+/// The two shapes a plugin hands headers over in; LNReader treats them differently.
+pub enum Headers {
+    Absent
+    /// A plain JavaScript object.
+    Plain(Vec<Header>)
+    /// A `Headers` object, whose names JavaScript sends in lowercase.
+    Standard(Vec<Header>)
+}
+
+/// One field of a form. A file has a name of its own and may have a type.
+pub struct Part { pub name: str, pub bytes: Vec<u8>, pub file: Option<str> = .None, pub kind: Option<str> = .None }
+
+pub enum Body {
+    Absent
+    Text(str)
+    Bytes(Vec<u8>)
+    Blob { kind: str, bytes: Vec<u8> }
+    Form(Vec<Part>)
+}
+
+/// What a caller may set, as in JavaScript's `fetch`.
+pub struct Init {
+    pub method: str = ""
+    pub headers: Headers = .Absent
+    pub body: Body = .Absent
+    /// Cookies travel only with `include` and `same-origin`.
+    pub credentials: str = "include"
+    pub redirect: str = "follow"
+}
+
+pub struct Response {
+    pub status: u64
+    pub status_text: str
+    /// Where the request ended after any redirects.
+    pub url: str
+    /// True only when the answer itself is a redirect that was not followed, as in LNReader.
+    pub redirected: bool
+    pub headers: Vec<Header>
+    pub body: Vec<u8>
+    /// Why the body stopped early. LNReader hands over the part that arrived without saying so.
+    pub broken: Option<str>
+}
+
+pub fn Response.ok(r: Response) -> bool { r.status >= 200 && r.status < 300 }
+
+/// A header's value whatever its case; several of one name are joined as JavaScript joins them.
+pub fn Response.header(r: Response, name: str) -> Option<str> {
+    let found = [h.value.clone() for h in r.headers if std.text.eq_ignore_ascii_case(h.name, name)]
+    if found.is_empty() { .None } else { .Some(std.text.join(found, ", ")) }
+}
+
+/// No answer came. `why` reads as LNReader's own message.
+@derive(Eq, Show)
+pub struct Failed { pub why: str }
+
+/// The defaults every plugin request carries, then what the plugin set itself.
+pub fn with_defaults(headers: Headers, user_agent: str) -> Vec<Header> {
+    match headers {
+        .Standard(own) => {
+            let out = [Header { name: std.text.ascii_lower_str(h.name), value: h.value.clone() } for h in own]
+            let has = false
+            for h in own { if std.text.eq_ignore_ascii_case(h.name, "user-agent") && !h.value.is_empty() { has = true } }
+            if !has && !user_agent.is_empty() {
+                out.retain { h => !std.text.eq_ignore_ascii_case(h.name, "user-agent") }
+                out.push(Header { name: "user-agent", value: user_agent.clone() })
+            }
+            out
+        }
+        .Plain(own) => over(defaults(user_agent), own)
+        .Absent => defaults(user_agent)
+    }
+}
+
+priv fn defaults(user_agent: str) -> Vec<Header> {
+    [
+        Header { name: "Connection", value: "keep-alive" },
+        Header { name: "Accept", value: "*/*" },
+        Header { name: "Accept-Language", value: "*" },
+        Header { name: "Sec-Fetch-Mode", value: "cors" },
+        Header { name: "Accept-Encoding", value: "gzip, deflate" },
+        Header { name: "Cache-Control", value: "max-age=0" },
+        Header { name: "User-Agent", value: user_agent.clone() },
+    ]
+}
+
+/// JavaScript's `{...base, ...own}`: the same spelling is replaced where it stands, and another
+/// spelling of the same name is sent as a second header.
+priv fn over(move base: Vec<Header>, own: Vec<Header>) -> Vec<Header> {
+    for h in own {
+        let at = base.find_index({ b => b.name == h.name })
+        if at is .Some(i) { base[i].value = h.value.clone() } else { base.push(h.clone()) }
+    }
+    base
+}
+
+/// The value that counts when a name was given in several spellings.
+pub fn last_value(headers: Vec<Header>, name: str) -> Option<str> {
+    let out: Option<str> = .None
+    for h in headers { if std.text.eq_ignore_ascii_case(h.name, name) { out = .Some(h.value.clone()) } }
+    out
+}
+
+pub fn normal_method(method: str) -> str {
+    let upper = std.text.ascii_upper_str(method)
+    match upper {
+        "" => "GET"
+        "DELETE" | "GET" | "HEAD" | "OPTIONS" | "POST" | "PUT" => upper
+        _ => method.clone()
+    }
+}
+
+/// A body as bytes, and the headers it brings along.
+pub struct Packed { bytes: Option<Vec<u8>>, headers: Vec<Header> }
+
+pub fn pack(body: Body, move headers: Vec<Header>, boundary: str) -> Packed {
+    match body {
+        .Absent => Packed { bytes: .None, headers }
+        .Text(t) => Packed { bytes: .Some(std.bytes.of_str(t)), headers }
+        .Bytes(b) => Packed { bytes: .Some(b.clone()), headers }
+        .Blob { kind, bytes } => {
+            let own = last_value(headers, "content-type")
+            // A type goes first, as LNReader puts it, unless the caller named one.
+            let all: Vec<Header> = if own is .None { [Header { name: "Content-Type", value: kind.clone() }] } else { [] }
+            all.append_move(headers)
+            Packed { bytes: .Some(bytes.clone()), headers: all }
+        }
+        .Form(parts) => {
+            headers.retain { h => !std.text.eq_ignore_ascii_case(h.name, "content-type") }
+            headers.push(Header { name: "Content-Type", value: "multipart/form-data; boundary=$boundary" })
+            Packed { bytes: .Some(form(parts, boundary)), headers }
+        }
+    }
+}
+
+priv fn form(parts: Vec<Part>, boundary: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    for p in parts {
+        out.push_str("--$boundary\r\ncontent-disposition: form-data; name=\"${p.name}\"")
+        if p.file is .Some(file) {
+            let name = ""
+            std.url.encode_component(mut name, file.replace("/", "_"))
+            out.push_str("; filename=\"$name\"")
+        }
+        out.push_str("\r\n")
+        if p.kind is .Some(kind) && !kind.is_empty() { out.push_str("content-type: $kind\r\n") }
+        out.push_str("\r\n")
+        out.push_bytes(p.bytes)
+        out.push_str("\r\n")
+    }
+    out.push_str("--$boundary--\r\n")
+    out.into_vec()
+}
+
+pub const BOUNDARY_CHARS: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+
+/// What Java sends as it stands. The body follows it in the frame.
+@derive(std.Json)
+pub struct Wire { url: str, method: str, headers: Vec<Header>, cookies: bool, redirect: str, has_body: bool }
+
+/// What Java answers: `error`, or the rest with the body following it in the frame.
+@derive(std.Json)
+pub struct Answer {
+    error: Option<str>
+    status: u64 = 0
+    status_text: str = ""
+    url: str = ""
+    redirected: bool = false
+    headers: Vec<Header> = []
+    has_body: bool = false
+    broken: Option<str>
+}
+
+pub fn read_answer(raw: Vec<u8>) -> Response fails { Failed } {
+    let .Some((head, at)) = unframed(raw) else { fail Failed { why: "fetch failed: an unreadable answer" } }
+    let a: Answer = std.json.decode(head) catch { _ => fail Failed { why: "fetch failed: an unreadable answer" } }
+    if a.error is .Some(why) { fail Failed { why: "fetch failed: $why" } }
+    let r = Response {
+        status: a.status, status_text: a.status_text.clone(), url: a.url.clone(), redirected: a.redirected
+        headers: a.headers.clone(), body: raw.slice(at, raw.len()), broken: a.broken.clone(),
+    }
+    if a.has_body { decoded(move r) } else { r }
+}
+
+/// More than any page or cover, and still short of what would end the app.
+pub const LARGEST_BODY: u64 = 268_435_456
+
+/// Undoes the three encodings LNReader undoes. Any other stays as it came, `deflate` too, although
+/// the default headers offer it.
+priv fn decoded(move r: Response) -> Response {
+    let encoding = std.text.ascii_lower_str(last_value(r.headers, "content-encoding") ?? "")
+    let out: Vec<u8> = []
+    let fault: Option<str> = .None
+    match encoding {
+        "gzip" => { let _ = std.compress.gzip.decompress_into(r.body, LARGEST_BODY, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
+        "br" => { let _ = brotli.decompress_into(r.body, LARGEST_BODY, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
+        "zstd" => { let _ = std.compress.zstd.decompress_into(r.body, LARGEST_BODY, mut out) catch { e => { fault = .Some("$e"); 0u64 } } }
+        _ => return r
+    }
+    let headers = r.headers.clone()
+    headers.retain { h => !std.text.eq_ignore_ascii_case(h.name, "content-encoding") && !std.text.eq_ignore_ascii_case(h.name, "content-length") }
+    Response { headers, body: out, broken: if r.broken is .None { fault } else { r.broken.clone() }, ..r }
+}
+
+/// A four-byte length, that much JSON, then bytes. Java reads and writes the same.
+pub fn framed(head: str, body: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(4 + head.len() + body.len())
+    out.push_u32_be(head.len().to_u32())
+    out.push_str(head)
+    out.push_bytes(body)
+    out.into_vec()
+}
+
+/// The JSON, and where the bytes after it start.
+priv fn unframed(raw: [u8]) -> Option<(str, u64)> {
+    if raw.len() < 4 { return .None }
+    let n: u64 = raw[0].to_u64() * 16_777_216 + raw[1].to_u64() * 65_536 + raw[2].to_u64() * 256 + raw[3].to_u64()
+    if n > raw.len() - 4 { return .None }
+    let head = std.text.from_utf8_slice(raw[4..4 + n]) catch { std.Malformed { .. } => return .None }
+    .Some((head, 4 + n))
+}
+
+@derive(std.Json)
+pub struct Charset { charset: str }
+
+@derive(std.Json)
+pub struct Download { url: str, path: str, method: str, headers: Vec<Header>, has_body: bool }

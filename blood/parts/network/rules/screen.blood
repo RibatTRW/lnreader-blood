@@ -1,0 +1,111 @@
+/// The WebView screen: what its bar shows and what its buttons do. Java draws it and holds the
+/// WebView; every decision is here, one event at a time, like the desk's.
+namespace network
+
+@derive(std.Json)
+pub struct Screen {
+    title: str = ""
+    url: str = ""
+    can_back: bool = false
+    can_forward: bool = false
+    progress: f64 = 0.0
+    menu: bool = false
+    /// The plugin whose sign-in the page holds, when that plugin wants it kept.
+    keep_for: str = ""
+    /// The page's storages as JSON objects, as of its last load.
+    local: Option<str> = .None
+    session: str = "{}"
+}
+
+@derive(std.Json)
+pub struct ScreenEvent {
+    event: str
+    url: str = ""
+    title: str = ""
+    text: str = ""
+    keep_for: str = ""
+    loading: bool = false
+    can_back: bool = false
+    can_forward: bool = false
+    progress: f64 = 0.0
+}
+
+/// `back`, `forward`, `reload`, `clear_cache`, `toast`, `share`, `browse`, `keep` and `close`.
+@derive(std.Json, Eq, Show)
+pub struct ScreenAct { act: str, text: str = "", session: str = "" }
+
+@derive(std.Json)
+pub struct ScreenTurn { acts: Vec<ScreenAct> = [] }
+
+priv fn screen_event(mut s: Screen, e: ScreenEvent) -> ScreenTurn {
+    let acts: Vec<ScreenAct> = []
+    match e.event {
+        "open" => { s.title = e.title.clone(); s.url = e.url.clone(); s.keep_for = e.keep_for.clone() }
+        // A page that is still loading has no title of its own yet, only its address.
+        "moved" => {
+            if !e.loading { s.title = e.title.clone() }
+            s.url = e.url.clone()
+            s.can_back = e.can_back
+            s.can_forward = e.can_forward
+        }
+        "progress" => {
+            let step = if e.progress > s.progress { e.progress - s.progress } else { s.progress - e.progress }
+            if e.progress == 1.0 || step >= 0.05 { s.progress = e.progress }
+        }
+        "said" => page_storage(mut s, e.text)
+        "menu" => s.menu = true
+        "menu_away" => s.menu = false
+        "close" => leave(s, mut acts)
+        "system_back" => {
+            if s.menu { s.menu = false }
+            else if s.can_back { acts.push(ScreenAct { act: "back" }) }
+            else { leave(s, mut acts) }
+        }
+        "back" => if s.can_back { acts.push(ScreenAct { act: "back" }) }
+        "forward" => if s.can_forward { acts.push(ScreenAct { act: "forward" }) }
+        "refresh" => { s.menu = false; acts.push(ScreenAct { act: "reload" }) }
+        "share" => { s.menu = false; acts.push(ScreenAct { act: "share", text: s.url.clone() }) }
+        "browse" => { s.menu = false; acts.push(ScreenAct { act: "browse", text: s.url.clone() }) }
+        "clear" => {
+            s.menu = false
+            acts.push(ScreenAct { act: "clear_cache" })
+            acts.push(ScreenAct { act: "reload" })
+            acts.push(ScreenAct { act: "toast", text: "WebView data cleared" })
+        }
+        _ => {}
+    }
+    ScreenTurn { acts }
+}
+
+priv fn leave(s: Screen, mut acts: Vec<ScreenAct>) {
+    if !s.keep_for.is_empty() && s.local is .Some(local) {
+        acts.push(ScreenAct { act: "keep", text: local.clone(), session: s.session.clone() })
+    }
+    acts.push(ScreenAct { act: "close" })
+}
+
+/// Only the screen's own script speaks in this shape; what else a page posts is left alone.
+priv fn page_storage(mut s: Screen, text: str) {
+    let said = std.json.Value.parse(text) catch { std.json.Bad { .. } => return }
+    if !said.is_object() { return }
+    s.local = .Some(storage_of(said, "localStorage"))
+    s.session = storage_of(said, "sessionStorage")
+}
+
+priv fn storage_of(said: std.json.Value, name: str) -> str {
+    let .Some(v) = said.get_view(name) else { return "{}" }
+    if v.is_null() { "{}" } else { v.encode() }
+}
+
+/// `screen` as Java calls it, in the shape of `desk_call`.
+pub fn screen_call(arg: [u8]) -> Vec<u8> {
+    let text = std.text.from_utf8_lossy(arg)
+    let cut = text.find("\n") ?? 0
+    let s: Screen = if cut == 0 { Screen {} } else { std.json.decode(text[..cut]) ?? Screen {} }
+    let e: ScreenEvent = std.json.decode(text[cut + 1..]) ?? ScreenEvent { event: "" }
+    let turn = screen_event(mut s, e)
+    std.bytes.of_str("${std.json.encode(s)}\n${std.json.encode(turn)}")
+}
+
+@derive(std.Json)
+pub struct Opened { url: str, title: str, keep_for: str }

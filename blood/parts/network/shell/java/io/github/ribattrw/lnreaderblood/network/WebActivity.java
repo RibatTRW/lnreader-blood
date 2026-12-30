@@ -1,0 +1,185 @@
+package io.github.ribattrw.lnreaderblood.network;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import io.github.ribattrw.lnreaderblood.Native;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The WebView screen. It draws what rules/screen.blood remembers and does what it answers. */
+public final class WebActivity extends PageActivity {
+    static final String ASKED = "asked";
+    private static final String STORAGE =
+            "window.ReactNativeWebView.postMessage(JSON.stringify({localStorage, sessionStorage}))";
+
+    /** Only the deciding thread touches it. */
+    private String state = "";
+    /** Its last value the main thread has seen, for drawing. */
+    private JSONObject seen = new JSONObject();
+    private TextView title;
+    private TextView address;
+    private ImageView back;
+    private ImageView forward;
+    private Look look;
+    private Look.Bar bar;
+    private View menu;
+    private int top;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        JSONObject asked;
+        try {
+            asked = new JSONObject(getIntent().getStringExtra(ASKED));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        show(saved, new Web(this, "", STORAGE, new Web.Heard() {
+            @Override public void moved(String url, boolean loading) {
+                tell(Desk.event("moved", "loading", loading, "title", web.page.getTitle(), "url", url,
+                        "can_back", web.page.canGoBack(), "can_forward", web.page.canGoForward()));
+            }
+            @Override public void progress(double done) { tell(Desk.event("progress", "progress", done)); }
+            @Override public void said(String text) { tell(Desk.event("said", "text", text)); }
+            @Override public boolean mayGo(String url) { return Links.stays(WebActivity.this, url); }
+        }));
+        web.page.getSettings().setBuiltInZoomControls(false);
+        web.page.getSettings().setDisplayZoomControls(true);
+        String url = asked.optString("url");
+        tell(Desk.event("open", "url", url, "title", asked.optString("title"), "keep_for", asked.optString("keep_for")));
+        web.page.loadUrl(url);
+    }
+
+    @Override void heard(String event) { tell(Desk.event(event)); }
+
+    private void tell(JSONObject e) {
+        Desk.brain.post(() -> {
+            String told = Native.ask("network.screen", state + "\n" + e);
+            int cut = told.indexOf('\n');
+            state = told.substring(0, cut);
+            try {
+                JSONObject now = new JSONObject(state);
+                JSONArray acts = new JSONObject(told.substring(cut + 1)).getJSONArray("acts");
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    seen = now;
+                    update();
+                    for (int i = 0; i < acts.length(); i++) act(acts.optJSONObject(i));
+                });
+            } catch (JSONException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        });
+    }
+
+    private void act(JSONObject a) {
+        String text = a.optString("text");
+        switch (a.optString("act")) {
+            case "back": web.page.goBack(); break;
+            case "forward": web.page.goForward(); break;
+            case "reload": web.page.reload(); break;
+            case "clear_cache": web.page.clearCache(true); break;
+            case "toast": Toast.makeText(this, text, Toast.LENGTH_SHORT).show(); break;
+            case "share":
+                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, text), null));
+                break;
+            case "browse": Links.browse(this, text); break;
+            case "keep": Settings.keep(seen.optString("keep_for"), text, a.optString("session")); break;
+            case "close": finish(); break;
+            default: throw new IllegalStateException("the WebView screen has no act " + a);
+        }
+    }
+
+    @Override void drawTop(LinearLayout into, Look look) {
+        this.look = look;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int side = Look.dp(this, 4);
+        row.setPadding(side, 0, side, 0);
+        int size = Look.dp(this, 48);
+        row.addView(look.button(this, "close", Look.CLOSE, () -> heard("close")), size, size);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(Look.dp(this, 8), 0, Look.dp(this, 8), 0);
+        title = line(18, look.onSurface, words);
+        address = line(12, look.onSurfaceVariant, words);
+        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        back = look.button(this, "arrow_left", Look.BACK, () -> heard("back"));
+        forward = look.button(this, "arrow_right", Look.FORWARD, () -> heard("forward"));
+        LinearLayout.LayoutParams apart = new LinearLayout.LayoutParams(size, size);
+        apart.leftMargin = side;
+        row.addView(back, apart);
+        row.addView(forward, size, size);
+        row.addView(look.button(this, "dots_vertical", Look.MENU, () -> heard("menu")), size, size);
+        row.setMinimumHeight(Look.dp(this, 64));
+        into.setBackgroundColor(look.surface);
+        into.addView(row);
+        bar = new Look.Bar(this, look);
+        into.addView(bar, ViewGroup.LayoutParams.MATCH_PARENT, Look.dp(this, 4));
+        menu = null;
+        update();
+    }
+
+    private TextView line(int size, int colour, LinearLayout into) {
+        TextView v = new TextView(this);
+        v.setTextSize(size);
+        v.setTextColor(colour);
+        v.setSingleLine();
+        v.setEllipsize(TextUtils.TruncateAt.END);
+        into.addView(v);
+        return v;
+    }
+
+    private void update() {
+        title.setText(seen.optString("title"));
+        address.setText(seen.optString("url"));
+        look.enable(back, seen.optBoolean("can_back"));
+        look.enable(forward, seen.optBoolean("can_forward"));
+        bar.show(seen.optDouble("progress", 0));
+        boolean open = seen.optBoolean("menu");
+        if (open == (menu != null)) return;
+        if (open) {
+            openMenu();
+        } else {
+            ((ViewGroup) menu.getParent()).removeView(menu);
+            menu = null;
+        }
+    }
+
+    @Override void inset(int top) { this.top = top; }
+
+    private void openMenu() {
+        FrameLayout all = new FrameLayout(this);
+        all.setOnClickListener(v -> heard("menu_away"));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (String[] item : Look.ITEMS) {
+            TextView v = new TextView(this);
+            v.setText(item[0]);
+            v.setTextSize(14);
+            v.setTextColor(look.onSurface);
+            v.setBackgroundColor(look.surface2);
+            int space = Look.dp(this, 15);
+            v.setPadding(space, space, space, space);
+            v.setOnClickListener(x -> heard(item[1]));
+            list.addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+        at.topMargin = top;
+        all.addView(list, at);
+        menu = all;
+        addContentView(all, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+}

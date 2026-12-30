@@ -1,0 +1,123 @@
+namespace network
+
+/// Five minutes: how long a closed check keeps its site quiet, and how long a check may stay open.
+pub const QUIET_MS: u64 = 300_000
+
+/// One site's check. Every request for that site waits for the same one.
+@derive(std.Json)
+pub struct Check { id: u64, url: str, origin: str, user_agent: str, tickets: Vec<u64> }
+
+/// The site checks: one is shown at a time, the others wait in order.
+@derive(std.Json)
+pub struct Checks {
+    next: u64 = 1
+    host: bool = false
+    active: Option<Check> = .None
+    queue: Vec<Check> = []
+    /// Per origin, until when it may not ask again.
+    quiet: Map<str, u64> = Map.new()
+}
+
+priv fn check_key(id: u64) -> str { "check $id" }
+
+/// Joins the site's check or starts one. Answers no at once when no page can or may be shown.
+priv fn want_check(mut c: Checks, e: Event, mut acts: Vec<Act>) {
+    let origin = web_origin(e.url) ?? ""
+    let quiet = c.quiet.lookup(origin) ?? 0
+    if origin.is_empty() || !e.prompt || !c.host || !e.in_front || quiet > e.now {
+        acts.push(Act { act: "answer", ticket: e.ticket })
+        return
+    }
+    if c.active is .Some(a) && a.origin == origin {
+        let same = a.clone()
+        same.tickets.push(e.ticket)
+        c.active = .Some(same)
+        return
+    }
+    if c.queue.find_index({ q => q.origin == origin }) is .Some(i) { c.queue[i].tickets.push(e.ticket); return }
+    c.queue.push(Check { id: c.next, url: e.url.clone(), origin, user_agent: e.user_agent.clone(), tickets: [e.ticket] })
+    c.next += 1
+    next_check(mut c, mut acts)
+}
+
+/// Shows the first waiting check. Its time runs from here, not from when it joined the line.
+priv fn next_check(mut c: Checks, mut acts: Vec<Act>) {
+    if c.active.is_some() || !c.host { return }
+    let .Some(k) = c.queue.try_remove(0) else { return }
+    acts.push(Act { act: "timer", key: check_key(k.id), ms: QUIET_MS.to_i64() })
+    acts.push(Act { act: "show_check", id: k.id, url: k.url.clone(), user_agent: k.user_agent.clone(), site: host_of(k.origin) })
+    c.active = .Some(k)
+}
+
+/// The site as LNReader names it to the person, with its port when it has an unusual one.
+priv fn host_of(origin: str) -> str { std.text.strip_prefix(origin, "https://") ?? std.text.strip_prefix(origin, "http://") ?? origin }
+
+priv fn settle_check(mut c: Checks, k: Check, passed: bool, now: u64, mut acts: Vec<Act>) {
+    acts.push(Act { act: "cancel", key: check_key(k.id) })
+    if !passed { c.quiet.insert(k.origin.clone(), now + QUIET_MS) }
+    for t in k.tickets { acts.push(Act { act: "answer", ticket: t, passed }) }
+}
+
+priv fn end_check(mut c: Checks, id: u64, passed: bool, now: u64, mut acts: Vec<Act>) {
+    let active = if c.active is .Some(a) { a.id } else { 0 }
+    if active != 0 && active == id {
+        let .Some(k) = c.active.take() else { return }
+        settle_check(mut c, k, passed, now, mut acts)
+        acts.push(Act { act: "hide_check", id })
+        next_check(mut c, mut acts)
+        return
+    }
+    let at = c.queue.find_index({ q => q.id == id }) ?? c.queue.len()
+    if c.queue.try_remove(at) is .Some(k) { settle_check(mut c, k, passed, now, mut acts) }
+}
+
+priv fn check_host(mut c: Checks, on: bool, now: u64, mut acts: Vec<Act>) {
+    c.host = on
+    if on { next_check(mut c, mut acts); return }
+    if c.active is .Some(a) { end_check(mut c, a.id, false, now, mut acts) }
+    while !c.queue.is_empty() { end_check(mut c, c.queue[0].id, false, now, mut acts) }
+}
+
+/// The check's page speaks once a second. It has passed when it is a finished page of the same
+/// origin that is no longer a check.
+priv fn check_said(mut c: Checks, e: Event, mut acts: Vec<Act>) {
+    let .Some(k) = c.active else { return }
+    if k.id != e.id { return }
+    let said = std.json.Value.parse(e.text) catch { std.json.Bad { .. } => return }
+    if member(said, "id") != "${k.id}" || member(said, "ready") != "true" || member(said, "challenge") != "false" { return }
+    let at = std.url.parse(member(said, "url")) catch { std.Malformed { .. } => return }
+    if at.origin() == k.origin { end_check(mut c, k.id, true, e.now, mut acts) }
+}
+
+/// A passed check that did not let the request through would not help a second time either.
+priv fn unhelped(mut c: Checks, e: Event) {
+    if web_origin(e.url) is .Some(origin) { c.quiet.insert(origin, e.now + QUIET_MS) }
+}
+
+/// LNReader's script, word for word: it tells once a second whether the page is still a check. The
+/// element names are on check pages only, not on ordinary pages with a check box.
+priv fn watcher(id: u64) -> str {
+    """
+    (function() {
+      if (window.__lnrSiteCheckWatch) { window.__lnrSiteCheckWatch(); return; }
+      var titles = ['just a moment...', 'attention required! | cloudflare',
+        'one moment...', 'un instant...', 'bot verification'];
+      function report() {
+        var title = (document.title || '').trim().toLowerCase();
+        var challenge = titles.indexOf(title) !== -1 ||
+          /\\bcloudflare\\b/.test(title) ||
+          !!document.querySelector('#challenge-form, #challenge-stage, #challenge-running, #cf-challenge-running');
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          id: $id,
+          url: window.location.href,
+          ready: document.readyState === 'complete',
+          challenge: challenge
+        }));
+      }
+      window.__lnrSiteCheckWatch = report;
+      setInterval(report, 1000);
+      report();
+    })();
+    true;
+    """
+}

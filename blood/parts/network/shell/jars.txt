@@ -1,0 +1,6 @@
+# LNReader's own request library, in the versions its app resolves to: SHA-256, then the path on Maven Central.
+b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0 com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.jar
+74c0e3f8c3df0b1d32ab9d839448c914586d3e8479611e4386fecfa6b3f0a26b com/squareup/okhttp3/okhttp-urlconnection/4.12.0/okhttp-urlconnection-4.12.0.jar
+d8b10541207cf81571b07c73791541a33a2c88702ab1478fa64c45b22d710524 com/squareup/okhttp3/okhttp-dnsoverhttps/4.9.2/okhttp-dnsoverhttps-4.9.2.jar
+c737c035ca675187bf11a67ddb9581954bf0d5ca9f3e048e838b3267cf32b5c3 com/squareup/okio/okio-jvm/3.16.0/okio-jvm-3.16.0.jar
+8836ccffd3585fadda9901244b20d42901d2f3cd581058d8434e2ffabcf3a3e7 org/jetbrains/kotlin/kotlin-stdlib/2.2.20/kotlin-stdlib-2.2.20.jar
