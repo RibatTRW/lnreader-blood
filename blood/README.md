@@ -78,6 +78,12 @@ python3 parts/words/tools/compare_phone.py <adb serial> <LNReader APK>   # the s
 
 The first also runs for every pull request. It asks in nine time zones, because LNReader's engine uses a zone's present offset for past years too, and the port has to be off by the same hour.
 
+## Plugins
+
+`parts/plugins/runtime/` bundles LNReader's own plugin modules for QuickJS into one file, which the repository holds. After a change there, in LNReader's `src/plugins` or in one of the packages, run `pnpm install` in the repository's root and `node blood/parts/plugins/runtime/build.mjs`. Every pull request checks that the file is up to date.
+
+`parts/plugins/compare/README.md` says how every public plugin and recorded call is compared with Node, and the Plugins page with LNReader.
+
 ## Read next
 
 - `MODULES.md`: which folder each part of the port owns.

@@ -1,8 +1,9 @@
 // Bundles the plugin runtime: node blood/parts/plugins/runtime/build.mjs [--check]
 // The packages are those of LNReader's own node_modules, so run `pnpm install` first. The result is kept in the
-// repository because building the app needs neither Node nor pnpm; --check fails when it is out of date.
+// repository, with the packages' licences beside it, because building the app needs neither Node nor pnpm;
+// --check fails when either is out of date.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,8 @@ const ours = {
   './challengeVerification': 'stand_ins/unused.js',
 };
 
-const { outputFiles } = await build({
+const { outputFiles, metafile } = await build({
+  metafile: true,
   entryPoints: [join(here, 'main.js')],
   bundle: true,
   write: false,
@@ -62,14 +64,44 @@ const { outputFiles } = await build({
 });
 
 const made = outputFiles[0].text;
-if (process.argv.includes('--check')) {
-  if (readFileSync(out, 'utf8') !== made) {
+
+/** The licence of every package in the bundle, by name. */
+const licences = () => {
+  const folders = new Set();
+  for (const file of Object.keys(metafile.inputs)) {
+    const at = file.lastIndexOf('node_modules/');
+    if (at < 0) continue;
+    const parts = file.slice(at + 13).split('/');
+    folders.add(
+      file.slice(0, at + 13) +
+        parts.slice(0, parts[0].startsWith('@') ? 2 : 1).join('/'),
+    );
+  }
+  const all = [...folders].map(folder => {
+    const at = resolve(folder);
+    const { name, version, license } = JSON.parse(
+      readFileSync(join(at, 'package.json'), 'utf8'),
+    );
+    const file = readdirSync(at).find(f => /^(licen[cs]e|copying)/i.test(f));
+    const text = file
+      ? readFileSync(join(at, file), 'utf8').replace(/\r/g, '').trim()
+      : 'The package has no licence file of its own.';
+    return `${name} ${version} (${license})\n\n${text}\n`;
+  });
+  return `The packages in shell/assets/plugins_runtime.txt, written by runtime/build.mjs.\n\n${all.sort().join('\n----\n\n')}`;
+};
+
+for (const [file, now] of [
+  [out, made],
+  [join(here, 'LICENCES.txt'), licences()],
+]) {
+  if (!process.argv.includes('--check')) {
+    writeFileSync(file, now);
+  } else if (!existsSync(file) || readFileSync(file, 'utf8') !== now) {
     process.stderr.write(
-      'plugins_runtime.txt is out of date; run node blood/parts/plugins/runtime/build.mjs\n',
+      `${file} is out of date; run node blood/parts/plugins/runtime/build.mjs\n`,
     );
     process.exit(1);
   }
-} else {
-  writeFileSync(out, made);
 }
 process.stdout.write(`${made.length} characters\n`);
