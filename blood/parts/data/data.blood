@@ -13,13 +13,21 @@ pub shareable extern service Sqlite {
 @derive(Eq, Show)
 pub struct SqlError { pub code: i32, pub why: str }
 
-/// An open connection. Close it: dropping it without `close` is a compile error.
+/// An open connection to a database that uses write-ahead logging. Close it: dropping it without `close` is a compile error.
 pub linear struct Db { priv raw: u64 }
 
 pub fn Db.open(path: str) -> Db needs { Sqlite } fails { SqlError } {
     let raw = Sqlite.open(std.bytes.of_str(path))
     if raw == 0 { fail SqlError { code: 14, why: "cannot open $path" } }
-    Db { raw }
+    let db = Db { raw }
+    // Where SQLite cannot use the log it says so in its answer, not with an error.
+    let mode = try db.run("PRAGMA journal_mode = WAL")
+    if mode is .Ok(m) && m == "wal" { return db }
+    db.close()
+    fail match mode {
+        .Ok(m) => SqlError { code: 1, why: "$path stays in $m mode, without a write-ahead log" }
+        .Err(e) => e
+    }
 }
 
 /// Runs statements that carry no outside text, and returns rows as lines of `|`-parted columns.

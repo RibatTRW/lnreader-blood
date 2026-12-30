@@ -33,7 +33,7 @@ pub struct Wrong { why: str }
 fn wal(root: str) -> str needs { data.Sqlite } fails { data.SqlError, Wrong } {
     let db = data.Db.open("$root/checks.db")?
     defer db.close()
-    let mode = db.run("PRAGMA journal_mode = WAL")?
+    let mode = db.run("PRAGMA journal_mode")?
     if mode != "wal" { fail Wrong { why: "journal_mode is $mode" } }
     let _ = db.run("DROP TABLE IF EXISTS row; CREATE TABLE row(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")?
     let _ = db.run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) INSERT INTO row SELECT i, 'Chapter ' || i FROM n")?
@@ -53,7 +53,7 @@ fn wal(root: str) -> str needs { data.Sqlite } fails { data.SqlError, Wrong } {
 fn endless(root: str) needs { data.Sqlite, bridge.Java } fails { data.SqlError, bridge.Refused } {
     let db = data.Db.open("$root/killed.db")?
     defer db.close()
-    let _ = db.run("PRAGMA journal_mode = WAL; DROP TABLE IF EXISTS row; CREATE TABLE row(id INTEGER PRIMARY KEY, body TEXT)")?
+    let _ = db.run("DROP TABLE IF EXISTS row; CREATE TABLE row(id INTEGER PRIMARY KEY, body TEXT)")?
     for i in 1..=1_000_000u64 {
         let _ = db.run("BEGIN; INSERT INTO row VALUES($i, 'half'); UPDATE row SET body = hex(zeroblob(50)) WHERE id = $i; COMMIT")?
         if i % 50 == 0 { let _ = bridge.ask("app.log", "committed $i")? }
