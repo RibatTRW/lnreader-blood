@@ -504,26 +504,55 @@
       "name": "별빛 아래 도서관"
     }
   ],
-  "visible_category_tabs": [
-    {
-      "id": 2,
-      "name": "Local",
-      "novel_count": 1
-    },
-    {
-      "id": 3,
-      "name": "Reading Now",
-      "novel_count": 2
-    },
-    {
-      "id": 4,
-      "name": "Multilingual",
-      "novel_count": 4
-    },
-    {
-      "id": 5,
-      "name": "Long Runs",
-      "novel_count": 1
-    }
-  ]
+  "visible_category_tabs": {
+    "empty_default": [
+      {
+        "id": 2,
+        "name": "Local",
+        "novel_count": 1
+      },
+      {
+        "id": 3,
+        "name": "Reading Now",
+        "novel_count": 2
+      },
+      {
+        "id": 4,
+        "name": "Multilingual",
+        "novel_count": 4
+      },
+      {
+        "id": 5,
+        "name": "Long Runs",
+        "novel_count": 1
+      }
+    ],
+    "non_empty_default": [
+      {
+        "id": 1,
+        "name": "Default",
+        "novel_count": 1
+      },
+      {
+        "id": 2,
+        "name": "Local",
+        "novel_count": 1
+      },
+      {
+        "id": 3,
+        "name": "Reading Now",
+        "novel_count": 2
+      },
+      {
+        "id": 4,
+        "name": "Multilingual",
+        "novel_count": 4
+      },
+      {
+        "id": 5,
+        "name": "Long Runs",
+        "novel_count": 1
+      }
+    ]
+  }
 }

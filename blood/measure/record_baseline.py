@@ -44,6 +44,32 @@ def load_inventory_rows() -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: r["id"])
 
 
+def load_part_recordings(
+    known_ids: set[str],
+    reserved_ids: set[str],
+) -> dict[str, Any]:
+    """Load and strictly validate per-part recordings from blood/measure/parts/*.jsonl."""
+    merged: dict[str, Any] = {}
+    parts_dir = MEASURE_DIR / "parts"
+    if not parts_dir.is_dir():
+        return merged
+    for pf in sorted(parts_dir.glob("*.jsonl")):
+        for lineno, line in enumerate(pf.read_text(encoding="utf-8").splitlines(), start=1):
+            line = line.strip()
+            if not line:
+                continue
+            item = json.loads(line)
+            rid = item.get("id")
+            if not rid or rid not in known_ids:
+                raise ValueError(f"{pf.name}:{lineno}: unknown row id {rid!r}")
+            if "expected" not in item:
+                raise ValueError(f"{pf.name}:{lineno}: row {rid!r} missing 'expected'")
+            if rid in reserved_ids:
+                raise ValueError(f"{pf.name}:{lineno}: row {rid!r} is already recorded by measure/")
+            if rid in merged:
+                raise ValueError(f"{pf.name}:{lineno}: duplicate row id {rid!r}")
+            merged[rid] = item["expected"]
+    return merged
 def load_settings_defaults() -> dict[str, Any]:
     """Load real LNReader 40443a6c initial MMKV settings objects."""
     return json.loads(SETTINGS_FIXTURE.read_text(encoding="utf-8"))
@@ -63,12 +89,21 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
         "GROUP BY c.id, c.name ORDER BY c.sort, c.id"
     )
     # Matches useLibrary.ts:76: hide empty Default category only when len(categories) > 2.
-    has_custom_categories = len(cat_counts) > 2
-    visible_tabs = [
-        {"id": r["id"], "name": r["name"], "novel_count": r["novel_count"]}
+    def _visible_tabs(rows_in: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        has_custom_categories = len(rows_in) > 2
+        return [
+            {"id": r["id"], "name": r["name"], "novel_count": r["novel_count"]}
+            for r in rows_in
+            if not (has_custom_categories and r["id"] == 1 and r["novel_count"] == 0)
+        ]
+
+    visible_tabs_empty = _visible_tabs(cat_counts)
+    # Also compute the non-empty Default case so a part that always hides Default fails LIB-02.
+    cat_counts_non_empty = [
+        {**r, "novel_count": r["novel_count"] + 1} if r["id"] == 1 else dict(r)
         for r in cat_counts
-        if not (has_custom_categories and r["id"] == 1 and r["novel_count"] == 0)
     ]
+    visible_tabs_non_empty = _visible_tabs(cat_counts_non_empty)
 
     out = {
         "categories": q("SELECT id, name, sort FROM Category ORDER BY sort, id"),
@@ -121,7 +156,10 @@ def record_fixture_queries(db_path: Path) -> dict[str, Any]:
         "novel_5000_page_counts": q(
             "SELECT page, COUNT(*) AS cnt FROM Chapter WHERE novelId = 5 GROUP BY page ORDER BY CAST(page AS INTEGER)"
         ),
-        "visible_category_tabs": visible_tabs,
+        "visible_category_tabs": {
+            "empty_default": visible_tabs_empty,
+            "non_empty_default": visible_tabs_non_empty,
+        },
         # Matches LNReader LibraryQueries: downloaded includes local novels; unread checks lastReadAt IS NULL.
         "filter_downloaded_include": q(
             "SELECT id, name FROM Novel WHERE inLibrary = 1 AND (chaptersDownloaded > 0 OR isLocal = 1) ORDER BY id"
@@ -336,19 +374,6 @@ def main() -> int:
     )
     ts_rows = json.loads(ts_rows_path.read_text(encoding="utf-8"))
 
-    # Merge any per-part recording files added by owning parts (blood/measure/parts/*.jsonl).
-    part_recordings: dict[str, Any] = {}
-    parts_dir = MEASURE_DIR / "parts"
-    if parts_dir.is_dir():
-        for pf in sorted(parts_dir.glob("*.jsonl")):
-            for line in pf.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                item = json.loads(line)
-                if "id" in item and "expected" in item:
-                    part_recordings[item["id"]] = item["expected"]
-
     queries_path = out_dir / "fixture_queries.json"
     queries_path.write_text(json.dumps(queries, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -358,11 +383,11 @@ def main() -> int:
     i18n_path = out_dir / "i18n_baseline.json"
     i18n_path.write_text(json.dumps(i18n, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
 
-    # Only rows whose complete check actually ran are marked status="recorded".
-    recorded_expected: dict[str, Any] = {
+    rows = load_inventory_rows()
+    known_ids = {r["id"] for r in rows}
+    measure_recorded: dict[str, Any] = {
         **dat_checks,
         **ts_rows,
-        **part_recordings,
         "LIB-02": queries["visible_category_tabs"],
         "LIB-07": {
             "ar": queries["search_arabic"],
@@ -380,8 +405,8 @@ def main() -> int:
             "exclude": queries["filter_unread_exclude"],
         },
     }
-
-    rows = load_inventory_rows()
+    part_recordings = load_part_recordings(known_ids, set(measure_recorded.keys()))
+    recorded_expected: dict[str, Any] = {**measure_recorded, **part_recordings}
     by_proof = Counter(r["proof"] for r in rows)
     by_part = Counter(r["part"] for r in rows)
     by_status: Counter[str] = Counter()

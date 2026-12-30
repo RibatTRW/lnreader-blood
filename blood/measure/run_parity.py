@@ -22,7 +22,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_fixture import build_fixture
 from diff_utils import diff_json, diff_png
 from plugin_replay import compare_plugin_archive_with_dir, compare_synthetic_plugin
-from record_baseline import load_settings_defaults, record_fixture_queries, record_i18n_strings
+from record_baseline import (
+    load_part_recordings,
+    load_settings_defaults,
+    record_fixture_queries,
+    record_i18n_strings,
+)
 from sqllog_replay import (
     compare_sqllog,
     load_sqllog_entries,
@@ -88,6 +93,15 @@ def run_parity(
 ) -> int:
     manifest = _load_json(BASELINE_DIR / "manifest.json")
     all_rows = _load_jsonl(BASELINE_DIR / "rows.jsonl")
+    known_ids = {r["id"] for r in all_rows}
+    reserved_ids = {r["id"] for r in all_rows if r.get("status") == "recorded"}
+    part_overrides = load_part_recordings(known_ids, reserved_ids)
+    if part_overrides:
+        for r in all_rows:
+            if r["id"] in part_overrides:
+                r["status"] = "recorded"
+                r["expected"] = part_overrides[r["id"]]
+                r.pop("reason", None)
     if part_filter:
         selected_rows = [r for r in all_rows if r.get("part") == part_filter]
         if not selected_rows:

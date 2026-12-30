@@ -77,10 +77,16 @@ with tempfile.TemporaryDirectory() as tmp:
         ]
         conn.close()
         if mode == "break_lib02":
-            actual = rows
+            actual = {{"empty_default": rows, "non_empty_default": rows}}
         else:
             has_custom = len(rows) > 2
-            actual = [r for r in rows if not (has_custom and r["id"] == 1 and r["novel_count"] == 0)]
+            empty_vis = [r for r in rows if not (has_custom and r["id"] == 1 and r["novel_count"] == 0)]
+            non_empty_rows = [
+                {{**r, "novel_count": r["novel_count"] + 1}} if r["id"] == 1 else dict(r)
+                for r in rows
+            ]
+            non_empty_vis = [r for r in non_empty_rows if not (has_custom and r["id"] == 1 and r["novel_count"] == 0)]
+            actual = {{"empty_default": empty_vis, "non_empty_default": non_empty_vis}}
     elif rid == "DAT-08" and mode == "break_dat08":
         scratch = fix / "scratch_broken.db"
         scratch.write_bytes(db.read_bytes())
