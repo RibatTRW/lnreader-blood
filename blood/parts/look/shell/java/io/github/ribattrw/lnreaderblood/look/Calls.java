@@ -4,7 +4,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Resources;
@@ -26,12 +25,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
-import java.util.Map;
 import org.bloodlang.ui.BloodView;
 import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 /** What the look asks of Android. */
 public final class Calls {
@@ -43,8 +38,6 @@ public final class Calls {
         String text = new String(arg, StandardCharsets.UTF_8);
         Context app = Shell.context();
         switch (name) {
-            case "saved": return text(saved(app));
-            case "save": save(app, text); return new byte[0];
             case "phone": return Build.VERSION.SDK_INT >= 31 ? phone(app) : new byte[0];
             case "states": return text(states().toString());
             case "bars": bars(text.equals("dark")); return new byte[0];
@@ -64,28 +57,6 @@ public final class Calls {
     }
 
     private static byte[] text(String s) { return s.getBytes(StandardCharsets.UTF_8); }
-
-    /** Stands in for the settings store of parts/data, with the same encoded values. */
-    private static SharedPreferences store(Context app) {
-        return app.getSharedPreferences("settings", Context.MODE_PRIVATE);
-    }
-
-    private static String saved(Context app) throws JSONException {
-        JSONObject all = new JSONObject();
-        for (Map.Entry<String, ?> e : store(app).getAll().entrySet()) all.put(e.getKey(), e.getValue());
-        return all.toString();
-    }
-
-    /** Takes the changed keys; a null removes its key. */
-    private static void save(Context app, String changed) throws JSONException, IOException {
-        JSONObject all = new JSONObject(changed);
-        SharedPreferences.Editor edit = store(app).edit();
-        for (Iterator<String> keys = all.keys(); keys.hasNext(); ) {
-            String key = keys.next();
-            if (all.isNull(key)) edit.remove(key); else edit.putString(key, all.getString(key));
-        }
-        if (!edit.commit()) throw new IOException("Android could not write the settings");
-    }
 
     /** The wallpaper's colours in the order {@code kit.Phone.of} reads: 23 light ones, then 23 dark. */
     private static final int[] PHONE = {

@@ -65,8 +65,20 @@ pub fn set(db: data.Db, key: str, value: Setting, store: Store = .App) needs { d
 
 /// Stores all of these or, after a crash, none.
 pub fn set_all(db: data.Db, all: [(str, Setting)], store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    change(db, [(key.clone(), Option<Setting>.Some(value.clone())) for (key, value) in all], store)?
+}
+
+/// Stores each value and removes each key given with `.None`; after a crash, all of it is done or nothing.
+pub fn change(db: data.Db, all: [(str, Option<Setting>)], store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
     db.write() {
-        for (key, value) in all {
+        for (key, said) in all {
+            let value = match said {
+                .Some(v) => v.clone()
+                .None => {
+                    let _ = db.exec("DELETE FROM Setting WHERE store = ? AND key = ?", [.Text(store.name()), data.text(key)])?
+                    continue
+                }
+            }
             let kept: data.Value = match value {
                 .Text(s) => .Text(s.clone())
                 .Number(n) => .Real(n)
@@ -82,7 +94,7 @@ pub fn set_object<T: std.Json>(db: data.Db, key: str, value: T, store: Store = .
 }
 
 pub fn remove(db: data.Db, key: str, store: Store = .App) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
-    let _ = db.write() { db.exec("DELETE FROM Setting WHERE store = ? AND key = ?", [.Text(store.name()), data.text(key)])? }?
+    change(db, [(key.clone(), Option<Setting>.None)], store)?
 }
 
 /// Every key that starts with `start`, with its value, in order of the keys.

@@ -4,7 +4,7 @@ namespace kit
 @derive(Eq, Show)
 pub enum Kept { Text(str), Number(f64), Flag(bool) }
 
-/// A copy of the saved settings. What changes is listed in `changed`, for `main` to store.
+/// A copy of the saved settings. What changes is listed in `changed`, for `parts/look` to store.
 pub struct Prefs {
     priv kept: Map<str, Kept> = Map.new<str, Kept>()
     pub changed: Vec<str> = []
@@ -28,39 +28,14 @@ fn first(key: str) -> view str {
     "{}"
 }
 
-/// Reads what `saved` in `parts/look` sends: every key with its value written by `Kept.write`.
-pub fn Prefs.read(text: str) -> Prefs fails { std.json.Bad } {
+pub fn Prefs.of(all: [(str, Kept)]) -> Prefs {
     let p = Prefs {}
-    let c = std.json.Cursor.new(std.bytes.of_str(text))
-    while c.next_field()? is .Some(f) {
-        let key = f.key_raw.to_vec().to_str() ?? ""
-        if Kept.read(f.value.as_str()?) is .Some(k) { p.kept.insert(key, k) }
-    }
+    for (key, value) in all { p.kept.insert(key.clone(), value.clone()) }
     p
 }
 
-/// A kind letter and the value, since Java keeps texts only.
-pub fn Kept.write(k: Kept) -> str {
-    match k {
-        .Text(s) => "s$s"
-        .Number(n) => "n$n"
-        .Flag(on) => if on { "b1" } else { "b0" }
-    }
-}
-
-fn Kept.read(text: str) -> Option<Kept> {
-    if text.is_empty() { return .None }
-    let rest = text[1..text.len]
-    if text.starts_with("s") { return .Some(.Text(rest.clone())) }
-    if text.starts_with("b") { return .Some(.Flag(rest == "1")) }
-    if text.starts_with("n") && (try std.num.parse_f64(rest)) is .Ok(n) { return .Some(.Number(n)) }
-    .None
-}
-
-/// What is saved under `key` as `main` sends it to be stored; `.None` when it was removed.
-pub fn Prefs.written(p: Prefs, key: str) -> Option<str> {
-    match try p.kept.get(key) { .Ok(k) => .Some(k.write()), .Err(_) => .None }
-}
+/// `.None` when `key` was removed or never saved.
+pub fn Prefs.get(p: Prefs, key: str) -> Option<Kept> { match try p.kept.get(key) { .Ok(k) => .Some(k.clone()), .Err(_) => .None } }
 
 pub fn Prefs.text(p: Prefs, key: str) -> Option<str> { if (try p.kept.get(key)) is .Ok(.Text(s)) { .Some(s.clone()) } else { .None } }
 pub fn Prefs.number(p: Prefs, key: str) -> Option<f64> { if (try p.kept.get(key)) is .Ok(.Number(n)) { .Some(n) } else { .None } }

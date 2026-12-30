@@ -23,7 +23,7 @@
 - `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.
 - `App.on` may not call out. Push the operation's name to `App.outbox`; it is sent after the message is handled.
 - News for the screen arrives with `BloodView.postEvent(code, bytes)` from any thread. Codes are in `Shell.java` and `app/main.blood`, and must match.
-- Before the first screen Blood asks for the steps `data`, `plugins` and `tasks`, one after another, in LNReader's order and with its limits: ten seconds each for the last two, none for the database. `library` and `refresh` follow beside the screen. A part that owns a step starts it in `parts/look`'s `Startup.java`, on a thread of its own, and answers with `Startup.done`. A failed step shows the error screen.
+- Before the first screen Blood asks for the steps `data`, `plugins` and `tasks`, one after another, in LNReader's order and with its limits: ten seconds each for the last two, none for the database. `library` and `refresh` follow beside the screen. A part that owns a step starts it in `parts/look`'s `Startup.java`, on a thread of its own, and answers with `Startup.done`. A failed step shows the error screen. The step `data` creates or upgrades the library, so a screen or a later step finds it ready.
 - The splash stays until Blood presents a screen, and up to two and a half seconds longer while the library loads. When ten seconds pass after the steps without a frame, the shell says in words that nothing was drawn. The view's surface is black before that.
 - Android's text size setting reaches Blood as `ui.android.EV_TEXT_SCALE`. `Look.sp` applies it: draw text through `kit`, never with a size of your own.
 - Draw with `kit`. A page takes the `Look` for its colors, sizes and edges, and leaves `Look.foot` free at its end.
@@ -42,6 +42,7 @@
 - `data.version(tables)` goes up when a commit changed those tables. A screen compares it with the number it saw, and reads again.
 - Databases use write-ahead logging: `Db.open` turns it on, and refuses a database that cannot use it. A commit survives the app being killed.
 - Settings keep LNReader's keys and JSON texts, so its backup files fit. Those of plugins are in the store `.Plugins`.
+- A page changes a setting in the open copy, `Shell.prefs`, which `parts/look` stores after each event. Work beside the screen, such as a restore, writes through `data.settings`; `parts/look` sees that at the next event and reads all of them again.
 - `data.storage.folders` says where novels and plugins go. Ask it when the app starts: it also gives a file its name back that `put_file` had moved aside when the app was killed.
 - `data.storage.put_file` copies a file into a folder the person picked without risking the old one.
 - A flag or a count in `data.Novel` and `data.Chapter` can be `.None`, as in LNReader's tables. Show that as false or 0, and give it back unchanged.

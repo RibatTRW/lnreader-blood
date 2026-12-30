@@ -81,6 +81,10 @@ const STARTED: i32 = 6
 pub struct Host {
     pub app: App
     pub surface: ui.android.Surface<Msg>
+    /// The app's own folder.
+    files: str
+    /// `look.settings_version` when the settings were last read.
+    settings: u64
     /// The splash was told to go.
     drawn: bool = false
     fonts: bool = false
@@ -107,7 +111,7 @@ pub fn load(vm: u64, _reserved: u64) -> i32 needs { Bridge, bridge.Java } {
 
 @export("blood_android_open")
 pub fn open(_snapshot: [u8]) -> u64 {
-    provide { bridge.Java, std.sys.SystemFs, std.sys.Clock.Live, words.Android, words.Zone } {
+    provide { bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live, words.Android, words.Zone } {
         let system_dark = (bridge.ask("app.dark", "") ?? "1") == "1"
         let shell = kit.Shell {
             look: kit.Look.new(kit.theme(kit.Choice {}, system_dark, .None))
@@ -116,7 +120,9 @@ pub fn open(_snapshot: [u8]) -> u64 {
             version: bridge.ask("look.version", "") ?? ""
         }
         shell.look.says = look.states()
-        match try look.saved() {
+        let files = bridge.ask("app.files_dir", "") ?? ""
+        let settings = look.settings_version()
+        match try look.saved(files) {
             .Ok(p) => shell.prefs = p
             .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })
         }
@@ -129,7 +135,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
         app.tests.words = words.open(saved_language())
         app.tests.days = days(app.tests.words, std.sys.Clock.wall().ns / 1_000_000)
-        let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light) }
+        let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
             .Ok(id) => id
             .Err(_) => 0
@@ -176,31 +182,41 @@ pub fn reader(handle: u64, mut out: [u8]) -> u64 {
 }
 
 @export("blood_android_event")
-pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce: bool, text: [u8]) -> u32
-    needs { ui.WindowHost, ui.AndroidViewHost, bridge.Java } {
+pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, reduce: bool, text: [u8]) -> u32 {
     let ev = ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns }
-    let out = std.hot.try_with_box_mut<Host, u32>(handle, |mut h| {
-        if !h.fonts {
-            h.fonts = true
-            let _ = ui.android.font(handle, kit.ICONS, "look_icons.ttf", 0, false)
-        }
-        if h.app.shell.system_calm != reduce {
-            h.app.shell.system_calm = reduce
-            h.changed()
-        }
-        h.take(handle, ev, text)
-        h.app.shell.start(now_ns)
-        h.send(handle, now_ns)
-        if kind == ui.engine.EV_TICK { h.show(handle, now_ns) }
-        h.reply(handle, ev)
-    })
-    out ?? 0
+    provide { ui.WindowHost, ui.AndroidViewHost, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live } {
+        let out = std.hot.try_with_box_mut<Host, u32>(handle, |mut h| {
+            if !h.fonts {
+                h.fonts = true
+                let _ = ui.android.font(handle, kit.ICONS, "look_icons.ttf", 0, false)
+            }
+            if h.app.shell.system_calm != reduce {
+                h.app.shell.system_calm = reduce
+                h.changed()
+            }
+            h.reread()
+            h.take(handle, ev, text)
+            h.app.shell.start(now_ns)
+            h.send(handle, now_ns)
+            if kind == ui.engine.EV_TICK { h.show(handle, now_ns) }
+            h.reply(handle, ev)
+        })
+        out ?? 0
+    }
 }
 
 /// Works the look out again and draws it.
 fn Host.changed(mut h: Host) {
     h.app.shell.settle()
     h.surface.inner.window.invalidate()
+}
+
+/// Takes over the settings that another part or a restored backup stored.
+fn Host.reread(mut h: Host) needs { bridge.Java, data.Sqlite, std.sys.Fs } {
+    match try look.reread(h.files, mut h.settings, mut h.app.shell.prefs) {
+        .Ok(anew) => if anew { h.changed() }
+        .Err(e) => h.toast("The saved settings could not be read: ${e.why}")
+    }
 }
 
 fn Host.toast(mut _h: Host, words: str) needs { bridge.Java } { let _ = bridge.call("look.toast", std.bytes.of_str(words)) ?? [] }
@@ -325,11 +341,11 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
 }
 
 /// Carries out what the last message asked for.
-fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java } {
+fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
     for op in std.mem.take(mut h.app.outbox) {
         if (try bridge.call(op, [])) is .Err(e) { h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
     }
-    if (try look.save(mut h.app.shell.prefs)) is .Err(e) {
+    if (try look.save(h.files, mut h.app.shell.prefs)) is .Err(e) {
         h.app.shell.prefs.changed.clear()
         h.toast("The setting could not be saved: ${e.why}")
     }

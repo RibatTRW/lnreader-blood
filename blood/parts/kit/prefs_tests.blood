@@ -29,16 +29,3 @@ test "a reader colour changed under e-paper stays" {
     p.leave_e_paper()
     assert p.text(READER_LOOK).is_some() && (p.text(READER_LOOK) ?? "").starts_with(r##"{"theme":"#FFFFFF","textColor":"#333333","##)
 }
-
-/// The settings must read back as they were written; the phone's own store is checked on a phone.
-test "settings read back what they wrote" {
-    let p = Prefs {}
-    p.set("CUSTOM_ACCENT_COLOR", .Text("#ef5350"))
-    p.choose(-1, false)
-    p.set("AMOLED_BLACK", .Flag(true))
-    let sent = Map.new<str, str>()
-    for key in p.changed { sent.insert(key.clone(), p.written(key) ?? "") }
-    let back = Prefs.read(std.json.encode(sent))?
-    let c = back.choice()
-    assert c.id == .Some(-1) && c.black && c.accent == .Some("#ef5350") && c.mode is .System
-}

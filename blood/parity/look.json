@@ -184,7 +184,7 @@
     "proof": "same-flow",
     "check": "Cold-start with installed plugins and data; first screen shows both without errors.",
     "status": "blocked",
-    "reason": "The steps run in LNReader's order before the first screen, but the data step does not open the database yet, and no part loads plugins. To close: when both steps do their work, cold-start with installed plugins and a library. LNReader is recorded in measure/parts/look.jsonl with three made-up plugins, one of them in a language the filter hides, and three novels."
+    "reason": "The steps run in LNReader's order before the first screen, and the data step creates or upgrades the library, but no part loads plugins. To close: when the plugin step does its work, cold-start with installed plugins and a library. LNReader is recorded in measure/parts/look.jsonl with three made-up plugins, one of them in a language the filter hides, and three novels."
   },
   {
     "id": "APP-03",
@@ -206,7 +206,7 @@
     "proof": "same-flow",
     "check": "Corrupt the database file and launch; compare the error screen.",
     "status": "blocked",
-    "reason": "A data step made to fail shows the same error screen as LNReader with a corrupt database: same texts and layout, Share crash logs opens Android's share sheet, Restart opens the library. The data step does not open the database yet, and the version line lacks LNReader's build type and commit. To close: when the step opens the database, corrupt it and compare; the system part shares the log as a file. LNReader is recorded in measure/parts/look.jsonl: it closes on the first start with a corrupt file and shows the error screen on the next, while a failed data step here shows it at once."
+    "reason": "A data step made to fail shows the same error screen as LNReader with a corrupt database: same texts and layout, Share crash logs opens Android's share sheet, Restart opens the library. The data step opens the database, and a corrupt file has not been compared yet. The version line lacks LNReader's build type and commit. To close: corrupt the database and compare; the system part shares the log as a file. LNReader is recorded in measure/parts/look.jsonl: it closes on the first start with a corrupt file and shows the error screen on the next, while a failed data step here shows it at once."
   },
   {
     "id": "APP-05",
