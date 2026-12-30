@@ -1,0 +1,45 @@
+namespace look
+
+/// Source: the app's settings live in one store, which backups and other parts read under LNReader's keys.
+test "settings read back what they wrote" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let p = saved(dir.path())?
+        p.set("CUSTOM_ACCENT_COLOR", .Text("#ef5350"))
+        p.choose(-1, false)
+        p.set("AMOLED_BLACK", .Flag(true))
+        save(dir.path(), mut p)?
+        let c = saved(dir.path())?.choice()
+        assert c.id == .Some(-1) && c.black && c.accent == .Some("#ef5350") && c.mode is .System
+        p.choose(102, true)
+        save(dir.path(), mut p)?
+        let db = data.settings.open(dir.path())?
+        let all = try data.settings.all(db)
+        db.close()
+        let want: Vec<(str, data.settings.Setting)> = [("AMOLED_BLACK", .Flag(true)), ("APP_THEME_ID", .Number(102.0))]
+        assert all? == want
+    }
+}
+
+/// Source: other parts and restored backups write the same store, also into an object that the look changes.
+test "the look keeps what others changed in the settings" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let p = saved(dir.path())?
+        p.set("AMOLED_BLACK", .Flag(true))
+        p.set(kit.APP, .Text("{\"showHistoryTab\":true}"))
+        save(dir.path(), mut p)?
+        let seen = settings_version()
+        let db = data.settings.open(dir.path())?
+        let others = try data.settings.change(db, [(kit.APP, .Some(.Text("{\"showHistoryTab\":false}"))), ("AMOLED_BLACK", .None)])
+        db.close()
+        assert others is .Ok(_)
+        assert reread(dir.path(), mut seen, mut p)?
+        assert !p.on(kit.APP, "showHistoryTab", true) && !p.flag("AMOLED_BLACK")
+        p.put(kit.APP, [("showLabelsInNav", "false")])
+        save(dir.path(), mut p)?
+        assert saved(dir.path())?.text(kit.APP) == .Some("{\"showHistoryTab\":false,\"showLabelsInNav\":false}")
+    }
+}

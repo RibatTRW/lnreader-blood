@@ -1,27 +1,72 @@
-/// Theme, controls and moving between screens: what the look asks Java for. `kit` draws it.
+/// Theme, controls and moving between screens: what the look asks Java for, and its settings in `data.settings`. `kit` draws it.
 namespace look
 
 /// Answers `look.name` calls from Java. `.None` means this part has no such operation.
 pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
 
-/// The saved settings; an unreadable store fails, so that it is not written over.
-pub fn saved() -> kit.Prefs needs { bridge.Java } fails { bridge.Refused } {
-    let text = bridge.ask("look.saved", "")?
-    kit.Prefs.read(text) catch { std.json.Bad { .. } => fail bridge.Refused { why: "the settings store is not readable" } }
+/// Why the settings could not be read or written, in words for the person.
+@derive(Eq, Show)
+pub struct Unsaved { pub why: str }
+
+fn sql(e: data.SqlError) -> Unsaved { Unsaved { why: "SQLite error ${e.code}: ${e.why}" } }
+
+fn store(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs } fails { Unsaved } {
+    data.settings.open(files) catch {
+        data.SqlError { code, why } => fail sql(data.SqlError { code, why })
+        std.sys.IoError { kind, path } => fail Unsaved { why: "$kind at $path" }
+    }
+}
+
+/// The settings under `files`, the app's own folder; an unreadable store fails, so that it is not written over.
+pub fn saved(files: str) -> kit.Prefs needs { data.Sqlite, std.sys.Fs } fails { Unsaved } {
+    let db = store(files)?
+    let all = try data.settings.all(db)
+    db.close()
+    match all {
+        .Ok(rows) => kit.Prefs.of([(key.clone(), kept(value)) for (key, value) in rows])
+        .Err(e) => fail sql(e)
+    }
 }
 
 /// Writes the settings changed since the last call.
-pub fn save(mut p: kit.Prefs) needs { bridge.Java } fails { bridge.Refused } {
+pub fn save(files: str, mut p: kit.Prefs) needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Unsaved } {
     if p.changed.len() == 0 { return }
-    let out = "{"
-    for key in p.changed {
-        if out.len > 1 { out.push(",") }
-        let value = match p.written(key) { .Some(v) => std.json.encode(v), .None => "null" }
-        out.push("${std.json.encode(key)}:$value")
-    }
-    out.push("}")
-    let _ = bridge.call("look.save", std.bytes.of_str(out))?
+    let all: Vec<(str, Option<data.settings.Setting>)> = []
+    for key in p.changed { all.push((key.clone(), match p.get(key) { .Some(k) => .Some(setting(k)), .None => .None })) }
+    let db = store(files)?
+    let done = try data.settings.change(db, all)
+    db.close()
+    if done is .Err(e) { fail sql(e) }
     p.changed.clear()
+}
+
+/// The count of changes to the settings, as `reread` compares it. Take it before `saved`.
+pub fn settings_version() -> u64 needs { data.Sqlite } { data.version(["Setting"]) }
+
+/// Reads the settings again when anybody changed them since `seen`, and tells whether it did. Call it before the
+/// person can change one: `Prefs.put` writes a whole object, so an old copy would undo what others changed in it.
+pub fn reread(files: str, mut seen: u64, mut p: kit.Prefs) -> bool needs { data.Sqlite, std.sys.Fs } fails { Unsaved } {
+    let now = settings_version()
+    if seen == now { return false }
+    seen = now
+    p = saved(files)?
+    true
+}
+
+fn kept(s: data.settings.Setting) -> kit.Kept {
+    match s {
+        .Text(t) => .Text(t.clone())
+        .Number(n) => .Number(n)
+        .Flag(on) => .Flag(on)
+    }
+}
+
+fn setting(k: kit.Kept) -> data.settings.Setting {
+    match k {
+        .Text(t) => .Text(t.clone())
+        .Number(n) => .Number(n)
+        .Flag(on) => .Flag(on)
+    }
 }
 
 /// The wallpaper's colours, or none below Android 12.

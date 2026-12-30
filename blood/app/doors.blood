@@ -6,7 +6,7 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
     let dot = op.find(".") catch { std.NotFound { .. } => return .None }
     let name = op[dot + 1..op.len()]
     match op[0..dot] {
-        "app" => check(name, arg)
+        "app" => if name == "open_library" { .Some(std.bytes.of_str(open_library())) } else { check(name, arg) }
         "backup" => backup.call(name, arg)
         "browse" => browse.call(name, arg)
         "cloud_backup" => cloud_backup.call(name, arg)
@@ -28,6 +28,18 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
         "words" => words.call(name, arg)
         _ => .None
     }
+}
+
+/// Creates or upgrades the library. Answers why that failed, or nothing.
+fn open_library() -> str needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let files = bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => return why }
+    let w = words.open(saved_language())
+    let db = data.open_library(files, data.BuiltIn { default: w.get(.Categories_Default), local: w.get(.Categories_Local) }) catch {
+        data.SqlError { code, why } => return "SQLite error $code: $why"
+        std.sys.IoError { kind, path } => return "$kind at $path"
+    }
+    db.close()
+    ""
 }
 
 fn to_java(env: jni.JniEnv, b: [u8]) -> jni.JByteArray needs { std.Unsafe, jni.JniCall } fails { jni.JniError } {

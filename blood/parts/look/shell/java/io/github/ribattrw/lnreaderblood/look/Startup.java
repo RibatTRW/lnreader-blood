@@ -2,6 +2,7 @@ package io.github.ribattrw.lnreaderblood.look;
 
 import android.app.Activity;
 import android.content.Context;
+import io.github.ribattrw.lnreaderblood.Native;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.nio.charset.StandardCharsets;
 import org.bloodlang.ui.BloodView;
@@ -16,19 +17,31 @@ import org.json.JSONObject;
 final class Startup {
     private Startup() {}
 
-    static void run(String step) throws JSONException {
+    static void run(String step) {
         String stub = stub(step);
-        if (stub == null) { done(step, null, -1); return; }
+        if (stub == null) {
+            if (step.equals("data")) Native.start(step, Startup::data); else done(step, null, -1);
+            return;
+        }
         if (stub.equals("stall")) return;
         if (stub.equals("fail")) { done(step, "The step \"" + step + "\" was made to fail.", -1); return; }
         done(step, null, Integer.parseInt(stub));
     }
 
+    private static void data() {
+        String wrong = Native.ask("app.open_library", "");
+        done("data", wrong.isEmpty() ? null : wrong, -1);
+    }
+
     /** {@code wrong} is null for a step that worked, {@code updates} -1 when it knows of no plugins. */
-    static void done(String step, String wrong, int updates) throws JSONException {
-        JSONObject news = new JSONObject().put("step", step).put("ok", wrong == null)
-                .put("why", wrong == null ? "" : wrong).put("updates", updates);
-        Shell.post(Shell.STARTED, news.toString().getBytes(StandardCharsets.UTF_8));
+    static void done(String step, String wrong, int updates) {
+        try {
+            JSONObject news = new JSONObject().put("step", step).put("ok", wrong == null)
+                    .put("why", wrong == null ? "" : wrong).put("updates", updates);
+            Shell.post(Shell.STARTED, news.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (JSONException e) {
+            throw new AssertionError(e); // Only a number that is not finite is refused.
+        }
     }
 
     /**
