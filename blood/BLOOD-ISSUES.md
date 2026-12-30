@@ -39,9 +39,9 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Reproduce:** `blood build app.main --target android-x86_64 --emit cdylib -o libapp.so`
 - **What we do:** test on newer emulators, which translate ARM code, and on a phone. `tools/api_floor.py` refuses Java calls that are too new.
 
-## Making an existing folder fails under an emulator's ARM translation
+## Making a folder and writing a file fail under an emulator's ARM translation
 
 - **Blood:** 0.0.28, Android 15 x86_64 emulator
-- **What happened:** `std.sys.Fs.make_dir_all` fails with "File exists". The same APK passes on an ARM64 phone, so the cause may be the emulator's translation and not Blood. We have not found it.
+- **What happened:** `std.sys.Fs.make_dir_all` fails with "File exists". The same APK passes on an ARM64 phone, so the cause may be the emulator's translation and not Blood. `std.sys.Fs.write` fails there too, with "Invalid argument", after the file is complete: a system call trace shows its last step, opening the folder, with `O_DIRECT` in place of `O_DIRECTORY`. That flag's number on ARM (0x4000) is `O_DIRECT` on Intel, so it seems to be passed on untranslated. We have not traced `make_dir_all`.
 - **Reproduce:** run the `folders` check from `README.md` on that emulator.
 - **What we do:** prove file and folder behavior on a real ARM64 device. `parts/data` makes its folder only when it is not there yet.

@@ -239,6 +239,6 @@
     "proof": "same-flow",
     "check": "Overwrite an existing export, interrupt it, and confirm the original survives.",
     "status": "differs",
-    "reason": "The original survives in both, but LNReader does nothing about it at its next start: killed between its two renames it leaves the old file as `<name>.lnreader-<token>.bak`, and its half-written copy stays in the folder. This app gives the old file its name back and removes the copy at the next start, as seen on an Android emulator with a kill after the copy and one between the renames. Its temporary files are `lnreader-<token>.tmp` and `.bak`, without the file's name, because Android shortens long names, so a folder listing taken after a kill differs from the recorded one. It also refuses to replace a folder of that name, which LNReader would delete. Not yet run on a real phone."
+    "reason": "The original survives in both, but LNReader does nothing about it at its next start: killed between its two renames it leaves the old file as `<name>.lnreader-<token>.bak`, and its copy, whole or half-written, stays in the folder. This app gives the old file its name back and removes the copy at the next start, as seen on an Android emulator with a kill after the copy and one between the renames. Its temporary files are `lnreader-<token>.tmp` and `.bak`, without the file's name, because Android shortens long names, so a folder listing taken after a kill differs from the recorded one. It also refuses to replace a folder of that name, which LNReader would delete. Not yet run on a real phone."
   }
 ]
