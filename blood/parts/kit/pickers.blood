@@ -93,7 +93,7 @@ pub fn color_picker<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>,
     dialog(l, mut v, key, title, .Some(move close), |mut v, room| {
         if accents {
             // Five rows of 48 and 4 above and below them; the field and what is wrong need the rest.
-            dialog_list(l, mut v, "colors", 248.0, at_least(room - 96.0 - l.sp(19.0), 96.0)) { mut v =>
+            dialog_list(l, mut v, "colors", 248.0, at_least(room - 112.0 - l.sp(19.0), 96.0)) { mut v =>
                 v.col("rows", ui.Box { pad: pad(20.0, 4.0) }) { mut v =>
                     for r in 0..5u64 {
                         v.row_at("row", r, ui.Box { h: .Fixed(48.0), gap: 8.0, pad: pad(4.0, 4.0) }) { mut v =>
@@ -153,7 +153,7 @@ pub fn bottom_bar<Msg>(l: Look, mut v: ui.View<Msg>, key: str, stops: [Stop], on
                     v.spacer("gap", .Fill, .Fixed(4.0))
                     v.row("label", ui.Box { h: .Fixed(tall), justify: .Center, align: .Center }) { mut v =>
                         v.decorative()
-                        l.line(mut v, "words", stop.name, Type { size: 12.0, face: MEDIUM }, if here { p.on_surface } else { p.on_surface_variant }, (l.w - l.edges.left - l.edges.right) / stops.len().to_f32() - 8.0)
+                        l.line(mut v, "words", stop.name, Type { size: 12.0 }, if here { p.on_surface } else { p.on_surface_variant }, (l.w - l.edges.left - l.edges.right) / stops.len().to_f32() - 8.0)
                     }
                 }
             }

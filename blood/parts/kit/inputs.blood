@@ -210,7 +210,7 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
     let p = l.t.p
     let s = v.style(ui.Style { radius: 4.0, bg: .Some(p.background.ui()), border_w: if wrong == "" { 1.0 } else { 2.0 }, border: .Some(if wrong == "" { p.outline.ui() } else { p.error.ui() }) })
     v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, name, 16.0) }
-    v.spacer("$key gap", .Fill, .Fixed(8.0))
+    v.spacer("$key gap", .Fill, .Fixed(24.0))
     if wrong == "" { v.spacer("$key right", .Fill, .Fixed(l.font(PLAIN).line_height)) } else {
         l.text(mut v, "$key wrong", wrong, PLAIN, Rgba { r: 255, g: 0, b: 51, a: 255 })
         v.describe_live_polite()
