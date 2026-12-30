@@ -1,4 +1,4 @@
-/// The English words the shared look uses. `words` takes over here once its package is in.
+/// The English words the shared look uses. It does not ask `words` for the app's language yet.
 namespace kit
 
 /// The text LNReader keeps under `key` in its strings.json.
