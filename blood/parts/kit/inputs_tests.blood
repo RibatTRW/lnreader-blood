@@ -150,8 +150,8 @@ test "a screen reader hears which controls are off" {
     assert d.marked(ui.CHECKED) == ["chip", "row", "tick"]
 }
 
-/// "TalkBack says nothing after a switch, choice or slider changes", and it read a third of a slider as 33.333336. Android
-/// speaks a change only when the control's words for its state differ, so each state must have its own.
+/// "Every control works with TalkBack": Android speaks a change only when the control's words for its state
+/// differ, so each state must have its own.
 test "a screen reader is told a control's new state in words" {
     let d = paper(["Updates", "Installed"])
     d.s.look.says = ["ON", "OFF", "checked", "not checked", "selected"]
