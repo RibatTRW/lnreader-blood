@@ -2,16 +2,17 @@
 namespace kit
 
 /// Paper's chip that can be on. `icon` stands before the words while it is off.
-pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "") {
+pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false) {
     let p = l.t.p
-    let ink = if on { p.on_secondary_container } else { p.on_surface_variant }
+    let filled = on || flat
+    let ink = if filled { p.on_secondary_container } else { p.on_surface_variant }
     let glyph = if on { kit.icons.CHECK } else { icon }
     let s = v.style(ui.Style {
         radius: 8.0
-        bg: if on { .Some(p.secondary_container.ui()) } else { .None }
-        border_w: if on { 0.0 } else { 1.0 }
+        bg: if filled { .Some(p.secondary_container.ui()) } else { .None }
+        border_w: if filled { 0.0 } else { 1.0 }
         border: .Some(p.outline.ui())
-        pressed_bg: .Some(l.pressed(if on { .Some(p.secondary_container) } else { .None }))
+        pressed_bg: .Some(l.pressed(if filled { .Some(p.secondary_container) } else { .None }))
         pad: ui.Insets { left: if glyph == "" { 16.0 } else { 8.0 }, right: 16.0, specified: true }
     })
     v.row(key, ui.Box { w: .Hug, h: .Fixed(at_least(32.0, l.sp(20.0) + 12.0)), gap: 8.0, align: .Center, style: s }) { mut v =>
@@ -221,13 +222,14 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
 pub fn step_id(id: ui.Id, up: bool) -> ui.Id { id.child(if up { "more" } else { "less" }) }
 
 /// Material's slider from `low` to `high`, in steps of `step`, or without steps for 0.
-pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32, low: f32, high: f32, step: f32, w: f32, send: |f32, bool| -> Msg, enabled: bool = true) {
+/// `stops` draws a dot at each step.
+pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32, low: f32, high: f32, step: f32, w: f32, send: |f32, bool| -> Msg, enabled: bool = true, stops: bool = false) {
     let p = l.t.p
     let span = at_least(high - low, 0.0001)
     let at = within((value - low) / span, 0.0, 1.0)
     let (ink, rest) = if enabled { (p.primary, p.secondary_container) } else { (p.on_surface.alpha(0.38), p.on_surface.alpha(0.12)) }
     let room = w - 4.0
-    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(TOUCH), align: .Center }) { mut v =>
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(TOUCH) }) { mut v =>
         if enabled {
             v.on_drag(|e| {
                 let to = within((e.x - e.rect.x - 2.0) / room, 0.0, 1.0) * span
@@ -242,16 +244,38 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         if l.says.len() > 0 { v.describe(0, "${percent.to_u32()}%") }
         // Blood offers a screen reader the slider's actions unless it is marked disabled.
         dim(mut v, enabled)
-        let before = at_least(room * at - 6.0, 0.0)
-        let after = at_least(room * (1.0 - at) - 6.0, 0.0)
-        let a = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(8.0, 2.0, 2.0, 8.0)), bg: .Some(ink.ui()) })
-        v.rect("done", ui.Box { w: .Fixed(before), h: .Fixed(16.0), style: a })
-        v.spacer("gap a", .Fixed(room * at - before), .Fixed(1.0))
-        let t = v.style(ui.Style { radius: 2.0, bg: .Some(ink.ui()) })
-        v.rect("thumb", ui.Box { w: .Fixed(4.0), h: .Fixed(44.0), style: t })
-        v.spacer("gap b", .Fixed(room * (1.0 - at) - after), .Fixed(1.0))
-        let b = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(2.0, 8.0, 8.0, 2.0)), bg: .Some(rest.ui()) })
-        v.rect("left", ui.Box { w: .Fixed(after), h: .Fixed(16.0), style: b })
+        let line = ui.Box { w: .Fixed(w), h: .Fixed(TOUCH), align: .Center }
+        let before = at_least(room * at - 8.0, 0.0)
+        let after = at_least(room * (1.0 - at) - 8.0, 0.0)
+        v.row("track", line) { mut v =>
+            v.spacer("edge", .Fixed(2.0), .Fixed(1.0))
+            let a = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(8.0, 2.0, 2.0, 8.0)), bg: .Some(ink.ui()) })
+            v.rect("done", ui.Box { w: .Fixed(before), h: .Fixed(16.0), style: a })
+            v.spacer("gap", .Fixed(room - before - after), .Fixed(1.0))
+            let b = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(2.0, 8.0, 8.0, 2.0)), bg: .Some(rest.ui()) })
+            v.rect("left", ui.Box { w: .Fixed(after), h: .Fixed(16.0), style: b })
+        }
+        v.row("stops", line) { mut v =>
+            let count = if stops && step > 0.0 { std.num.max<u64>(std.f32.round(span / step).to_u64(), 1) } else { 1 }
+            let apart = (w - 20.0) / count.to_f32()
+            let (on, off) = if enabled { (p.on_primary, p.on_secondary_container) } else { (rest, ink) }
+            v.spacer("edge", .Fixed(8.0), .Fixed(1.0))
+            for i in 0..count + 1 {
+                let x = 10.0 + apart * i.to_f32()
+                let last = i == count
+                // Material leaves out a dot the thumb's gap would touch, and the last once the track beside it is gone.
+                let shown = if last { after > 8.0 } else { stops && std.f32.abs(x - 2.0 - room * at) > 8.0 }
+                let dot = if last { ink } else if i.to_f32() / count.to_f32() <= at { on } else { off }
+                let s = v.style(ui.Style { radius: 2.0, bg: if shown { .Some(dot.ui()) } else { .None } })
+                v.rect("dot$i", ui.Box { w: .Fixed(4.0), h: .Fixed(4.0), style: s })
+                if !last { v.spacer("gap$i", .Fixed(at_least(apart - 4.0, 0.0)), .Fixed(1.0)) }
+            }
+        }
+        v.row("hold", line) { mut v =>
+            v.spacer("edge", .Fixed(room * at), .Fixed(1.0))
+            let t = v.style(ui.Style { radius: 2.0, bg: .Some(ink.ui()) })
+            v.rect("thumb", ui.Box { w: .Fixed(4.0), h: .Fixed(44.0), style: t })
+        }
         if !enabled || !l.reader { return }
         // What a screen reader's step up and down presses, through `step_id`; without steps, a twentieth.
         let by = if step > 0.0 { step } else { span / 20.0 }

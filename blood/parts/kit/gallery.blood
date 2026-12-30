@@ -172,12 +172,17 @@ fn Gallery.buttons(g: Gallery, l: Look, mut v: ui.View<Play>) {
             icon_button(l, mut v, "off", kit.icons.DOTS_VERTICAL, "Off", .Told(""), .None, 24.0, false)
         }
         fab(l, mut v, "fab", kit.icons.PLAY, "Resume", "Resume", .Told("Resume"))
-        across(l, mut v, "chips", g.chips_x, 860.0, l.w - 32.0, 48.0, |x| .ChipsX(x)) { mut v =>
+        let chips: f32 = 56.0
+        for i in 0..8u64 { chips += v.measure_text("Genre ${i + 1}", l.font(LABEL)) + if g.chips.contains(i) { 50.0 } else { 32.0 } }
+        across(l, mut v, "chips", g.chips_x, chips, l.w - 32.0, 48.0, |x| .ChipsX(x)) { mut v =>
             v.row("in", ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
                 for i in 0..8u64 { chip(l, mut v, "chip$i", "Genre ${i + 1}", g.chips.contains(i), .Chip(i)) }
             }
         }
-        v.row("tags", ui.Box { w: .Hug }) { mut v => for i in 0..3u64 { tag(l, mut v, "tag$i", "Tag ${i + 1}", .Some(.Told("Tag ${i + 1}"))) } }
+        v.row("filled chips", ui.Box { w: .Hug, gap: 12.0 }) { mut v =>
+            for i in 0..2u64 { chip(l, mut v, "chip$i", "Genre ${i + 1}", g.chips.contains(i), .Chip(i), "", true) }
+        }
+        v.row("tags", ui.Box { w: .Hug, gap: 8.0 }) { mut v => for i in 0..3u64 { tag(l, mut v, "tag$i", "Tag ${i + 1}", .Some(.Told("Tag ${i + 1}"))) } }
     }
 }
 
@@ -190,7 +195,8 @@ fn Gallery.inputs(g: Gallery, l: Look, mut v: ui.View<Play>) {
         for i in 0..3u64 { radio_row(l, mut v, "radio$i", ["Compact", "Comfortable", "List"][i], g.radio == i, .Radio(i)) }
         v.col("slider", ui.Box { pad: ui.Insets.all(16.0) }) { mut v =>
             l.text(mut v, "value", "Text size: ${g.size.to_u32()}", BODY, l.t.p.on_surface)
-            slider(l, mut v, "in", "Text size", g.size, 12.0, 24.0, 1.0, l.w - 32.0, |x, done| .Slide(x, done))
+            slider(l, mut v, "in", "Text size", g.size, 12.0, 24.0, 1.0, l.w - 32.0, |x, done| .Slide(x, done), true, true)
+            slider(l, mut v, "plain", "Text size", g.size, 12.0, 24.0, 1.0, l.w - 32.0, |x, done| .Slide(x, done))
         }
         v.spacer("end", .Fill, .Fixed(l.foot))
     }
