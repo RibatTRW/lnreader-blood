@@ -95,9 +95,9 @@ pub fn suggestions(id: str, filter: str, query: str) -> Vec<Suggestion> needs { 
     read(run(id, "suggestions", "[${std.json.encode(filter)},${std.json.encode(query)}]")?)?
 }
 
-/// The web address of a novel or chapter.
-pub fn resolve_url(id: str, path: str, is_novel: bool) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
-    run(id, "resolve", "[${std.json.encode(path)},$is_novel]")?
+/// The web address of a novel or chapter, or the path itself where its plugin is not there to make one.
+pub fn resolve_url(id: str, path: str, is_novel: bool) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    run(id, "resolve", "[${std.json.encode(path)},$is_novel]") catch { Failed { why } => { log("no address from $id: $why"); path.clone() } }
 }
 
 /// What the plugin says of itself; kept once it was asked.

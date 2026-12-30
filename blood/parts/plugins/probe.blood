@@ -2,7 +2,9 @@
 /// receiver in debug/ asks for this, which only a computer connected with adb reaches.
 namespace plugins
 
-/// `code` is installed as the plugin `id`, called once, and removed again.
+/// `code` is installed as the plugin `id`, called once, and removed again. Without code the installed plugin is
+/// called with its own requests and storage. `image` then answers how many bytes the picture at `args` has, `reload`
+/// does what follows a restored backup and answers which plugins it dropped, and `address` is `resolve_url`.
 @derive(std.Json)
 priv struct Trial { number: u64, id: str, code: str, flow: str, args: str }
 
@@ -26,6 +28,14 @@ priv fn probe(url: str) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sy
 }
 
 priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    if t.code.is_empty() {
+        return match t.flow {
+            "image" => "${(image("${t.id} ${t.args}") catch { Failed { why } => fail Failed { why }, network.Failed { why } => fail Failed { why } }).len()}"
+            "address" => resolve_url(t.id, t.args, true)
+            "reload" => std.json.encode(reload()?)
+            _ => run(t.id, t.flow, t.args)?
+        }
+    }
     make_folder(folder(t.id)?)?
     write_file(index_file(t.id)?, raw(t.code))?
     let said = try run_asking(t.id, t.flow, t.args, |h, item| settle(h, item) { op, head, body => try recorded(server, op, head, body) })
