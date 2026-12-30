@@ -45,6 +45,10 @@
 The shell declares only what LNReader itself declares. LNReader's libraries add more: vibration, start after boot, biometrics, storage up to Android 12. The part that needs one adds it in its own `shell/manifest.xml`.
 `READ_MEDIA_IMAGES` and `DETECT_SCREEN_CAPTURE` stay out.
 
+## Problems in Blood
+
+Every part adds the faults and gaps it meets in Blood itself to `BLOOD-ISSUES.md`, with the version, what happened and how to reproduce it. Add them there only; reporting them to Blood is a separate, later step.
+
 ## Versions
 
 Blood is pinned to 0.0.28 in `workspace.blood` and `versions.env`, and `build.sh` refuses any other. `jni/` is a copy from that release, which offers it only inside its own workspace.

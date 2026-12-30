@@ -57,3 +57,4 @@ Prove file and folder behavior on a real ARM64 device. The x86_64 emulator's ARM
 
 - `MODULES.md`: which folder each part of the port owns.
 - `CONTRACT.md`: how parts call each other, Java and SQLite.
+- `BLOOD-ISSUES.md`: problems found in Blood itself.
