@@ -5,21 +5,14 @@ struct Flow { s: Shell, w: ui.Scene<Go>, sh: ui.FakeShell, t: u64 = 1_000_000_00
 impl ui.App<Go> for Shell {
     fn draw(s: Shell, mut v: ui.View<Go>) {
         v.stack("root", ui.Box { h: .Fill }) { mut v =>
-            if s.goes_back() { v.key(.Escape, ui.Mods {}, .Back) }
-            if !s.onboarded() { s.onboarding(mut v) } else {
-                v.col("frame", ui.Box { h: .Fill }) { mut v =>
-                    v.stack("page", ui.Box { h: .Fill }) { mut v => s.draw_page(mut v, s.top().name) }
-                    if s.pages.len() == 0 { s.draw_tabs(mut v) }
-                }
-            }
-            s.draw_over(mut v)
+            s.draw(mut v, |m| m.clone(), |mut _v, _page| false)
         }
     }
     fn on(mut s: Shell, msg: Go, mut _cmds: ui.Cmds<Go>) { s.on(msg) }
 }
 
 fn flow(onboarded: bool, tall: f32 = 800.0) -> Flow {
-    let s = Shell { look: Look { t: theme(Choice {}, false, .None), w: 400.0, h: tall } }
+    let s = Shell { startup: Startup { step: .Ready }, look: Look { t: theme(Choice {}, false, .None), w: 400.0, h: tall } }
     if onboarded { s.prefs.set("IS_ONBOARDED", .Flag(true)) }
     s.settle()
     let r = Flow { s, w: ui.Scene.open<Go>(2048, 400.0, tall), sh: ui.FakeShell {} }
@@ -56,20 +49,28 @@ fn Flow.back(mut r: Flow) {
     r.wait(30)
 }
 
-fn tab(i: u64) -> ui.Id { ui.key("root").child("frame").child("tabs").child("tab").index(i) }
-fn page(name: str) -> ui.Id { ui.key("root").child("frame").child("page").child(name) }
+const ROOT: ui.Id = ui.key("root")
+const ANSWERS: ui.Id = ROOT.child("over").child("e-paper").child("viewport").child("face").child("actions").child("answers")
+
+fn tab(i: u64) -> ui.Id { ROOT.child("shell").child("frame").child("tabs").child("tab").index(i) }
+/// What is on a tab's page; a page over the tabs has the screen to itself.
+fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("shell").child("frame").child("tab $tab").child(name) }
+fn page(name: str) -> ui.Id { ROOT.child("shell").child(name) }
 
 /// Checklist APP-05 and ONB-05: the welcome page comes once, and e-paper brings its settings there unasked.
-test "onboarding picks a theme, applies e-paper at once and ends with Complete" {
+test "onboarding picks a theme, applies e-paper at once, asks before it goes and ends with Complete" {
     let r = flow(false)
-    let step = ui.key("root").child("welcome").child("step")
+    let step = ROOT.child("first").child("welcome").child("step")
     r.tap(step.child("modes").child("choice").index(2))
     assert r.s.look.t.dark
     r.s.look.jump(step.child("cards"), 9999.0)
     r.wait(60)
     r.tap(step.child("cards").child("row").index(3).child("cell").index(0).child("theme"))
     assert r.s.look.t.id == E_PAPER && r.s.prefs.e_paper() && r.s.look.calm
-    r.tap(ui.key("root").child("welcome").child("done"))
+    r.tap(step.child("cards").child("row").index(2).child("cell").index(2).child("theme"))
+    r.tap(ANSWERS.child("answer1"))
+    assert r.s.look.t.id == 108 && !r.s.prefs.e_paper()
+    r.tap(ROOT.child("first").child("welcome").child("done"))
     assert r.s.onboarded() && r.s.top().name == "library"
 }
 
@@ -99,12 +100,11 @@ test "the settings page asks before e-paper settings come and go" {
     assert !r.s.prefs.e_paper()
     r.back()
     assert r.s.ask is .EPaper
-    let answers = ui.key("root").child("e-paper").child("viewport").child("face").child("actions").child("answers")
-    r.tap(answers.child("answer1"))
+    r.tap(ANSWERS.child("answer1"))
     assert r.s.prefs.e_paper() && r.s.ask is .None
     r.say(.Theme(104))
     assert r.s.look.t.id == E_PAPER
-    r.tap(answers.child("answer0"))
+    r.tap(ANSWERS.child("answer0"))
     assert r.s.look.t.id == 104 && r.s.prefs.e_paper()
 }
 
@@ -131,7 +131,7 @@ test "the accent picker refuses a wrong code and keeps a right one until another
 test "a page keeps its place while another tab is open" {
     let r = flow(true, 260.0)
     r.say(.Tab(.More))
-    let list = page("more")
+    let list = on_tab("more", "more")
     r.s.look.watch(list)
     r.s.look.jump(list, 40.0)
     r.wait(2)
@@ -145,6 +145,7 @@ test "a page keeps its place while another tab is open" {
 /// task queue, two and a half for the library, and new plugin listings once onboarding is over.
 test "a start that stalls goes on after its time, and the splash after the library's" {
     let s = flow(true).s
+    s.startup = Startup {}
     s.start(1_000_000_000)
     s.start(60_000_000_000)
     assert s.wants == [.Start("data")] && s.starting()
@@ -167,11 +168,13 @@ test "a start that stalls goes on after its time, and the splash after the libra
 /// Checklist APP-04 and APP-05.
 test "a step that fails shows the error, and a first launch waits for no library" {
     let s = flow(true).s
+    s.startup = Startup {}
     s.start(1)
     s.started("data", .Some("the database is damaged"), .None, 2)
     assert !s.starting() && s.splash_until() == 0
     if s.fault is .Some(f) { assert f.why == "the database is damaged" } else { assert false }
     let first = flow(false).s
+    first.startup = Startup {}
     first.start(1)
     for step in ["data", "plugins", "tasks"] { first.started(step, .None, .None, 2) }
     assert !first.starting() && first.splash_until() == 0

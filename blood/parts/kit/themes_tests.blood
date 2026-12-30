@@ -52,7 +52,7 @@ priv fn compare(text: str) -> u64 needs { std.test.Asserts } {
     done
 }
 
-// The captain's ask, 1:1 parity (rows THM-02, THM-04, THM-05, THM-09): every colour equals the one
+// The port's aim, 1:1 parity (rows THM-02, THM-04, THM-05, THM-09): every colour equals the one
 // LNReader's own code gave for the same saved choice.
 test "every theme has LNReader's colours" {
     provide { std.sys.SystemFs } {

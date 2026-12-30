@@ -52,41 +52,21 @@ fn App.go(mut s: App, msg: kit.Go) {
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
 
-/// Paper's bottom tabs change with this fade in LNReader.
-const TAB_FADE: motion.Spring = motion.Spring { duration: 0.15, bounce: 0.0 }
-
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.shell.look
     let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
     v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
-        if s.shell.starting() { return }
-        if s.shell.goes_back() { v.key(.Escape, ui.Mods {}, .Go(.Back)) }
-        if s.shell.fault is .Some(f) {
-            v.scope("fault", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => s.shell.broken(mut v, f) }
-            return
-        }
-        if !s.shell.onboarded() {
-            v.scope("first", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => s.shell.onboarding(mut v) }
-            return
-        }
-        let page = s.shell.top().name
-        match page {
-            "gallery" => v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
-            "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
-            _ => v.scope("shell", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => s.frame(mut v, page) }
-        }
-        v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => if page == "gallery" { s.gallery.draw_over(l, mut v) } }
-        v.scope("over", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => s.shell.draw_over(mut v) }
-    }
-}
-
-/// A tab's page with the bar under it, or a page that has the screen to itself.
-fn App.frame(s: App, mut v: ui.View<kit.Go>, page: str) {
-    if s.shell.pages.len() > 0 { s.shell.draw_page(mut v, page); return }
-    v.col("frame", ui.Box { h: .Fill }) { mut v =>
-        let fade = v.style(ui.Style { fade_enter: !s.shell.look.calm, transition: if s.shell.look.calm { .Snap } else { .Curve(TAB_FADE) } })
-        v.stack("tab $page", ui.Box { h: .Fill, style: fade }) { mut v => s.shell.draw_page(mut v, page) }
-        s.shell.draw_tabs(mut v)
+        s.shell.draw(mut v, |m| .Go(m.clone()), |mut v, page| {
+            match page {
+                "gallery" => {
+                    v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
+                    v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }
+                }
+                "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
+                _ => return false
+            }
+            true
+        })
     }
 }
 
@@ -134,7 +114,6 @@ pub fn open(_snapshot: [u8]) -> u64 {
             phone: look.phone()
             system_dark
             version: bridge.ask("look.version", "") ?? ""
-            over: ui.key("root").child("over")
         }
         match try look.saved() {
             .Ok(p) => shell.prefs = p

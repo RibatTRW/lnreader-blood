@@ -85,8 +85,6 @@ pub struct Shell {
     /// The library still loads its first page, so the splash stays.
     pub loading: bool = false
     pub startup: Startup = Startup {}
-    /// Where `draw_over` is called.
-    pub over: ui.Id = ui.key("root")
 }
 
 pub fn Shell.onboarded(s: Shell) -> bool { s.prefs.flag("IS_ONBOARDED") }
@@ -188,7 +186,7 @@ fn Shell.choose(mut s: Shell, id: i64) {
     if was == E_PAPER && s.prefs.e_paper() { s.ask = .LeaveEPaper(id) } else { s.prefs.choose(id, settings) }
 }
 
-fn Shell.accent_field(s: Shell) -> ui.Id { color_id(s.over.child("accent")) }
+fn Shell.accent_field(s: Shell) -> ui.Id { color_id(ui.key("root").child("over").child("accent")) }
 
 /// The accent as LNReader writes it: the chosen code, or the theme's own colour the way its theme file spells it.
 fn Shell.accent_words(s: Shell) -> str {
@@ -217,7 +215,7 @@ fn Shell.picked(mut s: Shell, p: Picked) {
 pub fn Shell.sent(mut s: Shell, id: ui.Id) { if s.ask is .Accent && id == s.accent_field() { s.on(.Picked(.Save)) } }
 
 /// The bottom bar, for under a tab's page.
-pub fn Shell.draw_tabs(s: Shell, mut v: ui.View<Go>) {
+fn Shell.draw_tabs(s: Shell, mut v: ui.View<Go>) {
     let tabs = s.tabs()
     let stops: Vec<Stop> = []
     let on: u64 = 0
@@ -230,8 +228,39 @@ pub fn Shell.draw_tabs(s: Shell, mut v: ui.View<Go>) {
     bottom_bar(s.look, mut v, "tabs", stops.view_of(), on, s.prefs.on(APP, "showLabelsInNav", false), s.home, |i| .Tab(tabs[i]))
 }
 
+/// Paper's bottom tabs change with this fade in LNReader.
+const TAB_FADE: motion.Spring = motion.Spring { duration: 0.15, bounce: 0.0 }
+
+/// Everything on the screen, inside a box with the id "root". `page` draws the page of that name if it is
+/// one of `main`'s own, and tells whether it did.
+pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, str| -> bool) {
+    if s.starting() { return }
+    if s.goes_back() { v.key(.Escape, ui.Mods {}, send(.Back)) }
+    let name = s.top().name
+    if s.fault is .Some(f) {
+        v.scope("fault", |move m: Go| -> Msg { send(m) }) { mut v => s.broken(mut v, f) }
+        return
+    }
+    if !s.onboarded() {
+        v.scope("first", |move m: Go| -> Msg { send(m) }) { mut v => s.onboarding(mut v) }
+    } else if !page(mut v, name) {
+        v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.frame(mut v, name) }
+    }
+    v.scope("over", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_over(mut v) }
+}
+
+/// A tab's page with the bar under it, or a page that has the screen to itself.
+fn Shell.frame(s: Shell, mut v: ui.View<Go>, page: str) {
+    if s.pages.len() > 0 { s.draw_page(mut v, page); return }
+    v.col("frame", ui.Box { h: .Fill }) { mut v =>
+        let fade = v.style(ui.Style { fade_enter: !s.look.calm, transition: if s.look.calm { .Snap } else { .Curve(TAB_FADE) } })
+        v.stack("tab $page", ui.Box { h: .Fill, style: fade }) { mut v => s.draw_page(mut v, page) }
+        s.draw_tabs(mut v)
+    }
+}
+
 /// Draws one of the look's own pages. A page of a part that is not in the app yet says so.
-pub fn Shell.draw_page(s: Shell, mut v: ui.View<Go>, name: str) {
+fn Shell.draw_page(s: Shell, mut v: ui.View<Go>, name: str) {
     match name {
         "more" => s.more(mut v)
         "settings" => s.settings(mut v)
@@ -247,7 +276,7 @@ pub fn Shell.draw_page(s: Shell, mut v: ui.View<Go>, name: str) {
 }
 
 /// The dialogs of the look's own pages, over everything else at `over`.
-pub fn Shell.draw_over(s: Shell, mut v: ui.View<Go>) {
+fn Shell.draw_over(s: Shell, mut v: ui.View<Go>) {
     let l = s.look
     match s.ask {
         .None => {}
@@ -326,7 +355,7 @@ fn Shell.modes(s: Shell, mut v: ui.View<Go>, system: str, light: str, dark: str)
 }
 
 /// The first launch, until Complete is pressed.
-pub fn Shell.onboarding(s: Shell, mut v: ui.View<Go>) {
+fn Shell.onboarding(s: Shell, mut v: ui.View<Go>) {
     let l = s.look
     let p = l.t.p
     v.col("welcome", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 40.0 + l.edges.top, bottom: 16.0 + l.edges.bottom } }) { mut v =>
@@ -377,7 +406,7 @@ fn Shell.choice_row(s: Shell, mut v: ui.View<Go>, key: str, title: str, detail: 
 }
 
 /// What LNReader shows when it could not start or stopped on its last run.
-pub fn Shell.broken(s: Shell, mut v: ui.View<Go>, f: Fault) {
+fn Shell.broken(s: Shell, mut v: ui.View<Go>, f: Fault) {
     let l = s.look
     let p = l.t.p
     v.col("broken", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: l.edges.top, bottom: l.edges.bottom, specified: true } }) { mut v =>
