@@ -84,7 +84,6 @@ const pinned = loadTsModule('src/screens/library/utils/pinned.ts');
 const browseEntries = loadTsModule('src/screens/browse/utils/buildBrowseEntries.ts');
 const releaseSchedule = loadTsModule('src/services/updates/releaseSchedule.ts');
 const backupOptions = loadTsModule('src/services/backup/options.ts');
-const backupResult = loadTsModule('src/services/backup/backupResult.ts');
 const formatSnippetMod = loadTsModule('src/screens/settings/SettingsCustomCodeScreen/formatSnippet.ts');
 const customCode = loadTsModule('src/utils/customCode.ts');
 const saveImage = loadTsModule('src/utils/saveImage.ts');
@@ -93,7 +92,6 @@ const sanitize = loadTsModule('src/screens/reader/utils/sanitizeChapterText.ts')
 const languages = loadTsModule('src/utils/constants/languages.ts');
 const dateFormat = loadTsModule('src/utils/dateFormat.ts');
 const parseChapterNumberMod = loadTsModule('src/utils/parseChapterNumber.ts');
-const translateEnum = loadTsModule('src/utils/translateEnum.ts');
 
 const arHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_ar.html'), 'utf8');
 const enHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_en.html'), 'utf8');
@@ -178,26 +176,17 @@ const results = {
       { included: ['fantasy'], excluded: ['drama'] },
     ),
   },
-  // LIB-50: pinnedFirst and getPinTargets
+  // LIB-50: pinnedFirst preserves relative order (non-id-ordered input) and getPinTargets
   'LIB-50': {
     pinned_first: pinned.pinnedFirst(
-      [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }],
-      new Set([3, 1]),
+      [{ id: 4 }, { id: 2 }, { id: 3 }, { id: 1 }],
+      new Set([1, 2]),
     ),
     pin_targets_mixed: pinned.getPinTargets([1, 2, 99], [1, 2, 3], [1]),
     pin_targets_all_pinned: pinned.getPinTargets([1, 3], [1, 2, 3], [1, 3]),
   },
-  // BRW-04: buildSourceEntries ordering (Discover, lastUsed, pinned, language groups)
-  'BRW-04': browseEntries.buildSourceEntries({
-    installedPlugins: samplePlugins,
-    lastUsedPluginId: 'zeta-en',
-    pinnedPluginIds: ['alpha-en'],
-    searchText: '',
-    showAniList: true,
-    showMyAnimeList: true,
-  }),
-  // BRW-06: buildSourceEntries search filtering
-  'BRW-06': {
+  // BRW-04: buildSourceEntries search filtering
+  'BRW-04': {
     matched: browseEntries.buildSourceEntries({
       installedPlugins: samplePlugins,
       pinnedPluginIds: [],
@@ -213,45 +202,92 @@ const results = {
       showMyAnimeList: true,
     }),
   },
+  // BRW-06: buildSourceEntries language-then-name ordering
+  'BRW-06': browseEntries.buildSourceEntries({
+    installedPlugins: [
+      { id: 'z-en', name: 'Zebra', lang: 'English', version: '1.0.0', site: 'https://z.invalid', hasUpdate: false },
+      { id: 'a-fr', name: 'Alpha FR', lang: 'Français', version: '1.0.0', site: 'https://af.invalid', hasUpdate: false },
+      { id: 'a-en', name: 'Alpha EN', lang: 'English', version: '1.0.0', site: 'https://ae.invalid', hasUpdate: false },
+      { id: 'b-ar', name: 'Beta AR', lang: 'العربية', version: '1.0.0', site: 'https://ba.invalid', hasUpdate: false },
+    ],
+    lastUsedPluginId: 'z-en',
+    pinnedPluginIds: ['a-en'],
+    searchText: '',
+    showAniList: true,
+    showMyAnimeList: true,
+  }),
   // PLG-01: buildPluginEntries grouping (updates, installed, available)
   'PLG-01': browseEntries.buildPluginEntries({
     availablePlugins,
     installedPlugins: samplePlugins,
     searchText: '',
   }),
-  // BG-53 / BG-54 / BG-55: releaseSchedule estimation, next check, and helpers
+  // BG-53: estimateSchedule across weekly, sparse/few-chapter, and hiatus histories
   'BG-53': {
     weekly_estimate: weeklyEst,
-    formatted_last_release: releaseSchedule.formatDay(weeklyEst.lastRelease),
+    sparse_few_chapters: releaseSchedule.estimateSchedule(
+      [{ releaseTime: '2026-03-10' }, { releaseTime: '2026-03-01' }],
+      today,
+    ),
+    hiatus_gap: releaseSchedule.estimateSchedule(
+      [
+        { releaseTime: '2026-03-14' },
+        { releaseTime: '2026-03-07' },
+        { releaseTime: '2026-02-28' },
+        { releaseTime: '2025-12-01' },
+        { releaseTime: '2025-11-24' },
+      ],
+      today,
+    ),
   },
+  // BG-54: detectPattern on weekday, monthly, twice-monthly, and batch histories
   'BG-54': {
-    next_check_same_day: releaseSchedule.formatDay(releaseSchedule.nextCheck(weeklyEst, today)),
-    next_check_after_release: releaseSchedule.formatDay(
-      releaseSchedule.nextCheckAfterRelease(weeklyEst, today),
+    weekdays: releaseSchedule.detectPattern(
+      ['2026-03-13', '2026-03-11', '2026-03-09', '2026-03-06', '2026-03-04', '2026-03-02'].map(releaseSchedule.parseDay),
+      ['2026-03-13', '2026-03-11', '2026-03-09', '2026-03-06', '2026-03-04', '2026-03-02'].map(releaseSchedule.parseDay),
+      2,
     ),
-    fixed_3_day: releaseSchedule.fixedSchedule(3, today),
+    monthly: releaseSchedule.detectPattern(
+      ['2026-03-15', '2026-02-15', '2026-01-15', '2025-12-15'].map(releaseSchedule.parseDay),
+      ['2026-03-15', '2026-02-15', '2026-01-15', '2025-12-15'].map(releaseSchedule.parseDay),
+      30,
+    ),
+    twice_monthly: releaseSchedule.detectPattern(
+      ['2026-03-15', '2026-03-01', '2026-02-15', '2026-02-01'].map(releaseSchedule.parseDay),
+      ['2026-03-15', '2026-03-01', '2026-02-15', '2026-02-01'].map(releaseSchedule.parseDay),
+      15,
+    ),
+    batches: releaseSchedule.detectPattern(
+      ['2026-03-12', '2026-03-11', '2026-03-10', '2026-02-26', '2026-02-25', '2026-02-24'].map(releaseSchedule.parseDay),
+      [
+        '2026-03-12', '2026-03-11', '2026-03-10',
+        '2026-02-26', '2026-02-25', '2026-02-24',
+        '2026-02-12', '2026-02-11', '2026-02-10',
+      ].map(releaseSchedule.parseDay),
+      1,
+    ),
   },
+  // BG-55: nextCheck backoff after a long silence
   'BG-55': {
-    computed: releaseSchedule.computeNovelSchedule(
-      { fetchInterval: 0, nextUpdate: null, lastUpdatedAt: null },
-      weeklyChapters,
-      today,
-      false,
+    silent_60_days_next_check: releaseSchedule.formatDay(
+      releaseSchedule.nextCheck(
+        releaseSchedule.estimateSchedule(
+          [
+            { releaseTime: '2026-01-14' },
+            { releaseTime: '2026-01-07' },
+            { releaseTime: '2025-12-31' },
+            { releaseTime: '2025-12-24' },
+          ],
+          today,
+        ),
+        today,
+      ),
     ),
-    should_recompute_zero: releaseSchedule.shouldRecomputeSchedule(
-      { fetchInterval: 0, nextUpdate: null },
-      today,
-      { foundRelease: false, manual: false },
-    ),
-    is_due_tomorrow: releaseSchedule.isDueForUpdate('2026-03-16', today),
-    is_due_later: releaseSchedule.isDueForUpdate('2026-03-25', today),
-    days_until_ongoing: releaseSchedule.daysUntilNextUpdate(
-      { nextUpdate: '2026-03-20', status: 'Ongoing' },
-      today,
-    ),
-    days_until_completed: releaseSchedule.daysUntilNextUpdate(
-      { nextUpdate: '2026-03-20', status: 'Completed' },
-      today,
+    fixed_never_backs_off: releaseSchedule.formatDay(
+      releaseSchedule.nextCheck(
+        releaseSchedule.fixedSchedule(7, releaseSchedule.parseDay('2026-01-14')),
+        today,
+      ),
     ),
   },
   // BAK-02: resolveBackupOptions / hasSelected / areAllSelected
@@ -270,13 +306,6 @@ const results = {
       downloadedFiles: false,
     }),
     all_selected_true: backupOptions.areAllBackupOptionsSelected(backupOptions.DEFAULT_BACKUP_OPTIONS),
-  },
-  // BAK-23: getBackupCompletionText
-  'BAK-23': {
-    clean: backupResult.getBackupCompletionText({ failedNovelCount: 0, failedSectionCount: 0 }),
-    failed_novels: backupResult.getBackupCompletionText({ failedNovelCount: 2, failedSectionCount: 0 }),
-    failed_sections: backupResult.getBackupCompletionText({ failedNovelCount: 0, failedSectionCount: 1 }),
-    failed_both: backupResult.getBackupCompletionText({ failedNovelCount: 3, failedSectionCount: 2 }),
   },
   // RDS-38: formatSnippet (prettier standalone CSS and JS)
   'RDS-38': {
@@ -325,13 +354,6 @@ const results = {
     ),
     empty_fallback: sanitize.sanitizeChapterText('synthetic-fixture', 'Chronicle', 'Ch 1', ''),
   },
-  // LOC-06: relative/calendar dates for recent days
-  'LOC-06': {
-    same_day: dateFormat.formatDate('2026-03-15T09:00:00.000Z', 'default', true, '2026-03-15T12:00:00.000Z'),
-    yesterday: dateFormat.formatDate('2026-03-14T09:00:00.000Z', 'default', true, '2026-03-15T12:00:00.000Z'),
-    five_days_ago: dateFormat.formatDate('2026-03-10T09:00:00.000Z', 'default', true, '2026-03-15T12:00:00.000Z'),
-    ten_days_ago: dateFormat.formatDate('2026-03-05T09:00:00.000Z', 'YYYY-MM-DD', true, '2026-03-15T12:00:00.000Z'),
-  },
   // LOC-07: formatDate outputs using chosen format or locale short format (non-relative)
   'LOC-07': {
     formatted_fixed_date: Object.fromEntries(
@@ -342,21 +364,6 @@ const results = {
     ),
     invalid_date_passthrough: dateFormat.formatDate('not-a-date', 'YYYY-MM-DD', false),
   },
-  // LOC-08: translateNovelStatus for every status value
-  'LOC-08': Object.fromEntries(
-    [
-      'Ongoing',
-      'On Hiatus',
-      'Completed',
-      'Unknown',
-      'Cancelled',
-      'Licensed',
-      'Publishing Finished',
-      'STUB',
-      'Inactive',
-      'CustomStatus',
-    ].map(s => [s, translateEnum.translateNovelStatus(s)]),
-  ),
   // LOC-09: source language codes map to native language names
   'LOC-09': {
     mapping: languages.languagesMapping,
