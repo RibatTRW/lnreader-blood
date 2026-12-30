@@ -1,0 +1,108 @@
+{
+  "NOV-17": {
+    "parsed_multi": ["Fantasy", "Sci-Fi", "Adventure"],
+    "parsed_empty": [],
+    "parsed_non_string": [],
+    "genre_keys": {
+      "Sci-Fi": "scifi",
+      "scifi": "scifi",
+      "Slice of Life": "sliceoflife"
+    }
+  },
+  "TTS-15": {
+    "en_queue": [
+      "The Synthetic 5000-Chapter Chronicle — Chapter 1",
+      "Chapter 1",
+      "Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.",
+      "Synthetic emphasis and bold text with a placeholder link."
+    ],
+    "ar_queue": [
+      "حكاية الفانوس البعيد؟ — الفصل 1",
+      "الفصل 1",
+      "هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟ وهل يحافظ المحرك على الاتجاه الصحيح؟",
+      "سطر ثانٍ لاختبار المسافات بين الأسطر والأقواس 123."
+    ]
+  },
+  "TTS-16": {
+    "Hello...   world!!": "Hello… world! !",
+    "“Quoted line” [note] (paren) *italic*": "Quoted line” note paren italic",
+    "---": "",
+    "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟": "هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟",
+    "Hindi sentence with danda। Next sentence.": "Hindi sentence with danda। Next sentence.",
+    "🎉 Emoji line 🚀": "Emoji line"
+  },
+  "TTS-18": {
+    "queue": [
+      "The Synthetic 5000-Chapter Chronicle — Chapter 1",
+      "Chapter 1",
+      "Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.",
+      "Synthetic emphasis and bold text with a placeholder link."
+    ],
+    "progress_by_index": [18, 22, 77, 100],
+    "empty_queue_progress": 0
+  },
+  "RDR-02": {
+    "sanitized_en": "\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\" /><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n",
+    "stripped_script": "<p>Safe?</p><a>bad</a>",
+    "empty_fallback": "<h2>Chapter couldn't be loaded</h2><p>No readable content was found. Check the chapter in WebView; if it loads there, <a href='https://github.com/lnreader/lnreader-plugins/issues/new?template=report_issue.yml&amp;title=%5Bsynthetic-fixture%5D%20Empty%20chapter%3A%20Chronicle%20%E2%80%94%20Ch%201'>report the plugin issue</a>.</p><p><a href='lnreader://refresh-chapter'>Refresh chapter</a></p><p>Plugin: synthetic-fixture<br>Novel: Chronicle<br>Chapter: Ch 1</p>"
+  },
+  "LOC-09": {
+    "mapping": {
+      "id": "Bahasa Indonesia",
+      "en": "English",
+      "es": "Español",
+      "fr": "Français",
+      "pl": "Polski",
+      "pt": "Português",
+      "vi": "Tiếng Việt",
+      "tr": "Türkçe",
+      "ru": "Русский",
+      "uk": "Українська",
+      "ab": "‎العربية",
+      "th": "ไทย",
+      "zh": "中文, 汉语, 漢語",
+      "ja": "日本語",
+      "ko": "조선말, 한국어",
+      "multi": "Multi"
+    },
+    "multi_display": "Multi",
+    "en_display": "English"
+  },
+  "SET-13": {
+    "formats": [
+      "default",
+      "MM/DD/YY",
+      "DD/MM/YY",
+      "YYYY-MM-DD",
+      "DD MMM YYYY",
+      "MMM DD, YYYY"
+    ],
+    "formatted_fixed_date": {
+      "default": "3/15/26",
+      "MM/DD/YY": "03/15/26",
+      "DD/MM/YY": "15/03/26",
+      "YYYY-MM-DD": "2026-03-15",
+      "DD MMM YYYY": "15 Mar 2026",
+      "MMM DD, YYYY": "Mar 15, 2026"
+    }
+  },
+  "APP-17": {
+    "usesCleartextTraffic": true
+  },
+  "APP-19": {
+    "permissions": [
+      "android.permission.DOWNLOAD_WITHOUT_NOTIFICATION",
+      "android.permission.WAKE_LOCK",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+      "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+      "android.permission.POST_NOTIFICATIONS"
+    ]
+  },
+  "APP-20": {
+    "blockedPermissions": [
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.DETECT_SCREEN_CAPTURE"
+    ]
+  }
+}

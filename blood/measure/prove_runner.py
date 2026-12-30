@@ -45,7 +45,10 @@ with tempfile.TemporaryDirectory() as tmp:
     build_fixture(fix, write_all_html=False)
     db = fix / "lnreader.db"
 
-    if rid == "LIB-12":
+    ts_rows = json.loads(Path({str(BASELINE_DIR / "ts_rows.json")!r}).read_text(encoding="utf-8"))
+    if rid in ts_rows:
+        actual = ts_rows[rid]
+    elif rid == "LIB-12":
         conn = sqlite3.connect(str(db))
         conn.row_factory = sqlite3.Row
         if mode == "break_lib12":

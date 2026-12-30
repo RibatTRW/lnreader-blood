@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import subprocess
 import sys
 import tempfile
 from collections import Counter
@@ -272,6 +273,14 @@ def main() -> int:
 
     i18n = record_i18n_strings()
 
+    # Execute real LNReader 40443a6c TypeScript functions via Node + @babel/core
+    ts_rows_path = out_dir / "ts_rows.json"
+    subprocess.run(
+        ["node", str(MEASURE_DIR / "record_ts_rows.cjs"), str(ts_rows_path)],
+        check=True,
+    )
+    ts_rows = json.loads(ts_rows_path.read_text(encoding="utf-8"))
+
     queries_path = out_dir / "fixture_queries.json"
     queries_path.write_text(json.dumps(queries, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -281,11 +290,10 @@ def main() -> int:
     i18n_path = out_dir / "i18n_baseline.json"
     i18n_path.write_text(json.dumps(i18n, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
 
-    # Only rows with their COMPLETE check executed are marked status="recorded".
-    # DAT-01 (read-back pragmas), DAT-12 (no upgrade run), and LOC-01 (sample keys)
-    # are left unrecorded honestly until their full checks run.
+    # Only rows whose complete check actually ran are marked status="recorded".
     recorded_expected: dict[str, Any] = {
         **dat_checks,
+        **ts_rows,
         "LIB-02": queries["visible_category_tabs"],
         "LIB-07": {
             "ar": queries["search_arabic"],
@@ -317,10 +325,15 @@ def main() -> int:
                 status = "recorded"
                 expected = recorded_expected[rid]
                 reason = None
+                recorded_by = None
             else:
                 status = "unrecorded"
                 expected = None
-                reason = f"requires full LNReader runtime/UI/upgrade check for part={row['part']} ({row.get('proof')})"
+                recorded_by = row["part"]
+                if row.get("proof") == "same-flow":
+                    reason = f"screen flow to be recorded from original LNReader by part={row['part']} before building"
+                else:
+                    reason = f"same-input check needing {row['part']}-level RN/native/archive/network fixture; recorded by part={row['part']}"
             by_status[status] += 1
             record: dict[str, Any] = {
                 "id": rid,
@@ -336,6 +349,8 @@ def main() -> int:
                 record["expected"] = expected
             if reason is not None:
                 record["reason"] = reason
+            if recorded_by is not None:
+                record["recorded_by"] = recorded_by
             fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
 
     manifest = {
@@ -355,6 +370,7 @@ def main() -> int:
             "fixture_queries.json": sha256_file(queries_path),
             "settings_baseline.json": sha256_file(settings_path),
             "i18n_baseline.json": sha256_file(i18n_path),
+            "ts_rows.json": sha256_file(ts_rows_path),
             "rows.jsonl": sha256_file(rows_path),
         },
         "notes": [
