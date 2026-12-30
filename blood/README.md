@@ -40,6 +40,8 @@ blood check && blood lint && blood test
 python3 tools/checklist_test.py && python3 tools/checklist.py
 ```
 
+`parts/data/fixtures/` holds what LNReader's own code answered and stored: 481 query calls, 34 old or interrupted databases and 1,000 chapter names. The tests in `parts/data` run the same inputs through Blood and compare every answer, table and row.
+
 On a device, open the app. "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 
 ```bash

@@ -28,8 +28,14 @@
 ## Storage
 
 - `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.
-- `Db.run` is for fixed statements. Text from a person, a site or a file needs bound parameters, which `parts/data` adds with the real queries.
+- `data.open_library`, `data.settings.open` and `data.tasks.open` open the library, the settings and the background tasks. The first opening after the app starts creates or upgrades that database while other threads wait.
+- Ask through the functions of `parts/data`, such as `data.novels.add`. Where none fits, add one there rather than SQL in another part.
+- Text from a person, a site or a file goes into `?` parameters, never into the SQL. `Db.run` takes no parameters and is for fixed statements.
+- Changes that belong together go into one `Db.write`: all of it is stored, or after a failure or a crash none of it. It waits while another connection writes, so nothing slow, such as a download, belongs inside.
+- `data.version(tables)` goes up when a commit changed those tables. A screen compares it with the number it saw, and reads again.
 - Databases use write-ahead logging: `Db.open` turns it on, and refuses a database that cannot use it. A commit survives the app being killed.
+- Settings keep LNReader's keys and JSON texts, so its backup files fit. Those of plugins are in the store `.Plugins`.
+- `data.storage.folders` says where novels and plugins go, and `data.storage.put_file` copies a file into a folder the person picked without risking the old one.
 - `app.files_dir` names the app's own folder. Keep everything under it: Android's backup covers it.
 
 ## Parity

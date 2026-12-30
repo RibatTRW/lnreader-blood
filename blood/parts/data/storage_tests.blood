@@ -147,6 +147,28 @@ test "a batch that fails changes nothing and keeps the trigger" {
     }
 }
 
+/// Source: LNReader's live queries, which run again after a commit that touched their tables.
+test "screens hear of a change once it is committed, and of nothing undone" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        let (novels, history) = (version(["Novel"]), version(["Repository"]))
+        db.write() {
+            let _ = db.exec("INSERT INTO Novel (path, pluginId, name) VALUES ('a', 'p', 'A')", [])?
+            assert version(["Novel"]) == novels
+        }?
+        let once = version(["Novel"])
+        assert once > novels && version(["Repository"]) == history
+        let undone: Option<()> = try db.write() {
+            let _ = db.exec("UPDATE Novel SET name = 'B'", [])?
+            fail Stopped {}
+        }
+        assert undone is .None && version(["Novel"]) == once
+    }
+}
+
 /// Source: the approved plan fixes LNReader faults that change the person's data. LNReader goes by ID.
 test "marking all before a chapter follows the reading order" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {

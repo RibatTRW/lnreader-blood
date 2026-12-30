@@ -17,7 +17,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare schema dumps and unique constraint behaviour.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The table, its indexes and its rows equal those recorded from LNReader, and so do LNReader's 481 query calls replayed by parts/data/replay_tests.blood."
   },
   {
     "id": "DAT-03",
@@ -27,7 +28,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare schema dumps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The table, its indexes and its rows equal those recorded from LNReader, and so do LNReader's 481 query calls replayed by parts/data/replay_tests.blood."
   },
   {
     "id": "DAT-04",
@@ -37,7 +39,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare schema and duplicate-name insert.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The table, its indexes and its rows equal those recorded from LNReader, and so do LNReader's 481 query calls replayed by parts/data/replay_tests.blood."
   },
   {
     "id": "DAT-05",
@@ -47,7 +50,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare schema and pinned rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The table, its indexes and its rows equal those recorded from LNReader, and so do LNReader's 481 query calls replayed by parts/data/replay_tests.blood."
   },
   {
     "id": "DAT-06",
@@ -57,7 +61,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare schema.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The table, its indexes and its rows equal those recorded from LNReader, and so do LNReader's 481 query calls replayed by parts/data/replay_tests.blood."
   },
   {
     "id": "DAT-07",
@@ -67,7 +72,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Apply identical inserts and compare Novel rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same steps change the Novel row as recorded from LNReader; the trigger text is LNReader's own, checked by parts/data/upgrade_tests.blood."
   },
   {
     "id": "DAT-08",
@@ -77,7 +83,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Apply identical updates and compare Novel rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same steps change the Novel row as recorded from LNReader; the trigger text is LNReader's own, checked by parts/data/upgrade_tests.blood."
   },
   {
     "id": "DAT-09",
@@ -87,7 +94,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Delete chapters and compare Novel rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same steps change the Novel row as recorded from LNReader; the trigger text is LNReader's own, checked by parts/data/upgrade_tests.blood."
   },
   {
     "id": "DAT-10",
@@ -97,7 +105,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Insert a category and compare sort.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "A category stored without a place gets the one recorded from LNReader; parts/data/replay_tests.blood creates more."
   },
   {
     "id": "DAT-11",
@@ -177,7 +186,8 @@
     "needs": [],
     "proof": "same-input",
     "check": "Feed a corpus of chapter names to both and compare numbers.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/chapter_number_tests.blood: 1,000 names give LNReader's numbers. Another 200,000 made-up names were compared once and all agreed."
   },
   {
     "id": "DAT-21",

@@ -44,4 +44,4 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Blood:** 0.0.28, Android 15 x86_64 emulator
 - **What happened:** `std.sys.Fs.make_dir_all` fails with "File exists". The same APK passes on an ARM64 phone, so the cause may be the emulator's translation and not Blood. We have not found it.
 - **Reproduce:** run the `folders` check from `README.md` on that emulator.
-- **What we do:** prove file and folder behavior on a real ARM64 device.
+- **What we do:** prove file and folder behavior on a real ARM64 device. `parts/data` makes its folder only when it is not there yet.

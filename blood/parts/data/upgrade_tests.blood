@@ -69,10 +69,14 @@ fn library_contents(path: str) -> Vec<str> needs { Sqlite } fails { SqlError } {
     }
 }
 
-fn opens(path: str) -> bool needs { Sqlite, std.sys.Fs, std.sys.Clock } {
-    let db = open_library(path, BuiltIn { default: "categories.default", local: "categories.local" }) catch { _ => return false }
+/// What opening the library fails with, or "" when it opens.
+fn opens(path: str) -> str needs { Sqlite, std.sys.Fs, std.sys.Clock } {
+    let db = open_library(path, BuiltIn { default: "categories.default", local: "categories.local" }) catch {
+        SqlError { why, .. } => return why.clone()
+        std.sys.IoError { .. } => return "no folder"
+    }
     db.close()
-    true
+    ""
 }
 
 test "old and interrupted libraries become what LNReader makes of them" {
@@ -87,10 +91,11 @@ test "old and interrupted libraries become what LNReader makes of them" {
             let path = "${dir.path()}/$i"
             build(path, [sql_of(lines[0], s) for s in items(key(e, "before"))])?
             let before = library_contents(path)?
-            let works = opens(path)
+            let why = opens(path)
             let failed = !key(e, "error").is_null()
             let want = if failed { before } else { expected(lines[0], e) }
-            if failed == works { wrong.push("$name: LNReader ${if failed { "fails" } else { "does not fail" }}"); continue }
+            let same = if failed { !why.is_empty() && (said(e, "error") ?? "").contains(why) } else { why.is_empty() }
+            if !same { wrong.push("$name: LNReader ${if failed { "fails otherwise" } else { "does not fail" }}, and here: $why"); continue }
             let got = library_contents(path)?
             for l in want { if !got.contains(l) { wrong.push("$name: missing $l") } }
             for l in got { if !want.contains(l) { wrong.push("$name: only here $l") } }
