@@ -121,8 +121,8 @@ fn job(root: str, process: str) -> str needs { data.Sqlite, std.sys.Clock } fail
     told?
 }
 
-/// The app's own language, empty while it follows the phone's. `parts/data` replaces this file with the
-/// setting `APP_LOCALE`, and `parts/settings` the check that writes it with the language picker.
+/// The app's own language, empty while it follows the phone's. When `parts/settings` adds the language
+/// picker, it replaces this file with the setting `APP_LOCALE`, and the check that writes it.
 fn saved_language() -> str needs { bridge.Java, std.sys.Fs } {
     let root = bridge.ask("app.files_dir", "") catch { bridge.Refused { .. } => return "" }
     let saved = match try std.sys.Fs.read("$root/language") {
