@@ -166,6 +166,7 @@ const about = p => ({
   name: text(p.name),
   site: text(p.site),
   version: text(p.version),
+  lang: text(p.lang),
   filters: p.filters == null ? null : JSON.stringify(p.filters),
   settings: p.pluginSettings == null ? null : JSON.stringify(p.pluginSettings),
   webStorage: !!p.webStorageUtilized,
@@ -176,6 +177,7 @@ const about = p => ({
     headers: headersOf(p.imageRequestInit.headers),
     body: maybe(p.imageRequestInit.body),
   },
+  request: JSON.stringify(p.imageRequestInit),
 });
 
 const resolveUrl = (p, path, isNovel) => {

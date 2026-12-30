@@ -1,0 +1,101 @@
+/// What the reader asks of the plugin a novel comes from.
+namespace reader
+
+/// Why something could not be done, in the words the person sees.
+@derive(Eq, Show)
+pub struct Broken { pub why: str }
+
+/// The plugin's own values that a page depends on.
+@derive(std.Json, Eq, Show)
+pub struct Source {
+    /// `.None` when the plugin is not there or does not run, and for a file the person opened.
+    pub id: Option<str> = .None
+    pub site: str = ""
+    /// The language the plugin's code names. Few do, and LNReader turns the page around by nothing else.
+    pub lang: str = ""
+    /// The list of installed plugins gives it a script for the reader's page.
+    pub script: bool = false
+    /// Its request settings for pictures, as JSON.
+    pub request: str = "null"
+    /// The WebView screen keeps the page storage for it.
+    pub keeps: bool = false
+}
+
+/// One entry of the list of installed plugins.
+fn installed(list: str, id: str) -> Option<std.json.Value> {
+    for p in items(parsed(list)) { if (member(p, "id").as_str() ?? "") == id { return .Some(p.clone()) } }
+    .None
+}
+
+/// `list` is the setting "INSTALL_PLUGINS".
+fn source_of(list: str, id: str) -> Source needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock } {
+    if id == "local" { return Source {} }
+    let own = plugins.about(id) catch { plugins.Failed { .. } => return Source {} }
+    let entry = installed(list, id) ?? std.json.Value.Null
+    Source {
+        id: .Some(id.clone())
+        site: own.site.clone()
+        lang: own.lang.clone()
+        script: !(member(entry, "customJS").as_str() ?? "").is_empty()
+        request: own.request.clone()
+        keeps: own.web_storage
+    }
+}
+
+/// The chapter as the plugin fetches it.
+fn fetch_chapter(plugin: str, path: str) -> str needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    plugins.chapter(plugin, path) catch {
+        // LNReader shows these words as the chapter, not as an error.
+        plugins.Failed { why } => if why == "Unknown plugin: $plugin" { why } else { fail Broken { why } }
+    }
+}
+
+/// One page of a novel whose source lists its chapters in pages.
+fn fetch_page(plugin: str, novel: str, page: str) -> Vec<data.chapters.Found> needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    let said = plugins.novel_page(plugin, novel, page) catch { plugins.Failed { why } => fail Broken { why } }
+    [data.chapters.Found {
+        path: c.path.clone(), name: c.name.clone(), release_time: c.release_time.clone(), chapter_number: c.chapter_number, page: c.page.clone()
+        scanlators: match c.scanlator { .Some(by) => .Some([by.clone()]), .None => .None }
+    } for c in said.chapters ?? []]
+}
+
+/// The address of a chapter or novel on the web. Without the plugin it is the path alone.
+fn address(s: Source, plugin: str, path: str) -> str needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock } {
+    let low = path.lower()
+    if low.starts_with("http://") || low.starts_with("https://") || s.id is .None { return path.clone() }
+    plugins.resolve_url(plugin, path, false) catch { plugins.Failed { .. } => path.clone() }
+}
+
+/// A web address as its host, without "www.", and its path without slashes at the ends.
+fn on_web(url: str) -> Option<(str, str)> {
+    let u = std.url.parse(url) catch { std.Malformed { .. } => return .None }
+    if u.scheme != "http" && u.scheme != "https" { return .None }
+    let host = if u.port is .Some(p) { "${u.host}:$p" } else { u.host.clone() }
+    if host.starts_with("www.") { host = host[4..host.len()].clone() }
+    .Some((host, u.path.trim_matches("/").clone()))
+}
+
+/// The part of `path` after a site's own path, or `.None` for a page outside that.
+fn below(path: str, site: str) -> Option<str> {
+    if site.is_empty() { return .Some(path.clone()) }
+    if path == site { return .Some("") }
+    if path.starts_with("$site/") { .Some(path[site.len() + 1..path.len()].clone()) } else { .None }
+}
+
+/// The novel a link in a chapter leads to, as plugin and path, when exactly one installed plugin has that site.
+/// LNReader knows how one site writes its novels' addresses; links to all others stay in the page.
+pub fn novel_link(list: str, url: str) -> Option<(str, str)> {
+    let (host, path) = match on_web(url) { .Some(x) => x, .None => return .None }
+    let all: Vec<(str, str)> = []
+    for p in items(parsed(list)) {
+        let (own, root) = match on_web(member(p, "site").as_str() ?? "") { .Some(x) => x, .None => continue }
+        if own != host { continue }
+        if below(path, root) is .Some(rest) { all.push(((member(p, "id").as_str() ?? "").clone(), rest)) }
+    }
+    if all.len() != 1 || all[0].0 != "royalroad" || !all[0].1.starts_with("fiction/") { return .None }
+    let rest = all[0].1
+    let end: u64 = 8
+    while end < rest.len() && rest.byte(end) >= 48 && rest.byte(end) <= 57 { end += 1 }
+    if end == 8 || end < rest.len() && rest.byte(end) != 47 { return .None }
+    .Some((all[0].0.clone(), rest[0..end].clone()))
+}

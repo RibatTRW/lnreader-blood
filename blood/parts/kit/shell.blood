@@ -70,6 +70,8 @@ pub struct Shell {
     pub tab: Tab = .Library
     pub pages: Vec<Page> = []
     slide: Slide = .None
+    /// Something of Android's shows through the page on top, so nothing is drawn behind that page.
+    pub clear: bool = false
     pub ask: Ask = .None
     pub cards_x: f32 = 0.0
     pub wrong: bool = false
@@ -305,7 +307,7 @@ fn Shell.slid<Msg>(s: Shell, mut v: ui.View<Msg>) -> f32 {
 /// sheets above the page and the bar, in the same box.
 pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool, over: |mut ui.View<Msg>|) {
     let l = s.look
-    let all = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), direction: l.side() })
+    let all = v.style(ui.Style { bg: if s.clear { .None } else { .Some(l.t.p.background.ui()) }, direction: l.side() })
     v.stack("root", ui.Box { h: .Fill, style: all }) { mut v => s.draw_all(mut v, send, page, over) }
 }
 
@@ -357,7 +359,7 @@ fn Shell.sheet<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, sen
     // Android moves its pages the same way in every language, so this undoes the turn of the box they are in.
     let on = if l.rtl() { -x } else { x }
     let row = v.open_row("page$at", ui.Box { w: .Fixed(l.w + at_least(on, 0.0)), h: .Fill, justify: if on < 0.0 { .End } else { .Start }, pad: ui.Insets { left: at_least(on, 0.0), right: at_least(-on, 0.0), specified: true } })
-    let face = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: seen, group_opacity: seen < 1.0 })
+    let face = v.style(ui.Style { bg: if s.clear && at == s.pages.len() { .None } else { .Some(l.t.p.background.ui()) }, opacity: seen, group_opacity: seen < 1.0 })
     v.stack("in", ui.Box { w: .Fixed(l.w), h: .Fill, style: face }) { mut v =>
         if !page(mut v, p) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, p.name) } }
     }

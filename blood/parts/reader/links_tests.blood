@@ -1,0 +1,66 @@
+namespace reader
+
+const TWO_SOURCES: str = "[{\"id\":\"royalroad\",\"site\":\"https://www.royalroad.com/\"},{\"id\":\"test-source\",\"site\":\"https://testsource.example.com/\"}]"
+
+/// Same addresses and answers as LNReader's resolveSharedUrl.test.ts, "resolveNovelLink".
+test "a link to a novel page opens the novel, and every other link stays in the page" {
+    for href in ["https://www.royalroad.com/fiction/21220/mother-of-learning"
+        "https://www.royalroad.com/fiction/21220"
+        "https://www.royalroad.com/fiction/21220/mother-of-learning/chapter/301778/1-good-morning-brother"
+        "https://www.royalroad.com/fiction/21220/chapter/301778"
+        "https://www.royalroad.com/fiction/21220/mother-of-learning/reviews?page=2#review"
+        "https://royalroad.com/fiction/21220/mother-of-learning?ref=note"
+        "http://www.royalroad.com/fiction/21220/#reviews"
+        "http://royalroad.com/fiction/21220"] {
+        assert novel_link(TWO_SOURCES, href) == .Some(("royalroad", "fiction/21220"))
+    }
+    for href in ["https://www.royalroad.com/"
+        "https://www.royalroad.com/profile/12345"
+        "https://www.royalroad.com/forums/thread/123"
+        "https://www.royalroad.com/fictions/best-rated"
+        "https://www.royalroad.com/fictions/search?title=hello"
+        "https://www.royalroad.com/fiction/chapter/301778"
+        "https://www.royalroad.com.evil.com/fiction/21220"
+        "https://www.patreon.com/fiction/21220"
+        "/fiction/21220"
+        "about:blank/fiction/21220"
+        "royalroad.com/fiction/21220"
+        "javascript:void(0)"
+        "mailto:author@example.com"
+        "not a url"
+        "https://testsource.example.com/fiction/21220/x"] {
+        assert novel_link(TWO_SOURCES, href) is .None
+    }
+    assert novel_link("[]", "https://www.royalroad.com/fiction/21220") is .None
+}
+
+/// A chapter's script can ask to save any address, and the app's own folder holds sign-ins and the library.
+test "a chapter can save only pictures from the web and from downloaded chapters" {
+    let novels = "/data/user/0/app/files/Novels"
+    for src in ["https://a.example/p.png", "HTTP://a.example/p.png", "data:image/png;base64,AAAA", "file:///data/user/0/app/files/Novels/p/1/2/0.b64.png"] { assert may_save(src, novels) }
+    for src in ["file:///data/user/0/app/files/SQLite/lnreader.db"
+        "file:///data/user/0/app/files/Novels/../SQLite/lnreader.db"
+        "file:///data/user/0/app/files/Novels/%2e%2e/SQLite/lnreader.db"
+        "file:///data/user/0/app/files/NovelsOther/x.png"
+        "content://settings/x"
+        "/data/user/0/app/files/Novels/p/1/2/0.png"
+        ""] { assert !may_save(src, novels) }
+}
+
+/// RDR-21: a saved picture keeps its own type whatever its address says.
+test "a picture's type comes from its bytes, then from its address" {
+    let png: [u8; 8] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    let jpg: [u8; 4] = [0xff, 0xd8, 0xff, 0xe0]
+    assert kind_of(png) == .Some("png")
+    assert kind_of(jpg) == .Some("jpg")
+    assert kind_of(std.bytes.of_str("RIFF....WEBPVP8 ")) == .Some("webp")
+    assert kind_of(std.bytes.of_str("GIF89a")) == .Some("gif")
+    assert kind_of(std.bytes.of_str("<?xml version=\"1.0\"?>\n<!-- a --><svg xmlns=\"x\">")) == .Some("svg")
+    assert kind_of(std.bytes.of_str("<html><svg>")) is .None
+    assert kind_of_url("https://a.example/a/p.WebP?w=2.gif#x") == "webp"
+    assert kind_of_url("https://a.example/picture") == "png"
+    let (kind, bytes) = unpacked("data:image/jpeg;base64,/9j/4A==")?
+    assert kind == "jpg" && bytes[..] == jpg[..]
+    let (sort, text) = unpacked("data:image/svg+xml,%3Csvg%2F%3E")?
+    assert sort == "svg" && std.text.from_utf8_lossy(text) == "<svg/>"
+}

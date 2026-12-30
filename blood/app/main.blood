@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Read(reader.Act) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -17,8 +17,15 @@ pub struct App {
     pub library: library.Pages
     /// A long press was answered, so the finger's lift is no press any more.
     held: bool = false
-    /// Operations for Java, sent after the message is handled: `on` may not call out itself.
-    pub outbox: Vec<str> = []
+    /// Operations for Java with their arguments, sent after the message is handled: `on` may not call out itself.
+    pub outbox: Vec<(str, str)> = []
+    readers: Vec<reader.Reader> = []
+    /// Readers opened so far; each keeps its number.
+    made: i64 = 0
+    /// Another reader had the web page since the one under it was covered.
+    page_lost: bool = false
+    /// Milliseconds of the clock that Android's events carry.
+    now: i64 = 0
 }
 
 impl ui.App<Msg> for App {
@@ -31,6 +38,7 @@ impl ui.App<Msg> for App {
                 for g in std.mem.take(mut s.plugins.go) { s.go(g) }
             }
             .Go(m) => s.go(m)
+            .Read(a) => s.read(a)
             .Play(m) => if m is .Back { s.go(.Back) } else { s.gallery.on(mut s.shell.look, m.clone()) }
             .Library(m) => {
                 s.browse(m)
@@ -43,11 +51,11 @@ impl ui.App<Msg> for App {
                     s.tests.running = true
                     s.tests.lists += 1
                     s.tests.checks.clear()
-                    s.outbox.push("app.run_checks")
+                    s.outbox.push(("app.run_checks", ""))
                 }
                 .Schedule => {
                     s.tests.lists += 1
-                    s.outbox.push("app.schedule_job")
+                    s.outbox.push(("app.schedule_job", ""))
                 }
                 .Fault => s.shell.fault = .Some(kit.Fault { why: "This error was asked for on the checks page.", trace: "app.checks" })
                 .Row(i) => s.tests.tapped = i
@@ -57,6 +65,14 @@ impl ui.App<Msg> for App {
 }
 
 fn App.go(mut s: App, msg: kit.Go) {
+    if msg is .Back && s.shell.ask is .None && s.reader_back() { return }
+    s.move_to(msg)
+}
+
+/// Closes the page on top whatever stands over it.
+fn App.close_page(mut s: App) { s.move_to(.Back) }
+
+fn App.move_to(mut s: App, msg: kit.Go) {
     let was = s.shell.top().name
     s.shell.on(msg.clone())
     s.arrive(was)
@@ -64,6 +80,7 @@ fn App.go(mut s: App, msg: kit.Go) {
 
 /// Tells the pages that keep something for themselves that they came or went.
 fn App.arrive(mut s: App, was: str) {
+    s.pile()
     let top = s.shell.top()
     let now = top.name.clone()
     if was == now { return }
@@ -99,6 +116,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
                 v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }
             }
+            "reader" => s.draw_reader(mut v, page)
             "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
             "browse" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw(l, s.covers, mut v) }
             "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
@@ -121,6 +139,7 @@ const FRONT: i32 = 5
 const STARTED: i32 = 6
 const PLUGINS: i32 = 7
 const LIBRARY: i32 = 8
+const READER: i32 = 9
 
 pub struct Host {
     pub app: App
@@ -138,6 +157,8 @@ pub struct Host {
     bars: Option<bool> = .None
     inked: Option<(kit.Rgba, f32)> = .None
     starting: bool = false
+    /// Where Java was last told that fingers are Blood's.
+    covered: str = ""
     /// What TalkBack reads, as the last frame had it.
     reader: Vec<u8> = []
     /// TalkBack asked Blood to hold its tree back for now.
@@ -244,6 +265,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
                 h.app.shell.system_calm = reduce
                 h.changed()
             }
+            h.app.clock(now_ns)
             h.reread()
             h.take(handle, ev, text)
             h.rested(ev)
@@ -260,6 +282,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
 /// Works the look out again and draws it.
 fn Host.changed(mut h: Host) {
     h.app.shell.settle()
+    h.app.settle_reader()
     h.surface.inner.window.invalidate()
 }
 
@@ -315,6 +338,7 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
             h.app.plugins.settle(h.app.shell.look, ui.key(""))
         }
         if t is .Changed(id) && id == plugins.search_at() { h.app.plugins.searched(h.app.shell.look) }
+        h.app.typed(t)
         h.surface.inner.window.invalidate()
     }
     let routed = ev
@@ -406,6 +430,13 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
             h.app.shell.phone = look.phone()
         }
         FRONT => h.app.shell.phone = look.phone()
+        READER => {
+            let said = text.to_vec().to_str() ?? ""
+            // Only the debug build has the receiver that says this.
+            if reader.asked(said) is .Some(chapter) { h.app.go(.Open(kit.Page { name: "reader", arg: "$chapter" })) } else { h.app.told_reader(said) }
+            h.surface.inner.window.invalidate()
+            return
+        }
         STARTED => if (try std.json.decode<Started>(text.to_vec().to_str() ?? "")) is .Ok(a) {
             h.app.shell.started(a.step, if a.ok { .None } else { .Some(a.why.clone()) }, if a.updates < 0 { .None } else { .Some(a.updates.to_u64()) }, ev.t_ns)
         }
@@ -432,8 +463,14 @@ fn Host.plugins(mut h: Host, number: [u8]) needs { bridge.Java } {
 
 /// Carries out what the last message asked for.
 fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
-    for op in std.mem.take(mut h.app.outbox) {
-        if (try bridge.call(op, [])) is .Err(e) { h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" }) }
+    let covered = match h.app.front() { .Some(i) => h.app.readers[i].covered(h.app.shell.look), .None => "" }
+    if covered != h.covered && covered != "" { h.app.outbox.push(("reader.cover", covered.clone())) }
+    h.covered = covered
+    for (op, arg) in std.mem.take(mut h.app.outbox) {
+        if (try bridge.call(op, std.bytes.of_str(arg))) is .Err(e) {
+            h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" })
+            let _ = bridge.ask("app.log", "$op failed: $e") ?? ""
+        }
     }
     h.app.plugins.settle(h.app.shell.look, h.surface.inner.window.focused())
     for j in std.mem.take(mut h.app.plugins.jobs) {
@@ -475,7 +512,8 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
         h.surface.inner.window.invalidate()
     }
     let dark = h.app.shell.look.t.dark
-    if h.bars != .Some(dark) {
+    // The reader colours the bars for its own page; the next page has them told again.
+    if h.app.shell.look.above { h.bars = .None } else if h.bars != .Some(dark) {
         h.bars = .Some(dark)
         let _ = bridge.ask("look.bars", if dark { "dark" } else { "light" }) ?? ""
     }
@@ -497,6 +535,10 @@ fn Host.draw_logo(mut h: Host, handle: u64) needs { ui.WindowHost, bridge.Java }
 
 /// Draws a frame, and lets the splash go once there is one worth seeing.
 fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridge.Java } {
+    if h.app.front() is .Some(i) {
+        h.app.readers[i].tick(mut h.app.shell.look, now_ns)
+        if h.app.readers[i].moving() { h.surface.inner.window.invalidate() }
+    }
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
     let top = h.app.shell.top().name
     let shown = match top {
@@ -511,12 +553,25 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     }
     h.app.library.set_names(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
     h.surface.step(h.app, handle)
+    h.focus_reader(handle)
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader(h.app.library.reader_actions(h.app.shell.look)) }
-    if h.editing() { let _ = h.surface.overlay(h.surface.inner.window.focused()) }
+    // The editor lies under Blood's surface there, so Blood draws the words itself.
+    if h.editing() && !h.app.shell.look.above { let _ = h.surface.overlay(h.surface.inner.window.focused()) }
     h.surface.show(handle)
     if h.drawn || h.app.shell.starting() || h.app.shell.splash_until() > now_ns { return }
     h.drawn = true
     if (try bridge.call("app.drawn", [])) is .Err(e) { h.app.tests.told(Check { id: "drawn", ok: false, detail: "$e" }) }
+}
+
+/// Gives the reader's search the keyboard, or takes it away, once the field is drawn.
+fn Host.focus_reader(mut h: Host, handle: u64) needs { ui.WindowHost } {
+    let .Some(i) = h.app.front() else { return }
+    let .Some(on) = h.app.readers[i].focus else { return }
+    let field = h.app.readers[i].search_field()
+    if on && h.surface.inner.window.rect_of(field) is .None { return }
+    h.app.readers[i].focus = .None
+    h.surface.inner.window.input(mut h.app, .Focus { id: if on { field } else { ui.Id.none() } })
+    h.surface.step(h.app, handle)
 }
 
 /// Whether a field of the look's has the keyboard.

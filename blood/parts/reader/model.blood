@@ -1,0 +1,1123 @@
+/// The reader on the screen: which chapter is read, what stands in the page, and what the bars, the drawer and
+/// the search show. It decides without calling out: what it wants from Java waits in `ops`, and Java's news comes
+/// back through `heard`. It follows LNReader's `useChapter` and `WebViewReader`.
+namespace reader
+
+/// What the person did on the reader's own controls.
+@derive(Copy, Eq, Show)
+pub enum Act {
+    Leave
+    Search(bool)
+    /// To the next match, or the one before.
+    Match(bool)
+    Clear
+    Focus
+    Bookmark
+    Menu(bool)
+    Refresh
+    Visit(Way)
+    Next
+    Previous
+    Start
+    Drawer(bool)
+    Settings
+    Pick(i64)
+    /// The drawer's list to this place, gliding there.
+    Glide(f32)
+    /// The drawer's list to this place at once.
+    Jump(f32)
+    Confirm
+    Dismiss
+}
+
+/// A chapter that stands in the page, with its text as it was before the person's own changes to it.
+struct Part { chapter: data.Chapter, raw: str }
+
+/// A text that is there, or that `job` fetches.
+struct Held { id: i64, job: i64, html: Option<str> = .None }
+
+/// What to do with a chapter's text once it is there.
+enum Purpose { Show { load: i64, chapter: data.Chapter }, Append { doc: i64, after: i64, chapter: data.Chapter } }
+
+struct Want { job: i64, purpose: Purpose }
+
+/// Where a link goes when no novel in the app answers it.
+@derive(Copy, Eq)
+enum Else { Nowhere, SamePage, Browser }
+
+/// What an answer from a job is for.
+enum Wait {
+    Begin
+    Text(i64)
+    Row { load: i64, asked: data.Chapter, had: bool }
+    Near { load: i64, turn: i64, chapter: data.Chapter }
+    Beyond { load: i64, turn: i64, chapter: data.Chapter, ahead: bool }
+    After { doc: i64, after: i64 }
+    Dressed { purpose: Purpose, raw: str }
+    Rebuilt { doc: i64, chapter: data.Chapter, raw: str }
+    List(i64)
+    Linked { url: str, or: Else }
+    Image
+    /// Nobody waits for it; only a failure is told.
+    Quiet
+}
+
+/// What the page's search found.
+@derive(Eq, Show)
+pub struct Found { pub query: str = "", pub current: i64 = 0, pub total: i64 = 0, pub rendered: i64 = 0, pub cut: bool = false }
+
+/// The drawer's list on its way from one place to another.
+@derive(Copy)
+struct Glide { from: f32, to: f32, since_ns: u64 = 0 }
+
+/// The person's own script and styles.
+struct Code { js: str = "", css: str = "" }
+
+/// The two settings that say what counts as reading.
+@derive(Copy, Eq)
+struct Rules { counts: bool = true, idle: Option<i64> = .Some(300_000), secret: bool = false }
+
+pub struct Reader {
+    /// Of several readers in the pile of pages this one's jobs and documents carry its number.
+    pub no: i64
+    /// Its place in the pile of pages, for the ids of what it draws.
+    pub depth: u64
+    pub words: words.Words
+    /// Milliseconds of a clock that only goes forward.
+    pub now: i64 = 0
+    /// Operations of `bridge.call` with their arguments, in order.
+    pub ops: Vec<(str, str)> = []
+    /// A page to open over the reader.
+    pub opens: Option<kit.Page> = .None
+    /// The search field wants the keyboard, or wants to be rid of it.
+    pub focus: Option<bool> = .None
+
+    first: i64
+    book: Option<Begun> = .None
+    chapter: Option<data.Chapter> = .None
+    document: Option<data.Chapter> = .None
+    html: str = ""
+    parts: Vec<Part> = []
+    next: Option<data.Chapter> = .None
+    before: Option<data.Chapter> = .None
+    pub loading: bool = true
+    pub error: str = ""
+
+    texts: Vec<Held> = []
+    wants: Vec<Want> = []
+    waits: Vec<(i64, Wait)> = []
+    count: i64 = 0
+    /// Grows with every load, so that an overtaken one never shows.
+    load: i64 = 0
+    /// Grows with every search for the neighbours, for the same reason.
+    turn: i64 = 0
+    marked: i64 = -1
+
+    look: str = ""
+    way: str = ""
+    face: Face
+    ways: Ways
+    rules: Rules = Rules {}
+    /// The person's script and styles as the chapter in the page started with them; changes wait for the next one.
+    code: Code = Code {}
+    battery: f64 = 0.0
+    bar: f32 = 0.0
+    home: f32 = 0.0
+    /// How high a row of the drawer is.
+    tall: f32 = 62.0
+
+    /// What the page was built from; none when there is no page.
+    base: Option<Base> = .None
+    doc: i64
+    ready: bool = false
+    swapping: Option<i64> = .None
+    /// The person came to a chapter by turning the last page; LNReader never takes this back for a page.
+    turned: bool = false
+    recoveries: Vec<i64> = []
+
+    pub hidden: bool = true
+    front: bool = true
+    away: bool = false
+    touched: i64 = 0
+    counted: i64 = 0
+
+    pub searching: bool = false
+    query: str = ""
+    found: Found = Found {}
+    menu: bool = false
+    pub drawer: bool = false
+    pulled: Option<f32> = .None
+    rows: Option<Rows> = .None
+    goal: Option<f32> = .None
+    glide: Option<Glide> = .None
+    kept_y: Option<f32> = .None
+    /// Words the person marked in the page: to replace them, or to remove them.
+    ask: Option<(bool, str)> = .None
+    picture: Option<str> = .None
+}
+
+/// Documents and jobs of the reader `no` are numbered from here, so that news finds its reader.
+const SHARE: i64 = 1_000_000
+
+const SWAP_MS: i64 = 5000
+const SEARCH_MS: i64 = 300
+const SEARCH_LEAST: u64 = 3
+const SAVE_MS: i64 = 60_000
+const RECOVERIES: u64 = 3
+const RECOVERY_MS: i64 = 30_000
+const READ_AT: i64 = 97
+const GLIDE_NS: u64 = 300_000_000
+
+/// Opens the chapter `id` as the page number `depth` of the pile.
+pub fn Reader.open(no: i64, depth: u64, id: i64, now: i64, mut s: kit.Shell, move w: words.Words) -> Reader {
+    if moved_snippets(s.prefs.text(kit.READER_LOOK) ?? "") is .Some(put) { s.prefs.put(kit.READER_LOOK, put.view_of()) }
+    let (look, way) = (s.prefs.text(kit.READER_LOOK) ?? "", s.prefs.text(kit.READER_WAYS) ?? "")
+    let r = Reader {
+        no, depth, words: move w, now, first: id, face: Face.read(look), ways: Ways.read(way), look, way, picture: .None
+        doc: no * SHARE, touched: now, counted: now, bar: s.look.edges.top, home: s.home, rules: rules(s.prefs)
+    }
+    r.op("reader.open", "")
+    r.bars(s)
+    r.job("begin", std.json.encode(Begin { chapter: id }), .Begin)
+    r
+}
+
+fn rules(p: kit.Prefs) -> Rules {
+    let app = parsed(p.text(kit.APP) ?? "")
+    Rules {
+        counts: member(app, "timeTrackingEnabled").as_bool() ?? true
+        // LNReader's own default is only in the object it saves first; a saved one without it means never.
+        idle: if app.is_object() { whole(member(app, "inactivityTimeoutMs")) } else { .Some(300_000) }
+        secret: p.on("LIBRARY_SETTINGS", "incognitoMode", false)
+    }
+}
+
+fn whole(v: std.json.Value) -> Option<i64> { match v.as_f64() { .Some(x) => .Some(x.to_i64()), .None => .None } }
+
+fn Reader.op(mut r: Reader, name: str, arg: str) { r.ops.push((name.clone(), arg.clone())) }
+
+fn Reader.job(mut r: Reader, name: str, arg: str, move wait: Wait) {
+    r.count += 1
+    let id = r.no * SHARE + r.count
+    let writes = name == "mark" || name == "history"
+    r.op("reader.job", "{\"name\":\"$name\",\"id\":$id,\"writes\":$writes,\"arg\":${std.json.encode(arg)}}")
+    r.waits.push((id, move wait))
+}
+
+/// Runs a script in the page. Java drops it when the page has been replaced since.
+fn Reader.run(mut r: Reader, script: str) {
+    if r.base is .None { return }
+    r.op("reader.run", "{\"doc\":${r.doc},\"script\":${std.json.encode(script)}}")
+}
+
+fn Reader.timer(mut r: Reader, id: str, ms: i64, again: bool) { r.op("reader.timer", "{\"id\":\"$id\",\"ms\":$ms,\"again\":$again}") }
+fn Reader.stop(mut r: Reader, id: str) { r.op("reader.stop", std.json.encode(StopTimer { id: id.clone() })) }
+
+@derive(std.Json)
+struct StopTimer { id: str }
+
+fn toast(mut s: kit.Shell, move said: str) { s.wants.push(.Toast(move said)) }
+
+/// Whether the web page is what the person sees, so that Blood leaves its place clear.
+pub fn Reader.clear(r: Reader) -> bool { r.base is .Some(_) && !r.loading && r.error.is_empty() }
+
+fn color(css: str, or: kit.Rgba) -> kit.Rgba { kit.accent(css) ?? or }
+
+/// The colour the page has behind its words.
+pub fn Reader.paper(r: Reader, s: kit.Shell) -> kit.Rgba { r.paper_of(s.look) }
+fn Reader.paper_of(r: Reader, l: kit.Look) -> kit.Rgba { color(r.face.theme, l.t.p.surface) }
+
+/// Tells Android how its own bars look now.
+fn Reader.bars(mut r: Reader, s: kit.Shell) {
+    let hidden = r.hidden && r.ways.full
+    let dark = if !r.hidden && r.ways.full { !s.look.t.dark } else { !r.paper(s).is_dark() }
+    r.op("reader.bars", "{\"hidden\":$hidden,\"dark\":$dark}")
+}
+
+/// Notes how much of the edges Android's bars take, which it says only while they are in sight.
+pub fn Reader.measure(mut r: Reader, s: kit.Shell) {
+    r.tall = row_height(s.look)
+    if r.hidden && r.ways.full { return }
+    r.bar = s.look.edges.top
+    r.home = s.home
+}
+
+/// Takes over changed settings and a changed theme.
+pub fn Reader.settled(mut r: Reader, s: kit.Shell) {
+    let (look, way, now) = (s.prefs.text(kit.READER_LOOK) ?? "", s.prefs.text(kit.READER_WAYS) ?? "", rules(s.prefs))
+    if now != r.rules {
+        r.flush()
+        r.rules = now
+        r.clocks()
+    }
+    if look != r.look {
+        let paper = r.face.theme.clone()
+        r.face = Face.read(look)
+        r.look = look
+        r.run("reader.readerSettings.val = ${r.face.json}")
+        if paper != r.face.theme && r.front { r.bars(s) }
+    }
+    if way != r.way {
+        let was = r.ways.full
+        r.ways = Ways.read(way)
+        r.way = way
+        r.run("reader.generalSettings.val = ${r.ways.json}")
+        r.clocks()
+        if was != r.ways.full && r.front { r.bars(s) }
+    }
+    if r.base is .Some(b) && !r.loading && b != r.wanted(s) { r.reload(s) }
+}
+
+/// Starts and stops what goes on by itself while the reader is in front.
+fn Reader.clocks(mut r: Reader) {
+    if r.book is .None { return }
+    let on = r.front
+    if on && r.rules.counts && !r.rules.secret { r.timer("time", SAVE_MS, true) } else { r.stop("time") }
+    let every = (r.ways.roll_every * 1000.0).to_i64()
+    if on && r.ways.rolls { r.timer("roll", std.num.max<i64>(every, 1), true) } else { r.stop("roll") }
+    r.op("reader.keys", "{\"on\":${on && r.ways.volume_keys}}")
+    r.op("reader.awake", "{\"on\":${on && r.ways.awake && r.error.is_empty()}}")
+}
+
+/// Another page covers this one, or no longer does. `lost` says that a second reader used the web page meanwhile.
+pub fn Reader.shown(mut r: Reader, front: bool, lost: bool, s: kit.Shell) {
+    if r.front == front { return }
+    r.flush()
+    r.front = front
+    r.touched = r.now
+    if front {
+        r.op("reader.open", "")
+        r.bars(s)
+        let doc = r.doc
+        r.settled(s)
+        if lost && r.base is .Some(_) && r.doc == doc { r.reload(s) }
+    }
+    r.clocks()
+}
+
+/// The reader goes away. Its last operations still have to be carried out.
+pub fn Reader.leave(mut r: Reader, mut l: kit.Look) {
+    r.flush()
+    l.unedit(r.search_field())
+    l.unedit(r.by_field())
+    l.forget(r.list_id())
+    r.record(false)
+}
+
+/// Saves the time read since it was last saved. After a while without a touch LNReader takes it that nobody reads.
+fn Reader.flush(mut r: Reader) {
+    if r.chapter is .Some(c) && r.rules.counts && !r.rules.secret && r.front {
+        let end = match r.rules.idle { .Some(ms) => std.num.min<i64>(r.now, r.touched + ms), .None => r.now }
+        if end > r.counted { r.mark(.Time { id: c.id, ms: end - r.counted }) }
+    }
+    r.counted = r.now
+}
+
+fn Reader.touch(mut r: Reader) { r.flush(); r.touched = r.now }
+
+fn Reader.mark(mut r: Reader, m: Mark) { r.job("mark", std.json.encode(m), .Quiet) }
+
+/// Puts the chapter being read into the history.
+fn Reader.record(mut r: Reader, now: bool) {
+    if r.rules.secret { return }
+    if r.book is .Some(b) && r.chapter is .Some(c) {
+        let v = Visited { chapter: which(c), plugin: b.novel.plugin_id.clone(), novel: b.novel.path.clone(), now }
+        r.job("history", std.json.encode(v), .Quiet)
+    }
+}
+
+fn which(c: data.Chapter) -> Which { Which { id: c.id, novel: c.novel_id, path: c.path.clone() } }
+
+/// The number at the end of a script's name of a chapter in the page.
+fn Reader.part(r: Reader, id: i64) -> Option<u64> {
+    for i in 0..r.parts.len() { if r.parts[i].chapter.id == id { return .Some(i) } }
+    .None
+}
+
+fn Reader.reading(r: Reader, id: i64) -> bool { if r.chapter is .Some(c) { c.id == id } else { false } }
+
+/// Makes `c` the chapter being read, with all that hangs on it.
+fn Reader.turn_to(mut r: Reader, mut s: kit.Shell, c: data.Chapter) {
+    let other = !r.reading(c.id)
+    if other { r.flush() }
+    let page = if r.chapter is .Some(was) { was.page.clone() } else { Option<str>.None }
+    r.chapter = .Some(c.clone())
+    if !other { return }
+    r.touched = r.now
+    r.record(true)
+    if r.searching { r.search(mut s.look, false) }
+    if r.rows is .None || page != c.page { r.fill_drawer() } else { r.aim_drawer(false) }
+}
+
+fn Reader.fill_drawer(mut r: Reader) {
+    if r.book is .Some(b) && r.chapter is .Some(c) {
+        let ask = Listing { novel: b.novel.clone(), page: c.page.clone(), tag: r.words.tag.clone() }
+        r.job("list", std.json.encode(ask), .List(c.id))
+    }
+}
+
+// The text of a chapter.
+
+fn Reader.text_at(r: Reader, id: i64) -> Option<u64> {
+    for i in 0..r.texts.len() { if r.texts[i].id == id { return .Some(i) } }
+    .None
+}
+
+fn Reader.forget_text(mut r: Reader, id: i64) { r.texts.retain(|t| t.id != id) }
+
+/// Starts fetching the text of `c` unless it is there or on its way. Returns the job.
+fn Reader.fetch(mut r: Reader, c: data.Chapter) -> i64 {
+    if r.text_at(c.id) is .Some(i) { return r.texts[i].job }
+    let .Some(b) = r.book else { return 0 }
+    let ask = Wanted { plugin: b.novel.plugin_id.clone(), novel: b.novel.name.clone(), chapter: c.clone(), tag: r.words.tag.clone() }
+    r.job("text", std.json.encode(ask), .Text(c.id))
+    let job = r.no * SHARE + r.count
+    r.texts.push(Held { id: c.id, job })
+    job
+}
+
+fn Reader.with_text(mut r: Reader, mut s: kit.Shell, move p: Purpose) {
+    let c = match p { .Show { chapter, .. } => chapter.clone(), .Append { chapter, .. } => chapter.clone() }
+    let job = r.fetch(c)
+    let there: Option<str> = match r.text_at(c.id) { .Some(i) => r.texts[i].html.clone(), .None => .None }
+    match there {
+        .Some(html) => r.dress(mut s, html, move p)
+        .None => r.wants.push(Want { job, purpose: move p })
+    }
+}
+
+/// Applies the person's removed and replaced words, and goes on with `p`.
+fn Reader.dress(mut r: Reader, mut s: kit.Shell, raw: str, move p: Purpose) {
+    if r.face.plain() {
+        let html = r.face.rewritten(raw.clone())
+        r.fulfil(mut s, raw, html, move p)
+        return
+    }
+    let ask = r.rewrite(raw)
+    r.job("rewrite", ask, .Dressed { purpose: move p, raw: raw.clone() })
+}
+
+fn Reader.rewrite(r: Reader, raw: str) -> str { "{\"script\":${std.json.encode(r.face.rewriting())},\"html\":${std.json.encode(raw)}}" }
+
+fn Reader.fulfil(mut r: Reader, mut s: kit.Shell, raw: str, html: str, move p: Purpose) {
+    match p {
+        .Show { load, chapter } => if load == r.load { r.publish(mut s, chapter, raw, html) }
+        .Append { doc, after, chapter } => {
+            if doc != r.doc || r.base is .None { return }
+            if r.part(chapter.id) is .None { r.parts.push(Part { chapter: chapter.clone(), raw: raw.clone() }) }
+            r.run("window.continuousScroll?.append({\"afterChapterId\":$after,\"chapter\":${std.json.encode(chapter)},\"html\":${std.json.encode(html)}}); true;")
+        }
+    }
+}
+
+fn Reader.unfulfilled(mut r: Reader, why: str, p: Purpose) {
+    match p {
+        .Show { load, .. } => if load == r.load { r.fail(why) }
+        .Append { doc, after, .. } => if doc == r.doc { r.scroll_failed(after, why) }
+    }
+}
+
+fn Reader.scroll_failed(mut r: Reader, after: i64, why: str) { r.run("window.continuousScroll?.fail($after, ${std.json.encode(why)}); true;") }
+
+/// Shows an error in place of the page.
+fn Reader.fail(mut r: Reader, why: str) {
+    r.error = if why.is_empty() { "Error" } else { why.clone() }
+    r.loading = false
+    r.unload()
+    r.clocks()
+}
+
+/// Takes the page away. The next one starts afresh, as in LNReader.
+fn Reader.unload(mut r: Reader) {
+    if r.base is .None { return }
+    r.base = .None
+    r.ready = false
+    r.turned = false
+    r.unswap()
+    r.op("reader.drop", "")
+}
+
+fn Reader.unswap(mut r: Reader) {
+    if r.swapping is .None { return }
+    r.swapping = .None
+    r.stop("swap")
+}
+
+// Loading a chapter.
+
+/// Loads `to`, or again the chapter being read. The text starts first, since nothing else is slow.
+fn Reader.start(mut r: Reader, mut s: kit.Shell, to: Option<data.Chapter>) {
+    r.load += 1
+    let c = match to { .Some(c) => c.clone(), .None => match r.chapter { .Some(c) => c.clone(), .None => return } }
+    let had = r.text_at(c.id) is .Some(_)
+    let _ = r.fetch(c)
+    if to is .Some(_) { r.with_text(mut s, .Show { load: r.load, chapter: c }); return }
+    r.job("row", std.json.encode(which(c)), .Row { load: r.load, asked: c.clone(), had })
+}
+
+fn Reader.again(mut r: Reader, mut s: kit.Shell) {
+    r.error = ""
+    r.loading = true
+    r.unload()
+    if r.chapter is .Some(c) {
+        r.forget_text(c.id)
+        r.start(mut s, .None)
+        r.clocks()
+    } else { r.job("begin", std.json.encode(Begin { chapter: r.first }), .Begin) }
+}
+
+fn Reader.publish(mut r: Reader, mut s: kit.Shell, c: data.Chapter, raw: str, html: str) {
+    let same = if r.document is .Some(d) { d.id == c.id && r.base is .Some(_) } else { false }
+    if !same { r.code = Code { js: r.face.js.clone(), css: r.face.css.clone() } }
+    r.parts = [Part { chapter: c.clone(), raw: raw.clone() }]
+    r.document = .Some(c.clone())
+    r.html = html.clone()
+    r.next = .None
+    r.before = .None
+    r.loading = false
+    r.error = ""
+    r.turn_to(mut s, c)
+    r.beside()
+    if r.base is .Some(b) && r.ready && !b.plugin_js && b == r.wanted(s) { r.swap() } else { r.reload(s) }
+    r.clocks()
+    r.neighbours_of(c)
+}
+
+/// Puts the chapter into the page that is there.
+fn Reader.swap(mut r: Reader) {
+    r.unswap()
+    if r.book is .Some(b) && r.document is .Some(c) {
+        r.swapping = .Some(c.id)
+        r.timer("swap", SWAP_MS, false)
+        r.run(Shown { chapter: c.clone(), novel: b.novel.clone(), html: r.html.clone(), turned: r.turned }.script(r.words))
+    }
+}
+
+/// What a page has to be built from now.
+fn Reader.wanted(r: Reader, s: kit.Shell) -> Base {
+    let source = match r.book { .Some(b) => b.source.clone(), .None => Source {} }
+    let stored = if r.document is .Some(d) { d.is_downloaded ?? false } else { false }
+    Base {
+        plugin: source.id.clone()
+        site: if stored || source.id is .None { .None } else { .Some(source.site.clone()) }
+        request: source.request.clone()
+        rtl: source.lang == "Arabic" || source.lang == "Hebrew"
+        theme: s.look.t
+        js: r.code.js.clone(), css: r.code.css.clone(), plugin_js: source.script
+    }
+}
+
+/// Builds the page anew, from the chapter being read at the place reached. Infinite scrolling may have carried the
+/// person past the one the page was built for.
+fn Reader.reload(mut r: Reader, s: kit.Shell) {
+    let .Some(c) = r.chapter else { return }
+    if r.document is .Some(d) && d.id != c.id && r.part(c.id) is .Some(i) {
+        let raw = r.parts[i].raw.clone()
+        if r.face.plain() { r.write(s, c.clone(), r.face.rewritten(raw)) } else {
+            let ask = r.rewrite(raw)
+            r.job("rewrite", ask, .Rebuilt { doc: r.doc, chapter: c.clone(), raw })
+        }
+        return
+    }
+    r.write(s, c.clone(), r.html.clone())
+}
+
+fn Reader.write(mut r: Reader, s: kit.Shell, c: data.Chapter, html: str) {
+    let .Some(b) = r.book else { return }
+    r.unswap()
+    r.doc += 1
+    r.ready = false
+    let base = r.wanted(s)
+    let site = (base.site ?? "").clone()
+    r.base = .Some(r.wanted(s))
+    let page = Page {
+        base, shown: Shown { chapter: c.clone(), novel: b.novel.clone(), html: html.clone(), turned: r.turned }
+        ways: Ways.read(r.way), face: Face.read(r.look), battery: r.battery, status_bar: r.bar.to_f64(), plugins: b.plugins.clone()
+    }
+    let paper = r.paper(s)
+    let argb = 0xff00_0000i64 + paper.rgb().to_i64()
+    r.op("reader.load", "{\"doc\":${r.doc},\"base\":${std.json.encode(site)},\"background\":$argb,\"html\":${std.json.encode(page.write(r.words))}}")
+}
+
+// The chapters before and after.
+
+fn Reader.neighbours_of(mut r: Reader, c: data.Chapter) {
+    r.turn += 1
+    if r.beside_of(c, true) is .Some(ask) { r.job("near", ask, .Near { load: r.load, turn: r.turn, chapter: c.clone() }) }
+}
+
+fn Reader.beside_of(r: Reader, c: data.Chapter, ahead: bool) -> Option<str> {
+    let .Some(b) = r.book else { return .None }
+    .Some(std.json.encode(Beside {
+        plugin: b.novel.plugin_id.clone(), novel: b.novel.path.clone(), pages: b.novel.total_pages ?? 0
+        chapter: c.clone(), excluded: b.excluded.clone(), ahead
+    }))
+}
+
+/// Tells the page of the chapters beside the one being read.
+fn Reader.beside(mut r: Reader) { r.run(r.beside_script()) }
+
+fn Reader.beside_script(r: Reader) -> str {
+    neighbours(r.words, if r.chapter is .Some(c) { c.name.clone() } else { "" }, r.next, r.before)
+}
+
+/// Looks past the edge of the source's page of chapters where the stored ones end.
+fn Reader.look_beyond(mut r: Reader, c: data.Chapter, from: bool) {
+    if from && r.next is .None {
+        if r.beside_of(c, true) is .Some(ask) { r.job("beyond", ask, .Beyond { load: r.load, turn: r.turn, chapter: c.clone(), ahead: true }) }
+    } else if r.before is .None {
+        if r.beside_of(c, false) is .Some(ask) { r.job("beyond", ask, .Beyond { load: r.load, turn: r.turn, chapter: c.clone(), ahead: false }) }
+    }
+}
+
+fn Reader.go(mut r: Reader, mut s: kit.Shell, ahead: bool) {
+    let to = if ahead { r.next.clone() } else { r.before.clone() }
+    if to is .None { toast(mut s, r.words.get(if ahead { .ReaderScreen_NoNextChapter } else { .ReaderScreen_NoPreviousChapter })); return }
+    r.start(mut s, to)
+}
+
+// Progress.
+
+fn Reader.save(mut r: Reader, at: i64, id: Option<i64>) {
+    let i = match id ?? (if r.chapter is .Some(c) { c.id } else { -1 }) { n => match r.part(n) { .Some(i) => i, .None => return } }
+    // LNReader keeps the latest place even where it saves none, for a page that has to be built anew.
+    r.parts[i].chapter.progress = .Some(std.num.min<i64>(at, 100))
+    let c = r.parts[i].chapter.clone()
+    if r.reading(c.id) { r.chapter = .Some(c.clone()) }
+    if r.rules.secret { return }
+    r.mark(.Progress { id: c.id, percent: std.num.min<i64>(at, 100) })
+    if at < READ_AT || r.marked == c.id { return }
+    r.marked = c.id
+    r.mark(.Read { id: c.id })
+}
+
+// The bars.
+
+fn Reader.toggle(mut r: Reader, mut s: kit.Shell) {
+    r.hidden = !r.hidden
+    r.run("reader.hidden.val = ${r.hidden}")
+    r.bars(s)
+    if r.hidden && r.searching { r.search(mut s.look, false) }
+}
+
+/// The page draws its own footer, which goes while the bars or the search are in sight.
+fn Reader.chrome(mut r: Reader) {
+    r.run("if (window.reader?.hidden) { window.reader.hidden.val = ${r.hidden || r.searching}; } true;")
+}
+
+fn Reader.turn_page(mut r: Reader, ahead: bool, s: kit.Shell) {
+    if !r.front { return }
+    if r.ways.paged {
+        let sign = if ahead { "+" } else { "-" }
+        r.run("(()=>{ if (window.pageReader) { window.pageReader.movePage((window.pageReader.page?.val ?? 0) $sign 1); } })()")
+        return
+    }
+    let step = r.ways.volume_step ?? std.f64.round(s.look.h.to_f64() * 0.75)
+    r.scroll_by(if ahead { step } else { 0.0 - step })
+}
+
+fn Reader.scroll_by(mut r: Reader, by: f64) {
+    r.run("(()=>{ window.scrollBy({top: ${js_number(by)}, behavior: window.reader?.scrollBehavior?.() ?? 'smooth'}); })()")
+}
+
+// Search.
+
+fn Reader.root(r: Reader) -> ui.Id { ui.key("root").child("page${r.depth}").child("in").child("reader") }
+pub fn Reader.search_field(r: Reader) -> ui.Id { r.root().child("top").child("find").child("words") }
+pub fn Reader.by_field(r: Reader) -> ui.Id { r.root().child("replace").child("viewport").child("face").child("body").child("edge").child("by box").child("by") }
+pub fn Reader.list_id(r: Reader) -> ui.Id { r.root().child("drawer").child("at").child("face").child("list") }
+
+/// Whether the page would search for these words. LNReader wants three letters, or a sign.
+fn searchable(typed: str) -> bool {
+    let text = typed.trim()
+    if text.is_empty() { return false }
+    let units: u64 = 0
+    let at: u64 = 0
+    for c in std.text.chars(text) {
+        let code: u32 = c
+        units += if code > 0xffff { 2 } else { 1 }
+        if !std.text.is_alphanumeric(c) && !std.text.is_whitespace(c) { return true }
+    }
+    // A mark that belongs to the letter before it is a sign to JavaScript, and Hindi or Thai is full of them.
+    let shown: u64 = 0
+    while at < text.len() { at = std.text.next_grapheme(text, at); shown += 1 }
+    units >= SEARCH_LEAST || shown < units
+}
+
+fn Reader.search(mut r: Reader, mut l: kit.Look, on: bool) {
+    if r.searching == on { return }
+    r.searching = on
+    r.query = ""
+    r.found = Found {}
+    if on {
+        l.edit(r.search_field(), "", .Text, .Search)
+        r.focus = .Some(true)
+    } else {
+        l.unedit(r.search_field())
+        r.focus = .Some(false)
+        r.stop("search")
+        r.unsearch()
+    }
+    if !r.hidden { r.chrome() }
+}
+
+fn Reader.unsearch(mut r: Reader) { r.run("window.readerSearch?.clear(); true;") }
+fn Reader.seek(mut r: Reader, way: str) { r.run("window.readerSearch?.$way(${std.json.encode(r.query)}); true;") }
+fn Reader.matches(r: Reader) -> bool { r.found.query == r.query.trim() && r.found.rendered > 0 }
+
+/// The keyboard changed a field.
+pub fn Reader.typed(mut r: Reader, l: kit.Look, id: ui.Id) {
+    if !r.searching || id != r.search_field() { return }
+    let now = l.typed(id)
+    if now == r.query { return }
+    r.query = now
+    r.found = Found {}
+    if searchable(r.query) { r.timer("search", SEARCH_MS, false) } else { r.stop("search"); r.unsearch() }
+}
+
+/// The keyboard's own key for being done.
+pub fn Reader.sent(mut r: Reader, mut s: kit.Shell, id: ui.Id) {
+    if r.ask is .Some(_) && id == r.by_field() { r.on(mut s, .Confirm); return }
+    if !r.searching || id != r.search_field() { return }
+    r.stop("search")
+    if r.query.trim().is_empty() { return }
+    if !searchable(r.query) { r.unsearch(); return }
+    r.seek(if r.matches() { "next" } else { "search" })
+}
+
+// What the person does.
+
+/// Back: closes what stands over the page. False when nothing does, and the reader itself should go.
+pub fn Reader.back(mut r: Reader, mut l: kit.Look) -> bool {
+    if r.ask is .Some(_) { r.dismiss(mut l) } else if r.menu { r.menu = false } else if r.drawer { r.drawer = false; r.kept_y = .Some(l.place(r.list_id()).y) } else if r.searching { r.search(mut l, false) } else { return false }
+    true
+}
+
+fn Reader.dismiss(mut r: Reader, mut l: kit.Look) {
+    r.ask = .None
+    l.unedit(r.by_field())
+}
+
+pub fn Reader.on(mut r: Reader, mut s: kit.Shell, act: Act) {
+    match act {
+        // `main` closes the page.
+        .Leave => {}
+        .Search(on) => r.search(mut s.look, on)
+        .Match(ahead) => r.seek(if ahead { "next" } else { "previous" })
+        .Clear => {
+            r.stop("search")
+            s.look.retype(r.search_field(), "")
+            r.query = ""
+            r.found = Found {}
+            r.unsearch()
+            r.focus = .Some(true)
+        }
+        .Focus => r.focus = .Some(true)
+        .Bookmark => if r.chapter.clone() is .Some(c) {
+            let on = !(c.bookmark ?? false)
+            if r.part(c.id) is .Some(i) { r.parts[i].chapter.bookmark = .Some(on) }
+            r.chapter = .Some(data.Chapter { bookmark: .Some(on), ..c.clone() })
+            r.mark(.Bookmark { id: c.id })
+        }
+        .Menu(on) => r.menu = on
+        .Refresh => { r.menu = false; r.again(mut s) }
+        .Visit(way) => {
+            r.menu = false
+            if r.book is .Some(b) && r.chapter is .Some(c) {
+                let to = Visit { way, source: b.source.clone(), plugin: b.novel.plugin_id.clone(), path: c.path.clone(), title: b.novel.name.clone() }
+                r.job("visit", std.json.encode(to), .Quiet)
+            }
+        }
+        .Next => r.go(mut s, true)
+        .Previous => r.go(mut s, false)
+        .Start => {
+            r.touch()
+            r.run(if r.ways.paged { "(()=>{ window.pageReader?.movePage(0); })()" } else { "(()=>{ window.scrollTo({top:window.reader?.chapterTop ?? 0,behavior:window.reader?.scrollBehavior?.() ?? 'smooth'}) })()" })
+        }
+        .Drawer(on) => {
+            if on { r.slide_open(mut s.look); r.toggle(mut s) } else { let _ = r.back(mut s.look) }
+        }
+        .Settings => r.opens = .Some(kit.Page { name: "reader_settings" })
+        .Pick(id) => {
+            // The list can be older than the library, so the chapter comes from there.
+            r.loading = true
+            r.unload()
+            r.load += 1
+            if r.chapter is .Some(c) { r.job("row", std.json.encode(Which { id, novel: c.novel_id, path: "" }), .Row { load: r.load, asked: c.clone(), had: true }) }
+        }
+        .Glide(to) => if s.look.calm { s.look.jump(r.list_id(), to) } else { r.glide = .Some(Glide { from: s.look.place(r.list_id()).y, to }) }
+        .Jump(to) => { r.glide = .None; s.look.jump(r.list_id(), to) }
+        .Confirm => r.confirm(mut s)
+        .Dismiss => r.dismiss(mut s.look)
+    }
+}
+
+fn Reader.slide_open(mut r: Reader, mut l: kit.Look) {
+    l.watch(r.list_id())
+    r.drawer = true
+    if r.kept_y is .Some(y) { r.goal = .Some(y) } else { r.aim_drawer(true) }
+    r.fill_drawer()
+}
+
+/// Brings the chapter being read into the drawer's sight, two rows from the top.
+fn Reader.aim_drawer(mut r: Reader, at_once: bool) {
+    let y = match r.at_row() { .Some(i) => (if i > 2 { i - 2 } else { 0 }).to_f32() * r.tall, .None => return }
+    if at_once || !r.drawer { r.goal = .Some(y); r.kept_y = .None } else { r.glide = .Some(Glide { from: y, to: y }) }
+}
+
+/// The drawer's row of the chapter being read; the first when the list lacks it.
+fn Reader.at_row(r: Reader) -> Option<u64> {
+    let .Some(all) = r.rows else { return .None }
+    if all.rows.len() == 0 { return .None }
+    for i in 0..all.rows.len() { if r.reading(all.rows[i].id) { return .Some(i) } }
+    .Some(0)
+}
+
+/// Moves the drawer's list where it has to be. `main` calls it before each frame.
+pub fn Reader.tick(mut r: Reader, mut l: kit.Look, now_ns: u64) {
+    if !r.drawer { return }
+    let place = l.place(r.list_id())
+    if place.view <= 0.0 || r.rows is .None { return }
+    if r.goal is .Some(y) { l.jump(r.list_id(), std.num.min<f32>(y, place.most)); r.goal = .None; return }
+    let .Some(g) = r.glide else { return }
+    let since = if g.since_ns == 0 { now_ns } else { g.since_ns }
+    let from = if g.since_ns == 0 { place.y } else { g.from }
+    let to = std.num.min<f32>(g.to, place.most)
+    let t = std.num.min<f32>((now_ns - since).to_f32() / GLIDE_NS.to_f32(), 1.0)
+    let left = (1.0 - t) * (1.0 - t) * (1.0 - t)
+    l.jump(r.list_id(), to + (from - to) * left)
+    r.glide = if t >= 1.0 { .None } else { .Some(Glide { from, to: g.to, since_ns: since }) }
+}
+
+/// Whether `tick` still has a list to move, so that frames have to go on.
+pub fn Reader.moving(r: Reader) -> bool { r.drawer && r.rows is .Some(_) && (r.goal is .Some(_) || r.glide is .Some(_)) }
+
+/// Keeps the person's change to the words they marked, and shows it in the page.
+fn Reader.confirm(mut r: Reader, mut s: kit.Shell) {
+    let (replace, text) = match r.ask { .Some((a, t)) => (a, t.clone()), .None => return }
+    let by = s.look.typed(r.by_field())
+    let said = std.json.encode(text)
+    let stored = parsed(r.face.json)
+    if replace {
+        let have = member(stored, "replaceText")
+        if have.get_view(text) is .None {
+            s.prefs.put(kit.READER_LOOK, [("replaceText", with(have, [(text, parsed(std.json.encode(by)))]).encode())])
+        }
+        r.run("window.textRemover?.performReplace?.($said, ${std.json.encode(by)}); true;")
+    } else {
+        if !r.face.removed.contains(text) {
+            let all: Vec<str> = [std.json.encode(x) for x in r.face.removed]
+            all.push(said.clone())
+            s.prefs.put(kit.READER_LOOK, [("removeText", "[${std.text.join(all, ",")}]")])
+        }
+        r.run("window.textRemover?.performRemove?.($said); true;")
+    }
+    r.dismiss(mut s.look)
+    r.settled(s)
+}
+
+// Links.
+
+fn Reader.follow(mut r: Reader, mut s: kit.Shell, url: str, or: Else) {
+    if is_report(url) { r.op("reader.browse", url); return }
+    if is_refresh(url) { r.again(mut s); return }
+    r.job("linked", url, .Linked { url: url.clone(), or })
+}
+
+// Java's news.
+
+/// The reader's number in an event of Java's, or `.None` for one that is for the reader in front.
+pub fn addressed(text: str) -> Option<i64> {
+    let v = parsed(text)
+    match whole(member(v, "doc")) ?? (whole(member(v, "job")) ?? -1) { n => if n < 0 { .None } else { .Some(n / SHARE) } }
+}
+
+/// The chapter an event asks to open.
+pub fn asked(text: str) -> Option<i64> {
+    let v = parsed(text)
+    if member(v, "on").as_str() == .Some("open") { whole(member(v, "chapter")) } else { .None }
+}
+
+pub fn Reader.heard(mut r: Reader, mut s: kit.Shell, text: str) {
+    let v = parsed(text)
+    let on = (member(v, "on").as_str() ?? "").clone()
+    match on {
+        "done" => r.done(mut s, whole(member(v, "job")) ?? 0, member(v, "failed").as_str(), (member(v, "out").as_str() ?? "").clone())
+        "page" => if whole(member(v, "doc")) == .Some(r.doc) { r.told_by_page(mut s, parsed((member(v, "text").as_str() ?? "").clone())) }
+        "loaded" => if whole(member(v, "doc")) == .Some(r.doc) && !r.ready {
+            r.ready = true
+            r.chrome()
+            r.arrived()
+        }
+        "timer" => r.rang(mut s, (member(v, "id").as_str() ?? "").clone())
+        "battery" => {
+            r.battery = member(v, "level").as_f64() ?? r.battery
+            r.run("reader.batteryLevel.val = ${js_number(r.battery)}")
+        }
+        "touch" => if r.searching { r.focus = .Some(false) }
+        "key" => match member(v, "name").as_str() ?? "" {
+            "up" => r.turn_page(r.ways.volume_turned, s)
+            "down" => r.turn_page(!r.ways.volume_turned, s)
+            "page_up" => r.turn_page(false, s)
+            "page_down" => r.turn_page(true, s)
+            _ => {}
+        }
+        "away" => if !r.away {
+            r.flush()
+            r.touched = r.now
+            r.away = true
+        }
+        "front" => if r.away {
+            r.away = false
+            r.touched = r.now
+            r.counted = r.now
+        }
+        "pull" => {
+            if !r.drawer { s.look.watch(r.list_id()); if r.goal is .None && r.pulled is .None { r.goal = r.kept_y } }
+            r.pulled = .Some((member(v, "x").as_f64() ?? 0.0).to_f32())
+        }
+        "drop" => r.dropped(mut s, (member(v, "x").as_f64() ?? 0.0).to_f32(), (member(v, "speed").as_f64() ?? 0.0).to_f32())
+        "link" => r.follow(mut s, (member(v, "url").as_str() ?? "").clone(), .Nowhere)
+        "window" => {
+            let url = (member(v, "url").as_str() ?? "").clone()
+            let low = url.lower()
+            if !low.starts_with("about:") && !low.starts_with("javascript:") { r.follow(mut s, url, .Browser) }
+        }
+        "folder" => r.folder(mut s, (member(v, "uri").as_str() ?? "").clone())
+        "gone" => r.recover(s)
+        _ => {}
+    }
+}
+
+/// LNReader's drawer opens or closes for a flick, or for 60 dp.
+fn Reader.dropped(mut r: Reader, mut s: kit.Shell, x: f32, speed: f32) {
+    r.pulled = .None
+    let far = std.f32.abs(x)
+    if !(far > 5.0 && std.f32.abs(speed) > 500.0 || far > 60.0) { return }
+    let open = (if speed == 0.0 { x } else { speed }) > 0.0
+    if open && !r.drawer { r.slide_open(mut s.look) } else if !open && r.drawer { let _ = r.back(mut s.look) }
+}
+
+fn Reader.rang(mut r: Reader, mut s: kit.Shell, id: str) {
+    match id {
+        "swap" => if r.swapping is .Some(_) { r.swapping = .None; r.reload(s) }
+        "search" => if r.searching && searchable(r.query) { r.seek("search") }
+        "roll" => if r.front { r.scroll_by(r.ways.roll_step ?? s.look.h.to_f64()) }
+        "time" => if r.away { r.counted = r.now } else { r.flush() }
+        _ => {}
+    }
+}
+
+/// Android ended the page's process. A page that keeps ending as it loads would otherwise load forever.
+fn Reader.recover(mut r: Reader, s: kit.Shell) {
+    if r.base is .None { return }
+    let now = r.now
+    r.recoveries.retain(|at| now - at < RECOVERY_MS)
+    if r.recoveries.len() >= RECOVERIES { return }
+    r.recoveries.push(now)
+    r.reload(s)
+}
+
+/// Brings a page up to date once its chapter is in sight.
+fn Reader.arrived(mut r: Reader) {
+    let more = if r.query.trim().is_empty() { "" } else { "window.readerSearch?.search(${std.json.encode(r.query.trim())});" }
+    r.run("if (window.reader?.batteryLevel) { window.reader.batteryLevel.val = ${js_number(r.battery)}; }\n${r.beside_script()}\n$more true;")
+}
+
+fn Reader.told_by_page(mut r: Reader, mut s: kit.Shell, v: std.json.Value) {
+    let id = whole(member(v, "chapterId"))
+    let given = member(v, "data")
+    let here = if r.document is .Some(d) { id == .Some(d.id) } else { false }
+    match member(v, "type").as_str() ?? "" {
+        "hide" => {
+            r.touch()
+            if r.searching { r.search(mut s.look, false) } else { r.toggle(mut s) }
+        }
+        "interaction" => r.touch()
+        "refresh" => r.again(mut s)
+        "next" => { r.turned = true; r.go(mut s, true) }
+        "prev" => r.go(mut s, false)
+        "save" => if whole(given) is .Some(at) && at != 0 { r.save(at, id) }
+        "chapter-change" => if id is .Some(n) && !r.reading(n) && r.part(n) is .Some(i) {
+            let c = r.parts[i].chapter.clone()
+            r.turn_to(mut s, c)
+            // The chapters beside stay those of the one before until the new ones are found.
+            r.beside()
+            r.neighbours_of(c)
+        }
+        "continuous-next" => if id is .Some(n) {
+            if r.part(n) is .Some(i) {
+                if r.beside_of(r.parts[i].chapter, true) is .Some(ask) { r.job("after", ask, .After { doc: r.doc, after: n }) }
+            } else { r.scroll_failed(n, "Chapter $n is not in the reader") }
+        }
+        "chapters-dropped" => {
+            let gone: Vec<i64> = []
+            for x in items(given) { if whole(x) is .Some(n) && !r.reading(n) { gone.push(n) } }
+            r.parts.retain(|p| !gone.contains(p.chapter.id))
+        }
+        "chapter-shown" => if here && r.swapping == id { r.unswap(); r.arrived() }
+        "chapter-swap-failed" => if here { r.unswap(); r.reload(s) }
+        "text-action" => {
+            if r.ask is .Some(_) { return }
+            let .Object { keys, values } = given else { return }
+            if keys.len() == 0 || keys[0] != "remove" && keys[0] != "replace" { return }
+            let marked = (values[0].as_str() ?? "").clone()
+            if marked.trim().is_empty() { return }
+            if keys[0] == "replace" { s.look.edit(r.by_field(), "", .Text, .Done) }
+            r.ask = .Some((keys[0] == "replace", marked))
+        }
+        "search-result" => {
+            let query = (member(given, "query").as_str() ?? "").clone()
+            if !given.is_object() || query != r.query.trim() { return }
+            let total = whole(member(given, "total")) ?? 0
+            r.found = Found { query, total, current: whole(member(given, "current")) ?? 0, rendered: whole(member(given, "renderedTotal")) ?? total, cut: yes(given, "isTruncated") }
+        }
+        "save-image" => {
+            let src = (given.as_str() ?? "").clone()
+            if src.is_empty() { return }
+            let novels = match r.book { .Some(b) => b.novels.clone(), .None => return }
+            if !may_save(src, novels) { toast(mut s, r.words.get(.ReaderScreen_ImageNotSaved)); return }
+            r.picture = .Some(src)
+            r.op("reader.folder", "")
+        }
+        "link" => {
+            let url = (member(given, "url").as_str() ?? "").clone()
+            let low = url.lower()
+            if !low.starts_with("http:") && !low.starts_with("https:") { return }
+            let target = (member(given, "target").as_str() ?? "").lower()
+            r.follow(mut s, url, if target == "" || target == "_self" || target == "_parent" || target == "_top" { .SamePage } else { .Browser })
+        }
+        "tts-position" => {
+            let (x, y) = (member(given, "x").as_f64() ?? -1.0, member(given, "y").as_f64() ?? -1.0)
+            if x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0 { return }
+            let place = parsed("{\"x\":${js_number(x)},\"y\":${js_number(y)}}")
+            s.prefs.put(kit.READER_LOOK, [("tts", with(member(parsed(r.face.json), "tts"), [("controllerPosition", place)]).encode())])
+            r.settled(s)
+        }
+        _ => {}
+    }
+}
+
+fn Reader.folder(mut r: Reader, mut s: kit.Shell, uri: str) {
+    let src = match std.mem.take(mut r.picture) { .Some(p) => p, .None => return }
+    if uri.is_empty() { toast(mut s, r.words.get(.ReaderScreen_ImageNotSaved)); return }
+    if r.book is .Some(b) {
+        let p = Picture { src, folder: uri.clone(), novel: b.novel.name.clone(), request: b.source.request.clone() }
+        r.job("save_image", std.json.encode(p), .Image)
+    }
+}
+
+/// Reads a job's answer, or says that it cannot.
+fn answer<T: std.Json>(out: str) -> T fails { Broken } { told<T>(out)? }
+
+/// A job ended.
+fn Reader.done(mut r: Reader, mut s: kit.Shell, job: i64, failed: Option<str>, out: str) {
+    let at: u64 = 0
+    while at < r.waits.len() && r.waits[at].0 != job { at += 1 }
+    if at == r.waits.len() { return }
+    let (_, wait) = r.waits.remove(at) catch { std.NotFound { .. } => return }
+    let bad: Option<str> = match failed { .Some(why) => .Some(why.clone()), .None => if out.starts_with("!") { .Some(out[1..out.len()].clone()) } else { .None } }
+    if bad is .Some(why) { r.broke(mut s, job, why, move wait); return }
+    let kept = try r.took(mut s, job, out, move wait)
+    if kept is .Err(e) { r.fail(e.why) }
+}
+
+fn Reader.broke(mut r: Reader, mut s: kit.Shell, job: i64, why: str, move wait: Wait) {
+    match wait {
+        .Begin => r.fail(why)
+        .Row { load, .. } => if load == r.load { r.fail(why) }
+        .Text(_) => {
+            r.texts.retain(|t| t.job != job)
+            for p in r.waiting_for(job) { r.unfulfilled(why, p) }
+        }
+        .After { doc, after } => if doc == r.doc { r.scroll_failed(after, why) }
+        // The chapter itself is there; only the person's patterns could not be applied.
+        .Dressed { purpose, raw } => r.fulfil(mut s, raw, raw, purpose)
+        .Rebuilt { doc, chapter, raw } => if doc == r.doc { r.write(s, chapter, raw) }
+        .Image | .Quiet => toast(mut s, why.clone())
+        .Linked { url, or } => r.otherwise(url, or)
+        // Chapters beside this one are a help, not a need.
+        .Near { .. } | .Beyond { .. } | .List(_) => {}
+    }
+}
+
+fn Reader.waiting_for(mut r: Reader, job: i64) -> Vec<Purpose> {
+    let now = [w.purpose.clone() for w in r.wants if w.job == job]
+    r.wants.retain(|w| w.job != job)
+    now
+}
+
+fn Reader.otherwise(mut r: Reader, url: str, or: Else) {
+    match or {
+        .Nowhere => {}
+        .SamePage => r.run("window.location.href = ${std.json.encode(url)}; true;")
+        .Browser => r.op("reader.browse", url)
+    }
+}
+
+fn Reader.took(mut r: Reader, mut s: kit.Shell, job: i64, out: str, move wait: Wait) fails { Broken } {
+    match wait {
+        .Begin => {
+            let b = answer<Begun>(out)?
+            r.battery = b.battery
+            let c = b.chapter.clone()
+            r.book = .Some(b)
+            r.turn_to(mut s, c)
+            r.clocks()
+            r.start(mut s, .None)
+        }
+        .Row { load, asked, had } => {
+            let found = answer<One>(out)?.chapter
+            if load != r.load { return }
+            let c = found ?? asked.clone()
+            if c.id != asked.id && !had { r.forget_text(asked.id) }
+            r.with_text(mut s, .Show { load, chapter: c })
+        }
+        .Text(id) => {
+            let t = answer<Told>(out)?
+            for i in 0..r.texts.len() { if r.texts[i].job == job { r.texts[i].html = .Some(t.html.clone()) } }
+            // The source gave nothing, so the next visit asks it again.
+            if t.blank && r.text_at(id) is .Some(i) && r.texts[i].job == job { r.forget_text(id) }
+            for p in r.waiting_for(job) { r.dress(mut s, t.html, p.clone()) }
+        }
+        .Near { load, turn, chapter } => {
+            let n = answer<Near>(out)?
+            if load != r.load || turn != r.turn { return }
+            r.next = n.next
+            r.before = n.before
+            r.beside()
+            if r.next is .Some(c) { r.fetch(c) }
+            r.look_beyond(chapter, true)
+        }
+        .Beyond { load, turn, chapter, ahead } => {
+            let found = answer<One>(out)?.chapter
+            if load != r.load || turn != r.turn { return }
+            if found is .Some(c) {
+                if ahead { r.next = .Some(c.clone()); r.fetch(c) } else { r.before = .Some(c.clone()) }
+                r.beside()
+            }
+            if ahead { r.look_beyond(chapter, false) }
+        }
+        .After { doc, after } => {
+            let found = answer<One>(out)?.chapter
+            if doc != r.doc { return }
+            match found {
+                .Some(c) => r.with_text(mut s, .Append { doc, after, chapter: c })
+                .None => r.run("window.continuousScroll?.end($after); true;")
+            }
+        }
+        .Dressed { purpose, raw } => r.fulfil(mut s, raw, out, purpose)
+        .Rebuilt { doc, chapter, .. } => if doc == r.doc { r.write(s, chapter, out) }
+        .List(id) => {
+            let fresh = r.rows is .None
+            r.rows = .Some(answer<Rows>(out)?)
+            if fresh || !r.drawer || r.goal is .Some(_) { if r.kept_y is .None && r.reading(id) { r.aim_drawer(true) } }
+        }
+        .Linked { url, or } => {
+            if out.is_empty() { r.otherwise(url, or) } else { r.opens = .Some(kit.Page { name: "novel", arg: out.clone() }) }
+        }
+        .Image => toast(mut s, r.words.get(.ReaderScreen_ImageSaved))
+        .Quiet => {}
+    }
+}
+

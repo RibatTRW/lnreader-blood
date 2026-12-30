@@ -102,6 +102,8 @@ for dir in shell/res parts/*/shell/res "../assets/android-icons/$kind/res" "$wor
 done
 for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
 cp ../assets/reader/fonts/pt-sans-bold.ttf "$work/assets/"
+# The reader's page is LNReader's own, with the addresses it has there.
+cp -r ../assets/reader/{js,css,fonts} "$work/assets/"
 # These licences ask for their text in every copy handed out, and the APK is one.
 notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")

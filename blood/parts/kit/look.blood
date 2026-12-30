@@ -93,6 +93,9 @@ pub struct Look {
     pub says: Vec<str> = []
     pub pan: Pan = Pan {}
     pub fields: Vec<Field> = []
+    /// Blood's surface lies above Android's own views, as over the reader's page: the native editor cannot be
+    /// seen there, so it only takes the keyboard and Blood draws the words.
+    pub above: bool = false
     /// This press took hold of something that moves up and down, so the column under it must not scroll.
     pub grab: bool = false
     pub now_ns: u64 = 0

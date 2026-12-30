@@ -1,0 +1,346 @@
+/// What the reader does beside the screen. Each job is one `reader.name` call with JSON in and out, and an answer
+/// that starts with "!" says why the job failed.
+namespace reader
+
+/// Answers `reader.name` calls from Java. `.None` means this part has no such operation.
+pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>>
+    needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
+    let out: Option<str> = match try job(name, std.text.from_utf8_lossy(arg)) { .Ok(said) => said, .Err(e) => .Some("!${e.why}") }
+    match out { .Some(s) => .Some(std.bytes.of_str(s)), .None => .None }
+}
+
+fn job(name: str, ask: str) -> Option<str>
+    needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } fails { Broken } {
+    .Some(match name {
+        "begin" => std.json.encode(begin(told(ask)?)?)
+        "text" => std.json.encode(text(told(ask)?)?)
+        "row" => std.json.encode(row(told(ask)?)?)
+        "near" => std.json.encode(near(told(ask)?)?)
+        "beyond" => std.json.encode(beyond(told(ask)?)?)
+        "after" => std.json.encode(after(told(ask)?)?)
+        "list" => std.json.encode(list(told(ask)?)?)
+        "mark" => { mark(told(ask)?)?; "" }
+        "history" => { history(told(ask)?)?; "" }
+        "visit" => { visit(told(ask)?)?; "" }
+        "save_image" => { save_image(told(ask)?)?; "" }
+        "linked" => linked(ask)?
+        // Java has the WebView that runs the person's patterns; from here the answer comes back like any other.
+        "rewrite" => bridge.ask("reader.rewrite", ask) catch { bridge.Refused { why } => fail Broken { why } }
+        "takes" => if takes(ask)? { "1" } else { "" }
+        _ => return .None
+    })
+}
+
+fn told<T: std.Json>(ask: str) -> T fails { Broken } {
+    std.json.decode<T>(ask) catch { std.json.Bad { .. } => fail Broken { why: "unreadable question: $ask" } }
+}
+
+fn files() -> str needs { bridge.Java } fails { Broken } {
+    bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Broken { why } }
+}
+
+fn folders() -> data.storage.Folders needs { bridge.Java } fails { Broken } {
+    data.storage.folders() catch { bridge.Refused { why } => fail Broken { why } }
+}
+
+fn failed(e: data.SqlError) -> Broken { Broken { why: "SQLite error ${e.code}: ${e.why}" } }
+
+fn library() -> data.Db needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    // The app has created the library before the reader can open, so these names never count.
+    let at = files()?
+    data.open_library(at, data.BuiltIn { default: "Default", local: "Local" }) catch {
+        data.SqlError { code, why } => fail failed(data.SqlError { code, why })
+        std.sys.IoError { kind, path } => fail Broken { why: "$kind at $path" }
+    }
+}
+
+fn settings() -> data.Db needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Broken } {
+    let at = files()?
+    data.settings.open(at) catch {
+        data.SqlError { code, why } => fail failed(data.SqlError { code, why })
+        std.sys.IoError { kind, path } => fail Broken { why: "$kind at $path" }
+    }
+}
+
+fn setting(key: str) -> str needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Broken } {
+    let db = settings()?
+    let said = try data.settings.text(db, key)
+    db.close()
+    match said { .Ok(s) => s ?? "", .Err(e) => fail failed(e) }
+}
+
+const PLUGINS: str = "INSTALL_PLUGINS"
+
+fn novel_settings(n: data.Novel) -> str needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Broken } { setting("NOVEL_SETTINGS_${n.plugin_id}_${n.path}")? }
+
+@derive(std.Json, Eq)
+pub struct Begin { pub chapter: i64 }
+
+/// What the reader has to know once, when it opens.
+@derive(std.Json, Eq)
+pub struct Begun {
+    pub novel: data.Novel
+    pub chapter: data.Chapter
+    pub source: Source
+    /// Chapters of these scanlators are passed over.
+    pub excluded: Vec<str>
+    /// The folder of installed plugins.
+    pub plugins: str
+    /// The folder of downloaded chapters.
+    pub novels: str
+    /// From 0 to 1.
+    pub battery: f64
+}
+
+fn begin(b: Begin) -> Begun needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Broken } {
+    let db = library()?
+    let both = try chapter_and_novel(db, b.chapter)
+    db.close()
+    let (chapter, novel) = match both {
+        .Ok(.Some(x)) => x
+        .Ok(.None) => fail Broken { why: "Chapter ${b.chapter} is not in the library" }
+        .Err(e) => fail failed(e)
+    }
+    let excluded: Vec<str> = []
+    for x in items(member(parsed(novel_settings(novel)?), "excludedScanlators")) { excluded.push(spelled_out(x)) }
+    Begun {
+        source: source_of(setting(PLUGINS)?, novel.plugin_id)
+        excluded
+        plugins: folders()?.plugins()
+        novels: folders()?.novels()
+        battery: level(bridge.ask("reader.battery", "") ?? "")
+        novel, chapter
+    }
+}
+
+fn level(said: str) -> f64 { std.num.max<f64>(std.num.parse_f64(said) ?? 0.0, 0.0) }
+
+fn chapter_and_novel(db: data.Db, id: i64) -> Option<(data.Chapter, data.Novel)> needs { data.Sqlite } fails { data.SqlError } {
+    let c = match data.chapters.by_id(db, id)? { .Some(c) => c, .None => return .None }
+    let n = match data.novels.by_id(db, c.novel_id)? { .Some(n) => n, .None => return .None }
+    .Some((c, n))
+}
+
+@derive(std.Json, Eq)
+pub struct Wanted { pub plugin: str, pub novel: str, pub chapter: data.Chapter, pub tag: str }
+
+@derive(std.Json, Eq)
+pub struct Told {
+    /// Clean, and LNReader's own message when nothing is left of it.
+    pub html: str
+    /// The source gave nothing, so the next visit asks again.
+    pub blank: bool
+}
+
+/// The chapter's text: the downloaded file, or what the plugin fetches.
+fn text(a: Wanted) -> Told needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Broken } {
+    let at = data.storage.chapter(folders()?.novels(), a.plugin, a.chapter.novel_id, a.chapter.id)
+    let raw = match try std.sys.Fs.read("$at/index.html") {
+        .Ok(bytes) => std.text.from_utf8_lossy(bytes)
+        .Err(_) => fetch_chapter(a.plugin, a.chapter.path)?
+    }
+    Told { blank: raw.trim().is_empty(), html: chapter_text(words.Words.open(a.tag, ""), a.plugin, a.novel, a.chapter.name, raw) }
+}
+
+@derive(std.Json, Eq)
+pub struct Which { pub id: i64, pub novel: i64, pub path: str }
+
+/// One chapter, or none.
+@derive(std.Json, Eq)
+pub struct One { pub chapter: Option<data.Chapter> = .None }
+
+/// The stored chapter. An ID can be an old one that now names another novel's chapter, and then the path finds it.
+fn row(w: Which) -> One needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    let db = library()?
+    let found = try same_chapter(db, w)
+    db.close()
+    match found { .Ok(chapter) => One { chapter }, .Err(e) => fail failed(e) }
+}
+
+fn same_chapter(db: data.Db, w: Which) -> Option<data.Chapter> needs { data.Sqlite } fails { data.SqlError } {
+    if data.chapters.by_id(db, w.id)? is .Some(c) && c.novel_id == w.novel && c.path == w.path { return .Some(c.clone()) }
+    if w.path.is_empty() { return .None }
+    data.chapters.by_path(db, w.novel, w.path)?
+}
+
+@derive(std.Json, Eq)
+pub struct Beside {
+    pub plugin: str
+    /// The novel's path.
+    pub novel: str
+    pub pages: i64
+    pub chapter: data.Chapter
+    pub excluded: Vec<str>
+    /// For `beyond`: the page after, not the one before.
+    pub ahead: bool = true
+}
+
+@derive(std.Json, Eq)
+pub struct Near { pub next: Option<data.Chapter> = .None, pub before: Option<data.Chapter> = .None }
+
+/// The chapters before and after, as far as they are stored.
+fn near(b: Beside) -> Near needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    let db = library()?
+    let both = try beside(db, b)
+    db.close()
+    match both { .Ok(n) => n, .Err(e) => fail failed(e) }
+}
+
+fn beside(db: data.Db, b: Beside) -> Near needs { data.Sqlite } fails { data.SqlError } {
+    let c = b.chapter
+    Near {
+        next: data.chapters.after(db, c.novel_id, c.position ?? 0, c.page ?? "", b.excluded)?
+        before: data.chapters.before(db, c.novel_id, c.position ?? 0, c.page ?? "", b.excluded)?
+    }
+}
+
+/// The chapter over the edge of a page of the source's list, which the source gives when it is not stored yet.
+fn beyond(b: Beside) -> One needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Broken } {
+    let c = b.chapter
+    let at = std.num.parse_f64(c.page ?? "") ?? 0.0
+    let more = if b.ahead { b.pages > 0 && at < b.pages.to_f64() } else { at > 1.0 }
+    if !more || c.page is .None { return One {} }
+    let page = js_number(if b.ahead { at + 1.0 } else { at - 1.0 })
+    let db = library()?
+    let stored = try data.chapters.count(db, c.novel_id, data.chapters.Which { page: .Some(page.clone()) })
+    db.close()
+    let there = match stored { .Ok(n) => n, .Err(e) => fail failed(e) }
+    if there == 0 {
+        let all = fetch_page(b.plugin, b.novel, page)?
+        let into = library()?
+        let done = try data.chapters.insert(into, c.novel_id, all, data.chapters.Storing { page: .Some(page) })
+        into.close()
+        if done is .Err(e) { fail failed(e) }
+    }
+    let both = near(b)?
+    One { chapter: if b.ahead { both.next } else { both.before } }
+}
+
+/// The chapter infinite scrolling adds below `chapter`.
+fn after(b: Beside) -> One needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Broken } {
+    let both = near(b)?
+    if both.next is .Some(_) { return One { chapter: both.next } }
+    beyond(b)?
+}
+
+/// A change to one chapter.
+@derive(std.Json, Eq)
+pub enum Mark { Progress { id: i64, percent: i64 }, Read { id: i64 }, Bookmark { id: i64 }, Time { id: i64, ms: i64 } }
+
+fn mark(m: Mark) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    let db = library()?
+    let done = match m {
+        .Progress { id, percent } => try data.chapters.set_progress(db, [id], percent)
+        .Read { id } => try data.chapters.mark_read(db, [id], true)
+        .Bookmark { id } => try data.chapters.toggle_bookmark(db, [id])
+        .Time { id, ms } => try data.chapters.add_time(db, id, ms)
+    }
+    db.close()
+    if done is .Err(e) { fail failed(e) }
+}
+
+@derive(std.Json, Eq)
+pub struct Visited {
+    pub chapter: Which
+    pub plugin: str
+    /// The novel's path.
+    pub novel: str
+    /// Notes the time too. Without it only the novel's last read chapter is brought up to date.
+    pub now: bool
+}
+
+/// Puts the chapter into the history, and makes it the one its novel goes on from.
+fn history(v: Visited) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    let db = library()?
+    let kept = try visited(db, v)
+    db.close()
+    let c = match kept { .Ok(.Some(c)) => c, .Ok(.None) => return, .Err(e) => fail failed(e) }
+    let s = settings()?
+    let done = try data.settings.set_object(s, "LAST_READ_PREFIX_${v.plugin}_${v.novel}", c)
+    s.close()
+    if done is .Err(e) { fail failed(e) }
+}
+
+fn visited(db: data.Db, v: Visited) -> Option<data.Chapter> needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let c = match data.chapters.by_id(db, v.chapter.id)? { .Some(c) => c, .None => return .None }
+    if c.novel_id != v.chapter.novel || c.path != v.chapter.path { return .None }
+    if !v.now { return .Some(c) }
+    data.history.add(db, c.id)?
+    data.chapters.by_id(db, c.id)?
+}
+
+@derive(std.Json, Eq)
+pub struct Listing { pub novel: data.Novel, pub page: Option<str>, pub tag: str }
+
+@derive(std.Json, Eq)
+pub struct Row { pub id: i64, pub name: str, pub date: str, pub unread: bool }
+
+/// The drawer's chapters.
+@derive(std.Json, Eq)
+pub struct Rows { pub up: bool, pub rows: Vec<Row> }
+
+/// The chapters of one page of the novel, sorted and filtered as the person set it on the novel's page.
+fn list(l: Listing) -> Rows needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } fails { Broken } {
+    let own = parsed(novel_settings(l.novel)?)
+    let app = parsed(setting(kit.APP)?)
+    let which = chosen(own, member(app, "defaultChapterSort"), l.page)
+    let db = library()?
+    let all = try data.chapters.list(db, l.novel.id, which)
+    db.close()
+    let w = words.Words.open(l.tag, "")
+    let format = words.DateFormat.from_setting(member(app, "dateFormat").as_str() ?? "") ?? words.DateFormat.Default
+    let relative = member(app, "relativeTimestamps").as_bool() ?? true
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    let rows: Vec<Row> = []
+    for c in (match all { .Ok(found) => found, .Err(e) => fail failed(e) }) {
+        let date = c.release_time ?? ""
+        rows.push(Row { id: c.id, name: c.name.clone(), date: if date.is_empty() { "" } else { w.date(date, format, relative, now) }, unread: c.unread ?? false })
+    }
+    Rows { up: which.order is .PositionAsc || which.order is .NameAsc || which.order is .ReadTimeAsc, rows }
+}
+
+/// Which chapters the drawer lists. `own` is the novel's saved choice, `usual` the app's for novels without one.
+fn chosen(own: std.json.Value, usual: std.json.Value, page: Option<str>) -> data.chapters.Which {
+    let sort = member(own, "sort")
+    let order = std.json.decode<data.chapters.Order>((if sort.is_null() { usual } else { sort }).encode()) ?? data.chapters.Order.PositionAsc
+    let filter: Vec<data.chapters.Filter> = []
+    for f in items(member(own, "filter")) { if (try std.json.decode<data.chapters.Filter>(f.encode())) is .Ok(one) { filter.push(one) } }
+    data.chapters.Which { page: page.clone(), filter, excluded: [spelled_out(x) for x in items(member(own, "excludedScanlators"))], order }
+}
+
+/// How to show a chapter outside the reader.
+@derive(std.Json, Copy, Eq, Show)
+pub enum Way { Web, Browser, Share }
+
+@derive(std.Json, Eq)
+pub struct Visit { pub way: Way, pub source: Source, pub plugin: str, pub path: str, pub title: str }
+
+fn visit(v: Visit) needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Broken } {
+    let url = address(v.source, v.plugin, v.path)
+    match v.way {
+        .Web => network.open_web_page(url, v.title, if v.source.keeps { v.plugin.clone() } else { "" }) catch { network.Failed { why } => fail Broken { why } }
+        .Browser => { let _ = bridge.ask("reader.browse", url) catch { bridge.Refused { why } => fail Broken { why } } }
+        .Share => { let _ = bridge.ask("reader.share", url) catch { bridge.Refused { why } => fail Broken { why } } }
+    }
+}
+
+/// A novel in the app that a link leads to.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+struct Linked { plugin_id: str, path: str }
+
+/// The argument for the novel page that `url` leads to, or "".
+fn linked(url: str) -> str needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Broken } {
+    let (plugin, path) = match novel_link(setting(PLUGINS)?, url) { .Some(x) => x, .None => return "" }
+    let db = library()?
+    let stored = try data.novels.by_path_prefix(db, path, plugin)
+    db.close()
+    // A novel shared from the site is stored under its long address.
+    let at = match stored { .Ok(.Some(n)) => n.path.clone(), _ => path }
+    std.json.encode(Linked { plugin_id: plugin, path: at })
+}
+
+/// Whether the app answers this link itself, so that the page must not follow it.
+fn takes(url: str) -> bool needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Broken } {
+    is_report(url) || is_refresh(url) || novel_link(setting(PLUGINS)?, url) is .Some(_)
+}

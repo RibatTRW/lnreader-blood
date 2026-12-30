@@ -1,0 +1,158 @@
+package io.github.ribattrw.lnreaderblood.reader;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.os.Build;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.SurfaceView;
+import android.view.View;
+import android.widget.FrameLayout;
+import java.lang.ref.WeakReference;
+import org.bloodlang.ui.BloodView;
+
+/**
+ * The reader's web page under Blood's screen. While a page is open, Blood's surface lies above the window and is
+ * clear where Blood draws nothing; a finger goes to Blood where Blood says it drew something, and to the page
+ * everywhere else.
+ */
+@SuppressLint("ViewConstructor")
+public final class Layers extends FrameLayout {
+    /** LNReader's drawer opens for a finger that starts this near the edge, after this much of a pull. */
+    private static final float EDGE = 32, PULL = 5;
+
+    private static WeakReference<Layers> shown = new WeakReference<>(null);
+
+    final Activity activity;
+    final BloodView blood;
+    private final float density;
+    private View page;
+    private boolean open, all = true, keys;
+    /** "edge" when a pull from the edge opens the drawer, "open" when a pull closes it, or "". */
+    private String drawer = "";
+    private float[] rects = {};
+    private View target;
+    private boolean mayPull, pulling;
+    private float downX, downY, lastX, speed;
+    private long lastAt;
+
+    public Layers(Activity activity, BloodView blood) {
+        super(activity);
+        this.activity = activity;
+        this.blood = blood;
+        density = getResources().getDisplayMetrics().density;
+        addView(blood, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        shown = new WeakReference<>(this);
+    }
+
+    static Layers shown() { return shown.get(); }
+
+    void open(boolean now) {
+        if (open == now) return;
+        open = now;
+        all = true;
+        keys = false;
+        drawer = "";
+        SurfaceView surface = (SurfaceView) blood.getChildAt(0);
+        // Before Android 11 the order of a surface is read only when it is made.
+        if (Build.VERSION.SDK_INT < 30) surface.setVisibility(INVISIBLE);
+        if (now) surface.setZOrderOnTop(true); else surface.setZOrderMediaOverlay(true);
+        if (Build.VERSION.SDK_INT < 30) surface.setVisibility(VISIBLE);
+        if (!now) blood.requestFocus();
+    }
+
+    void put(View web) {
+        if (page != null) removeView(page);
+        page = web;
+        if (target != blood) target = null;
+        if (web != null) addView(web, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        if (findFocus() == null) blood.requestFocus();
+    }
+
+    /** {@code rects} are left, top, right and bottom in dp. */
+    void cover(boolean all, float[] rects, String drawer) {
+        this.all = all;
+        this.rects = rects;
+        this.drawer = drawer;
+    }
+
+    void keys(boolean on) { keys = on; }
+
+    private View under(MotionEvent e) {
+        if (all || page == null) return blood;
+        float x = e.getX() / density, y = e.getY() / density;
+        for (int i = 0; i + 3 < rects.length; i += 4) {
+            if (x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3]) return blood;
+        }
+        return page;
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        if (!open) return super.dispatchTouchEvent(e);
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            target = under(e);
+            downX = lastX = e.getX();
+            downY = e.getY();
+            lastAt = e.getEventTime();
+            speed = 0;
+            pulling = false;
+            mayPull = drawer.equals("open") || drawer.equals("edge") && target == page && downX <= EDGE * density;
+            if (target == page) Page.tell("touch");
+        }
+        if (pulling) {
+            pull(e, action);
+            return true;
+        }
+        if (mayPull && action == MotionEvent.ACTION_MOVE) {
+            float dx = (e.getX() - downX) / density, dy = Math.abs(e.getY() - downY) / density;
+            if (dy > PULL || e.getPointerCount() > 1) mayPull = false;
+            else if (Math.abs(dx) > PULL) {
+                mayPull = false;
+                if (dx > 0 == drawer.equals("edge")) {
+                    pulling = true;
+                    MotionEvent end = MotionEvent.obtain(e);
+                    end.setAction(MotionEvent.ACTION_CANCEL);
+                    if (target != null) target.dispatchTouchEvent(end);
+                    end.recycle();
+                    pull(e, action);
+                    return true;
+                }
+            }
+        }
+        return target != null && target.dispatchTouchEvent(e);
+    }
+
+    private void pull(MotionEvent e, int action) {
+        float x = e.getX();
+        long at = e.getEventTime();
+        if (at > lastAt) {
+            speed = (x - lastX) / density * 1000 / (at - lastAt);
+            lastX = x;
+            lastAt = at;
+        }
+        boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        if (!end && action != MotionEvent.ACTION_MOVE) return;
+        if (end) pulling = false;
+        Page.tell(end ? "drop" : "pull", "x", (x - downX) / density, "speed", speed);
+    }
+
+    @Override public boolean dispatchHoverEvent(MotionEvent e) {
+        return open ? under(e).dispatchGenericMotionEvent(e) : super.dispatchHoverEvent(e);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        if (!open) return super.dispatchKeyEvent(e);
+        int code = e.getKeyCode();
+        // The page may have the keyboard, and Back is still the app's.
+        if (code == KeyEvent.KEYCODE_BACK) return blood.dispatchKeyEvent(e);
+        boolean turns = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+                || code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_PAGE_DOWN;
+        if (!keys || !turns) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            Page.tell("key", "name", code == KeyEvent.KEYCODE_VOLUME_UP ? "up" : code == KeyEvent.KEYCODE_VOLUME_DOWN ? "down"
+                    : code == KeyEvent.KEYCODE_PAGE_UP ? "page_up" : "page_down");
+        }
+        return true;
+    }
+}

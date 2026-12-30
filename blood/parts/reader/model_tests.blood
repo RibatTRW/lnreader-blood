@@ -1,0 +1,203 @@
+namespace reader
+
+/// A novel of `count` chapters with the recorded chapter's rows, and Java answering as it does on a phone.
+struct Desk {
+    r: Reader, s: kit.Shell, row: data.Chapter, novel: data.Novel, count: i64 = 4
+    /// Jobs of this name stay unanswered, as on a slow connection; `held` keeps them.
+    slow: str = "", held: Vec<str> = []
+    did: Vec<str> = []
+    /// The source has nothing for this chapter.
+    blank: i64 = 0
+}
+
+fn desk(id: i64, saved: [(str, str)] = []) -> Desk needs { std.sys.Fs } fails { std.Malformed, std.sys.IoError, std.json.Bad } {
+    let c = std.json.decode<Built>(std.sys.Fs.read_text("parts/reader/fixtures/pages.jsonl")?.lines()[0])?
+    let s = kit.Shell { look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
+    for (key, value) in saved { s.prefs.set(key, .Text(value.clone())) }
+    let r = Reader.open(1, 1, id, 1000, mut s, words.Words.open("en", "en"))
+    let d = Desk { r: move r, s: move s, row: data.Chapter { page: .Some("1"), ..c.chapter.clone() }, novel: c.novel.clone() }
+    d.work()
+    d
+}
+
+fn Desk.chapter(d: Desk, id: i64) -> Option<data.Chapter> {
+    if id < 1 || id > d.count { return .None }
+    .Some(data.Chapter { id, name: "Chapter $id", path: "novel/$id", position: .Some(id - 1), progress: .Some(if id == 1 { 30 } else { 0 }), ..d.row.clone() })
+}
+
+/// Carries out what the reader asked for until it asks for nothing more.
+fn Desk.work(mut d: Desk) {
+    for _ in 0..50 {
+        let ops = std.mem.take(mut d.r.ops)
+        if ops.len() == 0 { return }
+        for (name, arg) in ops {
+            if name != "reader.job" { d.did.push("$name $arg"); continue }
+            let job = member(parsed(arg), "name").as_str() ?? ""
+            if job == "mark" || job == "history" { d.did.push("$job ${member(parsed(arg), "arg").as_str() ?? ""}") }
+            if job == d.slow { d.held.push(arg.clone()) } else { d.answer(arg) }
+        }
+    }
+}
+
+fn Desk.answer(mut d: Desk, job: str) {
+    let v = parsed(job)
+    let ask = parsed((member(v, "arg").as_str() ?? "").clone())
+    let id = whole(member(member(ask, "chapter"), "id")) ?? (whole(member(ask, "id")) ?? 0)
+    let out = match member(v, "name").as_str() ?? "" {
+        "begin" => std.json.encode(Begun {
+            novel: d.novel.clone(), chapter: d.chapter(whole(member(ask, "chapter")) ?? 0) ?? d.row.clone()
+            source: Source { id: .Some("made-up"), site: "https://books.example" }, excluded: [], plugins: "/p", novels: "/n", battery: 0.5
+        })
+        "row" => std.json.encode(One { chapter: d.chapter(id) })
+        "text" => std.json.encode(Told { html: if id == d.blank { "<p>empty</p>" } else { "<p>words of $id</p>" }, blank: id == d.blank })
+        "near" => std.json.encode(Near { next: d.chapter(id + 1), before: d.chapter(id - 1) })
+        "beyond" => std.json.encode(One {})
+        "after" => std.json.encode(One { chapter: d.chapter(id + 1) })
+        "list" => std.json.encode(Rows { up: true, rows: [Row { id: i, name: "Chapter $i", date: "", unread: true } for i in 1..d.count + 1] })
+        _ => ""
+    }
+    d.say("\"on\":\"done\",\"job\":${whole(member(v, "id")) ?? 0},\"out\":${std.json.encode(out)}")
+}
+
+fn Desk.say(mut d: Desk, news: str) { d.r.heard(mut d.s, "{$news}") }
+
+/// The page in the WebView says something.
+fn Desk.page(mut d: Desk, said: str) {
+    d.say("\"on\":\"page\",\"doc\":${d.r.doc},\"text\":${std.json.encode("{$said}")}")
+    d.work()
+}
+
+fn Desk.shows(mut d: Desk) { d.say("\"on\":\"loaded\",\"doc\":${d.r.doc}"); d.work() }
+
+/// What was done since the last look at it that starts with `kind` and holds `part`.
+fn Desk.count_of(d: Desk, kind: str, part: str) -> u64 {
+    let n: u64 = 0
+    for one in d.did { if one.starts_with(kind) && one.contains(part) { n += 1 } }
+    n
+}
+
+/// Source: "every message and saved position": progress lands on the chapter it names, reading to 97 marks the
+/// chapter read once, and a page may not write to a chapter that is not in it.
+test "progress is saved for the chapter the page names" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        assert d.count_of("reader.load", "words of 1") == 1 && d.count_of("history", "\"now\":true") == 1
+        d.shows()
+        d.did.clear()
+        d.page("\"type\":\"save\",\"data\":40,\"chapterId\":1")
+        d.page("\"type\":\"save\",\"data\":80,\"chapterId\":9")
+        assert d.did.len() == 1 && d.count_of("mark", "40") == 1
+        d.page("\"type\":\"save\",\"data\":98,\"chapterId\":1")
+        d.page("\"type\":\"save\",\"data\":100,\"chapterId\":1")
+        assert d.count_of("mark {\"Read\"", "1") == 1 && d.count_of("mark {\"Progress\"", "") == 3
+    }
+}
+
+/// Source: "Check opening, next and previous". The next chapter goes into the page that is there; a page that does
+/// not answer in time is built anew from the same chapter, and an overtaken load never shows.
+test "next puts the chapter into the page and falls back to a new page" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        d.did.clear()
+        d.page("\"type\":\"next\"")
+        assert d.count_of("reader.load", "") == 0 && d.count_of("reader.run", "words of 2") == 1
+        assert d.count_of("history", "novel/2") == 1
+        assert d.count_of("reader.timer", "\"swap\",\"ms\":5000,\"again\":false") == 1
+        d.say("\"on\":\"timer\",\"id\":\"swap\"")
+        d.work()
+        assert d.count_of("reader.load", "words of 2") == 1
+        d.shows()
+        d.did.clear()
+        d.r.forget_text(3)
+        d.slow = "text"
+        d.r.on(mut d.s, .Next)
+        d.r.on(mut d.s, .Previous)
+        d.work()
+        for job in std.mem.take(mut d.held) { d.answer(job) }
+        d.work()
+        assert d.count_of("reader.run", "words of 1") == 1 && d.count_of("reader.run", "words of 3") == 0
+        d.page("\"type\":\"chapter-shown\",\"chapterId\":1")
+        d.r.on(mut d.s, .Previous)
+        assert d.s.wants == [kit.Want.Toast("There's no previous chapter")]
+    }
+}
+
+/// Source: "infinite scroll", and a page Android ended comes back at the chapter the person had scrolled to.
+test "chapters are added below and the page comes back at the one being read" {
+    provide { std.sys.SystemFs } {
+        let d = desk(2)?
+        d.shows()
+        d.did.clear()
+        d.page("\"type\":\"continuous-next\",\"chapterId\":2")
+        assert d.count_of("reader.run", "\\\"afterChapterId\\\":2") == 1 && d.count_of("reader.run", "words of 3") == 1
+        d.page("\"type\":\"chapter-change\",\"chapterId\":3")
+        d.page("\"type\":\"save\",\"data\":25,\"chapterId\":3")
+        assert d.count_of("history", "novel/3") == 1 && d.count_of("mark {\"Progress\"", "25") == 1
+        d.page("\"type\":\"continuous-next\",\"chapterId\":3")
+        d.page("\"type\":\"continuous-next\",\"chapterId\":4")
+        assert d.count_of("reader.run", "window.continuousScroll?.end(4)") == 1
+        d.did.clear()
+        d.say("\"on\":\"gone\"")
+        d.work()
+        assert d.count_of("reader.load", "words of 3") == 1 && d.count_of("reader.load", "words of 2") == 0
+    }
+}
+
+/// Source: LNReader asks the source again for a chapter that came empty, so that a passing fault does not stay.
+test "an empty chapter is asked for again" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        d.blank = 2
+        d.r.forget_text(2)
+        d.r.on(mut d.s, .Next)
+        d.work()
+        assert d.r.text_at(2) is .None
+        d.blank = 0
+        d.did.clear()
+        d.r.on(mut d.s, .Refresh)
+        d.work()
+        assert d.count_of("reader.load", "words of 2") == 1
+    }
+}
+
+/// Source: LNReader's search wants three letters, or one that is no letter, digit or space.
+test "what the search looks for" {
+    let long = ["the", "a b", "…", "का", "日本語"]
+    let few = ["", "  ", "ab", "日本", " a "]
+    for x in long { assert searchable(x) }
+    for x in few { assert !searchable(x) }
+}
+
+/// Source: time counts while a person reads: not after five minutes without a touch, not in another app, and
+/// not in incognito mode, which stores nothing at all.
+test "reading time and incognito" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        d.did.clear()
+        d.r.now = 61_000
+        d.say("\"on\":\"timer\",\"id\":\"time\"")
+        d.r.now = 1_000_000
+        d.say("\"on\":\"timer\",\"id\":\"time\"")
+        d.work()
+        assert d.count_of("mark {\"Time\"", "\"ms\":60000") == 1 && d.count_of("mark {\"Time\"", "\"ms\":240000") == 1
+        d.page("\"type\":\"interaction\"")
+        d.say("\"on\":\"away\"")
+        d.r.now = 2_000_000
+        d.say("\"on\":\"front\"")
+        d.did.clear()
+        d.r.now = 2_010_000
+        d.say("\"on\":\"timer\",\"id\":\"time\"")
+        d.work()
+        assert d.did.len() == 1 && d.count_of("mark {\"Time\"", "\"ms\":10000") == 1
+        let e = desk(1, [("LIBRARY_SETTINGS", "{\"incognitoMode\":true}")])?
+        e.shows()
+        e.r.now = 90_000
+        e.page("\"type\":\"save\",\"data\":98,\"chapterId\":1")
+        e.r.leave(mut e.s.look)
+        e.work()
+        assert e.count_of("mark", "") == 0 && e.count_of("history", "") == 0
+    }
+}

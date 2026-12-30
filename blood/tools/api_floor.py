@@ -25,7 +25,12 @@ GUARDED = {
     ("Shell", "android/window/SplashScreenView.remove"),
     ("Calls", "android/view/View.getWindowInsetsController"),
     ("Calls", "android/view/WindowInsetsController"),
+    ("Calls", "android/view/WindowInsetsController.hide"),
     ("Calls", "android/view/WindowInsetsController.setSystemBarsAppearance"),
+    ("Calls", "android/view/WindowInsetsController.setSystemBarsBehavior"),
+    ("Calls", "android/view/WindowInsetsController.show"),
+    ("Calls", "android/view/WindowInsets$Type"),
+    ("Calls", "android/view/WindowInsets$Type.systemBars"),
 }
 MEMBER = re.compile(r"= (Methodref|InterfaceMethodref|Fieldref)\s+\S+\s+// (\S+?)\.\"?([^\s\":]+)\"?:(\S+)")
 CLASS = re.compile(r"= Class\s+\S+\s+// \"?\[*L?([\w/$]+)")
