@@ -37,6 +37,7 @@
 - The reference is LNReader `40443a6c`. Match its behavior, including what looks odd.
 - Fix a fault only when it loses or changes a person's data, and mark that row `differs` with the reason.
 - A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a row lost from or added to `parity/ids.txt`, and a row without its `function`, `source` or `check`.
+- Baseline recording is split: `measure/` holds the baseline for rows that LNReader's code can produce without screens. For every row marked `status: "unrecorded"` in `measure/baseline/rows.jsonl` (screen flows and rows needing part-level fixtures), the owning part named by `recorded_by` records that row from the original LNReader `40443a6c` on an emulator before building it.
 - Third-party plugins and people's custom CSS and JS run unchanged.
 - Never commit novel text or covers from public sites. Make up pages of the same shape.
 
