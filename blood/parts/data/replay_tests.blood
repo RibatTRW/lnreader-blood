@@ -216,7 +216,7 @@ fn answer(db: Db, c: Call) -> Option<std.json.Value> needs { Sqlite, std.sys.Clo
         }
         "updateNovelInfo" => {
             let v = c.at(0)
-            novels.update_info(db, Novel { id: key(v, "id").as_i64() ?? 0, path: said(v, "path") ?? "", plugin_id: "", name: said(v, "name") ?? "", cover: said(v, "cover"), summary: said(v, "summary"), author: said(v, "author"), artist: said(v, "artist"), status: said(v, "status"), genres: said(v, "genres"), is_local: truthy(key(v, "isLocal")), last_read_at: .None, last_updated_at: .None, next_update: .None })?
+            novels.update_info(db, Novel { id: key(v, "id").as_i64() ?? 0, path: said(v, "path") ?? "", plugin_id: "", name: said(v, "name") ?? "", cover: said(v, "cover"), summary: said(v, "summary"), author: said(v, "author"), artist: said(v, "artist"), status: said(v, "status"), genres: said(v, "genres"), is_local: .Some(truthy(key(v, "isLocal"))), last_read_at: .None, last_updated_at: .None, next_update: .None })?
             std.json.Value.Null
         }
         "updateNovelCategoryById" => { novels.add_categories(db, c.int(0), c.ids(1))?; std.json.Value.Null }
@@ -228,7 +228,7 @@ fn answer(db: Db, c: Call) -> Option<std.json.Value> needs { Sqlite, std.sys.Clo
                 let row = std.json.object()
                 match r {
                     .Ok(done) => row.push("mapping", json(done))
-                    .Err(e) => row.push("error", json(e.why))
+                    .Err(e) => row.push("error", wrapped("message", json("SQL Error: ${e.why}")))
                 }
                 all.push(row.finish())
             }
@@ -261,16 +261,8 @@ fn wrapped(name: str, v: std.json.Value) -> std.json.Value {
     row.finish()
 }
 
-/// Columns that may hold NULL and that Blood reads as false or 0, as LNReader's screens do.
-fn counts_as_none(name: str) -> bool {
-    match name {
-        "bookmark" | "unread" | "isDownloaded" | "inLibrary" | "isLocal" | "totalPages" | "chaptersDownloaded" | "chaptersUnread" | "totalChapters" | "fetchInterval" => true
-        _ => false
-    }
-}
-
 /// Where `got` first differs from `want`, or `.None`.
-fn differs(want: std.json.Value, got: std.json.Value, at: str, name: str) -> Option<str> {
+fn differs(want: std.json.Value, got: std.json.Value, at: str) -> Option<str> {
     let no = Option<str>.Some("$at: LNReader ${want.encode()}, Blood ${got.encode()}")
     if want.as_str() is .Some(w) {
         let g = got.as_str() ?? return no
@@ -281,7 +273,7 @@ fn differs(want: std.json.Value, got: std.json.Value, at: str, name: str) -> Opt
         // The tests' SQLite library stores the number 2 as "2.0" in a text column; the phone's stores "2".
         return if at.ends_with(" page") && w == "$g.0" { .None } else { no }
     }
-    if want.is_null() { return if got.is_null() || (counts_as_none(name) && !truthy(got)) { .None } else { no } }
+    if want.is_null() { return if got.is_null() { .None } else { no } }
     if want.is_bool() || got.is_bool() {
         return if (got.is_bool() || got.is_number()) && (want.is_bool() || want.is_number()) && truthy(want) == truthy(got) { .None } else { no }
     }
@@ -289,16 +281,14 @@ fn differs(want: std.json.Value, got: std.json.Value, at: str, name: str) -> Opt
     if want.is_array() {
         if !got.is_array() || got.len() != want.len() { return .Some("$at: LNReader has ${want.len()}, Blood ${got.len()}: ${want.encode()} and ${got.encode()}") }
         for i in 0..want.len() {
-            if differs(want.at(i) ?? std.json.Value.Null, got.at(i) ?? std.json.Value.Null, "$at[$i]", name) is .Some(d) { return .Some(d) }
+            if differs(want.at(i) ?? std.json.Value.Null, got.at(i) ?? std.json.Value.Null, "$at[$i]") is .Some(d) { return .Some(d) }
         }
         return .None
     }
     if want is .Object { keys, .. } {
         for n in 0..keys.len() {
             let k = keys[n]
-            // Each has its own words for what went wrong.
-            if k == "error" { if key(got, k).is_null() { return no }; continue }
-            if differs(key(want, k), key(got, k), "$at.$k", k) is .Some(d) { return .Some(d) }
+            if differs(key(want, k), key(got, k), "$at.$k") is .Some(d) { return .Some(d) }
         }
         if got is .Object { keys: more, .. } {
             // One list holds this more than LNReader's does.
@@ -328,9 +318,9 @@ fn table_differs(db: Db, name: str, want: std.json.Value, named: [str], unplanne
         for j in 0..named.len() {
             if unplanned && (named[j] == "fetchInterval" || named[j] == "nextUpdate") { continue }
             let k = columns.index_of(named[j]) ?? return .Some("$name has no column ${named[j]}")
-            let want = expected[i].at(j) ?? std.json.Value.Null
-            if differs(want, cell(rows[i][k]), "$name row $i ${named[j]}", "") is .Some(d) { return .Some(d) }
-            if want.as_str() is .Some(w) && (w.starts_with("<utc>") || w.starts_with("<local>")) {
+            let cell_want = expected[i].at(j) ?? std.json.Value.Null
+            if differs(cell_want, cell(rows[i][k]), "$name row $i ${named[j]}") is .Some(d) { return .Some(d) }
+            if cell_want.as_str() is .Some(w) && (w.starts_with("<utc>") || w.starts_with("<local>")) {
                 let time = w.replace("<utc>", "").replace("<local>", "")
                 written.push(("UPDATE $name SET ${named[j]} = ? WHERE id = ?", Value.Text(time), rows[i][0].clone()))
             }
@@ -357,25 +347,47 @@ fn ordered_by(c: Call) -> Option<str> {
     match c.fn_name {
         "getHistoryFromDb" => .Some("readTime")
         "getGroupedUpdateChaptersQuery" | "getDetailedUpdatesFromDb" => .Some("updatedTime")
-        "getNovelDownloadedChapters" => .Some("page,position")
+        "getNovelDownloadedChapters" | "getAllUndownloadedChapters" | "getAllUndownloadedAndUnreadChapters" => .Some("page,position")
         "getNovelChapters" => if c.str(1).starts_with("readTime") { .Some("readTime") } else { .None }
+        // LNReader asks for no order here, so a limit may leave any chapters of the page.
+        "getPageChapters" => if c.at(1).is_null() && !c.at(5).is_null() { .Some("novelId,page") } else { .None }
         _ => .None
     }
 }
 
-/// `have` in the order of `want`, where rows that share `k` may stand in any order. SQLite also
-/// chooses which of them a limit leaves, and which chapter stands for a novel in the history.
-fn untied(want: std.json.Value, have: std.json.Value, k: str, history: bool) -> std.json.Value {
+/// Where `have` differs from `want` when rows that share `k` may stand in any order. SQLite chooses which of
+/// them a limit leaves, and which chapter stands for a novel in the history. Such another choice passes only
+/// at the edge of the list or in the history, once, and with what the tables hold for it.
+fn differs_but_for_ties(db: Db, want: std.json.Value, have: std.json.Value, k: str, history: bool) -> Option<str> needs { Sqlite } fails { SqlError } {
     let (rows, all) = (items(want), items(have))
-    if rows.is_empty() || rows.len() != all.len() { return have.clone() }
+    if rows.len() != all.len() { return .Some("LNReader has ${rows.len()} rows, Blood ${all.len()}") }
+    if rows.is_empty() { return .None }
     let (first, last) = (place(rows[0], k), place(rows[rows.len() - 1], k))
-    let out: Vec<std.json.Value> = []
+    let seen: Vec<i64> = []
     for i in 0..rows.len() {
-        let same = [r.clone() for r in all if key(r, "id").encode() == key(rows[i], "id").encode()]
-        let cut = place(rows[i], k) == first || place(rows[i], k) == last || (history && [r.clone() for r in all if key(r, "novelId").encode() == key(rows[i], "novelId").encode()].len() == 1)
-        out.push(if !same.is_empty() { same[0].clone() } else if cut { rows[i].clone() } else { std.json.Value.Null })
+        let (at, id) = (place(all[i], k), key(all[i], "id").as_i64() ?? 0)
+        if at != place(rows[i], k) { return .Some("order[$i]: LNReader ${place(rows[i], k)}, Blood $at") }
+        if seen.contains(id) { return .Some("Blood has chapter $id twice") }
+        seen.push(id)
+        let same = [r.clone() for r in rows if key(r, "id").as_i64() == .Some(id)]
+        if !same.is_empty() {
+            if differs(same[0], all[i], "chapter $id") is .Some(d) { return .Some(d) }
+            continue
+        }
+        if at != first && at != last && !history { return .Some("only Blood has ${all[i].encode()}") }
+        if history && [r.clone() for r in rows if key(r, "novelId").as_i64() == key(all[i], "novelId").as_i64()].len() != 1 { return .Some("only Blood has ${all[i].encode()}") }
+        let (names, stored) = db.table("SELECT c.*, n.pluginId, n.name AS novelName, n.path AS novelPath, n.cover AS novelCover, n.inLibrary FROM Chapter c JOIN Novel n ON n.id = c.novelId WHERE c.id = ?", [.Int(id)])?
+        if stored.is_empty() { return .Some("no table has ${all[i].encode()}") }
+        if all[i] is .Object { keys, .. } {
+            for n in 0..keys.len() {
+                let f = keys[n]
+                if f == "updateDate" { continue }
+                let column = names.index_of(f) ?? return .Some("no table has a $f")
+                if differs(cell(stored[0][column]), key(all[i], f), "chapter $id $f") is .Some(d) { return .Some(d) }
+            }
+        }
     }
-    json(out)
+    .None
 }
 
 fn place(row: std.json.Value, by: str) -> str { std.text.join([key(row, k).encode() for k in by.split(",")], ",").replace("<utc>", "").replace("<local>", "") }
@@ -383,7 +395,7 @@ fn place(row: std.json.Value, by: str) -> str { std.text.join([key(row, k).encod
 /// The queries for which LNReader asks SQLite for no order.
 fn any_order(c: Call) -> bool {
     match c.fn_name {
-        "getUnreadNovelChapters" | "getAllUndownloadedChapters" | "getAllUndownloadedAndUnreadChapters" | "getNovelScanlators" | "getNovelScanlatorsSync" | "getNovelChaptersByName" | "getLibraryWithCategory" | "getLibraryNovelKeysFromDb" | "getNovelsWithGenresFromDb" | "getPageChapterIds" | "getDownloadedChapterIds" => true
+        "getUnreadNovelChapters" | "getNovelScanlators" | "getNovelScanlatorsSync" | "getNovelChaptersByName" | "getLibraryWithCategory" | "getLibraryNovelKeysFromDb" | "getNovelsWithGenresFromDb" | "getPageChapterIds" | "getDownloadedChapterIds" => true
         "getPageChapters" => c.at(1).is_null()
         _ => false
     }
@@ -411,18 +423,15 @@ fn unplanned(got: std.json.Value, want: std.json.Value) -> std.json.Value {
 
 struct Tally { calls: u64, tables: u64, wrong: Vec<str> }
 
-/// Answers that depend on the time zone the recording was made in.
-fn by_day(name: str) -> bool {
-    match name {
-        "getUpdatedOverviewFromDb" | "getDetailedUpdatesFromDb" | "getGroupedUpdateChaptersQuery" | "getWidgetReadDaysFromDb" | "getWidgetReadDatesFromDb" => true
-        _ => false
-    }
-}
-
 /// One recorded test on a new library.
 fn replay(db: Db, head: std.json.Value, lines: [std.json.Value], mut t: Tally) needs { Sqlite, std.sys.Clock, std.sys.Fs } fails { SqlError } {
     let test_name = said(lines[0], "test") ?? "?"
-    let same_zone = said(lines[0], "epoch") == db.first("SELECT datetime(0, 'unixepoch', 'localtime')", [], first_text)?
+    // Some answers are local days. SQLite takes the time zone from TZ.
+    let here = db.first("SELECT datetime(0, 'unixepoch', 'localtime')", [], first_text)? ?? ""
+    if (said(lines[0], "epoch") ?? "") != here {
+        t.wrong.push("$test_name was recorded where 1970 began at ${said(lines[0], "epoch") ?? "?"}, and here it began at $here. Set TZ, to UTC for the kept recording.")
+        return
+    }
     let stored: Map<str, std.json.Value> = Map.new()
     let scheduled = false
     for i in 1..lines.len() {
@@ -441,7 +450,7 @@ fn replay(db: Db, head: std.json.Value, lines: [std.json.Value], mut t: Tally) n
         let wrong: Option<str> = .None
         let got: Result<Option<std.json.Value>, str> = try { .Ok(answer(db, c)?) } catch {
             SqlError { why, .. } => .Err(why)
-            categories.EmptyName {} => .Err("empty name")
+            categories.EmptyName {} => .Err("Category name cannot be empty")
             chapters.FilesStay { why, .. } => .Err(why)
             novels.Unknown {} => .Err("no such novel")
         }
@@ -450,19 +459,14 @@ fn replay(db: Db, head: std.json.Value, lines: [std.json.Value], mut t: Tally) n
         if c.fn_name == "switchNovelToLibraryQuery" { scheduled = true }
         let failed = said(e, "error")
         match got {
-            .Err(why) => if failed.is_none() { wrong = .Some("Blood fails: $why") }
+            .Err(why) => if !(failed ?? "").contains(why) { wrong = .Some("LNReader ${if failed is .Some(f) { "fails with $f" } else { "does not fail" }}, Blood fails with $why") }
             .Ok(.None) => { wrong = .Some("no such function here") }
             .Ok(.Some(v)) => {
-                if failed is .Some(why) { wrong = .Some("LNReader fails: $why") } else if same_zone || !by_day(c.fn_name) {
-                    let (want, have) = if any_order(c) { (sorted(key(e, "result")), sorted(v)) } else { (key(e, "result"), v.clone()) }
-                    // Without an order, which rows a limit leaves is up to SQLite.
-                    if c.fn_name == "getPageChapters" && c.at(1).is_null() && !c.at(5).is_null() { want = json(want.len()); have = json(have.len()) }
-                    if ordered_by(c) is .Some(k) {
-                        wrong = differs(json([place(r, k) for r in items(want)]), json([place(r, k) for r in items(have)]), "order", "")
-                        have = untied(want, have, k, c.fn_name == "getHistoryFromDb")
-                    }
-                    if wrong is .None { wrong = differs(want, if scheduled { unplanned(have, want) } else { have }, "answer", "") }
-                }
+                let want = key(e, "result")
+                if failed is .Some(why) { wrong = .Some("LNReader fails: $why") }
+                else if ordered_by(c) is .Some(k) { wrong = differs_but_for_ties(db, want, v, k, c.fn_name == "getHistoryFromDb")? }
+                else if any_order(c) { wrong = differs(sorted(want), sorted(v), "answer") }
+                else { wrong = differs(want, if scheduled { unplanned(v, want) } else { v.clone() }, "answer") }
             }
         }
         if wrong is .None && !key(e, "after").is_null() {
@@ -474,7 +478,7 @@ fn replay(db: Db, head: std.json.Value, lines: [std.json.Value], mut t: Tally) n
                 wrong = table_differs(db, name, stored.get_str(name) ?? std.json.Value.Null, [v.as_str() ?? "" for v in items(key(key(head, "columns"), name))], scheduled)?
             }
             let triggers = db.query("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name", [], first_text)?
-            if wrong is .None && !key(after, "triggers").is_null() { wrong = differs(key(after, "triggers"), json(triggers), "triggers", "") }
+            if wrong is .None && !key(after, "triggers").is_null() { wrong = differs(key(after, "triggers"), json(triggers), "triggers") }
         }
         if wrong is .Some(w) {
             t.wrong.push("$test_name, line ${i + 1}, ${c.fn_name}(${c.args.encode()}): $w")

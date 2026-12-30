@@ -63,10 +63,11 @@ test "eight threads create one library and lose no write" {
     }
 }
 
-fn hold(files: str, ms: i64) needs { Sqlite, std.sys.Fs, std.sys.Clock } fails { SqlError, std.sys.IoError } {
+fn hold(files: str, ms: i64, locked: std.sync.Channel<bool>) needs { Sqlite, std.sys.Fs, std.sys.Clock } fails { SqlError, std.sys.IoError } {
     let db = library(files)?
     defer db.close()
     let _ = db.run("BEGIN IMMEDIATE")?
+    let _ = locked.try_send(true)
     std.sys.Clock.sleep(std.time.millis(ms))
     let _ = db.run("COMMIT")?
 }
@@ -79,14 +80,17 @@ test "a write waits longer than SQLite's own wait for another connection" {
         let files = dir.path()
         let db = library(files)?
         db.close()
+        let locked = std.sync.Channel<bool>.new(1)
+        defer std.sync.Channel.release(locked)
         let said = std.tasks.for_n_bounded(2, 2) { i =>
             if i == 0 {
-                let held: Option<()> = try hold(files, 6000)
+                let held: Option<()> = try hold(files, 6000, locked)
+                std.sync.Channel.close(locked)
                 if held is .None { "the holder failed" } else { "" }
             }
             else {
-                std.sys.Clock.sleep(std.time.millis(200))
-                add_twenty(files, i)
+                let held: Option<bool> = try locked.recv()
+                if held is .None { "nobody held the lock" } else { add_twenty(files, i) }
             }
         }
         for s in said { assert s == "" }
@@ -179,6 +183,42 @@ test "marking all before a chapter follows the reading order" {
         fill(db)?
         chapters.mark_previous_read(db, 1, 1, true)?
         assert lines_of(db, "SELECT path, unread FROM Chapter WHERE novelId = 1 ORDER BY position")? == "c1|0\nc2|0\nc3|1"
+    }
+}
+
+/// Source: LNReader's tables let `page` and `position` be NULL, and its own action marks such chapters too.
+test "marking all before a chapter reaches chapters without a page" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        let _ = db.run("INSERT INTO Novel (id, path, pluginId, name) VALUES (1, 'a', 'p', 'A'); INSERT INTO Chapter (id, novelId, path, name, page, position, progress) VALUES (1, 1, 'old 1', '1', NULL, 0, 50), (2, 1, 'old 2', '2', NULL, NULL, 50), (3, 1, 'old 3', '3', NULL, 2, 50), (4, 1, 'new', '4', '1', 0, 50)")?
+        let unread = "SELECT group_concat(id) FROM Chapter WHERE unread = 1"
+        chapters.mark_previous_read(db, 1, 1, true)?
+        assert lines_of(db, unread)? == "3,4"
+        chapters.mark_previous_read(db, 4, 1, true)?
+        assert lines_of(db, unread)? == "null"
+        chapters.mark_previous_read(db, 3, 1, false)?
+        assert lines_of(db, "SELECT unread, progress FROM Chapter ORDER BY id")? == "1|0\n1|0\n1|0\n0|50"
+    }
+}
+
+/// Source: LNReader's tables let flags be NULL, and its backup gives such a NULL back.
+test "a flag that was never set is still not set after a backup and a restore" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let old = library("${dir.path()}/old")?
+        defer old.close()
+        let _ = old.run("INSERT INTO Novel (id, path, pluginId, name, inLibrary, isLocal, totalPages) VALUES (5, 'a', 'p', 'A', NULL, NULL, NULL); INSERT INTO Chapter (novelId, path, name, bookmark, unread, isDownloaded) VALUES (5, 'c', 'C', NULL, NULL, NULL), (5, 'd', 'D', 1, 0, 0)")?
+        let novel = std.json.encode(novels.by_id(old, 5)?)
+        let saved = "${novel[..novel.len() - 1]},\"chapters\":${std.json.encode(chapters.all(old, 5)?)}}"
+        let new = library("${dir.path()}/new")?
+        defer new.close()
+        assert restore.novels(new, "/novels", [saved])?[0] is .Ok(_)
+        assert lines_of(new, "SELECT inLibrary, isLocal, totalPages FROM Novel")? == "null|null|null"
+        assert lines_of(new, "SELECT bookmark, unread, isDownloaded FROM Chapter ORDER BY path")? == "null|null|null\n1|0|0"
     }
 }
 

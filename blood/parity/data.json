@@ -7,7 +7,8 @@
     "needs": ["sqlite", "files"],
     "proof": "same-input",
     "check": "Open the old database file with the new app and compare reads.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/upgrade_tests.blood opens 37 old databases. On an Android emulator, 35 of them opened by this app and by LNReader held the same tables and rows, with WAL and foreign keys on. Not yet run on a real phone."
   },
   {
     "id": "DAT-02",
@@ -116,7 +117,8 @@
     "needs": ["sqlite", "i18n"],
     "proof": "same-input",
     "check": "Initialize an empty and a blank-name database and compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/upgrade_tests.blood: an empty database and one with a blank Default name end with LNReader's category rows. Also compared with LNReader on an Android emulator."
   },
   {
     "id": "DAT-12",
@@ -126,7 +128,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Upgrade fixtures from each version and compare final schema and rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/upgrade_tests.blood: databases of every version, empty and in use, end with LNReader's tables and rows. Also compared with LNReader on an Android emulator. Not yet run on a real phone."
   },
   {
     "id": "DAT-13",
@@ -136,7 +139,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run repair on the interrupted-state fixtures.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/upgrade_tests.blood: the interrupted databases end with LNReader's tables and rows. Two that LNReader refuses at its first start and opens at its second open here at the first, with the same result."
   },
   {
     "id": "DAT-14",
@@ -146,7 +150,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run stale-snapshot fixtures and compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/upgrade_tests.blood: databases with stale snapshots keep the later novels and columns, as in LNReader. Also compared with LNReader on an Android emulator."
   },
   {
     "id": "DAT-15",
@@ -156,7 +161,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run legacy history fixtures and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/upgrade_tests.blood: histories without names, and chapter columns that are there already, end with LNReader's tables and rows."
   },
   {
     "id": "DAT-16",
@@ -166,7 +172,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run concurrent writes from foreground and task; none fail.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/storage_tests.blood: writers at once, and a database another connection holds. On an Android emulator 8 threads made 160 writes at once; none failed or was lost. Not yet run on a real phone."
   },
   {
     "id": "DAT-17",
@@ -176,7 +183,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Add novels with each preference and compare NovelCategory rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data/replay_tests.blood and storage_tests.blood. On an Android emulator eight stored preferences, valid and invalid, gave the same NovelCategory rows as LNReader."
   },
   {
     "id": "DAT-18",
@@ -187,7 +195,7 @@
     "proof": "same-input",
     "check": "Feed a corpus of chapter names to both and compare numbers.",
     "status": "passed",
-    "evidence": "parts/data/chapter_number_tests.blood: 1,000 names give LNReader's numbers. Another 200,000 made-up names were compared once and all agreed."
+    "evidence": "parts/data/chapter_number_tests.blood: 1,000 names give the numbers LNReader gives on Android. Another 200,000 made-up names were compared once and all agreed."
   },
   {
     "id": "DAT-21",
@@ -197,7 +205,8 @@
     "needs": ["files"],
     "proof": "same-input",
     "check": "Compare file tree after install, download and add.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The folders are the same as LNReader's on an Android emulator. The named check also downloads a chapter and adds a novel, which the port cannot do yet. Cure: run it when downloads and adding novels are built."
   },
   {
     "id": "DAT-22",
@@ -207,7 +216,8 @@
     "needs": ["settings-store"],
     "proof": "same-flow",
     "check": "Upgrade in place from the old app and confirm settings survive.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Settings keep their values and types over a restart and an app update. LNReader's own settings cannot be read in place, because this is a separate app and Android keeps apps out of each other's data. Cure: restore a backup file made by LNReader, once backups are built."
   },
   {
     "id": "DAT-23",
@@ -217,7 +227,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Upgrade with queued tasks and confirm they survive.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android emulator a version 1 database with a queued, a running and an interrupted task upgraded to the same rows as in LNReader. parts/data/storage_tests.blood repeats it. Not yet run on a real phone."
   },
   {
     "id": "DAT-24",
@@ -227,6 +238,7 @@
     "needs": ["saf-picker", "files"],
     "proof": "same-flow",
     "check": "Overwrite an existing export, interrupt it, and confirm the original survives.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android emulator, in a folder chosen with the system picker: the app was killed once the new copy was written, and again while the old file was set aside. The old file came back under its name each time. Not yet run on a real phone."
   }
 ]

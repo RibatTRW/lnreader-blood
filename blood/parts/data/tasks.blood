@@ -67,7 +67,11 @@ pub fn open(files: str, now: i64) -> data.Db needs { data.Sqlite, std.sys.Fs, st
 }
 
 /// Whether this start of the app found a task that a killed app had left running.
-pub fn found_interrupted(files: str) -> bool needs { data.Sqlite } { data.Sqlite.is_ready(std.bytes.of_str("$files/$NAME:left")) != 0 }
+pub fn found_interrupted(files: str) -> bool needs { data.Sqlite } {
+    data.Sqlite.lock()
+    defer data.Sqlite.unlock()
+    data.Sqlite.is_ready(std.bytes.of_str("$files/$NAME:left")) != 0
+}
 
 fn change(db: data.Db, sql: str, args: [data.Value]) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
     db.write() { db.exec(sql, args)? }? > 0

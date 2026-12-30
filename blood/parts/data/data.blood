@@ -118,6 +118,7 @@ pub fn Row.text(r: Row, at: i32) -> str needs { Sqlite } {
 }
 pub fn Row.maybe(r: Row, at: i32) -> Option<str> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.text(at)) } }
 pub fn Row.maybe_int(r: Row, at: i32) -> Option<i64> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.int(at)) } }
+pub fn Row.maybe_flag(r: Row, at: i32) -> Option<bool> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.flag(at)) } }
 pub fn Row.maybe_real(r: Row, at: i32) -> Option<f64> needs { Sqlite } { if r.is_null(at) { .None } else { .Some(r.real(at)) } }
 pub fn Row.value(r: Row, at: i32) -> Value needs { Sqlite } {
     match Sqlite.kind(r.raw, at) {
@@ -202,8 +203,8 @@ pub fn Db.exec(db: Db, sql: str, args: [Value]) -> i64 needs { Sqlite } fails { 
 }
 
 /// Runs `work` as one transaction: all of it is stored, or on a failure or a crash none of it.
-/// `work` runs again, up to twice, when another connection keeps the database locked past the wait
-/// each statement already makes, so it may only touch the database.
+/// `work` runs once, after this has the write lock. Getting the lock is what it tries again, up to twice,
+/// when another connection holds it longer than the wait that SQLite itself makes.
 pub fn Db.write<T>(db: Db, work: () -> T from { work } fails E) -> T needs { Sqlite, std.sys.Clock } fails { SqlError, E } {
     loop (tries: u64 = 0) {
         // Taking the write lock first means a busy database can stop this only here, before any work is done.

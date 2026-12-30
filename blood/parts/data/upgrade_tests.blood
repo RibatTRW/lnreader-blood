@@ -3,7 +3,8 @@
 ///
 /// `fixtures/upgrades.jsonl` was made with LNReader at the version this port follows: the databases its own
 /// migration tests build, and one at each of its versions, empty of and after use. The first line lists the
-/// long texts; the others name them by number.
+/// long texts; the others name them by number. A line with `runs` is a test of LNReader's that calls single
+/// repairs instead of the whole start: it names them, with the SQL the test runs in between.
 namespace data;
 
 fn sql_of(head: std.json.Value, v: std.json.Value) -> str {
@@ -79,6 +80,25 @@ fn opens(path: str) -> str needs { Sqlite, std.sys.Fs, std.sys.Clock } {
     ""
 }
 
+fn run_only(path: str, runs: [str]) -> str needs { Sqlite } fails { SqlError } {
+    let db = Db.open("$path/SQLite/lnreader.db")?
+    let ran = try run_each(db, runs)
+    db.close()
+    if ran is .Err(e) { e.why.clone() } else { "" }
+}
+
+fn run_each(db: Db, runs: [str]) needs { Sqlite } fails { SqlError } {
+    for run in runs {
+        match run {
+            "dropped novel" => repair_dropped_novel(db)?
+            "chapter snapshot" => repair_stale_chapters(db)?
+            "history" => repair_history(db, migrations())?
+            "migrate" => migrate(db, migrations())?
+            _ => { let _ = db.exec(run, [])? }
+        }
+    }
+}
+
 test "old and interrupted libraries become what LNReader makes of them" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Clock.Live, Sqlite } {
         let lines = [std.json.Value.parse(l)? for l in std.sys.Fs.read_text("parts/data/fixtures/upgrades.jsonl")?.lines()]
@@ -91,7 +111,8 @@ test "old and interrupted libraries become what LNReader makes of them" {
             let path = "${dir.path()}/$i"
             build(path, [sql_of(lines[0], s) for s in items(key(e, "before"))])?
             let before = library_contents(path)?
-            let why = opens(path)
+            let runs = [sql_of(lines[0], s) for s in items(key(e, "runs"))]
+            let why = if runs.is_empty() { opens(path) } else { run_only(path, runs)? }
             let failed = !key(e, "error").is_null()
             let want = if failed { before } else { expected(lines[0], e) }
             let same = if failed { !why.is_empty() && (said(e, "error") ?? "").contains(why) } else { why.is_empty() }

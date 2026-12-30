@@ -355,8 +355,7 @@ fn repair_stale_chapters(db: Db) needs { Sqlite } fails { SqlError } {
     }
 }
 
-/// Older versions recorded their migrations without a name, or added a column without a record. SQLite
-/// cannot add a column only when it is missing, so what is there already is recorded as done.
+/// Older versions recorded their migrations without a name.
 fn repair_history(db: Db, all: [Migration]) needs { Sqlite } fails { SqlError } {
     let has = columns(db, "__drizzle_migrations")?
     if has.is_empty() { return }
@@ -364,14 +363,6 @@ fn repair_history(db: Db, all: [Migration]) needs { Sqlite } fails { SqlError } 
         if !has.contains(name) { let _ = db.exec("ALTER TABLE '__drizzle_migrations' ADD COLUMN '$name' text", [])? }
     }
     let _ = db.exec("UPDATE __drizzle_migrations SET name = ? WHERE name IS NULL AND created_at = ?", [text(all[0].name), .Int(all[0].at)])?
-    let chapter = columns(db, "Chapter")?
-    for (column, _, name) in ADDED {
-        if !chapter.contains(column) { continue }
-        for m in all {
-            if m.name != name { continue }
-            let _ = db.exec("INSERT INTO __drizzle_migrations (hash, created_at, name, applied_at) SELECT '', ?1, ?2, datetime('now') WHERE NOT EXISTS (SELECT 1 FROM __drizzle_migrations WHERE name = ?2)", [.Int(m.at), text(m.name)])?
-        }
-    }
 }
 
 /// Drizzle's own words, so that LNReader can open a library this app made.
@@ -383,12 +374,24 @@ const HISTORY: str = r#"CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (
 				applied_at TEXT
 		)"#
 
+/// Older versions also added a column without a record. SQLite cannot add a column only when it is missing,
+/// so such a migration counts as done. LNReader fails its first start on such a library when it has no
+/// history yet, and opens it on the second. Here a failed start leaves nothing behind for a second one.
+fn adds_what_is_there(db: Db, m: Migration) -> bool needs { Sqlite } fails { SqlError } {
+    for (column, _, name) in ADDED {
+        if m.name == name { return columns(db, "Chapter")?.contains(column) }
+    }
+    false
+}
+
 fn migrate(db: Db, all: [Migration]) needs { Sqlite } fails { SqlError } {
     let _ = db.exec(HISTORY, [])?
     let done = db.query("SELECT name FROM __drizzle_migrations WHERE name IS NOT NULL", [], first_text)?
     for m in all {
         if done.contains(m.name) { continue }
-        for step in m.steps { let _ = db.exec(step, [])? }
+        if !adds_what_is_there(db, m)? {
+            for step in m.steps { let _ = db.exec(step, [])? }
+        }
         let _ = db.exec("INSERT INTO __drizzle_migrations (hash, created_at, name, applied_at) VALUES ('', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))", [.Int(m.at), text(m.name)])?
     }
 }

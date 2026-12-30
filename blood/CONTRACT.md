@@ -15,6 +15,7 @@
 - `Calls` is found by name, so a part adds it without editing the shell.
 - It runs on the thread that called. A thread Blood started itself is unknown to Java and is refused; start work from Java.
 - Operations named `app.*` belong to the shell.
+- In `blood test` on a computer there is no Java, and `bridge.call` is refused. `parts/data` made that change to `bridge/` itself, an exception to the rule in `MODULES.md` that a part edits only its own folders.
 - There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.PACKAGE)`; the installed package ID differs between kinds.
 
 ## The screen
@@ -35,7 +36,10 @@
 - `data.version(tables)` goes up when a commit changed those tables. A screen compares it with the number it saw, and reads again.
 - Databases use write-ahead logging: `Db.open` turns it on, and refuses a database that cannot use it. A commit survives the app being killed.
 - Settings keep LNReader's keys and JSON texts, so its backup files fit. Those of plugins are in the store `.Plugins`.
-- `data.storage.folders` says where novels and plugins go, and `data.storage.put_file` copies a file into a folder the person picked without risking the old one.
+- `data.storage.folders` says where novels and plugins go. Ask it when the app starts: it also gives a file its name back that `put_file` had moved aside when the app was killed.
+- `data.storage.put_file` copies a file into a folder the person picked without risking the old one.
+- A flag or a count in `data.Novel` and `data.Chapter` can be `.None`, as in LNReader's tables. Show that as false or 0, and give it back unchanged.
+- `data.chapters.mark_previous_read` follows the reading order. LNReader goes by ID and can mark the wrong chapters, so NOV-80 and NOV-81 differ on purpose.
 - `app.files_dir` names the app's own folder. Keep everything under it: Android's backup covers it.
 
 ## Parity

@@ -83,8 +83,8 @@ pub fn toggle(db: data.Db, path: str, plugin: str, picked: Option<Vec<i64>>, pre
     db.write() {
         let found = by_path(db, path, plugin)?
         if found is .Some(novel) {
-            if novel.in_library { remove_now(db, [novel.id])? } else { add_now(db, novel.id, picked, preferred)? }
-            data.Novel { in_library: !novel.in_library, ..novel.clone() }
+            if novel.in_library ?? false { remove_now(db, [novel.id])? } else { add_now(db, novel.id, picked, preferred)? }
+            data.Novel { in_library: .Some(!(novel.in_library ?? false)), ..novel.clone() }
         } else { fail Unknown {} }
     }?
 }
@@ -113,7 +113,7 @@ pub fn delete_cached(db: data.Db) needs { data.Sqlite, std.sys.Clock } fails { d
 /// Stores the details of `novel`: name, address, cover, summary, author, artist, genres, status and whether it is local.
 pub fn update_info(db: data.Db, novel: data.Novel) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
     let _ = db.write() {
-        db.exec("UPDATE Novel SET name = ?, cover = IFNULL(?, ''), path = ?, summary = IFNULL(?, ''), author = IFNULL(?, ''), artist = IFNULL(?, ''), genres = IFNULL(?, ''), status = IFNULL(?, ''), isLocal = ? WHERE id = ?", [data.text(novel.name), data.maybe(novel.cover), data.text(novel.path), data.maybe(novel.summary), data.maybe(novel.author), data.maybe(novel.artist), data.maybe(novel.genres), data.maybe(novel.status), data.flag(novel.is_local), .Int(novel.id)])?
+        db.exec("UPDATE Novel SET name = ?, cover = IFNULL(?, ''), path = ?, summary = IFNULL(?, ''), author = IFNULL(?, ''), artist = IFNULL(?, ''), genres = IFNULL(?, ''), status = IFNULL(?, ''), isLocal = ? WHERE id = ?", [data.text(novel.name), data.maybe(novel.cover), data.text(novel.path), data.maybe(novel.summary), data.maybe(novel.author), data.maybe(novel.artist), data.maybe(novel.genres), data.maybe(novel.status), data.flag(novel.is_local ?? false), .Int(novel.id)])?
     }?
 }
 

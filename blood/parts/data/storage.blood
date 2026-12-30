@@ -23,7 +23,8 @@ pub fn cover(novels: str, plugin: str, id: i64) -> str { "$novels/$plugin/$id/co
 @derive(std.Json)
 struct Places { documents: str, external: str }
 
-/// Asks Android where the app's folders are.
+/// Asks Android where the app's folders are. The first time after the app was killed inside `put_file`, a
+/// file that was moved aside gets its name back before the answer comes.
 pub fn folders() -> Folders needs { bridge.Java } fails { bridge.Refused } {
     let said = bridge.ask("data.folders", "")?
     let at = std.json.decode<Places>(said) catch { _ => fail bridge.Refused { why: "unreadable folders: $said" } }

@@ -64,7 +64,7 @@ pub struct NovelDay { pub novel: i64, pub day: str }
 @derive(std.Json, Eq)
 @std.Json(rename_all: "camelCase")
 pub struct UpdateDay {
-    pub in_library: bool
+    pub in_library: Option<bool>
     pub novel_id: i64
     pub plugin_id: str
     pub novel_name: str
@@ -184,11 +184,12 @@ pub fn mark_all_read(db: data.Db, novels: [i64], read: bool) needs { data.Sqlite
     }?
 }
 
-/// Marks a chapter and all before it in reading order: page, place, then ID. LNReader goes by ID alone
-/// and marks the wrong ones when a source adds an earlier chapter later or lists the newest first.
+/// Marks a chapter and all before it in reading order: page, place, then ID. A chapter without a page or a
+/// place comes first, where SQLite sorts it in the chapter list. LNReader goes by ID alone, both for read and
+/// for unread, and marks the wrong ones when a source adds an earlier chapter later or lists the newest first.
 pub fn mark_previous_read(db: data.Db, chapter: i64, novel: i64, read: bool) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
     let set = if read { "unread = 0" } else { "unread = 1, progress = 0" }
-    let place = "CAST(page AS INTEGER), IFNULL(position, 0), id"
+    let place = "page IS NOT NULL, IFNULL(CAST(page AS INTEGER), 0), position IS NOT NULL, IFNULL(position, 0), id"
     change(db, "UPDATE Chapter SET $set WHERE novelId = ?1 AND ($place) <= (SELECT $place FROM Chapter WHERE id = ?2 AND novelId = ?1)", [.Int(novel), .Int(chapter)])?
 }
 
@@ -372,7 +373,7 @@ pub fn is_downloaded(db: data.Db, id: i64) -> bool needs { data.Sqlite } fails {
 /// One row for each novel and local day with updates, the newest day first.
 pub fn update_days(db: data.Db) -> Vec<UpdateDay> needs { data.Sqlite } fails { data.SqlError } {
     db.query("SELECT n.inLibrary, n.id, n.pluginId, n.name, n.cover, n.path, $DAY AS update_date, COUNT(*) $WITH_NOVEL WHERE c.updatedTime IS NOT NULL GROUP BY n.id, update_date ORDER BY update_date DESC, n.id", []) { r =>
-        UpdateDay { in_library: r.flag(0), novel_id: r.int(1), plugin_id: r.text(2), novel_name: r.text(3), novel_cover: r.maybe(4), novel_path: r.text(5), update_date: r.maybe(6), updates_per_day: r.int(7) }
+        UpdateDay { in_library: r.maybe_flag(0), novel_id: r.int(1), plugin_id: r.text(2), novel_name: r.text(3), novel_cover: r.maybe(4), novel_path: r.text(5), update_date: r.maybe(6), updates_per_day: r.int(7) }
     }?
 }
 
