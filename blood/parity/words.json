@@ -19,7 +19,7 @@
     "proof": "same-flow",
     "check": "Change device and app language and compare labels.",
     "status": "blocked",
-    "reason": "The tabs, onboarding and settings read their own English words and ignore the app's language. Only the sample labels and dates on the test builds' Phone checks page follow the phone's language or the saved one. Before those screens came, one test screen showed the same five tab names as LNReader in six phone languages and three saved ones; `measure/parts/words.jsonl` holds what LNReader showed. To close: when the shared controls take their words from `parts/words`, change the phone's and the app's language and compare the labels again."
+    "reason": "The bottom bar, onboarding, Appearance and the shared controls take their words from `parts/words`, in the phone's language or the saved one. The five tab names in English, Arabic, Hebrew and German are tested against what LNReader showed (`measure/parts/words.jsonl`). To close: change the phone's and the app's language on an emulator and compare the labels beside LNReader."
   },
   {
     "id": "LOC-03",
@@ -52,7 +52,7 @@
     "proof": "same-flow",
     "check": "Select Arabic and Hebrew and compare layouts.",
     "status": "blocked",
-    "reason": "The tabs, onboarding and settings run from left to right in every language. Only the sample labels and dates on the test builds' Phone checks page turn around for Arabic and Hebrew. Before those screens came, one test screen turned around as LNReader does. To close: when the shared controls take their words and direction from `parts/words`, select Arabic and Hebrew and compare the layouts again."
+    "reason": "In Arabic and Hebrew the whole screen turns around: rows, paddings, the back arrow, sliders, swipes, cards and menus. Tests cover the tabs, theme cards, swipes, sliders and menus. To close: select Arabic and Hebrew on an emulator and compare the layouts beside LNReader."
   },
   {
     "id": "LOC-06",
