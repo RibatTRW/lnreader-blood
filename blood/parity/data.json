@@ -139,8 +139,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run repair on the interrupted-state fixtures.",
-    "status": "passed",
-    "evidence": "parts/data/upgrade_tests.blood: the interrupted databases end with LNReader's tables and rows. Two that LNReader refuses at its first start and opens at its second open here at the first, with the same result."
+    "status": "differs",
+    "reason": "LNReader fails its first start on one of these libraries (Novel dropped, no history yet) and opens it at the second. This app opens it at the first, with the tables and rows of LNReader's second start. parts/data/upgrade_tests.blood checks all the interrupted databases, and they were also compared with LNReader on an Android emulator."
   },
   {
     "id": "DAT-14",
@@ -150,8 +150,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run stale-snapshot fixtures and compare rows.",
-    "status": "passed",
-    "evidence": "parts/data/upgrade_tests.blood: databases with stale snapshots keep the later novels and columns, as in LNReader. Also compared with LNReader on an Android emulator."
+    "status": "differs",
+    "reason": "LNReader fails its first start on one of these libraries (a snapshot beside a chapter column added without a record) and opens it at the second. This app opens it at the first, with the tables and rows of LNReader's second start. parts/data/upgrade_tests.blood checks that the later novels and columns are kept, and the databases were also compared with LNReader on an Android emulator."
   },
   {
     "id": "DAT-15",
@@ -238,7 +238,7 @@
     "needs": ["saf-picker", "files"],
     "proof": "same-flow",
     "check": "Overwrite an existing export, interrupt it, and confirm the original survives.",
-    "status": "passed",
-    "evidence": "On an Android emulator, in a folder chosen with the system picker: the app was killed once the new copy was written, and again while the old file was set aside. The old file came back under its name each time. LNReader also keeps the old file, but leaves its half-written copy in the folder; here the next start removes it. Not yet run on a real phone."
+    "status": "differs",
+    "reason": "The original survives in both, but LNReader does nothing about it at its next start: killed between its two renames it leaves the old file as `<name>.lnreader-<token>.bak`, and its half-written copy stays in the folder. This app gives the old file its name back and removes the copy at the next start, as seen on an Android emulator with a kill after the copy and one between the renames. Its temporary files are `lnreader-<token>.tmp` and `.bak`, without the file's name, because Android shortens long names, so a folder listing taken after a kill differs from the recorded one. It also refuses to replace a folder of that name, which LNReader would delete. Not yet run on a real phone."
   }
 ]
