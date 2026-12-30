@@ -106,9 +106,11 @@ fn refused() -> str needs { bridge.Java } fails { Wrong } {
 
 /// Not part of the run on the screen: it sends an unencrypted request.
 fn http(url: str) -> str needs { bridge.Java } fails { bridge.Refused, Wrong } {
-    let page = bridge.ask("app.get", if url.len() == 0 { PLAIN } else { url })?
-    if !page.contains("<title>Example Domain</title>") { fail Wrong { why: "another page answered: ${page.len()} bytes" } }
-    "${page.len()} bytes of the example page"
+    let body = bridge.call("app.get", std.bytes.of_str(if url.len() == 0 { PLAIN } else { url }))?
+    let told = "${body.len()} bytes, SHA-256 ${std.enc.hex_str(std.crypto.sha256(body))}"
+    // The site may change its page, so the digest is for comparing with a computer's fetch, not pinned.
+    if !(body.to_str() ?? "").contains("<title>Example Domain</title>") { fail Wrong { why: "another page answered: $told" } }
+    "the example page, $told"
 }
 
 /// Records that a scheduled job ran, and in which process.

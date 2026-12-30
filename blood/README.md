@@ -49,7 +49,7 @@ Three checks run only this way:
 - `http` sends an unencrypted request to example.com. Run it on an emulator.
 - `endless` commits rows until you kill the app. Then run `after_kill` with `--es arg` and the last commit number in the log.
 
-`jni/jni_tests.blood` came with the copied package. It covers values, constants and the guards that run before Java is touched, not calls into Java: the checks on a device cover those.
+`jni/jni_tests.blood` came with the copied package. It covers values, constants and the guards that run before Java is touched, not calls into Java. The app uses four of its calls, all for byte arrays, and every check on a device runs those. The others are untested.
 
 Prove file and folder behavior on a real ARM64 device. The x86_64 emulator's ARM translation reports false errors for some file calls.
 

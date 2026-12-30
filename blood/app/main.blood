@@ -11,7 +11,8 @@ pub struct App {
     pub checks: Vec<Check> = []
     /// A run of the phone checks is under way in Java.
     pub running: bool = false
-    pub runs: u64 = 0
+    /// Counts the taps that put a result at the top of the list.
+    pub lists: u64 = 0
     /// Operations for Java, sent after the message is handled: `on` may not call out itself.
     pub outbox: Vec<str> = []
 }
@@ -23,11 +24,14 @@ impl ui.App<Msg> for App {
             .Run => {
                 if s.running { return }
                 s.running = true
-                s.runs += 1
+                s.lists += 1
                 s.checks.clear()
                 s.outbox.push("app.run_checks")
             }
-            .Schedule => s.outbox.push("app.schedule_job")
+            .Schedule => {
+                s.lists += 1
+                s.outbox.push("app.schedule_job")
+            }
             .Row(i) => s.tapped = i
         }
     }
@@ -60,7 +64,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             v.label("Schedule a background job")
         }
         // A new key starts a new list at its top, where the results are.
-        v.scroll("list${s.runs}", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
+        v.scroll("list${s.lists}", ui.Box { h: .Fill, gap: 6.0 }) { mut v =>
             let row = v.style(ui.Style { pad: ui.Insets.xy(12.0, 12.0), radius: 12.0, bg: .Some(t.surface) })
             for c in s.checks {
                 v.row(c.id, ui.Box { style: row, gap: 8.0 }) { mut v =>
