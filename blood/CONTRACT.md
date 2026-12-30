@@ -18,6 +18,30 @@
 - In `blood test` on a computer there is no Java, and `bridge.call` is refused. `parts/data` made that change to `bridge/` itself, an exception to the rule in `MODULES.md` that a part edits only its own folders.
 - There is no `R` class. Find a resource with `getIdentifier(name, type, Shell.PACKAGE)`; the installed package ID differs between kinds.
 
+## Requests and pages
+
+`parts/network/calls.blood` has every call. Each waits for its answer, so call them from a `Native.start` thread.
+
+| LNReader                                                       | Here                                                                                                          |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `fetchApi`, `fetchText`, `downloadFile`, `fetchViaWebview`     | `fetch_api`, `fetch_text`, `download_file`, `fetch_via_webview`                                               |
+| `fetch` without site checks, for trackers, updates and backups | `fetch`                                                                                                       |
+| `navigate('WebviewScreen')`                                    | `open_web_page`; pass `keep_for` only for a plugin with `webStorageUtilized`                                  |
+| `getUserAgent`, `setUserAgent`                                 | `user_agent`, `set_user_agent`                                                                                |
+| the site check switch                                          | `site_checks`, `set_site_checks`                                                                              |
+| the DNS over HTTPS setting                                     | `dns_provider`, `set_dns_provider`, and the list in `dns_providers`; it takes effect when the app next starts |
+| a plugin's kept page storage                                   | `kept_storage`                                                                                                |
+
+- `fetch` sends only the headers it is given. The other calls add what LNReader adds for plugins.
+- `Init.timeout_ms` is the time limit LNReader sets with an `AbortController`: 15 s for a plugin's code, 5 s for a self-hosted backup's list, 2 s for its address check. Without it a request may wait for ever.
+- An answer is held in memory whole, as in LNReader, and has no size limit. Save large files with `download_file`, which writes them as they arrive.
+- A body that breaks off, or that `timeout_ms` cuts short, is handed over as far as it came, as in LNReader. A brotli body is the exception: it is empty here, where LNReader hands over the part of a large one that filled its decoder's window.
+- `set_dns_provider` fails when the choice could not be saved. Do not start the app again then.
+- `Failed.why` is LNReader's own message, because plugins show it and some compare it.
+- These settings live in the Android preferences `lnreader_network` (`doh_provider`, `user_agent`, `site_check_prompt`), and kept page storage in `plugin_db` as `<plugin>_LocalStorage` and `<plugin>_SessionStorage`. Backup and settings go through the calls above.
+- Requests, downloads and every WebView share Android's one cookie store.
+- `Look.java` has the English words and the default colors of the two screens. They do not follow the chosen language or theme yet.
+
 ## The screen
 
 - `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.
@@ -31,6 +55,7 @@
 - A control that a finger drags up or down sets `Look.grab` while it handles the touch down, so that the page under it does not scroll.
 - Pages list the covers in sight with `Covers.show` every frame. The host holds 16 MiB of pictures; covers get 13.
 - Open a page with `kit.Go.Open`, and answer Back in the topmost layer as the Escape key.
+- `MainActivity` is `singleTop`, so the app's icon brings back the screen the person left, such as a site check. `singleTask` would close every screen above the main one. An intent that must reach `MainActivity` needs `FLAG_ACTIVITY_CLEAR_TOP`, and closes those screens.
 
 ## Storage
 

@@ -1,0 +1,82 @@
+/// The desk decides, in one place and in order, what the hidden page and the site check do next.
+/// Java tells it each event and does what it answers; everything it remembers travels as text, so
+/// nothing here depends on a thread, a clock or a phone.
+namespace network
+
+/// What happened. Java fills in only what the event has.
+@derive(std.Json)
+pub struct Event {
+    event: str
+    /// The page or check it is about.
+    id: u64 = 0
+    /// The caller that waits.
+    ticket: u64 = 0
+    url: str = ""
+    text: str = ""
+    user_agent: str = ""
+    status: u64 = 0
+    loading: bool = false
+    on: bool = false
+    options: Option<PageOptions> = .None
+    /// Milliseconds of the phone's clock.
+    now: u64 = 0
+    /// The person allows site checks to open.
+    prompt: bool = false
+    in_front: bool = false
+}
+
+/// What Java does next, in this order.
+@derive(std.Json, Eq, Show)
+pub struct Act {
+    act: str
+    id: u64 = 0
+    ticket: u64 = 0
+    @std.Json(omit_empty) key: str = ""
+    ms: i64 = 0
+    @std.Json(omit_empty) url: str = ""
+    @std.Json(omit_empty) site: str = ""
+    @std.Json(omit_empty) user_agent: str = ""
+    @std.Json(omit_empty) script: str = ""
+    @std.Json(omit_empty) why: str = ""
+    passed: bool = false
+    @std.Json(omit_empty) page: Option<Page> = .None
+}
+
+@derive(std.Json)
+pub struct Desk { pages: Pages = Pages {}, checks: Checks = Checks {} }
+
+/// One event in, the next acts out. `allow` answers only `page_may_go`.
+@derive(std.Json)
+pub struct Turn { acts: Vec<Act> = [], allow: bool = false }
+
+priv fn desk_event(mut d: Desk, e: Event) -> Turn {
+    let acts: Vec<Act> = []
+    let allow = false
+    match e.event {
+        "host" => {
+            page_host(mut d.pages, e.on, mut acts)
+            check_host(mut d.checks, e.on, e.now, mut acts)
+        }
+        "want_page" => want_page(mut d.pages, e, mut acts)
+        "want_check" => want_check(mut d.checks, e, mut acts)
+        "unhelped" => { unhelped(mut d.checks, e); acts.push(Act { act: "answer", ticket: e.ticket }) }
+        "page_late" => page_late(mut d.pages, e.id, mut acts)
+        "check_late" | "check_closed" => end_check(mut d.checks, e.id, false, e.now, mut acts)
+        "check_loaded" => acts.push(Act { act: "run_in_check", id: e.id, script: watcher(e.id) })
+        "check_said" => check_said(mut d.checks, e, mut acts)
+        "page_may_go" => allow = page_may_go(mut d.pages, e)
+        _ => page_event(mut d.pages, e, mut acts)
+    }
+    Turn { acts, allow }
+}
+
+/// `desk` as Java calls it: the state it keeps, a line feed, and the event. The answer is the new
+/// state, a line feed, and the turn. An empty state is a desk nothing has reached yet.
+pub fn desk_call(arg: [u8]) -> Vec<u8> {
+    let text = std.text.from_utf8_lossy(arg)
+    let cut = text.find("\n") ?? 0
+    let desk: Desk = if cut == 0 { Desk {} } else { std.json.decode(text[..cut]) ?? Desk {} }
+    let event: Event = std.json.decode(text[cut + 1..]) ?? Event { event: "" }
+    let turn = desk_event(mut desk, event)
+    std.bytes.of_str("${std.json.encode(desk)}\n${std.json.encode(turn)}")
+}

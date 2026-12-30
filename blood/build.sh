@@ -75,7 +75,13 @@ library=$!
 trap 'kill "$library" 2>/dev/null || true' EXIT
 
 shopt -s nullglob
-python3 -I tools/merge_manifest.py shell/AndroidManifest.xml "$work/AndroidManifest.xml" parts/*/shell/manifest.xml
+# What only a comparison on a developer's phone needs stays out of the kinds people install.
+debug=()
+if [ "$kind" = debug ]; then debug=(parts/*/debug); fi
+python3 -I tools/merge_manifest.py shell/AndroidManifest.xml "$work/AndroidManifest.xml" \
+  parts/*/shell/manifest.xml "${debug[@]/%//manifest.xml}"
+# The three kinds install side by side, so a name Android wants only once carries the kind's own ID.
+sed -i "s/\${applicationId}/$id/g" "$work/AndroidManifest.xml"
 
 echo "<resources><string name=\"app_name\">$label</string></resources>" > "$work/res/name.xml"
 mkdir -p "$work/res/name/values"
@@ -93,7 +99,7 @@ notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")
 mkdir -p "$notices"
 cp ../LICENSE "$notices/LNReader-LICENSE.txt"
-cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt "$notices/"
+cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt LICENSE-APACHE-2.0.txt "$notices/"
 cp "$home/LICENSE" "$notices/Blood-LICENSE.txt"
 cp "$home/THIRD-PARTY-NOTICES.md" "$notices/Blood-THIRD-PARTY-NOTICES.md"
 cp "$home/UNICODE-LICENSE.txt" "$notices/Unicode-LICENSE.txt"
@@ -102,14 +108,34 @@ cp "$home/UNICODE-LICENSE.txt" "$notices/Unicode-LICENSE.txt"
   --rename-manifest-package "$id" --auto-add-overlay "${overlays[@]}" -A "$work/assets" \
   --version-name "$VERSION_NAME$suffix" --version-code "${LNREADER_BLOOD_VERSION_CODE:-$VERSION_CODE}"
 
-java=$(find shell/java "$android/java" parts/*/shell/java -name '*.java')
+# A part that needs a Java library names it in shell/jars.txt, pinned by its SHA-256.
+mkdir -p out/jars
+jars=()
+while read -r sha path; do
+  file=out/jars/$sha.jar
+  if ! echo "$sha  $file" | sha256sum -c --status 2>/dev/null; then
+    curl -fsSL --retry 3 -o "$file.part" "https://repo1.maven.org/maven2/$path"
+    echo "$sha  $file.part" | sha256sum -c --quiet || stop "$path is not the pinned one"
+    mv "$file.part" "$file"
+  fi
+  jars+=("$file")
+done < <(cat /dev/null parts/*/shell/jars.txt | grep -v '^#' | sort -u)
+classpath=$(IFS=:; echo "$jar${jars[*]:+:${jars[*]}}")
+
+java=$(find shell/java "$android/java" parts/*/shell/java "${debug[@]/%//java}" -name '*.java')
 # shellcheck disable=SC2086 # one path per word; the repository has no spaces in them
-javac -Xlint:-options -nowarn -source 17 -target 17 -cp "$jar" -d "$work/classes" $java
+javac -Xlint:-options -nowarn -source 17 -target 17 -cp "$classpath" -d "$work/classes" $java
 python3 -I tools/api_floor.py "$sdk/platforms/android-$PLATFORM_VERSION/data/api-versions.xml" "$work/classes"
-find "$work/classes" -name '*.class' -print0 | xargs -0 "$tools/d8" --release --min-api 28 --lib "$jar" --output "$work"
+(cd "$work/classes" && zip -qr ../classes.jar .)
+"$tools/d8" --release --min-api 28 --lib "$jar" --output "$work" "$work/classes.jar" "${jars[@]}"
+# Libraries read their own files from the APK's top, as from their jar.
+mkdir -p "$work/files"
+for file in "${jars[@]}"; do unzip -qo "$file" -d "$work/files" -x '*.class' 'META-INF/*' '*.kotlin_builtins' || [ $? = 11 ]; done
+find "$work/files" -type d -empty -delete
 
 wait "$library" || stop "Blood did not build the app"
 trap - EXIT
+if [ -d "$work/files" ]; then (cd "$work/files" && zip -qr ../app.apk .); fi
 (cd "$work" && zip -q app.apk classes*.dex && zip -q -0 app.apk lib/arm64-v8a/libapp.so)
 apk=out/lnreader-blood-$kind.apk
 "$tools/zipalign" -f -P 16 4 "$work/app.apk" "$work/aligned.apk"

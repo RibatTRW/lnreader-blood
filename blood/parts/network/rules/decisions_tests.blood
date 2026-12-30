@@ -1,0 +1,165 @@
+/// Holds the desk to what LNReader itself decided. Intent: "ensure 1:1 parity", rows PLG-38 to 40, 49
+/// and 51. compare/decisions.json has the steps and, as `seen`, what LNReader 40443a6c did with them.
+namespace network
+
+@derive(std.Json)
+struct Step {
+    r#do: str
+    id: u64 = 0
+    ticket: u64 = 0
+    url: str = ""
+    site: str = ""
+    text: str = ""
+    user_agent: str = ""
+    selector: str = ""
+    timeout_ms: i64 = 15_000
+    settle_ms: i64 = 300
+    status: u64 = 0
+    loading: bool = false
+    on: bool = false
+    ms: u64 = 0
+}
+
+@derive(std.Json)
+struct Scenario { name: str, steps: Vec<Step>, seen: Vec<Vec<str>> }
+
+@derive(std.Json)
+struct Replayed { status: u64, headers: Map<str, str>, body: str, challenge: bool }
+
+@derive(std.Json)
+struct Recorded { scenarios: Vec<Scenario>, responses: Vec<Replayed> }
+
+priv fn recorded() -> Recorded needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    std.json.decode(std.sys.Fs.read_text("parts/network/compare/decisions.json")?)?
+}
+
+struct Timer { key: str, at: u64 }
+
+/// A phone in miniature: a clock, the timers the desk set, and what a person or plugin would see.
+struct Phone { desk: Desk, now: u64, timers: Vec<Timer>, prompt: bool, front: bool, log: Vec<str> }
+
+/// Only for scripts: LNReader's are indented otherwise.
+priv fn one_line(script: str) -> str {
+    std.text.join([w.clone() for w in script.replace("\n", " ").split(" ") if !w.is_empty()], " ")
+}
+
+priv fn tell(mut p: Phone, move e: Event) -> bool {
+    e.now = p.now
+    e.prompt = p.prompt
+    e.in_front = p.front
+    let turn = desk_event(mut p.desk, e)
+    for a in turn.acts {
+        match a.act {
+            "timer" => {
+                p.timers.retain { t => t.key != a.key }
+                p.timers.push(Timer { key: a.key.clone(), at: p.now + a.ms.to_u64() })
+            }
+            "cancel" => p.timers.retain { t => t.key != a.key }
+            "load_page" => p.log.push("page ${a.id} ${a.url} as \"${a.user_agent}\"")
+            "drop_page" => p.log.push("page gone ${a.id}")
+            "run_in_page" => p.log.push("page ${a.id} runs ${one_line(a.script)}")
+            "run_in_check" => p.log.push("check ${a.id} runs ${one_line(a.script)}")
+            "show_check" => p.log.push("check ${a.id} ${a.url} as \"${a.user_agent}\" for ${a.site}")
+            "hide_check" => p.log.push("check gone ${a.id}")
+            "answer" => {
+                if a.page is .Some(g) { p.log.push("answer ${a.ticket} ${g.ok} ${g.url} ${g.title} ${g.html}") }
+                else if !a.why.is_empty() { p.log.push("answer ${a.ticket} failed: ${a.why}") }
+                else { p.log.push("answer ${a.ticket} passed ${a.passed}") }
+            }
+            _ => p.log.push("unknown act ${a.act}")
+        }
+    }
+    turn.allow
+}
+
+priv fn wait(mut p: Phone, ms: u64) fails { std.Malformed, std.Overflow } {
+    let end = p.now + ms
+    loop (go: bool = true) {
+        let first: Option<u64> = .None
+        for i in 0..p.timers.len() {
+            if p.timers[i].at <= end && (first is .None || p.timers[i].at < p.timers[first ?? 0].at) { first = .Some(i) }
+        }
+        let .Some(i) = first else { break }
+        let .Some(t) = p.timers.try_remove(i) else { break }
+        p.now = t.at
+        let id = t.key.split(" ")[1].parse_u64()?
+        let _ = tell(mut p, Event { event: if t.key.starts_with("page") { "page_late" } else { "check_late" }, id })
+        continue(go)
+    }
+    p.now = end
+}
+
+/// The calls that never reach the desk answer as `fetch_via_webview` answers them.
+priv fn step(mut p: Phone, s: Step) fails { std.Malformed, std.Overflow } {
+    match s.r#do {
+        "host" => { let _ = tell(mut p, Event { event: "host", on: s.on }) }
+        "prompt" => p.prompt = s.on
+        "front" => p.front = s.on
+        "wait" => wait(mut p, s.ms)?
+        "want_page" => match try same_origin(s.url, s.site) {
+            .Err(e) => p.log.push("answer ${s.ticket} failed: ${e.why}")
+            .Ok(url) => {
+                let options = PageOptions { selector: s.selector.clone(), timeout_ms: s.timeout_ms, settle_ms: s.settle_ms, user_agent: s.user_agent.clone() }
+                let _ = tell(mut p, Event { event: "want_page", ticket: s.ticket, url: url.clone(), options: .Some(options) })
+            }
+        }
+        "page_may_go" => {
+            let may = tell(mut p, Event { event: "page_may_go", id: s.id, url: s.url.clone() })
+            p.log.push("may go $may")
+        }
+        "unhelped" => {
+            let _ = tell(mut p, Event { event: "unhelped", url: s.url.clone() })
+            p.log = []
+        }
+        _ => {
+            let _ = tell(mut p, Event {
+                event: s.r#do.clone(), id: s.id, ticket: s.ticket, url: s.url.clone(), text: s.text.clone()
+                user_agent: s.user_agent.clone(), status: s.status, loading: s.loading,
+            })
+        }
+    }
+}
+
+test "the desk decides what LNReader decided" {
+    provide { std.sys.Host } {
+        let r = recorded()?
+        assert r.scenarios.len() == 22
+        for s in r.scenarios {
+            let p = Phone { desk: Desk {}, now: 1_000_000, timers: [], prompt: true, front: true, log: [] }
+            for i in 0..s.steps.len() {
+                p.log = []
+                step(mut p, s.steps[i])?
+                let mine = p.log.clone()
+                mine.sort()
+                std.test.assert_eq("${s.name}, step $i (${s.steps[i].r#do})", std.text.join(mine, "\n"), std.text.join(s.seen[i], "\n"))
+            }
+        }
+    }
+}
+
+test "answers are site checks when LNReader says so" {
+    provide { std.sys.Host } {
+        let r = recorded()?
+        assert r.responses.len() == 38
+        for i in 0..r.responses.len() {
+            let x = r.responses.get_view(i)
+            let .Some(a) = x else { continue }
+            let headers: Vec<Header> = []
+            a.headers.for_each { k, v => headers.push(Header { name: k.clone(), value: v.clone() }) }
+            let got = is_challenge(Response { status: a.status, status_text: "", url: "", redirected: false, headers, body: std.bytes.of_str(a.body), broken: .None })
+            std.test.assert_eq("response $i", "$got", "${a.challenge}")
+        }
+    }
+}
+
+/// The desk's memory crosses to Java and back between any two events.
+test "the desk remembers through its text" {
+    let ask = Event { event: "want_check", ticket: 7, url: "https://site.test/a", prompt: true, in_front: true, now: 5 }
+    let on = std.text.from_utf8_lossy(desk_call(std.bytes.of_str("\n${std.json.encode(Event { event: "host", on: true })}"))).split("\n")
+    let shown = std.text.from_utf8_lossy(desk_call(std.bytes.of_str("${on[0]}\n${std.json.encode(ask)}"))).split("\n")
+    assert shown[1].contains("show_check")
+    let shut = std.text.from_utf8_lossy(desk_call(std.bytes.of_str("${shown[0]}\n${std.json.encode(Event { event: "check_closed", id: 1, now: 6 })}"))).split("\n")
+    assert shut[1].contains("\"ticket\":7")
+    let again = std.text.from_utf8_lossy(desk_call(std.bytes.of_str("${shut[0]}\n${std.json.encode(ask)}"))).split("\n")
+    assert !again[1].contains("show_check")
+}

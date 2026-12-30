@@ -1,0 +1,153 @@
+/// What the other parts call. Each of these waits for its answer, so none belongs on the main thread.
+namespace network
+
+/// A request with only the caller's own headers and no site checks, answered whatever its status.
+pub fn fetch(url: str, init: Init) -> Response needs { bridge.Java, std.sys.Random } fails { Failed } {
+    send(url, init, own_headers(init.headers))?
+}
+
+priv fn send(url: str, init: Init, move headers: Vec<Header>) -> Response needs { bridge.Java, std.sys.Random } fails { Failed } {
+    let boundary = if init.body is .Form(_) { new_boundary()? } else { "" }
+    let packed = pack(init.body, headers, boundary)
+    let wire = Wire {
+        url: url.clone(), method: normal_method(init.method), headers: packed.headers.clone()
+        cookies: init.credentials == "include" || init.credentials == "same-origin"
+        redirect: init.redirect.clone(), has_body: packed.bytes.is_some(), timeout_ms: init.timeout_ms
+    }
+    let nothing: Vec<u8> = []
+    let frame = framed(std.json.encode(wire), packed.bytes ?? nothing)
+    let raw = bridge.call("network.send", frame) catch { bridge.Refused { why } => fail Failed { why: "fetch failed: $why" } }
+    read_answer(raw)?
+}
+
+/// A request that shows the site's check to the person when the site asks for one, then repeats once.
+pub fn fetch_api(url: str, init: Init) -> Response needs { bridge.Java, std.sys.Random } fails { Failed } {
+    let headers = with_defaults(init.headers, user_agent()?)
+    let first = send(url, init, headers.clone())?
+    if !is_challenge(first) { return first }
+    // The check is on the page the request ended on, which a redirect may have moved to another origin.
+    let checked = if first.url.is_empty() { url.clone() } else { first.url.clone() }
+    if !ask_check(checked, last_value(headers, "user-agent") ?? "") { return first }
+    let second = send(url, init, headers)?
+    if is_challenge(second) { note_unhelped(if second.url.is_empty() { checked } else { second.url.clone() }) }
+    second
+}
+
+/// The page as text in `encoding`, or nothing at all when anything went wrong.
+pub fn fetch_text(url: str, init: Init, encoding: str) -> str needs { bridge.Java, std.sys.Random } {
+    let r = fetch_api(url, init) catch { Failed { .. } => return "" }
+    if !r.ok() { return "" }
+    text_of(r.body, encoding) ?? ""
+}
+
+/// Bytes read as text by Java, whose character sets are the ones LNReader has. Empty means UTF-8.
+pub fn text_of(bytes: [u8], encoding: str) -> str needs { bridge.Java } fails { Failed } {
+    let out = bridge.call("network.decode", framed(std.json.encode(Charset { charset: encoding.clone() }), bytes)) catch {
+        bridge.Refused { why } => fail Failed { why }
+    }
+    std.text.from_utf8_lossy(out)
+}
+
+/// Saves what `url` answers to `path`. Any method but GET is sent as POST, and only with a text body,
+/// as in LNReader. No site check is shown.
+pub fn download_file(url: str, path: str, init: Init) needs { bridge.Java } fails { Failed } {
+    let body: Option<str> = if init.body is .Text(t) { .Some(t.clone()) } else { .None }
+    let ask = Download {
+        url: url.clone(), path: path.clone(), method: if init.method.is_empty() { "get" } else { init.method.clone() }
+        headers: with_defaults(init.headers, user_agent()?), has_body: body.is_some(), timeout_ms: init.timeout_ms
+    }
+    let frame = framed(std.json.encode(ask), std.bytes.of_str(body ?? ""))
+    let why = bridge.call("network.download", frame) catch { bridge.Refused { why } => fail Failed { why } }
+    if why.len() > 0 { fail Failed { why: std.text.from_utf8_lossy(why) } }
+}
+
+/// The user agent of requests and WebViews: the person's own, or the phone's WebView's.
+pub fn user_agent() -> str needs { bridge.Java } fails { Failed } {
+    bridge.ask("network.user_agent", "") catch { bridge.Refused { why } => fail Failed { why } }
+}
+
+/// Sets the user agent of every later request and page. Empty goes back to the phone's own.
+pub fn set_user_agent(agent: str) needs { bridge.Java } fails { Failed } {
+    let _ = bridge.ask("network.set_user_agent", agent) catch { bridge.Refused { why } => fail Failed { why } }
+}
+
+/// Whether a site's check may open its page by itself. On until the person turns it off.
+pub fn site_checks() -> bool needs { bridge.Java } fails { Failed } {
+    let told = bridge.ask("network.site_checks", "") catch { bridge.Refused { why } => fail Failed { why } }
+    told == "1"
+}
+
+pub fn set_site_checks(on: bool) needs { bridge.Java } fails { Failed } {
+    let _ = bridge.ask("network.set_site_checks", if on { "1" } else { "0" }) catch { bridge.Refused { why } => fail Failed { why } }
+}
+
+priv fn new_boundary() -> str needs { std.sys.Random } fails { Failed } {
+    let out = "----ExpoFetchFormBoundary"
+    for _ in 0..16u64 {
+        let i = std.rand.below(62) catch { _ => fail Failed { why: "fetch failed: the phone gave no random bytes" } }
+        out.push(BOUNDARY_CHARS[i..i + 1])
+    }
+    out
+}
+
+/// Loads `url` out of sight and answers the page once its scripts have run. `site` is the plugin's
+/// own address, and the page may not leave its origin. A site check is shown to the person once.
+pub fn fetch_via_webview(url: str, site: str, options: PageOptions) -> Page needs { bridge.Java } fails { Failed } {
+    let first = load_page(url, site, options)?
+    if !is_challenge_html(first.html) { return first }
+    if !ask_check(if first.url.is_empty() { url } else { first.url.clone() }, options.user_agent) { return first }
+    let second = load_page(url, site, options)?
+    if is_challenge_html(second.html) { note_unhelped(if second.url.is_empty() { url } else { second.url.clone() }) }
+    second
+}
+
+priv fn load_page(url: str, site: str, options: PageOptions) -> Page needs { bridge.Java } fails { Failed } {
+    let checked = same_origin(url, site)?
+    let said = ask_desk(Event { event: "want_page", url: checked, options: .Some(options.clone()) })?
+    match said.page {
+        .Some(page) => page.clone()
+        .None => fail Failed { why: said.why.clone() }
+    }
+}
+
+/// Shows the check of the site at `url` and waits until the person passes it (`true`) or it ends
+/// otherwise. The cookie a site gives for passing belongs to the user agent that earned it.
+priv fn ask_check(url: str, agent: str) -> bool needs { bridge.Java } {
+    let said = ask_desk(Event { event: "want_check", url: url.clone(), user_agent: agent.clone() }) catch { Failed { .. } => return false }
+    said.passed
+}
+
+priv fn note_unhelped(url: str) needs { bridge.Java } {
+    let _ = ask_desk(Event { event: "unhelped", url: url.clone() }) catch { Failed { .. } => return }
+}
+
+/// Hands an event with a caller to Java's desk and waits for the `answer` act with its ticket.
+priv fn ask_desk(e: Event) -> Act needs { bridge.Java } fails { Failed } {
+    let said = bridge.ask("network.desk", std.json.encode(e)) catch { bridge.Refused { why } => fail Failed { why } }
+    std.json.decode(said) catch { _ => fail Failed { why: "an unreadable answer from the desk" } }
+}
+
+/// Opens `url` in the WebView screen. `keep_for` names the plugin whose page storage is kept when the
+/// screen closes, for plugins that ask for it, and is empty for all others.
+pub fn open_web_page(url: str, title: str, keep_for: str) needs { bridge.Java } fails { Failed } {
+    let ask = Opened { url: url.clone(), title: title.clone(), keep_for: keep_for.clone() }
+    let _ = bridge.ask("network.open_page", std.json.encode(ask)) catch { bridge.Refused { why } => fail Failed { why } }
+}
+
+/// What the WebView screen kept for a plugin, as the JSON object of one storage.
+pub fn kept_storage(plugin: str, session: bool) -> Option<str> needs { bridge.Java } fails { Failed } {
+    let key = if session { "${plugin}_SessionStorage" } else { "${plugin}_LocalStorage" }
+    let told = bridge.ask("network.kept", key) catch { bridge.Refused { why } => fail Failed { why } }
+    if told.is_empty() { .None } else { .Some(told) }
+}
+
+/// The chosen provider's number. It takes effect when the app next starts, as in LNReader.
+pub fn dns_provider() -> u64 needs { bridge.Java } fails { Failed } {
+    let told = bridge.ask("network.dns_provider", "") catch { bridge.Refused { why } => fail Failed { why } }
+    told.parse_u64() ?? 0
+}
+
+pub fn set_dns_provider(id: u64) needs { bridge.Java } fails { Failed } {
+    if id > 12 { fail Failed { why: "Unknown DNS over HTTPS provider: $id" } }
+    let _ = bridge.ask("network.set_dns_provider", "$id") catch { bridge.Refused { why } => fail Failed { why } }
+}

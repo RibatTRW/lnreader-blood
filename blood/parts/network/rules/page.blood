@@ -1,0 +1,227 @@
+namespace network
+
+/// How a page is read in the hidden WebView. Times are in milliseconds.
+@derive(std.Json)
+pub struct PageOptions {
+    /// Wait until an element matching this holds text.
+    pub selector: str = ""
+    pub timeout_ms: i64 = 15_000
+    /// The rest given to the page after it is ready.
+    pub settle_ms: i64 = 300
+    pub user_agent: str = ""
+}
+
+/// A page as its scripts left it. `ok` is false when the selector never held text.
+@derive(std.Json, Eq, Show)
+pub struct Page { pub ok: bool, pub url: str, pub html: str, pub title: str }
+
+/// `url` in its normal form, when it is on the same origin as `site`.
+pub fn same_origin(url: str, site: str) -> str fails { Failed } {
+    if site.is_empty() { fail Failed { why: "fetchViaWebview: plugin site is not configured" } }
+    let target = std.url.parse(url) catch { _ => fail Failed { why: "fetchViaWebview: invalid URL" } }
+    let home = std.url.parse(site) catch { _ => fail Failed { why: "fetchViaWebview: invalid URL" } }
+    if target.scheme != "http" && target.scheme != "https" { fail Failed { why: "fetchViaWebview: unsupported protocol" } }
+    if target.origin() != home.origin() {
+        fail Failed { why: "fetchViaWebview: cross-origin URL (${target.origin()}) is not allowed for ${home.origin()}" }
+    }
+    target.text.clone()
+}
+
+/// One wanted page. `ticket` names the caller that waits for it.
+@derive(std.Json)
+pub struct Wanted { id: u64, ticket: u64, url: str, origin: str, options: PageOptions }
+
+/// The hidden WebView's work: one page at a time, the others in order.
+@derive(std.Json)
+pub struct Pages {
+    next: u64 = 1
+    /// Whether a WebView can be shown at all, which needs an activity.
+    host: bool = false
+    active: Option<Wanted> = .None
+    queue: Vec<Wanted> = []
+    /// Where the page's top frame is now.
+    top: str = ""
+    /// An HTTP error kept back until the page shows whether it is a site check.
+    held: Option<str> = .None
+}
+
+priv fn page_key(id: u64) -> str { "page $id" }
+
+priv fn want_page(mut p: Pages, e: Event, mut acts: Vec<Act>) {
+    let id = p.next
+    p.next += 1
+    let options = e.options.clone() ?? PageOptions {}
+    let origin = web_origin(e.url) ?? ""
+    acts.push(Act { act: "timer", key: page_key(id), ms: options.timeout_ms })
+    p.queue.push(Wanted { id, ticket: e.ticket, url: e.url.clone(), origin, options })
+    let _ = next_page(mut p, mut acts)
+}
+
+/// Starts the first waiting page. Its time starts again, so waiting in line costs it nothing.
+priv fn next_page(mut p: Pages, mut acts: Vec<Act>) -> bool {
+    if p.active.is_some() || !p.host { return false }
+    let .Some(w) = p.queue.try_remove(0) else { return false }
+    acts.push(Act { act: "timer", key: page_key(w.id), ms: w.options.timeout_ms })
+    acts.push(Act { act: "load_page", id: w.id, url: w.url.clone(), user_agent: w.options.user_agent.clone() })
+    p.top = w.url.clone()
+    p.held = .None
+    p.active = .Some(w)
+    true
+}
+
+priv fn answer_page(mut p: Pages, move page: Option<Page>, why: str, mut acts: Vec<Act>) {
+    let .Some(w) = p.active.take() else { return }
+    acts.push(Act { act: "drop_page", id: w.id })
+    acts.push(Act { act: "cancel", key: page_key(w.id) })
+    acts.push(Act { act: "answer", ticket: w.ticket, page, why: why.clone() })
+    let _ = next_page(mut p, mut acts)
+}
+
+priv fn page_late(mut p: Pages, id: u64, mut acts: Vec<Act>) {
+    if p.active is .Some(w) && w.id == id {
+        answer_page(mut p, .None, "fetchViaWebview: timed out waiting for page", mut acts)
+        return
+    }
+    let at = p.queue.find_index({ w => w.id == id }) ?? p.queue.len()
+    let .Some(w) = p.queue.try_remove(at) else { return }
+    let why = if p.host { "fetchViaWebview: timed out waiting for page" } else { "fetchViaWebview: timed out waiting for HiddenWebViewHost" }
+    acts.push(Act { act: "cancel", key: page_key(id) })
+    acts.push(Act { act: "answer", ticket: w.ticket, why })
+}
+
+priv fn page_host(mut p: Pages, on: bool, mut acts: Vec<Act>) {
+    p.host = on
+    if on { let _ = next_page(mut p, mut acts) } else { answer_page(mut p, .None, "fetchViaWebview: HiddenWebViewHost unmounted", mut acts) }
+}
+
+/// Everything the hidden WebView reports about the page it holds.
+priv fn page_event(mut p: Pages, e: Event, mut acts: Vec<Act>) {
+    let .Some(w) = p.active else { return }
+    if w.id != e.id { return }
+    match e.event {
+        "page_moved" => {
+            if !e.url.is_empty() { p.top = e.url.clone() }
+            if !e.loading { acts.push(Act { act: "run_in_page", id: e.id, script: reader(w) }) }
+        }
+        "page_loaded" => acts.push(Act { act: "run_in_page", id: e.id, script: reader(w) })
+        "page_failed" => answer_page(mut p, .None, if e.text.is_empty() { "fetchViaWebview: WebView error" } else { e.text.clone() }, mut acts)
+        "page_http_error" => {
+            if !w.options.selector.is_empty() { return }
+            if e.status < 400 { return }
+            if !p.top.is_empty() && !e.url.is_empty() && e.url != p.top && e.url != w.url { return }
+            let why = if e.text.is_empty() { "fetchViaWebview: HTTP ${e.status}" } else { "fetchViaWebview: HTTP ${e.status} (${e.text})" }
+            // Site checks come with these three, and only the page tells one from an ordinary error.
+            if e.status == 403 || e.status == 429 || e.status == 503 { p.held = .Some(why) } else { answer_page(mut p, .None, why, mut acts) }
+        }
+        "page_said" => page_said(mut p, w.url.clone(), w.origin.clone(), e, mut acts)
+        _ => {}
+    }
+}
+
+/// The page's own scripts can send these too, so nothing about the shape is certain.
+priv fn page_said(mut p: Pages, url: str, origin: str, e: Event, mut acts: Vec<Act>) {
+    let said = std.json.Value.parse(e.text) catch { b => {
+        answer_page(mut p, .None, "JSON Parse error: ${b.format_in(std.bytes.of_str(e.text))}", mut acts)
+        return
+    } }
+    if member(said, "id") != "${e.id}" { return }
+    match member(said, "type") {
+        "result" => {
+            let at = member(said, "url")
+            let final_url = same_origin(if at.is_empty() { url } else { at }, origin) catch { Failed { why } => {
+                answer_page(mut p, .None, why, mut acts)
+                return
+            } }
+            let page = Page { ok: !(member(said, "ok") is "" | "false" | "0"), url: final_url, html: member(said, "html"), title: member(said, "title") }
+            let held = p.held.take()
+            if held is .Some(why) && !is_challenge_html(page.html) { answer_page(mut p, .None, why, mut acts) }
+            else { answer_page(mut p, .Some(page), "", mut acts) }
+        }
+        "error" => {
+            let why = member(said, "message")
+            answer_page(mut p, .None, if why.is_empty() { "fetchViaWebview: extraction failed" } else { why }, mut acts)
+        }
+        _ => {}
+    }
+}
+
+/// A member as text: a string as it is, anything else as JSON, and nothing for `null` or none.
+priv fn member(v: std.json.Value, name: str) -> str {
+    let .Some(m) = v.get_view(name) else { return "" }
+    if m.is_null() { return "" }
+    m.as_str() ?? m.encode()
+}
+
+/// Whether the hidden page may go to `e.url`. It stays on its own origin.
+priv fn page_may_go(mut p: Pages, e: Event) -> bool {
+    let .Some(w) = p.active else { return false }
+    if w.id != e.id { return false }
+    if e.url == "about:blank" { return true }
+    let _ = same_origin(e.url, w.origin) catch { Failed { .. } => return false }
+    p.top = e.url.clone()
+    true
+}
+
+/// LNReader's script, word for word: it runs in the page and posts what the page holds.
+priv fn reader(w: Wanted) -> str {
+    let selector = if w.options.selector.is_empty() { "null" } else { std.json.encode(w.options.selector) }
+    let settle = std.num.max(0i64, w.options.settle_ms)
+    let longest = std.num.max(1000i64, w.options.timeout_ms - 500)
+    """
+    (function() {
+      if (window.__lnrHiddenExtracting) return;
+      window.__lnrHiddenExtracting = true;
+      var reqId = ${w.id};
+      var selector = $selector;
+      var settleMs = $settle;
+      var startedAt = Date.now();
+      var maxWaitMs = $longest;
+
+      function sendResult(ok) {
+        try {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'result',
+            id: reqId,
+            ok: ok,
+            url: window.location.href || '',
+            title: document.title || '',
+            html: document.documentElement ? document.documentElement.outerHTML : ''
+          }));
+        } catch (err) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'error',
+            id: reqId,
+            message: String(err && err.message ? err.message : err)
+          }));
+        }
+      }
+
+      function checkReady() {
+        if (document.readyState !== 'complete') {
+          setTimeout(checkReady, 150);
+          return;
+        }
+        if (selector) {
+          var matches = document.querySelectorAll(selector);
+          var hasContent = Array.prototype.some.call(matches, function(el) {
+            return (el.textContent || '').trim().length > 0;
+          });
+          if (hasContent) {
+            setTimeout(function() { sendResult(true); }, settleMs);
+            return;
+          }
+          if (Date.now() - startedAt >= maxWaitMs) {
+            sendResult(false);
+            return;
+          }
+          setTimeout(checkReady, 250);
+          return;
+        }
+        setTimeout(function() { sendResult(true); }, settleMs);
+      }
+
+      checkReady();
+    })();
+    true;
+    """
+}

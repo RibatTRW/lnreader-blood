@@ -53,6 +53,15 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Apache License 2.0
+
+The full licence is in `LICENSE-APACHE-2.0.txt` beside this file.
+
+- OkHttp 4.12.0 and its DNS over HTTPS module 4.9.2, Copyright Square, Inc. `okhttp3/internal/publicsuffix/publicsuffixes.gz` inside it is made from the Mozilla Public Suffix List, under the Mozilla Public License 2.0 (https://publicsuffix.org/list/).
+- Okio 3.16.0, Copyright Square, Inc.
+- Kotlin standard library 2.2.20, Copyright JetBrains s.r.o. and Kotlin contributors.
+- Material Design Icons by Pictogrammers: the close, arrow and menu pictures in `parts/network/shell/res/`.
+
 ## Blood
 
 The compiler's runtime, the `ui` and `ui.android` packages compiled into the app, and the copy of its `jni` package in `jni/` carry this licence:

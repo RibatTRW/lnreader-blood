@@ -27,7 +27,7 @@
     <activity
         android:name="io.github.ribattrw.lnreaderblood.MainActivity"
         android:exported="true"
-        android:launchMode="singleTask"
+        android:launchMode="singleTop"
         android:windowSoftInputMode="adjustResize"
         android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|locale|layoutDirection|assetsPaths">
       <intent-filter>

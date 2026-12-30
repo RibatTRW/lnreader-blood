@@ -30,6 +30,12 @@ public final class MainActivity extends Activity {
         // The launch theme draws the splash; this one draws the window behind Blood's first frame.
         setTheme(getResources().getIdentifier("AppTheme", "style", Shell.PACKAGE));
         super.onCreate(saved);
+        // An installer can start the app with another intent than its icon does. Android then answers the
+        // icon with a second one of these, above the screen the person left.
+        if (!isTaskRoot()) {
+            finish();
+            return;
+        }
         view = new BloodView(this, BloodView.Blending.SRGB);
         view.setDarkStatusBarIcons(!Shell.isDark(this));
         drawBehindBars();

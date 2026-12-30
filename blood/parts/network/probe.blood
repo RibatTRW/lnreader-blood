@@ -1,0 +1,91 @@
+/// Runs one call of this part as text says, for comparing with LNReader on a phone. Only a computer
+/// connected with adb reaches it.
+namespace network
+
+@derive(std.Json)
+struct ProbePart { name: str, text: str, file: Option<str> = .None, kind: Option<str> = .None }
+
+@derive(std.Json)
+struct ProbeCall {
+    call: str
+    url: str = ""
+    site: str = ""
+    method: str = ""
+    headers: Option<Vec<Header>> = .None
+    /// The headers are a `Headers` object rather than a plain one.
+    standard: bool = false
+    body: Option<str> = .None
+    blob: Option<str> = .None
+    /// The body as bytes, in hex.
+    bytes: Option<str> = .None
+    form: Option<Vec<ProbePart>> = .None
+    credentials: str = "include"
+    redirect: str = "follow"
+    encoding: str = ""
+    path: str = ""
+    page: PageOptions = PageOptions {}
+    keep_for: str = ""
+    timeout_ms: u64 = 0
+}
+
+@derive(std.Json)
+struct Probed {
+    @std.Json(omit_empty) error: Option<str> = .None
+    @std.Json(omit_empty) text: Option<str> = .None
+    @std.Json(omit_empty) status: Option<u64> = .None
+    @std.Json(omit_empty) status_text: Option<str> = .None
+    @std.Json(omit_empty) url: Option<str> = .None
+    @std.Json(omit_empty) ok: Option<bool> = .None
+    @std.Json(omit_empty) redirected: Option<bool> = .None
+    @std.Json(omit_empty) headers: Option<Vec<Header>> = .None
+    /// In base64.
+    @std.Json(omit_empty) body: Option<str> = .None
+    @std.Json(omit_empty) page: Option<Page> = .None
+    @std.Json(omit_empty) broken: Option<str> = .None
+}
+
+priv fn probe(arg: [u8]) -> Vec<u8> needs { bridge.Java, std.sys.Random } {
+    let c: ProbeCall = std.json.decode_bytes(arg) catch { b => return std.bytes.of_str(std.json.encode(Probed { error: .Some("$b") })) }
+    let told = probed(c) catch { Failed { why } => Probed { error: .Some(why) } }
+    std.bytes.of_str(std.json.encode(told))
+}
+
+priv fn probed(c: ProbeCall) -> Probed needs { bridge.Java, std.sys.Random } fails { Failed } {
+    match c.call {
+        "fetch" => shown(fetch(c.url, probe_init(c))?)
+        "fetch_api" => shown(fetch_api(c.url, probe_init(c))?)
+        "fetch_text" => Probed { text: .Some(fetch_text(c.url, probe_init(c), c.encoding)) }
+        "download_file" => { download_file(c.url, c.path, probe_init(c))?; Probed { ok: .Some(true) } }
+        "fetch_via_webview" => Probed { page: .Some(fetch_via_webview(c.url, c.site, c.page)?) }
+        "open_web_page" => { open_web_page(c.url, c.site, c.keep_for)?; Probed { ok: .Some(true) } }
+        "kept_storage" => Probed { text: .Some("${kept_storage(c.keep_for, false)? ?? "none"} ${kept_storage(c.keep_for, true)? ?? "none"}") }
+        "set_dns_provider" => { set_dns_provider(c.method.parse_u64() ?? 99)?; Probed { text: .Some("${dns_provider()?}") } }
+        "set_user_agent" => { set_user_agent(c.method)?; Probed { text: .Some(user_agent()?) } }
+        "set_site_checks" => { set_site_checks(c.method == "on")?; Probed { text: .Some("${site_checks()?}") } }
+        _ => fail Failed { why: "no call named ${c.call}" }
+    }
+}
+
+priv fn probe_init(c: ProbeCall) -> Init {
+    let headers: Headers = match c.headers {
+        .None => .Absent
+        .Some(h) => if c.standard { .Standard(h.clone()) } else { .Plain(h.clone()) }
+    }
+    let body: Body = .Absent
+    if c.body is .Some(t) {
+        body = if c.blob is .Some(kind) { .Blob { kind: kind.clone(), bytes: std.bytes.of_str(t) } } else { .Text(t.clone()) }
+    }
+    if c.bytes is .Some(hex) { body = .Bytes(std.text.from_hex(hex) catch { std.Malformed { .. } => return Init {} }) }
+    if c.form is .Some(parts) {
+        body = .Form([Part { name: p.name.clone(), bytes: std.bytes.of_str(p.text), file: p.file.clone(), kind: p.kind.clone() } for p in parts])
+    }
+    Init { method: c.method.clone(), headers, body, credentials: c.credentials.clone(), redirect: c.redirect.clone(), timeout_ms: c.timeout_ms }
+}
+
+priv fn shown(r: Response) -> Probed {
+    Probed {
+        status: .Some(r.status), status_text: .Some(r.status_text.clone()), url: .Some(r.url.clone())
+        ok: .Some(r.ok()), redirected: .Some(r.redirected), headers: .Some(r.headers.clone())
+        body: .Some(std.enc.base64_str(r.body, .Standard)), broken: r.broken.clone(),
+    }
+}
