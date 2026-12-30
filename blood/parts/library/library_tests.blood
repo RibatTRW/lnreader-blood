@@ -1165,7 +1165,6 @@ test "a dragged category keeps its new place, on the library's tabs too" {
     }
 }
 
-/// The review of this part found that a dialog kept its row's position, not what the person had pressed.
 test "a category's dialog keeps to its category when the rows under it move" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
@@ -1195,7 +1194,6 @@ test "a category's dialog keeps to its category when the rows under it move" {
     }
 }
 
-/// The review of this part found that a dialog kept its row's position, not what the person had pressed.
 test "the history's dialog and a file's menu keep to their chapter when the rows under them move" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
