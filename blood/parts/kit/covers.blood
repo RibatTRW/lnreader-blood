@@ -27,6 +27,8 @@ pub struct Covers {
     pub gone: Vec<ui.ImageId> = []
 }
 
+pub fn Covers.new() -> Covers { Covers {} }
+
 /// Whether LNReader draws its placeholder for this address without trying it.
 pub fn no_cover(uri: str) -> bool {
     let t = uri.trim()

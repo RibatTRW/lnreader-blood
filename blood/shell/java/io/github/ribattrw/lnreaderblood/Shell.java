@@ -6,6 +6,7 @@ import android.app.job.JobScheduler;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -39,6 +40,10 @@ public final class Shell {
     static final int TOLD = 1;
     static final int DARK = 2;
     static final int DONE = 3;
+    /** A cover is ready to be taken, or could not be loaded. */
+    public static final int COVER = 4;
+    /** The window came to the front, so the wallpaper's colours may be others. */
+    static final int FRONT = 5;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;
@@ -50,9 +55,53 @@ public final class Shell {
     private static volatile WeakReference<BloodView> screen = new WeakReference<>(null);
     private static volatile WeakReference<BloodView> drawn = new WeakReference<>(null);
 
+    /** LNReader's splash fades this long. */
+    private static final long FADE_MS = 300;
+    /** Both belong to the main thread. */
+    private static boolean splashGone;
+    private static Runnable afterSplash;
+
     private Shell() {}
 
     static void start(Context context) { app = context.getApplicationContext(); }
+
+    /** The view on the screen, or null. */
+    public static BloodView screen() { return screen.get(); }
+
+    /** Runs {@code work} on the main thread's turn once the splash has faded; the last one given wins. */
+    public static void afterSplash(Runnable work) {
+        if (splashGone) work.run(); else afterSplash = work;
+    }
+
+    private static void splashIsGone() {
+        splashGone = true;
+        Runnable work = afterSplash;
+        afterSplash = null;
+        if (work != null) work.run();
+    }
+
+    /** Fades the splash out as LNReader does. Android 9 to 11 show it as the window behind {@code view}. */
+    private static void fadeSplash(Activity activity, BloodView view) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            activity.getSplashScreen().setOnExitAnimationListener(splash ->
+                    splash.animate().alpha(0).setDuration(FADE_MS).withEndAction(splash::remove));
+            return;
+        }
+        View splash = new View(activity);
+        splash.setBackground(activity.getDrawable(
+                activity.getResources().getIdentifier("launch", "drawable", PACKAGE)));
+        activity.addContentView(splash, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        view.getViewTreeObserver().addOnDrawListener(new ViewTreeObserver.OnDrawListener() {
+            private boolean started;
+            @Override public void onDraw() {
+                if (started || view != drawn.get()) return;
+                started = true;
+                splash.animate().alpha(0).setDuration(FADE_MS)
+                        .withEndAction(() -> ((ViewGroup) splash.getParent()).removeView(splash));
+            }
+        });
+    }
 
     /**
      * Holds Android's splash until Blood has presented a frame in {@code view}: the view's surface
@@ -61,6 +110,8 @@ public final class Shell {
      */
     static void show(Activity activity, BloodView view) {
         screen = new WeakReference<>(view);
+        splashGone = false;
+        fadeSplash(activity, view);
         TextView failed = new TextView(activity);
         failed.setText("LNReader Blood could not draw its screen.\n\n"
                 + "Close the app and open it again. If this stays, restart the phone.");
@@ -77,6 +128,7 @@ public final class Shell {
                 // A slow first frame may still arrive after the words; it then replaces them.
                 if (ready) {
                     view.getViewTreeObserver().removeOnPreDrawListener(this);
+                    view.postDelayed(Shell::splashIsGone, FADE_MS);
                     if (failed.getParent() != null) {
                         view.post(() -> ((ViewGroup) failed.getParent()).removeView(failed));
                     }
@@ -211,7 +263,8 @@ public final class Shell {
         post(TOLD, result);
     }
 
-    private static void post(int code, byte[] news) {
+    /** Sends news to the screen, from any thread. */
+    public static void post(int code, byte[] news) {
         BloodView view = screen.get();
         if (view != null) view.postEvent(code, news);
     }

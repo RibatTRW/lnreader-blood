@@ -1,5 +1,56 @@
-/// Theme, controls and moving between screens.
+/// Theme, controls and moving between screens: what the look asks Java for. `kit` draws it.
 namespace look
 
 /// Answers `look.name` calls from Java. `.None` means this part has no such operation.
 pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+
+/// The saved settings; an unreadable store fails, so that it is not written over.
+pub fn saved() -> kit.Prefs needs { bridge.Java } fails { bridge.Refused } {
+    let text = bridge.ask("look.saved", "")?
+    kit.Prefs.read(text) catch { std.json.Bad { .. } => fail bridge.Refused { why: "the settings store is not readable" } }
+}
+
+/// Writes the settings changed since the last call.
+pub fn save(mut p: kit.Prefs) needs { bridge.Java } fails { bridge.Refused } {
+    if p.changed.len() == 0 { return }
+    let out = "{"
+    for key in p.changed {
+        if out.len > 1 { out.push(",") }
+        let value = match p.written(key) { .Some(v) => std.json.encode(v), .None => "null" }
+        out.push("${std.json.encode(key)}:$value")
+    }
+    out.push("}")
+    let _ = bridge.call("look.save", std.bytes.of_str(out))?
+    p.changed.clear()
+}
+
+/// The wallpaper's colours, or none below Android 12.
+pub fn phone() -> Option<kit.Phone> needs { bridge.Java } {
+    let raw = bridge.call("look.phone", []) catch { _ => return .None }
+    if raw.len() != kit.OWN * 8 { return .None }
+    let own: Vec<kit.Rgba> = []
+    for i in 0..kit.OWN * 2 { own.push(kit.Rgba { r: raw[i * 4], g: raw[i * 4 + 1], b: raw[i * 4 + 2], a: raw[i * 4 + 3] }) }
+    kit.Phone.of(own)
+}
+
+/// The logo in one colour, `size` pixels wide and high.
+pub fn logo(ink: kit.Rgba, size: u32) -> Vec<u8> needs { bridge.Java } fails { bridge.Refused } {
+    let arg: Vec<u8> = [ink.r, ink.g, ink.b, ink.a]
+    for shift in [24u32, 16, 8, 0] { arg.push(((size >> shift) & 255).to_u8()) }
+    bridge.call("look.logo", arg)?
+}
+
+/// A cover's name between Blood and Java, in the words of `kit.Shown`.
+@derive(std.Json)
+struct Asked { uri: str, w: u32, h: u32 }
+
+pub fn ask_cover(s: kit.Shown) needs { bridge.Java } fails { bridge.Refused } {
+    let _ = bridge.call("look.cover", std.bytes.of_str(std.json.encode(Asked { uri: s.uri.clone(), w: s.w, h: s.h })))?
+}
+
+/// What a cover's news names, with its pixels; no pixels when it could not be loaded.
+pub fn take_cover(news: [u8]) -> (kit.Shown, Vec<u8>) needs { bridge.Java } fails { bridge.Refused } {
+    let a = std.json.decode<Asked>(news.to_vec().to_str() ?? "") catch { std.json.Bad { .. } => fail bridge.Refused { why: "unreadable cover news" } }
+    let pixels = bridge.call("look.cover_pixels", news)?
+    (kit.Shown { uri: a.uri.clone(), w: a.w, h: a.h }, move pixels)
+}

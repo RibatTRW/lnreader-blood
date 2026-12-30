@@ -8,11 +8,12 @@ pub const SEMIBOLD: u8 = 2
 pub const BOLD: u8 = 3
 pub const ICONS: u8 = 16
 
-/// A text style: size and line height in sp, and letter spacing in dp. A line height of 0 is the font's own.
+/// A text style: size and line height in sp, and letter spacing in dp. A line height of 0 is
+/// what React Native gives a text without one.
 @derive(Copy)
 pub struct Type { pub size: f32, pub line: f32 = 0.0, pub face: u8 = 0, pub spacing: f32 = 0.0 }
 
-pub const HEADLINE: Type = Type { size: 32.0, line: 40.0, face: 1 }
+pub const HEADLINE: Type = Type { size: 32.0, line: 40.0 }
 pub const TITLE: Type = Type { size: 22.0, line: 28.0 }
 pub const DIALOG_TITLE: Type = Type { size: 24.0, line: 32.0, face: 2 }
 pub const BODY: Type = Type { size: 16.0, line: 24.0 }
@@ -76,12 +77,16 @@ pub struct Look {
     pub reader: bool = false
     pub pan: Pan = Pan {}
     pub fields: Vec<Field> = []
+    /// This press took hold of something that moves up and down, so the column under it must not scroll.
+    pub grab: bool = false
     pub now_ns: u64 = 0
     /// When `main` must draw again though nothing happens until then; 0 for never.
     pub wake_ns: u64 = 0
     priv places: Vec<Seen> = []
     priv jumps: Vec<Jump> = []
 }
+
+pub fn Look.new(t: Theme) -> Look { Look { t } }
 
 @derive(Copy)
 priv struct Seen { id: ui.Id, place: Place = Place {}, rect: Option<ui.Rect> = .None, moved_ns: u64 = 0 }
@@ -118,7 +123,7 @@ pub fn Look.stirred(l: Look, id: ui.Id) -> bool {
 }
 
 /// Moves the scrolling column `id` to `y` before the next frame.
-pub fn Look.jump(mut l: Look, id: ui.Id, y: f32) { l.jumps.push(Jump { id, y }) }
+pub fn Look.jump(mut l: Look, id: ui.Id, y: f32) { l.grab = true; l.jumps.push(Jump { id, y }) }
 
 /// Carries jumps into the scene and places out of it. Call it before every step.
 pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
@@ -156,8 +161,11 @@ pub fn Look.dialog_width(l: Look) -> f32 {
 
 pub fn Look.sp(l: Look, size: f32) -> f32 { ui.android.scaled_size(l.curve.view_of(), size) }
 
+/// Roboto from its highest to its lowest mark: React Native keeps Android's font padding around a text.
+const NATURAL: f32 = 1.328
+
 pub fn Look.font(l: Look, t: Type) -> ui.Font {
-    ui.Font { line_height: if t.line > 0.0 { l.sp(t.line) } else { 0.0 }, letter_spacing: t.spacing, ..ui.Font.sized(l.sp(t.size), t.face) }
+    ui.Font { line_height: if t.line > 0.0 { l.sp(t.line) } else { l.sp(t.size) * NATURAL }, trim_line_height: false, letter_spacing: t.spacing, ..ui.Font.sized(l.sp(t.size), t.face) }
 }
 
 /// Text in `t` and `color`, wrapped to the width it gets.

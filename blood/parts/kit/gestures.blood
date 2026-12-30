@@ -178,7 +178,7 @@ pub fn Reorder.to(r: Reorder, count: u64, h: f32) -> u64 {
 /// `id` is the scrolling column around the list: it follows when the row nears its edge.
 pub fn Reorder.on(mut r: Reorder, mut l: Look, c: Carry, id: ui.Id, count: u64, h: f32) -> Option<(u64, u64)> {
     match c {
-        .Take(i) => { r = Reorder { from: .Some(i), start_y: l.place(id).y }; .None }
+        .Take(i) => { l.grab = true; r = Reorder { from: .Some(i), start_y: l.place(id).y }; .None }
         .Move(dy) => {
             let from = r.from?
             let place = l.place(id)
@@ -274,6 +274,7 @@ pub fn fast_scroll<Msg>(l: Look, mut v: ui.View<Msg>, key: str, id: ui.Id, top: 
         v.row("thumb", ui.Box { w: .Fixed(32.0), h: .Fixed(THUMB), justify: .End, pad: ui.Insets { right: 8.0 } }) { mut v =>
             let most = place.most
             v.on_drag(|e| match e.kind {
+                .Start => .Some(send(place.y))
                 .Move => .Some(send(within((e.rect.y - top + e.dy) / room, 0.0, 1.0) * most))
                 _ => .None
             })

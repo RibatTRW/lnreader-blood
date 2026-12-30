@@ -39,15 +39,14 @@ pub fn tag<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg: Op
 /// A row of joined choices, one of them on.
 pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u64, pick: |u64| -> Msg) {
     let p = l.t.p
-    v.row(key, ui.Box { h: .Fixed(at_least(40.0, l.sp(20.0) + 16.0)) }) { mut v =>
+    let rule = v.style(ui.Style { bg: .Some(p.outline.ui()) })
+    let edge = v.style(ui.Style { corners: .Capsule, border_w: 1.0, border: .Some(p.outline.ui()), clip_children: true, pad: ui.Insets.all(1.0) })
+    v.row(key, ui.Box { h: .Fixed(at_least(40.0, l.sp(20.0) + 16.0)), style: edge }) { mut v =>
         for i in 0..names.len() {
+            if i > 0 { v.row_at("line", i, ui.Box { w: .Fixed(1.0), h: .Fill, style: rule }) { mut _v => } }
             let on = i == at
             let ink = if on { p.on_secondary_container } else { p.on_surface }
-            let (first, last): (f32, f32) = (if i == 0 { 20.0 } else { 0.0 }, if i + 1 == names.len() { 20.0 } else { 0.0 })
             let s = v.style(ui.Style {
-                radii: .Some(ui.CornerRadii.new(first, last, last, first))
-                border_w: 1.0
-                border: .Some(p.outline.ui())
                 bg: if on { .Some(p.secondary_container.ui()) } else { .None }
                 pressed_bg: .Some(l.pressed(if on { .Some(p.secondary_container) } else { .None }))
             })

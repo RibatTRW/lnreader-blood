@@ -1,0 +1,56 @@
+/// The phone checks on a page of their own, which only test builds offer.
+namespace app
+
+@derive(Copy, Eq) pub enum Test { Back, Run, Schedule, Fault, Row(u64) }
+
+pub struct Tests {
+    pub checks: Vec<Check> = []
+    /// A run of the phone checks is under way in Java.
+    pub running: bool = false
+    /// Counts the taps that put a result at the top of the list.
+    pub lists: u64 = 0
+    pub tapped: u64 = 0
+    pub words: words.Words = words.Words.open("", "")
+    /// Today, yesterday, today's date, three hours ago and two days, in the app's language.
+    pub days: str = ""
+}
+
+fn days(w: words.Words, now: i64) -> str needs { words.Zone, words.ShortDates } {
+    let days: Vec<str> = [
+        w.date_at(now, .Default, true, now), w.date_at(now - 86_400_000, .Default, true, now)
+        w.date_at(now, .Default, false, now), w.from_now(now - 10_800_000, now), w.count(.Time_Days, 2, [])
+    ]
+    std.text.join(days, " · ")
+}
+
+/// Puts a check's newest result in its own line.
+pub fn Tests.told(mut t: Tests, move c: Check) {
+    for i in 0..t.checks.len() {
+        if t.checks[i].id == c.id { t.checks[i] = c; return }
+    }
+    t.checks.push(c)
+}
+
+pub fn Tests.draw(t: Tests, l: kit.Look, mut v: ui.View<Test>) {
+    v.col("checks", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, "Phone checks", .Some(.Back), .Small) { mut _v => }
+        v.col("actions", ui.Box { gap: 8.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            kit.button(l, mut v, "run", if t.running { "Running the phone checks…" } else { "Run the phone checks" }, .Run, .Contained, "", .None, .Fill, !t.running)
+            kit.button(l, mut v, "schedule", "Schedule a background job", .Schedule, .Outlined, "", .None, .Fill)
+            kit.button(l, mut v, "fault", "Show the error screen", .Fault, .Outlined, "", .None, .Fill)
+            let direction: ui.Direction = if t.words.is_rtl() { .RightToLeft } else { .LeftToRight }
+            v.col("language", ui.Box { w: .Fill, gap: 4.0, style: v.style(ui.Style { direction }) }) { mut v =>
+                let tabs = [t.words.get(tab) for tab in [words.Text.Library, words.Text.Updates, words.Text.History, words.Text.Browse, words.Text.More]]
+                l.text(mut v, "tabs", std.text.join(tabs, "   "), kit.SUPPORT, l.t.p.on_surface)
+                l.text(mut v, "days", t.days, kit.SUPPORT, l.t.p.on_surface)
+            }
+            if t.tapped > 0 { l.text(mut v, "tapped", "Last row tapped: ${t.tapped}", kit.SUPPORT, l.t.p.on_surface) }
+        }
+        // A new key starts a new list at its top, where the results are.
+        v.scroll("list${t.lists}", ui.Box { h: .Fill }) { mut v =>
+            for c in t.checks { kit.list_row(l, mut v, c.id, "${if c.ok { "Passed" } else { "FAILED" }} ${c.id}", c.detail, .None) }
+            for i in 1..=200u64 { kit.list_row(l, mut v, "row$i", "Row $i  第$i章  الفصل $i", "", .Some(.Row(i))) }
+            v.spacer("end", .Fill, .Fixed(l.foot))
+        }
+    }
+}
