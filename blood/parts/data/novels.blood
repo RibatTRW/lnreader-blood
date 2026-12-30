@@ -113,7 +113,7 @@ pub fn delete_cached(db: data.Db) needs { data.Sqlite, std.sys.Clock } fails { d
 /// Stores the details of `novel`: name, address, cover, summary, author, artist, genres, status and whether it is local.
 pub fn update_info(db: data.Db, novel: data.Novel) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
     let _ = db.write() {
-        db.exec("UPDATE Novel SET name = ?, cover = IFNULL(?, ''), path = ?, summary = IFNULL(?, ''), author = IFNULL(?, ''), artist = IFNULL(?, ''), genres = IFNULL(?, ''), status = IFNULL(?, ''), isLocal = ? WHERE id = ?", [data.text(novel.name), data.maybe(novel.cover), data.text(novel.path), data.maybe(novel.summary), data.maybe(novel.author), data.maybe(novel.artist), data.maybe(novel.genres), data.maybe(novel.status), data.flag(novel.is_local ?? false), .Int(novel.id)])?
+        db.exec("UPDATE Novel SET name = ?, cover = IFNULL(?, ''), path = ?, summary = IFNULL(?, ''), author = IFNULL(?, ''), artist = IFNULL(?, ''), genres = IFNULL(?, ''), status = IFNULL(?, ''), isLocal = ? WHERE id = ?", [data.text(novel.name), data.maybe(novel.cover), data.text(novel.path), data.maybe(novel.summary), data.maybe(novel.author), data.maybe(novel.artist), data.maybe(novel.genres), data.maybe(novel.status), data.maybe_flag(novel.is_local), .Int(novel.id)])?
     }?
 }
 

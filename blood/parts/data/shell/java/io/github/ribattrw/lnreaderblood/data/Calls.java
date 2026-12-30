@@ -76,10 +76,10 @@ public final class Calls {
                         .getBytes(StandardCharsets.UTF_8));
                 out.getFD().sync();
             }
-            Uri copy = DocumentsContract.createDocument(files, folder, type, staged(name, token) + ".tmp");
+            Uri copy = DocumentsContract.createDocument(files, folder, type, staged(token) + ".tmp");
             if (copy == null) throw new IOException("could not create a file in the picked folder");
             long size = write(files, source, copy);
-            if (old != null) rename(files, old.uri, staged(name, token) + ".bak");
+            if (old != null) rename(files, old.uri, staged(token) + ".bak");
             Uri done = rename(files, copy, name);
             return new JSONObject().put("uri", done.toString()).put("size", size);
         } finally {
@@ -95,8 +95,9 @@ public final class Calls {
     /** The replacements that run now. Their notes are not leftovers. */
     private static final Set<String> RUNNING = ConcurrentHashMap.newKeySet();
 
-    private static String staged(String name, String token) {
-        return name + ".lnreader-" + token;
+    /** Without the file's own name: Android shortens a name that gets too long, and then it is not found again. */
+    private static String staged(String token) {
+        return "lnreader-" + token;
     }
 
     /** Not in the backup: on another phone these picked folders mean nothing. */
@@ -133,7 +134,7 @@ public final class Calls {
         JSONObject what = new JSONObject(said);
         String name = what.getString("name");
         Map<String, Child> now = children(files, Uri.parse(what.getString("tree")));
-        Child aside = now.get(staged(name, note.getName()) + ".bak");
+        Child aside = now.get(staged(note.getName()) + ".bak");
         if (aside != null && !now.containsKey(name)) {
             rename(files, aside.uri, name);
             aside = null;
@@ -141,7 +142,7 @@ public final class Calls {
         if (aside != null) DocumentsContract.deleteDocument(files, aside.uri);
         for (Map.Entry<String, Child> e : now.entrySet()) {
             // Android may add an ending that fits the file's type.
-            if (e.getKey().startsWith(staged(name, note.getName()) + ".tmp")) {
+            if (e.getKey().startsWith(staged(note.getName()) + ".tmp")) {
                 DocumentsContract.deleteDocument(files, e.getValue().uri);
             }
         }

@@ -216,7 +216,7 @@ fn answer(db: Db, c: Call) -> Option<std.json.Value> needs { Sqlite, std.sys.Clo
         }
         "updateNovelInfo" => {
             let v = c.at(0)
-            novels.update_info(db, Novel { id: key(v, "id").as_i64() ?? 0, path: said(v, "path") ?? "", plugin_id: "", name: said(v, "name") ?? "", cover: said(v, "cover"), summary: said(v, "summary"), author: said(v, "author"), artist: said(v, "artist"), status: said(v, "status"), genres: said(v, "genres"), is_local: .Some(truthy(key(v, "isLocal"))), last_read_at: .None, last_updated_at: .None, next_update: .None })?
+            novels.update_info(db, Novel { id: key(v, "id").as_i64() ?? 0, path: said(v, "path") ?? "", plugin_id: "", name: said(v, "name") ?? "", cover: said(v, "cover"), summary: said(v, "summary"), author: said(v, "author"), artist: said(v, "artist"), status: said(v, "status"), genres: said(v, "genres"), is_local: if key(v, "isLocal").is_null() { .None } else { .Some(truthy(key(v, "isLocal"))) }, last_read_at: .None, last_updated_at: .None, next_update: .None })?
             std.json.Value.Null
         }
         "updateNovelCategoryById" => { novels.add_categories(db, c.int(0), c.ids(1))?; std.json.Value.Null }

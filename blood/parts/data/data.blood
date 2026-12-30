@@ -44,6 +44,7 @@ const DONE: i32 = 101
 pub enum Value { Null, Int(i64), Real(f64), Text(str) }
 
 pub fn flag(on: bool) -> Value { .Int(if on { 1 } else { 0 }) }
+pub fn maybe_flag(on: Option<bool>) -> Value { if on is .Some(b) { flag(b) } else { .Null } }
 pub fn text(s: str) -> Value { .Text(s.clone()) }
 pub fn maybe(s: Option<str>) -> Value { if s is .Some(t) { .Text(t.clone()) } else { .Null } }
 pub fn maybe_int(n: Option<i64>) -> Value { if n is .Some(i) { .Int(i) } else { .Null } }

@@ -204,14 +204,15 @@ test "marking all before a chapter reaches chapters without a page" {
     }
 }
 
-/// Source: LNReader's tables let flags be NULL, and its backup gives such a NULL back.
-test "a flag that was never set is still not set after a backup and a restore" {
+/// Source: LNReader's tables let flags be NULL, and its backup and its `updateNovelInfo` give such a NULL back.
+test "a flag that was never set is still not set after an edit, a backup and a restore" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let old = library("${dir.path()}/old")?
         defer old.close()
         let _ = old.run("INSERT INTO Novel (id, path, pluginId, name, inLibrary, isLocal, totalPages) VALUES (5, 'a', 'p', 'A', NULL, NULL, NULL); INSERT INTO Chapter (novelId, path, name, bookmark, unread, isDownloaded) VALUES (5, 'c', 'C', NULL, NULL, NULL), (5, 'd', 'D', 1, 0, 0)")?
+        if novels.by_id(old, 5)? is .Some(n) { novels.update_info(old, n)? }
         let novel = std.json.encode(novels.by_id(old, 5)?)
         let saved = "${novel[..novel.len() - 1]},\"chapters\":${std.json.encode(chapters.all(old, 5)?)}}"
         let new = library("${dir.path()}/new")?
