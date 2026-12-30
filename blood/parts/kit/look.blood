@@ -141,9 +141,10 @@ fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
     l.say(mut v, if on { .Checked } else { .Unchecked })
 }
 
-/// For one of several pages, the one in sight being `here`.
+/// For one of several pages, the one in sight being `here`. TalkBack reads a selected flag beside the words,
+/// "selected, selected", so the flag stands in only where there are none.
 fn Look.selected<Msg>(l: Look, mut v: ui.View<Msg>, here: bool) {
-    v.describe(ui.SELECTABLE | (if here { ui.SELECTED } else { 0u8 }), "")
+    v.describe(ui.SELECTABLE | (if here && l.says.len() == 0 { ui.SELECTED } else { 0u8 }), "")
     if here { l.say(mut v, .Selected) }
 }
 
