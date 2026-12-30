@@ -213,13 +213,14 @@ const brw04Inputs = {
 
 const brw06Inputs = {
   installedPlugins: [
-    { id: 'z-en', name: 'Zebra', lang: 'English', version: '1.0.0', site: 'https://z.invalid', hasUpdate: false },
+    { id: 'm-en', name: 'Middle EN', lang: 'English', version: '1.0.0', site: 'https://m.invalid', hasUpdate: false },
+    { id: 'z-en', name: 'Zebra EN', lang: 'English', version: '1.0.0', site: 'https://z.invalid', hasUpdate: false },
+    { id: 'a-en', name: 'Alpha EN', lang: 'English', version: '1.0.0', site: 'https://a.invalid', hasUpdate: false },
     { id: 'a-fr', name: 'Alpha FR', lang: 'Français', version: '1.0.0', site: 'https://af.invalid', hasUpdate: false },
-    { id: 'a-en', name: 'Alpha EN', lang: 'English', version: '1.0.0', site: 'https://ae.invalid', hasUpdate: false },
     { id: 'b-ar', name: 'Beta AR', lang: 'العربية', version: '1.0.0', site: 'https://ba.invalid', hasUpdate: false },
   ],
-  lastUsedPluginId: 'z-en',
-  pinnedPluginIds: ['a-en'],
+  lastUsedPluginId: 'a-fr',
+  pinnedPluginIds: ['b-ar'],
   searchText: '',
   showAniList: true,
   showMyAnimeList: true,
@@ -501,9 +502,24 @@ const results = {
   'BG-53': {
     inputs: bg53Inputs,
     expected: {
-      weekly_estimate: weeklyEst,
-      sparse_few_chapters: releaseSchedule.estimateSchedule(bg53Inputs.sparse_few_chapters, today),
-      hiatus_gap: releaseSchedule.estimateSchedule(bg53Inputs.hiatus_gap, today),
+      weekly_estimate: {
+        schedule: weeklyEst,
+        next_check: weeklyEst ? releaseSchedule.formatDay(releaseSchedule.nextCheck(weeklyEst, today)) : null,
+      },
+      sparse_few_chapters: (() => {
+        const est = releaseSchedule.estimateSchedule(bg53Inputs.sparse_few_chapters, today);
+        return {
+          schedule: est,
+          next_check: est ? releaseSchedule.formatDay(releaseSchedule.nextCheck(est, today)) : null,
+        };
+      })(),
+      hiatus_gap: (() => {
+        const est = releaseSchedule.estimateSchedule(bg53Inputs.hiatus_gap, today);
+        return {
+          schedule: est,
+          next_check: est ? releaseSchedule.formatDay(releaseSchedule.nextCheck(est, today)) : null,
+        };
+      })(),
     },
   },
   'BG-54': {

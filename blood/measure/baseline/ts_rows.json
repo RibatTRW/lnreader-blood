@@ -294,11 +294,27 @@
     "inputs": {
       "installedPlugins": [
         {
+          "id": "m-en",
+          "name": "Middle EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://m.invalid",
+          "hasUpdate": false
+        },
+        {
           "id": "z-en",
-          "name": "Zebra",
+          "name": "Zebra EN",
           "lang": "English",
           "version": "1.0.0",
           "site": "https://z.invalid",
+          "hasUpdate": false
+        },
+        {
+          "id": "a-en",
+          "name": "Alpha EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://a.invalid",
           "hasUpdate": false
         },
         {
@@ -310,14 +326,6 @@
           "hasUpdate": false
         },
         {
-          "id": "a-en",
-          "name": "Alpha EN",
-          "lang": "English",
-          "version": "1.0.0",
-          "site": "https://ae.invalid",
-          "hasUpdate": false
-        },
-        {
           "id": "b-ar",
           "name": "Beta AR",
           "lang": "العربية",
@@ -326,8 +334,8 @@
           "hasUpdate": false
         }
       ],
-      "lastUsedPluginId": "z-en",
-      "pinnedPluginIds": ["a-en"],
+      "lastUsedPluginId": "a-fr",
+      "pinnedPluginIds": ["b-ar"],
       "searchText": "",
       "showAniList": true,
       "showMyAnimeList": true
@@ -355,43 +363,7 @@
       },
       {
         "isPinned": false,
-        "key": "last-used-z-en",
-        "plugin": {
-          "id": "z-en",
-          "name": "Zebra",
-          "lang": "English",
-          "version": "1.0.0",
-          "site": "https://z.invalid",
-          "hasUpdate": false
-        },
-        "type": "source"
-      },
-      {
-        "key": "pinned-header",
-        "type": "header",
-        "title": "Pinned"
-      },
-      {
-        "isPinned": true,
-        "key": "pinned-a-en",
-        "plugin": {
-          "id": "a-en",
-          "name": "Alpha EN",
-          "lang": "English",
-          "version": "1.0.0",
-          "site": "https://ae.invalid",
-          "hasUpdate": false
-        },
-        "type": "source"
-      },
-      {
-        "key": "language-Français",
-        "type": "header",
-        "title": "Français"
-      },
-      {
-        "isPinned": false,
-        "key": "source-a-fr",
+        "key": "last-used-a-fr",
         "plugin": {
           "id": "a-fr",
           "name": "Alpha FR",
@@ -403,19 +375,63 @@
         "type": "source"
       },
       {
-        "key": "language-العربية",
+        "key": "pinned-header",
         "type": "header",
-        "title": "العربية"
+        "title": "Pinned"
       },
       {
-        "isPinned": false,
-        "key": "source-b-ar",
+        "isPinned": true,
+        "key": "pinned-b-ar",
         "plugin": {
           "id": "b-ar",
           "name": "Beta AR",
           "lang": "العربية",
           "version": "1.0.0",
           "site": "https://ba.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "key": "language-English",
+        "type": "header",
+        "title": "English"
+      },
+      {
+        "isPinned": false,
+        "key": "source-a-en",
+        "plugin": {
+          "id": "a-en",
+          "name": "Alpha EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://a.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "isPinned": false,
+        "key": "source-m-en",
+        "plugin": {
+          "id": "m-en",
+          "name": "Middle EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://m.invalid",
+          "hasUpdate": false
+        },
+        "type": "source"
+      },
+      {
+        "isPinned": false,
+        "key": "source-z-en",
+        "plugin": {
+          "id": "z-en",
+          "name": "Zebra EN",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://z.invalid",
           "hasUpdate": false
         },
         "type": "source"
@@ -864,40 +880,49 @@
     },
     "expected": {
       "weekly_estimate": {
-        "interval": 7,
-        "lastRelease": 20526,
-        "pattern": {
-          "kind": "everyDays",
-          "days": 7,
-          "onSchedule": 20526
+        "schedule": {
+          "interval": 7,
+          "lastRelease": 20526,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 7,
+            "onSchedule": 20526
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
         },
-        "lateness": 0,
-        "backsOff": true,
-        "pastBreaks": []
+        "next_check": "2026-03-21"
       },
       "sparse_few_chapters": {
-        "interval": 7,
-        "lastRelease": 20522,
-        "pattern": {
-          "kind": "everyDays",
-          "days": 7,
-          "onSchedule": 20522
+        "schedule": {
+          "interval": 7,
+          "lastRelease": 20522,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 7,
+            "onSchedule": 20522
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": []
         },
-        "lateness": 0,
-        "backsOff": true,
-        "pastBreaks": []
+        "next_check": "2026-03-17"
       },
       "hiatus_gap": {
-        "interval": 7,
-        "lastRelease": 20526,
-        "pattern": {
-          "kind": "everyDays",
-          "days": 7,
-          "onSchedule": 20526
+        "schedule": {
+          "interval": 7,
+          "lastRelease": 20526,
+          "pattern": {
+            "kind": "everyDays",
+            "days": 7,
+            "onSchedule": 20526
+          },
+          "lateness": 0,
+          "backsOff": true,
+          "pastBreaks": [89]
         },
-        "lateness": 0,
-        "backsOff": true,
-        "pastBreaks": [89]
+        "next_check": "2026-03-21"
       }
     }
   },
