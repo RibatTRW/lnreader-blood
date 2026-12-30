@@ -3877,6 +3877,156 @@
       }
     ]
   },
+  "PLG-23": {
+    "inputs": {
+      "html": "<div class=\"title\">Hello <b>World</b></div>"
+    },
+    "expected": [
+      ["open", "div"],
+      ["text", "Hello "],
+      ["open", "b"],
+      ["text", "World"],
+      ["close", "b"],
+      ["close", "div"]
+    ]
+  },
+  "PLG-24": {
+    "inputs": {
+      "html": "<ul class=\"items\"><li data-id=\"1\">One</li><li data-id=\"2\">Two</li></ul>"
+    },
+    "expected": [
+      {
+        "id": "1",
+        "text": "One"
+      },
+      {
+        "id": "2",
+        "text": "Two"
+      }
+    ]
+  },
+  "PLG-25": {
+    "inputs": {
+      "iso": "2026-03-15T12:00:00.000Z",
+      "format": "YYYY-MM-DD HH:mm"
+    },
+    "expected": "2026-03-15 12:00"
+  },
+  "PLG-26": {
+    "inputs": {
+      "text": "light novel café & test"
+    },
+    "expected": {
+      "encoded": "light%20novel%20caf%C3%A9%20%26%20test",
+      "decoded": "light novel café & test"
+    }
+  },
+  "PLG-27": {
+    "inputs": {
+      "keys": [
+        "Unknown",
+        "Ongoing",
+        "Completed",
+        "Licensed",
+        "PublishingFinished",
+        "Cancelled",
+        "OnHiatus",
+        "STUB",
+        "Inactive"
+      ]
+    },
+    "expected": {
+      "Unknown": "Unknown",
+      "Ongoing": "Ongoing",
+      "Completed": "Completed",
+      "Licensed": "Licensed",
+      "PublishingFinished": "Publishing Finished",
+      "Cancelled": "Cancelled",
+      "OnHiatus": "On Hiatus",
+      "STUB": "STUB",
+      "Inactive": "Inactive"
+    }
+  },
+  "PLG-28": {
+    "inputs": {
+      "message": "rate limit",
+      "code": "RATE_LIMITED",
+      "html": "<title>Just a moment...</title>"
+    },
+    "expected": {
+      "isPluginError": false,
+      "isPlainError": false,
+      "code": "rate limit",
+      "isChallengeTrue": true,
+      "isChallengeFalse": false
+    }
+  },
+  "PLG-29": {
+    "inputs": {
+      "urls": [
+        "https://example.invalid/a",
+        "http://example.invalid/b",
+        "/relative/path",
+        "novels/1"
+      ]
+    },
+    "expected": {
+      "https://example.invalid/a": true,
+      "http://example.invalid/b": true,
+      "/relative/path": false,
+      "novels/1": false
+    }
+  },
+  "PLG-30": {
+    "inputs": {
+      "keys": [
+        "TextInput",
+        "Picker",
+        "CheckboxGroup",
+        "Switch",
+        "ExcludableCheckboxGroup",
+        "MultiText"
+      ]
+    },
+    "expected": {
+      "TextInput": "Text",
+      "Picker": "Picker",
+      "CheckboxGroup": "Checkbox",
+      "Switch": "Switch",
+      "ExcludableCheckboxGroup": "XCheckbox",
+      "MultiText": "MultiText"
+    }
+  },
+  "PLG-31": {
+    "inputs": {
+      "pkg": "@libs/defaultCover"
+    },
+    "expected": "https://github.com/lnreader/lnreader-plugins/blob/master/public/static/coverNotAvailable.webp?raw=true"
+  },
+  "PLG-32": {
+    "inputs": {
+      "keyHex": "01010101010101010101010101010101",
+      "nonceHex": "020202020202020202020202",
+      "plaintext": "lnreader-aes-fixture"
+    },
+    "expected": {
+      "cipherHex": "3f8a6206a74a230eba816b479f8713232f383b58299e50c630ca9880b5ed681c1129c77e",
+      "decrypted": "lnreader-aes-fixture"
+    }
+  },
+  "PLG-33": {
+    "inputs": {
+      "text": "LNReader 日本語 العربية"
+    },
+    "expected": {
+      "bytes": [
+        76, 78, 82, 101, 97, 100, 101, 114, 32, 230, 151, 165, 230, 156, 172,
+        232, 170, 158, 32, 216, 167, 217, 132, 216, 185, 216, 177, 216, 168,
+        217, 138, 216, 169
+      ],
+      "roundTrip": "LNReader 日本語 العربية"
+    }
+  },
   "PLG-41": {
     "inputs": {
       "pluginId": "demo-plugin",

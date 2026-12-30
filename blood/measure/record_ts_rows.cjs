@@ -84,14 +84,57 @@ function loadTsModule(relPath, opts = {}) {
     if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
       return loadTsModule('src/utils/compareVersion.ts', opts);
     }
+    if (id === '@plugins/helpers/isAbsoluteUrl' || id === './helpers/isAbsoluteUrl') {
+      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
+    }
+    if (id === '@plugins/helpers/pluginError' || id === './helpers/pluginError') {
+      return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
+    }
+    if (id === './helpers/constants') {
+      return loadTsModule('src/plugins/helpers/constants.ts', opts);
+    }
+    if (id === './types/filterTypes') {
+      return loadTsModule('src/plugins/types/filterTypes.ts', opts);
+    }
+    if (id === './types') {
+      return loadTsModule('src/plugins/types/index.ts', opts);
+    }
+    if (id === './helpers/storage') {
+      return { store: {}, Storage: class {}, LocalStorage: class {}, SessionStorage: class {} };
+    }
+    if (id === './helpers/fetch') {
+      return { downloadFile: () => {}, fetchApi: () => {}, fetchProto: () => {}, fetchText: () => {} };
+    }
+    if (id === './helpers/hiddenWebview') {
+      return { fetchViaWebviewForSite: () => {} };
+    }
+    if (id === './constants') {
+      return { INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS' };
+    }
+    if (
+      id.includes('/database/') ||
+      id.includes('/hooks/persisted/useUserAgent') ||
+      id.includes('/utils/Storages')
+    ) {
+      return {};
+    }
     if (id === '@utils/parseChapterNumber' || id.endsWith('/utils/parseChapterNumber')) {
       return loadTsModule('src/utils/parseChapterNumber.ts', opts);
     }
-    if (id === '@plugins/helpers/isAbsoluteUrl' || id.endsWith('/plugins/helpers/isAbsoluteUrl')) {
+    if (id === '@plugins/helpers/isAbsoluteUrl' || id.endsWith('/plugins/helpers/isAbsoluteUrl') || id === './helpers/isAbsoluteUrl') {
       return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
     }
-    if (id === '@plugins/helpers/pluginError' || id.endsWith('/plugins/helpers/pluginError') || id === './pluginError') {
+    if (id === '@plugins/helpers/pluginError' || id.endsWith('/plugins/helpers/pluginError') || id === './pluginError' || id === './helpers/pluginError') {
       return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
+    }
+    if (id === './helpers/constants' && fullPath.includes('/plugins/')) {
+      return loadTsModule('src/plugins/helpers/constants.ts', opts);
+    }
+    if (id === './types/filterTypes' && fullPath.includes('/plugins/')) {
+      return loadTsModule('src/plugins/types/filterTypes.ts', opts);
+    }
+    if (id === './types' && fullPath.includes('/plugins/')) {
+      return loadTsModule('src/plugins/types/index.ts', opts);
     }
     if (id === '@screens/GenreStatsScreen/taxonomy' || id.endsWith('/GenreStatsScreen/taxonomy') || id === './taxonomy') {
       return loadTsModule('src/screens/GenreStatsScreen/taxonomy.ts', opts);
@@ -1135,6 +1178,40 @@ function loadModuleWithExport(relPath, exportNames, opts = {}) {
     if (id === '@utils/compareVersion' || id.endsWith('/utils/compareVersion')) {
       return loadTsModule('src/utils/compareVersion.ts', opts);
     }
+    if (id === '@plugins/helpers/isAbsoluteUrl' || id === './helpers/isAbsoluteUrl') {
+      return loadTsModule('src/plugins/helpers/isAbsoluteUrl.ts', opts);
+    }
+    if (id === '@plugins/helpers/pluginError' || id === './helpers/pluginError') {
+      return loadTsModule('src/plugins/helpers/pluginError.ts', opts);
+    }
+    if (id === './helpers/constants') {
+      return loadTsModule('src/plugins/helpers/constants.ts', opts);
+    }
+    if (id === './types/filterTypes') {
+      return loadTsModule('src/plugins/types/filterTypes.ts', opts);
+    }
+    if (id === './types') {
+      return loadTsModule('src/plugins/types/index.ts', opts);
+    }
+    if (id === './helpers/storage') {
+      return { store: {}, Storage: class {}, LocalStorage: class {}, SessionStorage: class {} };
+    }
+    if (id === './helpers/fetch') {
+      return { downloadFile: () => {}, fetchApi: () => {}, fetchProto: () => {}, fetchText: () => {} };
+    }
+    if (id === './helpers/hiddenWebview') {
+      return { fetchViaWebviewForSite: () => {} };
+    }
+    if (id === './constants') {
+      return { INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS' };
+    }
+    if (
+      id.includes('/database/') ||
+      id.includes('/hooks/persisted/useUserAgent') ||
+      id.includes('/utils/Storages')
+    ) {
+      return {};
+    }
     if (id.endsWith('/package.json')) {
       return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
     }
@@ -1384,6 +1461,111 @@ async function addExtraRows() {
   } finally {
     global.fetch = origFetch;
   }
+
+  // PLG-23..PLG-33: bundled plugin packages from real src/plugins/pluginManager.ts
+  const pmMod = loadModuleWithExport('src/plugins/pluginManager.ts', ['packages']);
+  const pkgs = pmMod.__lnb_packages;
+
+  // PLG-23: htmlparser2
+  const plg23Html = '<div class="title">Hello <b>World</b></div>';
+  const plg23Events = [];
+  const parser = new pkgs.htmlparser2.Parser({
+    onopentag: name => plg23Events.push(['open', name]),
+    ontext: text => plg23Events.push(['text', text]),
+    onclosetag: name => plg23Events.push(['close', name]),
+  });
+  parser.write(plg23Html);
+  parser.end();
+  results['PLG-23'] = { inputs: { html: plg23Html }, expected: plg23Events };
+
+  // PLG-24: cheerio
+  const plg24Html = '<ul class="items"><li data-id="1">One</li><li data-id="2">Two</li></ul>';
+  const $ = pkgs.cheerio.load(plg24Html);
+  results['PLG-24'] = {
+    inputs: { html: plg24Html },
+    expected: $('li')
+      .map((_i, el) => ({ id: $(el).attr('data-id'), text: $(el).text() }))
+      .get(),
+  };
+
+  // PLG-25: dayjs
+  results['PLG-25'] = {
+    inputs: { iso: '2026-03-15T12:00:00.000Z', format: 'YYYY-MM-DD HH:mm' },
+    expected: pkgs.dayjs('2026-03-15T12:00:00.000Z').format('YYYY-MM-DD HH:mm'),
+  };
+
+  // PLG-26: urlencode
+  const plg26Text = 'light novel café & test';
+  const plg26Encoded = pkgs.urlencode.encode(plg26Text);
+  results['PLG-26'] = {
+    inputs: { text: plg26Text },
+    expected: { encoded: plg26Encoded, decoded: pkgs.urlencode.decode(plg26Encoded) },
+  };
+
+  // PLG-27: @libs/novelStatus
+  results['PLG-27'] = {
+    inputs: { keys: Object.keys(pkgs['@libs/novelStatus'].NovelStatus) },
+    expected: pkgs['@libs/novelStatus'].NovelStatus,
+  };
+
+  // PLG-28: @libs/pluginError
+  const pe = pkgs['@libs/pluginError'];
+  const createdErr = pe.createPluginError('rate limit', 'RATE_LIMITED');
+  results['PLG-28'] = {
+    inputs: { message: 'rate limit', code: 'RATE_LIMITED', html: '<title>Just a moment...</title>' },
+    expected: {
+      isPluginError: pe.isPluginError(createdErr),
+      isPlainError: pe.isPluginError(new Error('x')),
+      code: createdErr.code,
+      isChallengeTrue: pe.isChallengeHtml('<title>Just a moment...</title>'),
+      isChallengeFalse: pe.isChallengeHtml('<title>Chapter 1</title>'),
+    },
+  };
+
+  // PLG-29: @libs/isAbsoluteUrl
+  const plg29Urls = ['https://example.invalid/a', 'http://example.invalid/b', '/relative/path', 'novels/1'];
+  results['PLG-29'] = {
+    inputs: { urls: plg29Urls },
+    expected: Object.fromEntries(
+      plg29Urls.map(u => [u, pkgs['@libs/isAbsoluteUrl'].isUrlAbsolute(u)]),
+    ),
+  };
+
+  // PLG-30: @libs/filterInputs
+  results['PLG-30'] = {
+    inputs: { keys: Object.keys(pkgs['@libs/filterInputs'].FilterTypes) },
+    expected: pkgs['@libs/filterInputs'].FilterTypes,
+  };
+
+  // PLG-31: @libs/defaultCover
+  results['PLG-31'] = {
+    inputs: { pkg: '@libs/defaultCover' },
+    expected: pkgs['@libs/defaultCover'].defaultCover,
+  };
+
+  // PLG-32: @libs/aes (gcm round-trip with fixed key and nonce)
+  const aesKey = new Uint8Array(16).fill(1);
+  const aesNonce = new Uint8Array(12).fill(2);
+  const aesPlain = pkgs['@libs/utils'].utf8ToBytes('lnreader-aes-fixture');
+  const aesCipher = pkgs['@libs/aes'].gcm(aesKey, aesNonce).encrypt(aesPlain);
+  const aesDecrypted = pkgs['@libs/utils'].bytesToUtf8(
+    pkgs['@libs/aes'].gcm(aesKey, aesNonce).decrypt(aesCipher),
+  );
+  results['PLG-32'] = {
+    inputs: { keyHex: Buffer.from(aesKey).toString('hex'), nonceHex: Buffer.from(aesNonce).toString('hex'), plaintext: 'lnreader-aes-fixture' },
+    expected: { cipherHex: Buffer.from(aesCipher).toString('hex'), decrypted: aesDecrypted },
+  };
+
+  // PLG-33: @libs/utils (utf8ToBytes / bytesToUtf8)
+  const plg33Text = 'LNReader 日本語 العربية';
+  const plg33Bytes = Array.from(pkgs['@libs/utils'].utf8ToBytes(plg33Text));
+  results['PLG-33'] = {
+    inputs: { text: plg33Text },
+    expected: {
+      bytes: plg33Bytes,
+      roundTrip: pkgs['@libs/utils'].bytesToUtf8(Uint8Array.from(plg33Bytes)),
+    },
+  };
 
   // PLG-41: Storage with expiry
   const mmkvStore = makeInMemoryMmkv();

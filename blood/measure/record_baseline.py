@@ -396,27 +396,36 @@ def main() -> int:
                         "DAT-15": "requires legacy history DB fixtures migrated by db.ts",
                         "DAT-16": "requires concurrent foreground and background write-queue contention harness",
                         "DAT-17": "requires multi-preference add-novel flow fixture through NovelQueries.ts",
-                        "DL-10": "requires local-novel filesystem fixture to verify downloaded files remain after delete",
+                        "DAT-21": "requires emulator/device filesystem fixture after plugin install, chapter download, and add",
+                        "RDS-44": "requires React Native MMKV hook fixture seeding legacy customCSS/customJS settings in useSettings.ts",
                     }
                     if rid in explicit_reasons:
                         reason = f"{explicit_reasons[rid]}; owned by part={row['part']}"
                     else:
                         if src.startswith("modules/"):
-                            need = "native Kotlin/C++ module test harness"
+                            need = "native Kotlin/C++ module test harness on Android/emulator"
                         elif src.startswith("assets/reader/"):
-                            need = "reader WebView JS execution environment"
+                            need = "reader WebView JS execution environment on emulator"
                         elif src.startswith("src/database/") or "Queries.ts" in src:
                             need = "dedicated DB/fetch/filesystem fixture beyond the single read-only synthetic library"
                         elif src.startswith("src/plugins/") or "plugin" in src.lower():
-                            need = "QuickJS / plugin archive / HTTP fixture"
+                            need = "QuickJS / plugin archive / HTTP or WebView fixture"
                         elif src.startswith("src/api/"):
-                            need = "mocked cloud API / HTTP server fixture"
+                            need = "mocked cloud API / HTTP server fixture (WebDAV/S3)"
                         elif src.startswith("src/services/backup/") or src.startswith("src/services/epub/"):
                             need = "archive/file-system fixture on emulator or Node mock"
+                        elif src.startswith("src/services/backgroundTasks/"):
+                            need = "background task queue & native archive/cloud service fixture"
+                        elif src.startswith("src/services/download/"):
+                            need = "HTTP download mock & local chapter filesystem fixture"
+                        elif src.startswith("src/services/migrate/"):
+                            need = "multi-source paged plugin mock & transactional DB migration fixture"
+                        elif src.startswith("src/services/updates/"):
+                            need = "library update scheduler with stubbed plugin fetch & DB fixture"
                         elif src.startswith("src/screens/") or src.startswith("src/components/"):
                             need = "React Native component/hook harness or emulator screen"
                         else:
-                            need = f"{row['part']}-level runtime fixture"
+                            need = f"runtime fixture for {src}"
                         reason = f"same-input row not yet recorded without screens ({need}); owned by part={row['part']}"
             by_status[status] += 1
             record: dict[str, Any] = {
