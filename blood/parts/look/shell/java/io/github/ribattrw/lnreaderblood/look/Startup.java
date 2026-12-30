@@ -11,7 +11,7 @@ import org.json.JSONObject;
 /**
  * The steps before the first screen: data, plugins, tasks, then library and refresh beside it.
  * {@code kit} keeps their order and time limits. The part that owns a step starts it here on a thread
- * of its own and answers with {@link #done}; until that part is built the step has nothing to do.
+ * of its own and answers with {@link #done}; until it does, the step has nothing to do.
  */
 final class Startup {
     private Startup() {}
