@@ -1,0 +1,140 @@
+namespace kit
+
+struct Flow { s: Shell, w: ui.Scene<Go>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
+
+impl ui.App<Go> for Shell {
+    fn draw(s: Shell, mut v: ui.View<Go>) {
+        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+            if s.goes_back() { v.key(.Escape, ui.Mods {}, .Back) }
+            if !s.onboarded() { s.onboarding(mut v) } else {
+                v.col("frame", ui.Box { h: .Fill }) { mut v =>
+                    v.stack("page", ui.Box { h: .Fill }) { mut v => s.draw_page(mut v, s.top().name) }
+                    if s.pages.len() == 0 { s.draw_tabs(mut v) }
+                }
+            }
+            s.draw_over(mut v)
+        }
+    }
+    fn on(mut s: Shell, msg: Go, mut _cmds: ui.Cmds<Go>) { s.on(msg) }
+}
+
+fn flow(onboarded: bool, tall: f32 = 800.0) -> Flow {
+    let s = Shell { look: Look { t: theme(Choice {}, false, .None), w: 400.0, h: tall } }
+    if onboarded { s.prefs.set("IS_ONBOARDED", .Flag(true)) }
+    s.settle()
+    let r = Flow { s, w: ui.Scene.open<Go>(2048, 400.0, tall), sh: ui.FakeShell {} }
+    r.wait(2)
+    r
+}
+
+fn Flow.wait(mut r: Flow, frames: u64) {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.s.look.follow(mut r.w, r.t)
+        r.w.input(mut r.s, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.s, mut r.sh, ui.OutlineText {})
+    }
+}
+
+fn Flow.say(mut r: Flow, msg: Go) {
+    r.s.on(msg)
+    r.w.invalidate()
+    r.wait(30)
+}
+
+/// Touches the middle of a control, as a finger would: something over it takes the touch.
+fn Flow.tap(mut r: Flow, id: ui.Id) needs { std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.s, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.s, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(30)
+}
+
+fn Flow.back(mut r: Flow) {
+    r.w.input(mut r.s, .Key { key: .Escape, mods: ui.Mods {} })
+    r.wait(30)
+}
+
+fn tab(i: u64) -> ui.Id { ui.key("root").child("frame").child("tabs").child("tab").index(i) }
+fn page(name: str) -> ui.Id { ui.key("root").child("frame").child("page").child(name) }
+
+/// Checklist APP-05 and ONB-05: the welcome page comes once, and e-paper brings its settings there unasked.
+test "onboarding picks a theme, applies e-paper at once and ends with Complete" {
+    let r = flow(false)
+    let step = ui.key("root").child("welcome").child("step")
+    r.tap(step.child("modes").child("choice").index(2))
+    assert r.s.look.t.dark
+    r.s.look.jump(step.child("cards"), 9999.0)
+    r.wait(60)
+    r.tap(step.child("cards").child("row").index(3).child("cell").index(0).child("theme"))
+    assert r.s.look.t.id == E_PAPER && r.s.prefs.e_paper() && r.s.look.calm
+    r.tap(ui.key("root").child("welcome").child("done"))
+    assert r.s.onboarded() && r.s.top().name == "library"
+}
+
+/// Checklist APP-06 to APP-08.
+test "a hidden tab leaves the bar and Back returns to the library before it closes the app" {
+    let r = flow(true)
+    r.tap(tab(4))
+    assert r.s.top().name == "more"
+    r.tap(tab(4))
+    assert r.s.top().name == "settings"
+    r.tap(page("settings").child("list").child("appearance"))
+    r.tap(page("appearance").child("list").child("showUpdatesTab"))
+    r.back()
+    r.back()
+    assert r.s.top().name == "more"
+    assert r.w.rect_of(tab(4)) is .None
+    r.back()
+    assert r.s.top().name == "library"
+    assert !r.s.goes_back()
+}
+
+/// Checklist THM-06 and THM-08, on the settings page.
+test "the settings page asks before e-paper settings come and go" {
+    let r = flow(true)
+    r.say(.Open(Page { name: "appearance" }))
+    r.say(.Theme(E_PAPER))
+    assert !r.s.prefs.e_paper()
+    r.back()
+    assert r.s.ask is .EPaper
+    let answers = ui.key("root").child("e-paper").child("viewport").child("face").child("actions").child("answers")
+    r.tap(answers.child("answer1"))
+    assert r.s.prefs.e_paper() && r.s.ask is .None
+    r.say(.Theme(104))
+    assert r.s.look.t.id == E_PAPER
+    r.tap(answers.child("answer0"))
+    assert r.s.look.t.id == 104 && r.s.prefs.e_paper()
+}
+
+/// Checklist THM-05: a code typed by hand, a wrong one refused, and a new theme dropping it.
+test "the accent picker refuses a wrong code and keeps a right one until another theme is chosen" {
+    let r = flow(true)
+    r.say(.Open(Page { name: "appearance" }))
+    r.tap(page("appearance").child("list").child("accent"))
+    r.s.look.retype(accent_field(), "#12345")
+    r.s.sent(accent_field())
+    assert r.s.wrong && r.s.ask is .Accent
+    assert r.w.rect_of(accent_field()).is_some()
+    r.s.look.retype(accent_field(), "#abc")
+    r.s.sent(accent_field())
+    assert r.s.ask is .None && r.s.prefs.text("CUSTOM_ACCENT_COLOR") == .Some("#AABBCC")
+    assert r.s.look.t.p == from_seed(Rgba { r: 170, g: 187, b: 204, a: 255 }, false)
+    r.say(.Theme(103))
+    assert r.s.prefs.text("CUSTOM_ACCENT_COLOR") is .None
+}
+
+/// LNReader keeps its tabs alive, so a list is where it was left.
+test "a page keeps its place while another tab is open" {
+    let r = flow(true, 260.0)
+    r.say(.Tab(.More))
+    let list = page("more")
+    r.s.look.watch(list)
+    r.s.look.jump(list, 40.0)
+    r.wait(2)
+    assert r.w.scroll_of(list) == 40.0
+    r.say(.Tab(.Library))
+    r.say(.Tab(.More))
+    assert r.w.scroll_of(list) == 40.0
+}

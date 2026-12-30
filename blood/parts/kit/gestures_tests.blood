@@ -30,7 +30,7 @@ impl ui.App<Hit> for Desk {
                 1 => pull(s.look, mut v, "pull", s.pull, list_id(), false, |x| .Tug(x)) { mut v => v.spacer("none", .Fill, .Fixed(10.0)) }
                 2 => reorder(s.look, mut v, "rows", s.order, s.items.len(), 400.0, 60.0) { mut v, i, _carried =>
                     v.row("row", ui.Box { h: .Fill }) { mut v =>
-                        handle(s.look, mut v, i, "Move", kit.icons.DRAG_HORIZONTAL_VARIANT, |x| .Carry(x))
+                        handle(s.look, mut v, i, s.items.len(), "Move", kit.icons.DRAG_HORIZONTAL_VARIANT, |x| .Carry(x))
                         v.col("name${s.items[i]}", ui.Box { h: .Fill }) { mut v => v.on_click(.Tap(s.items[i])) }
                     }
                 }

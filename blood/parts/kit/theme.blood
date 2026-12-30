@@ -13,6 +13,9 @@ pub fn Rgba.bits(c: Rgba) -> u32 {
     c.r.to_u32() << 24 | c.g.to_u32() << 16 | c.b.to_u32() << 8 | c.a.to_u32()
 }
 
+/// `0xrrggbb`, as Android's text field takes it.
+pub fn Rgba.rgb(c: Rgba) -> u32 { c.bits() >> 8 }
+
 pub fn Rgba.alpha(c: Rgba, share: f64) -> Rgba { Rgba { a: round(share * 255.0), ..c } }
 
 fn round(x: f64) -> u8 { std.f64.clamp(std.f64.floor(x + 0.5), 0.0, 255.0).to_u8() }
@@ -128,9 +131,10 @@ pub fn theme(c: Choice, system_dark: bool, phone: Option<Phone>) -> Theme {
     finish(id, dark, p, c.black)
 }
 
-/// White at 8 percent over `c`, rounded, as Paper writes it.
-fn lighter(c: Rgba) -> Rgba {
-    Rgba { r: round(0.08 * 255.0 + 0.92 * c.r.to_f64()), g: round(0.08 * 255.0 + 0.92 * c.g.to_f64()), b: round(0.08 * 255.0 + 0.92 * c.b.to_f64()), a: 255 }
+/// White over `c`, rounded, as Paper writes it.
+fn lighter(c: Rgba, share: f64) -> Rgba {
+    let (white, own) = (share * 255.0, 1.0 - share)
+    Rgba { r: round(white + own * c.r.to_f64()), g: round(white + own * c.g.to_f64()), b: round(white + own * c.b.to_f64()), a: 255 }
 }
 
 pub fn takes_accent(id: i64) -> bool { id != DYNAMIC && id != E_PAPER }
@@ -145,7 +149,7 @@ fn finish(id: i64, dark: bool, move p: Palette, black: bool) -> Theme {
         surface_container_low: p.surface.mix(p.on_surface, if dark { 0.05 } else { 0.04 })
         surface_container_high: p.surface.mix(p.on_surface, if dark { 0.1 } else { 0.08 })
         surface2: p.surface.mix(p.primary, 0.08)
-        overlay3: lighter(p.surface)
+        overlay3: lighter(p.surface, 0.08)
         ripple: p.primary.alpha(0.12)
         surface_reader: p.surface.alpha(0.9)
     }

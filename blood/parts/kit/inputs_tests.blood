@@ -1,0 +1,90 @@
+namespace kit
+
+@derive(Copy, Eq, Show) enum In { Pick(u64), Tab(u64), Slide(f32), Set(f32, bool), Clear, Lead, Chip }
+
+struct Form { look: Look, wide: f32 = 360.0, tabs: Vec<str>, x: f32 = 0.0, did: Vec<In> = [] }
+
+fn bar_id() -> ui.Id { ui.key("root").child("search") }
+
+impl ui.App<In> for Form {
+    fn draw(s: Form, mut v: ui.View<In>) {
+        let l = s.look
+        v.col("root", ui.Box { h: .Fill }) { mut v =>
+            search_bar(l, mut v, "search", search_id(bar_id()), "Search", kit.icons.MAGNIFY, "Search", .Lead, .Clear) { mut _v => }
+            segments(l, mut v, "modes", ["System", "Light", "Dark"], 1, |i| .Pick(i))
+            tabs(l, mut v, "tabs", s.tabs, 0, 0.0, s.wide, s.x, |x| .Slide(x), |i| .Tab(i))
+            slider(l, mut v, "size", "Size", 5.0, 0.0, 10.0, 1.0, 204.0, |to, done| .Set(to, done))
+            chip(l, mut v, "chip", "Ongoing", true, .Chip)
+        }
+    }
+    fn on(mut s: Form, msg: In, mut _cmds: ui.Cmds<In>) {
+        s.did.push(msg)
+        if msg is .Slide(x) { s.x = x }
+        if msg is .Clear { s.look.retype(search_id(bar_id()), "") }
+    }
+}
+
+struct Paper { s: Form, w: ui.Scene<In>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
+
+fn paper(names: Vec<str>) -> Paper {
+    let d = Paper { s: Form { look: Look { t: theme(Choice {}, false, .None), w: 360.0, h: 600.0 }, tabs: names.clone() }, w: ui.Scene.open<In>(512, 360.0, 600.0), sh: ui.FakeShell {} }
+    d.s.look.edit(search_id(bar_id()), "", .Text, .Search)
+    d.wait()
+    d
+}
+
+fn Paper.wait(mut d: Paper) {
+    d.t += 16_000_000
+    d.w.input(mut d.s, .Tick { now_ns: d.t })
+    let _ = d.w.step(d.s, mut d.sh, ui.OutlineText {})
+}
+
+fn Paper.at(d: Paper, id: ui.Id) -> ui.Rect { d.w.rect_of(id) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } }
+
+fn Paper.tap(mut d: Paper, id: ui.Id) {
+    let r = d.at(id)
+    d.w.input(mut d.s, .Down { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 })
+    d.w.input(mut d.s, .Up { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 })
+    d.wait()
+}
+
+/// The task's "chips" and "tabs", and the clear button of every search bar in LNReader.
+test "a search bar offers to clear only what was typed" {
+    let d = paper(["Updates", "Installed"])
+    let clear = bar_id().child("bar").child("clear")
+    assert d.w.rect_of(clear) is .None
+    d.s.look.retype(search_id(bar_id()), "dragon")
+    d.w.invalidate()
+    d.wait()
+    d.tap(clear)
+    assert d.s.did == [.Clear]
+    assert d.w.rect_of(clear) is .None
+}
+
+test "tabs share the width, and scroll when their words need more" {
+    let few = paper(["Updates", "Installed"])
+    let tab = ui.key("root").child("tabs").child("tabs").child("row").child("in").child("in").child("names").child("tab")
+    assert few.at(tab.index(1)).x == 180.0
+    few.tap(tab.index(1))
+    assert few.s.did == [.Tab(1)]
+    let many = paper(["Reading", "Completed", "On hold", "Dropped", "Plan to read"])
+    assert many.at(tab.index(4)).x >= 360.0
+    let (dx, dy) = many.s.look.pan.step(.Held, 500.0, 2.0, 0.0, 0.0)
+    many.w.invalidate()
+    many.wait()
+    let bar = many.at(tab.index(0))
+    many.w.input(mut many.s, .Wheel { x: 100.0, y: bar.y + 20.0, dx, dy, precise: true })
+    many.wait()
+    let last = many.at(tab.index(4))
+    assert std.f32.abs(last.x + last.w - 360.0) < 0.5
+}
+
+test "a slider lands on its steps and says when the finger lifts" {
+    let d = paper(["One"])
+    let r = d.at(ui.key("root").child("size"))
+    d.w.input(mut d.s, .Down { x: r.x + 102.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Move { x: r.x + 2.0 + 146.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Up { x: r.x + 2.0 + 146.0, y: r.y + 20.0 })
+    d.wait()
+    assert d.s.did[d.s.did.len() - 1] == .Set(7.0, true)
+}

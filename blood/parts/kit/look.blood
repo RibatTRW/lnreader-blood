@@ -64,13 +64,18 @@ pub struct Look {
     pub curve: Vec<u8> = []
     /// Status bar, cut-out, navigation bar and keyboard together.
     pub edges: ui.Insets = ui.Insets.zero()
+    /// What a page leaves free at its bottom: `edges.bottom`, or less over the bottom bar.
+    pub foot: f32 = 0.0
     pub w: f32 = 360.0
     pub h: f32 = 800.0
     /// "Reduce app animations", or animations turned off in Android.
     pub calm: bool = false
     /// "Disable loading animations".
     pub still: bool = false
+    /// TalkBack or another screen reader is on.
+    pub reader: bool = false
     pub pan: Pan = Pan {}
+    pub fields: Vec<Field> = []
     pub now_ns: u64 = 0
     /// When `main` must draw again though nothing happens until then; 0 for never.
     pub wake_ns: u64 = 0

@@ -1,0 +1,287 @@
+/// Controls that take a choice, a value or words.
+namespace kit
+
+/// Paper's chip that can be on. `icon` stands before the words while it is off.
+pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "") {
+    let p = l.t.p
+    let ink = if on { p.on_secondary_container } else { p.on_surface_variant }
+    let glyph = if on { kit.icons.CHECK } else { icon }
+    let s = v.style(ui.Style {
+        radius: 8.0
+        bg: if on { .Some(p.secondary_container.ui()) } else { .None }
+        border_w: if on { 0.0 } else { 1.0 }
+        border: .Some(p.outline.ui())
+        pressed_bg: .Some(l.pressed(if on { .Some(p.secondary_container) } else { .None }))
+        pad: ui.Insets { left: if glyph == "" { 16.0 } else { 8.0 }, right: 16.0, specified: true }
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(at_least(32.0, l.sp(20.0) + 12.0)), gap: 8.0, align: .Center, style: s }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(words)
+        v.describe_switch(on)
+        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, ink) }
+        l.hug(mut v, "words", words, LABEL, ink)
+        v.decorative()
+    }
+}
+
+/// LNReader's plain tag, such as a novel's genre.
+pub fn tag<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg: Option<Msg>) {
+    let p = l.t.p
+    let s = v.style(ui.Style { radius: 8.0, bg: .Some(p.secondary_container.ui()), pressed_bg: .Some(l.pressed(.Some(p.secondary_container))) })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(at_least(32.0, l.sp(20.0) + 12.0)), align: .Center, pad: pad(16.0, 0.0), style: s }) { mut v =>
+        if move msg is .Some(m) { v.on_click(move m) }
+        v.describe_label(words)
+        l.hug(mut v, "words", words, PLAIN, p.on_secondary_container)
+        v.decorative()
+    }
+}
+
+/// A row of joined choices, one of them on.
+pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u64, pick: |u64| -> Msg) {
+    let p = l.t.p
+    v.row(key, ui.Box { h: .Fixed(at_least(40.0, l.sp(20.0) + 16.0)) }) { mut v =>
+        for i in 0..names.len() {
+            let on = i == at
+            let ink = if on { p.on_secondary_container } else { p.on_surface }
+            let (first, last): (f32, f32) = (if i == 0 { 20.0 } else { 0.0 }, if i + 1 == names.len() { 20.0 } else { 0.0 })
+            let s = v.style(ui.Style {
+                radii: .Some(ui.CornerRadii.new(first, last, last, first))
+                border_w: 1.0
+                border: .Some(p.outline.ui())
+                bg: if on { .Some(p.secondary_container.ui()) } else { .None }
+                pressed_bg: .Some(l.pressed(if on { .Some(p.secondary_container) } else { .None }))
+            })
+            v.row_at("choice", i, ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: .Center, pad: pad(4.0, 0.0), style: s }) { mut v =>
+                v.on_click(pick(i))
+                v.describe_label(names[i])
+                v.describe_radio(on)
+                if on { l.icon(mut v, "check", kit.icons.CHECK, 18.0, ink) }
+                l.hug(mut v, "words", names[i], Type { size: 14.0, face: MEDIUM, spacing: 0.1 }, ink)
+                v.decorative()
+            }
+        }
+    }
+}
+
+/// A top tab bar. `at` is where the pages are, as `pager_at` tells; Tabs share the
+/// width, or scroll with `x` when their words need more.
+pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], on: u64, at: f32, w: f32, x: f32, slide: |f32| -> Msg, pick: |u64| -> Msg) {
+    let widths = tab_widths(l, mut v, names, w)
+    let total: f32 = 0.0
+    for one in widths { total += one }
+    let p = l.t.p
+    let bg = v.style(ui.Style { bg: .Some(p.surface.ui()) })
+    v.col(key, ui.Box { w: .Fixed(w), style: bg }) { mut v =>
+        across(l, mut v, "tabs", x, total, w, 48.0, slide) { mut v =>
+            v.stack("in", ui.Box { h: .Fill }) { mut v =>
+                v.row("names", ui.Box { h: .Fill }) { mut v =>
+                    for i in 0..names.len() {
+                        let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+                        v.row_at("tab", i, ui.Box { w: .Fixed(widths[i]), h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
+                            v.on_click(pick(i))
+                            v.describe_label(names[i])
+                            v.describe(ui.SELECTABLE | (if i == on { ui.SELECTED } else { 0u8 }), "")
+                            l.line(mut v, "words", names[i], LABEL, if i == on { p.primary } else { p.on_surface_variant }, widths[i] - 16.0)
+                            v.decorative()
+                        }
+                    }
+                }
+                let low = std.num.min<u64>(std.f32.floor(at).to_u64(), at_least_one(names.len()) - 1)
+                let part = at - low.to_f32()
+                let from: f32 = 0.0
+                for i in 0..low { from += widths[i] }
+                let next = if low + 1 < widths.len() { widths[low + 1] } else { widths[low] }
+                let wide = widths[low] + (next - widths[low]) * part
+                let left = from + widths[low] * part + wide * 0.2
+                v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left, specified: true } }) { mut v =>
+                    let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
+                    v.rect("mark", ui.Box { w: .Fixed(wide * 0.6), h: .Fixed(3.0), style: mark })
+                    v.decorative()
+                }
+            }
+        }
+        divider(l, mut v, "under")
+    }
+}
+
+fn at_least_one(n: u64) -> u64 { std.num.max<u64>(n, 1) }
+
+fn tab_widths<Msg>(l: Look, mut v: ui.View<Msg>, names: [str], w: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let total: f32 = 0.0
+    for n in names {
+        let one = at_least(v.measure_text(n, l.font(LABEL)) + 32.0, 90.0)
+        out.push(one)
+        total += one
+    }
+    if total <= w { for i in 0..out.len() { out[i] = w / names.len().to_f32() } }
+    out
+}
+
+/// A field for words. The app opens it with `Look.edit` and reads it with `Look.typed`.
+pub struct Field { pub id: ui.Id, pub editor: ui.android.Editor }
+
+/// What the keyboard did to a field.
+@derive(Copy, Eq, Show)
+pub enum Typed { Changed(ui.Id), Sent(ui.Id) }
+
+pub fn Look.edit(mut l: Look, id: ui.Id, move words: str, keyboard: ui.android.Keyboard, action: ui.android.ReturnKey) {
+    l.unedit(id)
+    let end = words.len
+    let e = ui.android.Editor { keyboard, action }
+    e.set(move words, end, end)
+    l.fields.push(Field { id, editor: move e })
+}
+
+pub fn Look.unedit(mut l: Look, id: ui.Id) { l.fields.retain(|f| f.id != id) }
+
+pub fn Look.typed(l: Look, id: ui.Id) -> str {
+    for f in l.fields { if f.id == id { return f.editor.value.clone() } }
+    ""
+}
+
+/// Replaces the words of a field, as a clear button does.
+pub fn Look.retype(mut l: Look, id: ui.Id, move words: str) {
+    let end = words.len
+    for i in 0..l.fields.len() { if l.fields[i].id == id { l.fields[i].editor.set(words.clone(), end, end) } }
+}
+
+/// Takes the keyboard's events; `main` calls it before it routes them.
+pub fn Look.receive(mut l: Look, ev: ui.engine.HostEvent, data: [u8]) -> Option<Typed> {
+    if ev.kind == ui.android.EV_SUBMIT {
+        if data.len() < 8 { return .None }
+        let bits = std.bytes.load_u64_le(data, 0)
+        for f in l.fields { if f.id.bits == bits { return .Some(.Sent(f.id)) } }
+        return .None
+    }
+    for i in 0..l.fields.len() {
+        let id = l.fields[i].id
+        match l.fields[i].editor.receive_checked(id, ev, data) {
+            .Applied => return .Some(.Changed(id))
+            // Only a clear button writes from here, and what is typed after it wins.
+            .Conflict { value, .. } => {
+                l.retype(id, value.clone())
+                return .Some(.Changed(id))
+            }
+            .Ignored => {}
+        }
+    }
+    .None
+}
+
+/// Gives the native editor the theme's ink before `main` hands it over.
+pub fn Look.ink(mut l: Look) {
+    let p = l.t.p
+    for i in 0..l.fields.len() {
+        l.fields[i].editor.rgb = p.on_surface.rgb()
+        l.fields[i].editor.hint_rgb = p.on_surface_variant.rgb()
+        l.fields[i].editor.caret_rgb = .Some(p.primary.rgb())
+        l.fields[i].editor.size = l.sp(16.0)
+        l.fields[i].editor.line_height = l.sp(22.0)
+    }
+}
+
+/// The words of the field `id`, whose key here must be the last part of that id.
+fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32) {
+    for f in l.fields {
+        if f.id != id { continue }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: l.t.p.on_surface.rgb(), size: l.sp(16.0), height: at_least(44.0, l.sp(24.0) + 20.0), revision: f.editor.revision }
+        e.declare(mut v, key, name, ui.Style { pad: pad(side, 10.0), bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
+    }
+}
+
+/// LNReader's search bar. `lead` is the glyph at its start, `ends` more buttons after the clear button.
+pub fn search_bar<Msg>(l: Look, mut v: ui.View<Msg>, key: str, id: ui.Id, hint: str, lead: str, lead_name: str, move on_lead: Msg, move on_clear: Msg, ends: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0 + l.edges.top, bottom: 12.0, specified: true } }) { mut v =>
+        let s = v.style(ui.Style { radius: 28.0, bg: .Some(l.t.surface2.ui()), pad: pad(8.0, 0.0) })
+        v.row("bar", ui.Box { min_h: 56.0, align: .Center, style: s }) { mut v =>
+            icon_button(l, mut v, "lead", lead, lead_name, move on_lead)
+            field(l, mut v, id, "words", hint, hint, 8.0)
+            if l.typed(id) != "" { icon_button(l, mut v, "clear", kit.icons.CLOSE, tr("common.clear"), move on_clear) }
+            ends(mut v)
+        }
+    }
+}
+
+/// The id of a search bar's field, for `Look.edit`. `at` is the id of the bar itself.
+pub fn search_id(at: ui.Id) -> ui.Id { at.child("bar").child("words") }
+
+/// Paper's outlined field, dense, with what is wrong under it.
+pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: str = "") {
+    let p = l.t.p
+    let s = v.style(ui.Style { radius: 4.0, border_w: if wrong == "" { 1.0 } else { 2.0 }, border: .Some(if wrong == "" { p.outline.ui() } else { p.error.ui() }) })
+    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, name, 14.0) }
+    if wrong != "" {
+        l.text(mut v, "$key wrong", wrong, PLAIN, Rgba { r: 255, g: 0, b: 51, a: 255 })
+        v.describe_live_polite()
+    }
+}
+
+/// Material's slider from `low` to `high`, in steps of `step`, or without steps for 0.
+pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32, low: f32, high: f32, step: f32, w: f32, send: |f32, bool| -> Msg, enabled: bool = true) {
+    let p = l.t.p
+    let span = at_least(high - low, 0.0001)
+    let at = within((value - low) / span, 0.0, 1.0)
+    let (ink, rest) = if enabled { (p.primary, p.secondary_container) } else { (p.on_surface.alpha(0.38), p.on_surface.alpha(0.12)) }
+    let room = w - 4.0
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(TOUCH), align: .Center }) { mut v =>
+        if enabled {
+            v.on_drag(|e| {
+                let to = within((e.x - e.rect.x - 2.0) / room, 0.0, 1.0) * span
+                let snapped = if step > 0.0 { std.f32.round(to / step) * step } else { to }
+                .Some(send(within(low + snapped, low, high), e.kind is .End))
+            })
+        }
+        v.describe_label(name)
+        // In percent, as Android's own slider reads out; `main` turns a set value into a touch there.
+        v.describe_range(at * 100.0, 0.0, 100.0, enabled, true)
+        let before = at_least(room * at - 6.0, 0.0)
+        let after = at_least(room * (1.0 - at) - 6.0, 0.0)
+        let a = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(8.0, 2.0, 2.0, 8.0)), bg: .Some(ink.ui()) })
+        v.rect("done", ui.Box { w: .Fixed(before), h: .Fixed(16.0), style: a })
+        v.spacer("gap a", .Fixed(room * at - before), .Fixed(1.0))
+        let t = v.style(ui.Style { radius: 2.0, bg: .Some(ink.ui()) })
+        v.rect("thumb", ui.Box { w: .Fixed(4.0), h: .Fixed(44.0), style: t })
+        v.spacer("gap b", .Fixed(room * (1.0 - at) - after), .Fixed(1.0))
+        let b = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(2.0, 8.0, 8.0, 2.0)), bg: .Some(rest.ui()) })
+        v.rect("left", ui.Box { w: .Fixed(after), h: .Fixed(16.0), style: b })
+    }
+}
+
+/// The face LNReader draws where a list would be, its words and what to do about it.
+pub fn empty_view<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, face: str, words: str, actions: [(str, str, Msg)]) {
+    let ink = l.t.p.outline
+    v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center, pad: ui.Insets.all(16.0) }) { mut v =>
+        l.centered(mut v, "face", face, Type { size: 40.0, face: BOLD }, ink)
+        v.decorative()
+        v.spacer("gap", .Fill, .Fixed(16.0))
+        l.centered(mut v, "words", words, PLAIN, ink)
+        if actions.len() > 0 {
+            v.spacer("gap 2", .Fill, .Fixed(20.0))
+            v.row("actions", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                for i in 0..actions.len() { button(l, mut v, "action$i", actions[i].0, actions[i].2.clone(), .Outlined, actions[i].1) }
+            }
+        }
+    }
+}
+
+/// A grey shape standing for something that loads, with a band of light passing over it.
+pub fn skeleton<Msg>(l: Look, mut v: ui.View<Msg>, key: str, w: f32, h: f32, radius: f32) {
+    let base = if l.t.dark { l.t.p.surface.mix(l.t.p.on_surface, 0.1) } else { l.t.p.surface.mix(l.t.p.on_surface, 0.06) }
+    let s = v.style(ui.Style { radius, bg: .Some(base.ui()), clip_children: true })
+    v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: s }) { mut v =>
+        v.decorative()
+        if l.still { return }
+        // One pass a second, from a whole width before the shape to one behind it.
+        let t = (l.now_ns / 1_000_000 % 1000).to_f32() / 1000.0
+        let _ = v.spring("pass", t, motion.SETTLE)
+        let x = (t * 3.0 - 1.0) * w
+        if x >= w { return }
+        let light = base.mix(l.t.p.on_surface, 0.08)
+        let band = v.style(ui.Style { gradient: .Some(ui.Gradient { from: light.alpha(0.0).ui(), to: light.ui() }) })
+        let (row, col) = open_shifted(mut v, "band", x, 0.0, w, h)
+        v.rect("light", ui.Box { h: .Fill, style: band })
+        v.end(move col)
+        v.end(move row)
+    }
+}
