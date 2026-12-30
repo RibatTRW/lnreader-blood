@@ -40,7 +40,7 @@
 - `Failed.why` is LNReader's own message, because plugins show it and some compare it.
 - These settings live in the Android preferences `lnreader_network` (`doh_provider`, `user_agent`, `site_check_prompt`), and kept page storage in `plugin_db` as `<plugin>_LocalStorage` and `<plugin>_SessionStorage`. Backup and settings go through the calls above.
 - Requests, downloads and every WebView share Android's one cookie store.
-- `Look.java` has the English words and the colors of the two screens until `parts/words` and `parts/look` supply them.
+- `Look.java` has the English words and the default colors of the two screens. They do not follow the chosen language or theme yet.
 
 ## The screen
 
