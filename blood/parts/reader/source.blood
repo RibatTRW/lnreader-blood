@@ -63,7 +63,7 @@ fn fetch_page(plugin: str, novel: str, page: str) -> Vec<data.chapters.Found> ne
 fn address(s: Source, plugin: str, path: str) -> str needs { bridge.Java, data.Sqlite, plugins.Js, std.sys.Fs, std.sys.Clock } {
     let low = path.lower()
     if low.starts_with("http://") || low.starts_with("https://") || s.id is .None { return path.clone() }
-    plugins.resolve_url(plugin, path, false) catch { plugins.Failed { .. } => path.clone() }
+    plugins.resolve_url(plugin, path, false)
 }
 
 /// A web address as its host, without "www.", and its path without slashes at the ends.
