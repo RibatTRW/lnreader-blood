@@ -37,12 +37,28 @@ function loadTsModule(relPath, opts = {}) {
     if (id === 'expo-localization') {
       return { getLocales: () => [{ languageTag: opts.locale || 'en' }] };
     }
+    if (id === '@plugins/pluginManager' || id.endsWith('/plugins/pluginManager')) {
+      return { INSTALLED_PLUGINS_KEY: 'INSTALLED_PLUGINS' };
+    }
+    if (
+      id === '@database/queries/NovelQueries' ||
+      id.endsWith('/database/queries/NovelQueries')
+    ) {
+      return {
+        getNovelByPathPrefix: (novelPath, pluginId) =>
+          (opts.savedNovels || []).find(
+            n => n.pluginId === pluginId && n.path.startsWith(novelPath),
+          ),
+      };
+    }
     if (id === '@utils/mmkv/mmkv' || id.endsWith('/utils/mmkv/mmkv')) {
       return {
         MMKVStorage: {
           getString: key => (key === 'APP_LOCALE' ? opts.locale || 'en' : undefined),
           set: () => {},
         },
+        getMMKVObject: key =>
+          key === 'INSTALLED_PLUGINS' ? opts.installedPlugins : undefined,
       };
     }
     if (id === '@utils/showToast' || id.endsWith('/utils/showToast')) {
@@ -136,6 +152,8 @@ const languages = loadTsModule('src/utils/constants/languages.ts');
 const parseChapterNumberMod = loadTsModule('src/utils/parseChapterNumber.ts');
 const pluginSelectors = loadTsModule('src/hooks/persisted/pluginSelectors.ts');
 const migrateNovel = loadTsModule('src/services/migrate/migrateNovel.ts');
+const crashReportMod = loadTsModule('src/services/crashLogs/buildCrashReport.ts');
+const trackerMigration = loadTsModule('src/hooks/persisted/migrations/trackerMigration.ts');
 
 const arHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_ar.html'), 'utf8');
 const enHtml = fs.readFileSync(path.join(FIXTURE_PAGES, 'chapter_en.html'), 'utf8');
@@ -472,7 +490,125 @@ const loc04Inputs = {
   counts: [0, 1, 2, 5],
 };
 
+const bg58Inputs = {
+  generatedAt: '2026-03-15T12:00:00.000Z',
+  application: {
+    packageName: 'com.rajarsheechatterjee.LNReader',
+    version: '2.1.5',
+    buildNumber: '42',
+    buildType: 'preRelease',
+    commitSha: '40443a6c',
+    releaseDate: '2026-03-01',
+    jsEngine: 'hermes',
+  },
+  device: {
+    systemName: 'Android',
+    systemVersion: '15',
+    apiLevel: 35,
+    buildId: 'AP3A.240905.015',
+    brand: 'Android',
+    manufacturer: 'Google',
+    model: 'sdk_gphone64_x86_64',
+    deviceId: 'emu64xa',
+    supportedAbis: ['x86_64'],
+    webViewVersion: '133.0.0',
+  },
+  problematicPlugins: [
+    {
+      id: 'alpha-en',
+      name: 'Alpha English',
+      language: 'English',
+      installedVersion: '1.0.0',
+      availableVersion: '1.2.0',
+      statuses: ['Outdated'],
+    },
+  ],
+  exception: 'TypeError: Cannot read property name of undefined',
+  pendingCrash: 'Error: Previous fatal crash',
+  recentErrors: ['Warn 1', 'Warn 2'],
+};
+
+const sharePlugins = [
+  { id: 'royalroad', name: 'Royal Road', lang: 'English', version: '1.0.0', site: 'https://www.royalroad.com/' },
+  { id: 'dup-a', name: 'Dup A', lang: 'English', version: '1.0.0', site: 'https://shared.invalid/' },
+  { id: 'dup-b', name: 'Dup B', lang: 'English', version: '1.0.0', site: 'https://shared.invalid/' },
+  { id: 'single', name: 'Single', lang: 'English', version: '1.0.0', site: 'https://single.invalid/novels' },
+];
+const shareSavedNovels = [
+  { pluginId: 'royalroad', path: 'fiction/12345/saved-long-slug' },
+];
+const shareResolverMod = loadTsModule('src/services/share/resolveSharedUrl.ts', {
+  cache: new Map(),
+  installedPlugins: sharePlugins,
+  savedNovels: shareSavedNovels,
+});
+const app24Inputs = {
+  installedPlugins: sharePlugins,
+  urls: [
+    'https://unknown.invalid/book/1',
+    'https://shared.invalid/book/1',
+    'https://single.invalid/novels',
+    'not-a-url',
+  ],
+};
+const app25Inputs = {
+  installedPlugins: sharePlugins,
+  savedNovels: shareSavedNovels,
+  urls: [
+    'https://www.royalroad.com/fiction/12345/some-title/chapter/999/ch-1',
+    'https://royalroad.com/fiction/67890/new-title?src=share',
+    'https://www.royalroad.com/profile/42',
+  ],
+};
+const trk08Inputs = {
+  no_old_tracker: {
+    oldTracker: undefined,
+    currentTrackers: { MyAnimeList: { name: 'MyAnimeList', auth: { accessToken: 'mal-1' } } },
+  },
+  migrates_into_existing: {
+    oldTracker: { name: 'AniList', auth: { accessToken: 'ani-1' } },
+    currentTrackers: { MyAnimeList: { name: 'MyAnimeList', auth: { accessToken: 'mal-1' } } },
+  },
+  migrates_empty: {
+    oldTracker: { name: 'AniList', auth: { accessToken: 'ani-2' } },
+    currentTrackers: undefined,
+  },
+};
+
 const results = {
+  'APP-24': {
+    inputs: app24Inputs,
+    expected: Object.fromEntries(
+      app24Inputs.urls.map(u => [u, shareResolverMod.resolveSharedUrl(u) ?? null]),
+    ),
+  },
+  'APP-25': {
+    inputs: app25Inputs,
+    expected: Object.fromEntries(
+      app25Inputs.urls.map(u => [u, shareResolverMod.resolveSharedUrl(u) ?? null]),
+    ),
+  },
+  'BG-58': {
+    inputs: bg58Inputs,
+    expected: crashReportMod.buildCrashReport(bg58Inputs),
+  },
+  'TRK-08': {
+    inputs: trk08Inputs,
+    expected: {
+      no_old_tracker: trackerMigration.migrateTrackerAuth(
+        trk08Inputs.no_old_tracker.oldTracker,
+        { ...trk08Inputs.no_old_tracker.currentTrackers },
+      ),
+      migrates_into_existing: trackerMigration.migrateTrackerAuth(
+        trk08Inputs.migrates_into_existing.oldTracker,
+        { ...trk08Inputs.migrates_into_existing.currentTrackers },
+      ),
+      migrates_empty: trackerMigration.migrateTrackerAuth(
+        trk08Inputs.migrates_empty.oldTracker,
+        trk08Inputs.migrates_empty.currentTrackers,
+      ),
+    },
+  },
   'NOV-17': {
     inputs: nov17Inputs,
     expected: {

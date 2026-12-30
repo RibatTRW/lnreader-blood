@@ -142,21 +142,73 @@ function visibleCategoryTabs(
   }));
 }
 
-// Mirrors LibraryScreen.tsx:277-284 search filter on real getLibraryNovelsFromDb() output.
-function filterBySearch(
-  novels: Awaited<ReturnType<typeof getLibraryNovelsFromDb>>,
+// Load the REAL `matchingNovels` expression directly from LibraryScreen.tsx using
+// @babel/core's AST parser in memory (zero edits to src/, no hand-copied filter).
+function loadRealLibrarySearchFilter(): (
+  unfilteredNovels: Awaited<ReturnType<typeof getLibraryNovelsFromDb>>,
   searchText: string,
-) {
-  const searchLower = searchText.toLowerCase();
-  return novels
-    .filter(
-      n =>
-        n.name.toLowerCase().includes(searchLower) ||
-        (n.author?.toLowerCase().includes(searchLower) ?? false),
-    )
-    .map(n => ({ id: n.id, name: n.name }))
-    .sort((a, b) => a.id - b.id);
+) => { id: number; name: string }[] {
+  const filePath = path.resolve(
+    __dirname,
+    '../../src/screens/library/LibraryScreen.tsx',
+  );
+  const src = fs.readFileSync(filePath, 'utf8');
+  const ast = babel.parseSync(src, {
+    filename: filePath,
+    babelrc: false,
+    configFile: false,
+    presets: ['@babel/preset-typescript'],
+    parserOpts: { plugins: ['jsx', 'typescript'] },
+  });
+  let exprCode: string | null = null;
+  function walk(node: any) {
+    if (!node || typeof node !== 'object' || exprCode) return;
+    if (
+      node.type === 'VariableDeclarator' &&
+      node.id?.type === 'Identifier' &&
+      node.id.name === 'matchingNovels' &&
+      node.init
+    ) {
+      exprCode = src.slice(node.init.start, node.init.end);
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      const val = node[key];
+      if (Array.isArray(val)) val.forEach(walk);
+      else if (val && typeof val === 'object') walk(val);
+    }
+  }
+  walk(ast);
+  if (!exprCode) {
+    throw new Error('Could not find matchingNovels in LibraryScreen.tsx');
+  }
+  const transformed = babel.transformSync(`const result = (${exprCode});`, {
+    filename: 'matchingNovels.ts',
+    babelrc: false,
+    configFile: false,
+    presets: [
+      [
+        '@babel/preset-env',
+        { targets: { node: 'current' }, modules: 'commonjs' },
+      ],
+      '@babel/preset-typescript',
+    ],
+  });
+  if (!transformed?.code) {
+    throw new Error('Failed to transform matchingNovels expression');
+  }
+  const evalFn = new Function(
+    'unfilteredNovels',
+    'searchLower',
+    `${transformed.code}\nreturn result;`,
+  );
+  return (unfilteredNovels, searchText) =>
+    evalFn(unfilteredNovels, searchText.toLowerCase())
+      .map((n: any) => ({ id: n.id, name: n.name }))
+      .sort((a: any, b: any) => a.id - b.id);
 }
+
+const filterBySearch = loadRealLibrarySearchFilter();
 
 test('record LNReader DB query baseline rows from fixture DB', async () => {
   const fixtureDb = process.env.LNB_FIXTURE_DB;

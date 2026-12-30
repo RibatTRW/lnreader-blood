@@ -1,4 +1,230 @@
 {
+  "APP-24": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "royalroad",
+          "name": "Royal Road",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://www.royalroad.com/"
+        },
+        {
+          "id": "dup-a",
+          "name": "Dup A",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "dup-b",
+          "name": "Dup B",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "single",
+          "name": "Single",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://single.invalid/novels"
+        }
+      ],
+      "urls": [
+        "https://unknown.invalid/book/1",
+        "https://shared.invalid/book/1",
+        "https://single.invalid/novels",
+        "not-a-url"
+      ]
+    },
+    "expected": {
+      "https://unknown.invalid/book/1": {
+        "kind": "search",
+        "searchText": "https://unknown.invalid/book/1"
+      },
+      "https://shared.invalid/book/1": {
+        "kind": "search",
+        "searchText": "https://shared.invalid/book/1"
+      },
+      "https://single.invalid/novels": {
+        "kind": "search",
+        "searchText": "https://single.invalid/novels"
+      },
+      "not-a-url": null
+    }
+  },
+  "APP-25": {
+    "inputs": {
+      "installedPlugins": [
+        {
+          "id": "royalroad",
+          "name": "Royal Road",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://www.royalroad.com/"
+        },
+        {
+          "id": "dup-a",
+          "name": "Dup A",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "dup-b",
+          "name": "Dup B",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://shared.invalid/"
+        },
+        {
+          "id": "single",
+          "name": "Single",
+          "lang": "English",
+          "version": "1.0.0",
+          "site": "https://single.invalid/novels"
+        }
+      ],
+      "savedNovels": [
+        {
+          "pluginId": "royalroad",
+          "path": "fiction/12345/saved-long-slug"
+        }
+      ],
+      "urls": [
+        "https://www.royalroad.com/fiction/12345/some-title/chapter/999/ch-1",
+        "https://royalroad.com/fiction/67890/new-title?src=share",
+        "https://www.royalroad.com/profile/42"
+      ]
+    },
+    "expected": {
+      "https://www.royalroad.com/fiction/12345/some-title/chapter/999/ch-1": {
+        "kind": "novel",
+        "pluginId": "royalroad",
+        "path": "fiction/12345/saved-long-slug"
+      },
+      "https://royalroad.com/fiction/67890/new-title?src=share": {
+        "kind": "novel",
+        "pluginId": "royalroad",
+        "path": "fiction/67890"
+      },
+      "https://www.royalroad.com/profile/42": {
+        "kind": "search",
+        "searchText": "https://www.royalroad.com/profile/42"
+      }
+    }
+  },
+  "BG-58": {
+    "inputs": {
+      "generatedAt": "2026-03-15T12:00:00.000Z",
+      "application": {
+        "packageName": "com.rajarsheechatterjee.LNReader",
+        "version": "2.1.5",
+        "buildNumber": "42",
+        "buildType": "preRelease",
+        "commitSha": "40443a6c",
+        "releaseDate": "2026-03-01",
+        "jsEngine": "hermes"
+      },
+      "device": {
+        "systemName": "Android",
+        "systemVersion": "15",
+        "apiLevel": 35,
+        "buildId": "AP3A.240905.015",
+        "brand": "Android",
+        "manufacturer": "Google",
+        "model": "sdk_gphone64_x86_64",
+        "deviceId": "emu64xa",
+        "supportedAbis": ["x86_64"],
+        "webViewVersion": "133.0.0"
+      },
+      "problematicPlugins": [
+        {
+          "id": "alpha-en",
+          "name": "Alpha English",
+          "language": "English",
+          "installedVersion": "1.0.0",
+          "availableVersion": "1.2.0",
+          "statuses": ["Outdated"]
+        }
+      ],
+      "exception": "TypeError: Cannot read property name of undefined",
+      "pendingCrash": "Error: Previous fatal crash",
+      "recentErrors": ["Warn 1", "Warn 2"]
+    },
+    "expected": "LNReader diagnostic report\nGenerated: 2026-03-15T12:00:00.000Z\n\n[Application]\nPackage: com.rajarsheechatterjee.LNReader\nVersion: 2.1.5 (42)\nBuild type: preRelease\nCommit: 40443a6c\nRelease date: 2026-03-01\nJavaScript engine: hermes\n\n[Device]\nOperating system: Android 15 (SDK 35; build AP3A.240905.015)\nBrand: Android\nManufacturer: Google\nModel: sdk_gphone64_x86_64 (emu64xa)\nABIs: x86_64\nWebView: 133.0.0\n\n[Problematic plugins]\n- Alpha English (alpha-en, English)\n  Installed: 1.0.0 / Available: 1.2.0\n  Status: Outdated\n\n[Current exception]\nTypeError: Cannot read property name of undefined\n\n[Previous fatal crash]\nError: Previous fatal crash\n\n[Recent non-fatal errors]\nWarn 1\n\nWarn 2\n\n[Privacy notice]\nThis report does not intentionally include library data, cookies, plugin settings, or browsing history. Logcat may still contain data written by app or system components; review the file before sending it."
+  },
+  "TRK-08": {
+    "inputs": {
+      "no_old_tracker": {
+        "currentTrackers": {
+          "MyAnimeList": {
+            "name": "MyAnimeList",
+            "auth": {
+              "accessToken": "mal-1"
+            }
+          }
+        }
+      },
+      "migrates_into_existing": {
+        "oldTracker": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-1"
+          }
+        },
+        "currentTrackers": {
+          "MyAnimeList": {
+            "name": "MyAnimeList",
+            "auth": {
+              "accessToken": "mal-1"
+            }
+          }
+        }
+      },
+      "migrates_empty": {
+        "oldTracker": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-2"
+          }
+        }
+      }
+    },
+    "expected": {
+      "no_old_tracker": {
+        "MyAnimeList": {
+          "name": "MyAnimeList",
+          "auth": {
+            "accessToken": "mal-1"
+          }
+        }
+      },
+      "migrates_into_existing": {
+        "MyAnimeList": {
+          "name": "MyAnimeList",
+          "auth": {
+            "accessToken": "mal-1"
+          }
+        },
+        "AniList": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-1"
+          }
+        }
+      },
+      "migrates_empty": {
+        "AniList": {
+          "name": "AniList",
+          "auth": {
+            "accessToken": "ani-2"
+          }
+        }
+      }
+    }
+  },
   "NOV-17": {
     "inputs": {
       "parsed_multi": " Fantasy , Sci-Fi , , Adventure ",
