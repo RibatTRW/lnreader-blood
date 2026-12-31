@@ -46,7 +46,7 @@ python3 tools/checklist_test.py && python3 tools/checklist.py
 
 `measure/parts/novel.jsonl` holds what LNReader's own screens and row text answered for the novel page. `measure/record_novel_rows.sh` records it again, and `parts/novel/recorded_tests.blood` asks the port the same.
 
-`parts/reader_settings/fixtures/flows.jsonl` holds what LNReader's own reader settings and custom code screens stored, and the page each showed, after every change a person can make there. `npx jest -c blood/parts/reader_settings/tools/jest.config.js` in the repository's root records it again. The tests in `parts/reader_settings` make the same changes and compare both to the byte.
+`parts/reader_settings/fixtures/flows.jsonl` holds what LNReader's own settings and custom code screens stored, and the page each showed, after every change a person can make there. `sample.txt` beside it is the chapter those pages hold. `npx jest -c blood/parts/reader_settings/tools/jest.config.js` in the repository's root records both again. The tests in `parts/reader_settings` make the same changes and compare both to the byte.
 
 In a preview or debug build, More offers three pages a release build does not have there. "Task Queue" shows the background work; the More page itself will offer it later. "Controls" shows every shared control, and "Phone checks" tries what the app needs from Android and shows a few labels and dates in the app's language. There, "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 

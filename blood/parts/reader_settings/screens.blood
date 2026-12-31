@@ -61,6 +61,8 @@ pub struct Screens {
     rolls_plainly: bool = true
     /// How far down the custom code page stood when a page covered it.
     code_y: f32 = 0.0
+    /// How far down the code stood when the example covered it.
+    editor_y: f32 = 0.0
     editor: Option<Editor> = .None
     asked: i64 = 0
     /// The id everything on the page is drawn under, and what was opened or watched for it.
@@ -126,6 +128,7 @@ pub fn Screens.arrive(mut s: Screens, mut sh: kit.Shell) {
     s.over = kit.Sheet {}
     s.sheet = kit.Sheet {}
     if s.web is .Some(_) { s.unshow() }
+    if (is_code(was.name) || was.name == SNIPPET) && !is_code(now.name) && now.name != SNIPPET { s.ops.push(("reader_settings.close", "")) }
     if now.name == "" { return }
     migrate(mut sh.prefs)
     s.refresh(sh.prefs)
@@ -270,6 +273,7 @@ pub fn Screens.editor_drawn(mut s: Screens, id: ui.Id) -> bool {
     let .Some(e) = std.mem.take(mut s.editor) else { return false }
     let changed = e.native != (id == s.code_field())
     if changed { e.native = !e.native }
+    if changed && e.native { s.ops.push(("reader_settings.plain", "")) }
     s.editor = .Some(e)
     changed
 }
@@ -303,7 +307,7 @@ pub fn Screens.put_back(mut s: Screens, mut l: kit.Look) {
 /// Puts the code back to where it stood before the example.
 fn Screens.put_code_back(mut s: Screens, mut l: kit.Look) {
     if !s.code_back || l.place(s.editor_scroll()).view <= 0.0 { return }
-    l.jump(s.editor_scroll(), s.code_y)
+    l.jump(s.editor_scroll(), s.editor_y)
     s.code_back = false
 }
 
@@ -357,7 +361,8 @@ fn Screens.act(mut s: Screens, mut sh: kit.Shell, act: Act) {
         }
         .Flip(w, page) => write_ways(mut sh.prefs, [(w.key().to_owned(), if reader_settings.on(sh.prefs, w, page) { "false" } else { "true" })])
         .ResetRoll => {
-            write_ways(mut sh.prefs, [("autoScrollInterval", "10"), ("autoScrollOffset", "null")])
+            // LNReader means to reset the interval too, but its second call stores the old one again.
+            write_ways(mut sh.prefs, [("autoScrollOffset", "null")])
             s.entries(mut sh)
         }
         .Across(row, x) => s.rows[row] = x

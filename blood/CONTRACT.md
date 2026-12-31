@@ -99,7 +99,7 @@
 - Changed settings under `CHAPTER_READER_SETTINGS` and `CHAPTER_GENERAL_SETTINGS` reach an open page by themselves. A person's changed script or styles wait for the next chapter, as in LNReader.
 - People's scripts and styles depend on the page's HTML, names and order. `page_tests.blood` compares the page with LNReader's to the byte.
 - The one WebView also shows the preview of the settings page and the example of a snippet. `app/readers.blood` decides who has it: a page's messages carry a document number, and `reader.SHARE` numbers belong to one user of the view each. `reader.load` takes `above` and `below`, the space left free over and under the page.
-- Every change of these settings goes through `write_look` in `saved.blood` or `Screens.write_ways` in `screens.blood`, which store the whole object with LNReader's first values for what was missing, as LNReader does.
+- Change these settings with `Prefs.put`: when nothing is stored yet, it starts from LNReader's first values. The pages of `parts/reader_settings` write through `write_look` in `saved.blood` and `write_ways` in `screens.blood`, which also add what an older saved object lacks where LNReader's own pages do.
 - What formats, colours and checks a snippet runs in a hidden page of its own that reaches no network and none of the app's calls. Its answers arrive as the event `ADJUST`.
 - A chapter is somebody else's page: it may only save pictures from the web and from downloaded chapters.
 

@@ -25,8 +25,9 @@ fn Screens.ask_rule(mut s: Screens, mut sh: kit.Shell, replace: bool, at: Option
     }
     s.ask = .Rule(replace, at)
     s.wrong = false
-    s.field(mut sh.look, rule_field(s.at, false), from)
-    if replace { s.field(mut sh.look, rule_field(s.at, true), to) }
+    // Of Blood's keyboards for words only `.Plain` leaves them as they are typed.
+    s.field(mut sh.look, rule_field(s.at, false), from, .Plain)
+    if replace { s.field(mut sh.look, rule_field(s.at, true), to, .Plain) }
 }
 
 /// The removed words after `text` was saved, in place of `editing` or as new ones; `.None` when it is there already.

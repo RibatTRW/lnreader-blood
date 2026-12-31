@@ -126,20 +126,14 @@ test "each setting, rule and snippet stores what LNReader stores and gives the p
         let d = desk()
         let wrong: u64 = 0
         let seen: u64 = 0
+        let sample = std.sys.Fs.read_text("parts/reader_settings/fixtures/sample.txt")?
         for line in std.sys.Fs.read_text("parts/reader_settings/fixtures/flows.jsonl")?.lines() {
             let c = std.json.decode<Step>(line)?
             d.work(c.do)
-            let ways = d.sh.prefs.text(kit.READER_WAYS) ?? ""
-            if c.do == "reset" {
-                // LNReader's button gives back the distance only: its second call stores the old interval again.
-                assert ways == c.ways.replace("\"autoScrollInterval\":2.5", "\"autoScrollInterval\":10")
-                d.sh.prefs.set(kit.READER_WAYS, .Text(c.ways.clone()))
-                ways = c.ways.clone()
-            }
             // A script's end inside a snippet ends the script of LNReader's own preview, and the sample stays unstyled.
             // Written as an escape it is the same text to JavaScript, as in LNReader's reader.
-            let page = c.page.replace("{{chapter}}", SAMPLE).replace("</script>\\\"", "\\u003c/script>\\\"")
-            for (what, want, got) in [("look", c.look, d.sh.prefs.text(kit.READER_LOOK) ?? ""), ("ways", c.ways, ways), ("page", page, d.preview())] {
+            let page = c.page.replace("{{chapter}}", sample).replace("</script>\\\"", "\\u003c/script>\\\"")
+            for (what, want, got) in [("look", c.look, d.sh.prefs.text(kit.READER_LOOK) ?? ""), ("ways", c.ways, d.sh.prefs.text(kit.READER_WAYS) ?? ""), ("page", page, d.preview())] {
                 if want == got { continue }
                 wrong += 1
                 if wrong < 6 { std.sys.Stdio.write_out("${c.do}, $what\n${parting(want, got)}\n")? }
@@ -149,4 +143,87 @@ test "each setting, rule and snippet stores what LNReader stores and gives the p
         assert seen == 71
         assert wrong == 0
     }
+}
+
+/// What the tools answer to the question that was asked last.
+fn Desk.answer(mut d: Desk, out: str) {
+    let said = "{\"id\":${d.s.asked},\"out\":${std.json.encode(out)}}"
+    d.s.heard(mut d.sh, "{\"on\":\"tool\",\"said\":${std.json.encode(said)}}")
+}
+
+/// Source: a bug of this page. Code typed while Beautify still worked was lost to its answer.
+test "an answer of Beautify gives way to code typed since" {
+    let d = desk()
+    d.visit(SNIPPET, "js")
+    d.type(d.s.code_field(), "a( )")
+    d.s.beautify(d.sh.look)
+    d.answer("a();")
+    assert d.s.code_now() == "a();"
+    d.s.beautify(d.sh.look)
+    let asked = d.s.asked
+    d.type(d.s.code_field(), "a();b( )")
+    d.s.asked = asked
+    d.answer("a();\n")
+    assert d.s.code_now() == "a();b( )"
+    assert d.sh.look.typed(d.s.code_field()) == "a();b( )"
+}
+
+struct Seen { d: Desk }
+
+impl ui.App<Act> for Seen {
+    // Under the ids of `kit.Shell`, by which a place is known.
+    fn draw(s: Seen, mut v: ui.View<Act>) {
+        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+            v.stack("page${s.d.sh.pages.len()}", ui.Box { h: .Fill }) { mut v =>
+                v.stack("in", ui.Box { h: .Fill }) { mut v =>
+                    v.scope("adjust", |move a: Act| -> Act { a }) { mut v => s.d.s.draw(s.d.sh.look, mut v, s.d.sh.prefs, s.d.sh.top()) }
+                }
+            }
+        }
+    }
+    fn on(mut s: Seen, act: Act, mut _c: ui.Cmds<Act>) { s.d.put(act) }
+}
+
+/// Draws as `main` does, long enough for every scroll to come to rest.
+fn rest(mut s: Seen, mut w: ui.Scene<Act>, mut t: u64) {
+    let sh = ui.FakeShell {}
+    for _ in 0..40 {
+        t += 16_000_000
+        w.invalidate()
+        s.d.s.put_back(mut s.d.sh.look)
+        s.d.sh.look.follow(mut w, t)
+        w.input(mut s, .Tick { now_ns: t })
+        let _ = w.step(s, mut sh, ui.OutlineText {})
+        s.d.s.tick(s.d.sh.look, t)
+    }
+}
+
+/// Source: a bug of this page. The example's way back to the code wrote over the place of the list below.
+test "the list of snippets and the code each come back to where they stood" {
+    let s = Seen { d: desk() }
+    let w = ui.Scene.open<Act>(4096, 750.0, 1334.0)
+    let t: u64 = 1_000_000_000
+    for i in 0..40 { s.d.work("remove word$i") }
+    s.d.visit("custom code")
+    rest(mut s, mut w, mut t)
+    s.d.sh.look.jump(s.d.s.code_id(), 300.0)
+    rest(mut s, mut w, mut t)
+    assert s.d.sh.look.place(s.d.s.code_id()).y == 300.0
+    s.d.sh.pages.push(kit.Page { name: SNIPPET, arg: "js" })
+    s.d.s.arrive(mut s.d.sh)
+    s.d.type(s.d.s.code_field(), "a()\n".repeat(200))
+    rest(mut s, mut w, mut t)
+    s.d.sh.look.jump(s.d.s.editor_scroll(), 500.0)
+    rest(mut s, mut w, mut t)
+    s.d.put(.Side(true))
+    rest(mut s, mut w, mut t)
+    s.d.put(.Side(false))
+    rest(mut s, mut w, mut t)
+    assert s.d.sh.look.place(s.d.s.editor_scroll()).y == 500.0
+    // Blood keeps a scroll's place for a while by itself, so the place that Back asks for is looked at too.
+    assert s.d.s.code_y == 300.0
+    let _ = s.d.sh.pages.pop()?
+    s.d.s.arrive(mut s.d.sh)
+    rest(mut s, mut w, mut t)
+    assert s.d.sh.look.place(s.d.s.code_id()).y == 300.0
 }

@@ -287,6 +287,7 @@ test('record', () => {
     step(`old ${JSON.stringify(before)}`, () => {});
   }
 
+  writeFileSync(join(__dirname, '../fixtures/sample.txt'), dummyHTML);
   writeFileSync(
     join(__dirname, '../fixtures/flows.jsonl'),
     `${lines.join('\n')}\n`,

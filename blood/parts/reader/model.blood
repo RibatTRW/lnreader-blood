@@ -655,7 +655,7 @@ fn Reader.search(mut r: Reader, mut l: kit.Look, on: bool) {
     r.query = ""
     r.found = Found {}
     if on {
-        l.edit(r.search_field(), "", .Text, .Search)
+        l.edit(r.search_field(), "", .Plain, .Search)
         r.focus = .Some(true)
     } else {
         l.unedit(r.search_field())
@@ -968,7 +968,7 @@ fn Reader.told_by_page(mut r: Reader, mut s: kit.Shell, v: std.json.Value) {
             if keys.len() == 0 || keys[0] != "remove" && keys[0] != "replace" { return }
             let marked = (values[0].as_str() ?? "").clone()
             if marked.trim().is_empty() { return }
-            if keys[0] == "replace" { s.look.edit(r.by_field(), "", .Text, .Done) }
+            if keys[0] == "replace" { s.look.edit(r.by_field(), "", .Plain, .Done) }
             r.ask = .Some((keys[0] == "replace", marked))
         }
         "search-result" => {

@@ -9,10 +9,14 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import io.github.ribattrw.lnreaderblood.Native;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.io.ByteArrayOutputStream;
@@ -39,11 +43,26 @@ public final class Calls {
                 if (tools == null) tools = new Tools();
                 tools.ask(text);
             }); break;
+            case "plain": MAIN.post(Calls::plain); break;
             case "close": MAIN.post(Calls::close); break;
             case "pick": MAIN.post(() -> pick(text)); break;
             default: throw new IllegalArgumentException("the reader's settings have no " + name);
         }
         return new byte[0];
+    }
+
+    /** Keeps the keyboard from changing code. Blood's only editor of several lines always asks for corrections. */
+    private static void plain() {
+        ViewGroup view = Shell.screen();
+        if (view == null) return;
+        for (int i = 0; i < view.getChildCount(); i++) {
+            if (!(view.getChildAt(i) instanceof EditText)) continue;
+            EditText field = (EditText) view.getChildAt(i);
+            int type = field.getInputType();
+            if ((type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) continue;
+            field.setRawInputType(type & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            field.getContext().getSystemService(InputMethodManager.class).restartInput(field);
+        }
     }
 
     private static void close() {

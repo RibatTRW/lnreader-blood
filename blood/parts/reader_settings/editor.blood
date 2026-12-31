@@ -63,6 +63,8 @@ pub struct Editor {
     mode: str
     fault: str = ""
     asked: Vec<(i64, Question)> = []
+    /// The code that is being tidied. An answer about other code than there is now would undo what the person typed since.
+    tidying: str = ""
     /// The code changed while its colours were being worked out.
     stale: bool = false
     dark: bool
@@ -248,6 +250,7 @@ fn Screens.check(mut s: Screens) {
 fn Screens.beautify(mut s: Screens, _l: kit.Look) {
     if s.editor is .Some(now) { if now.code.trim().is_empty() || now.waits(.Tidy) { return } }
     let .Some(e) = std.mem.take(mut s.editor) else { return }
+    e.tidying = e.code.clone()
     s.ask_tool(mut e, .Tidy, "beautify", "${text_json(e.code)},\"${lang(e.js)}\"")
     s.editor = .Some(e)
 }
@@ -341,7 +344,7 @@ fn Screens.answered(mut s: Screens, mut sh: kit.Shell, said: std.json.Value) {
         .Head => painted(out, mut e.head, e.ink)
         .Tail => painted(out, mut e.tail, e.ink)
         .Check => e.fault = moved(out.as_str() ?? "", e.head.len())
-        .Tidy => if failed { s.says.push(sh.look.tr(.CustomCodeSettings_BeautifyFailed)) } else {
+        .Tidy => if e.code != e.tidying {} else if failed { s.says.push(sh.look.tr(.CustomCodeSettings_BeautifyFailed)) } else {
             let code = out.as_str() ?? e.code
             s.editor = .Some(e)
             sh.look.retype(s.code_field(), code.clone())
@@ -384,13 +387,13 @@ fn Screens.side(mut s: Screens, mut sh: kit.Shell, example: bool) {
     let .Some(e) = std.mem.take(mut s.editor) else { return }
     if example {
         e.example = .Some(e.code.clone())
-        s.code_y = sh.look.place(s.editor_scroll()).y
+        s.editor_y = sh.look.place(s.editor_scroll()).y
         s.wants_page = true
         s.focus = .Some(ui.Id.none())
     } else {
         e.example = .None
         s.unshow()
-        if s.code_y > 0.0 { s.code_back = true }
+        if s.editor_y > 0.0 { s.code_back = true }
     }
     s.editor = .Some(e)
 }

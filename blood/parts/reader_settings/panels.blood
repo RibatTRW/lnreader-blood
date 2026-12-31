@@ -323,7 +323,11 @@ pub fn Screens.draw_over(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Pr
     kit.sheet(l, mut v, "sheet", s.over, OVER, scroll_id(at, s.tab), l.tr(.ReaderSettings_Title), |m| .Pull(m)) { mut v, high =>
         bar(l, mut v, [l.tr(.ReaderSettings_Title), l.tr(.GeneralSettings), "TTS"], [], s.tab)
         v.scroll("tab${s.tab}", ui.Box { h: .Fixed(std.num.max<f32>(high - BAR - 1.0, 0.0)) }) { mut v =>
-            match s.tab { 0 => s.reader_tab(l, mut v), 1 => general_tab(l, mut v, p), _ => {} }
+            match s.tab {
+                0 => s.reader_tab(l, mut v)
+                1 => general_tab(l, mut v, p)
+                _ => v.col("missing", ui.Box { h: .Fixed(std.num.max<f32>(high - BAR - 1.0, 0.0)) }) { mut v => kit.empty_view(l, mut v, "empty", "(˘･_･˘)", "This page is not in the app yet.", []) }
+            }
         }
         swipes(l, mut v)
     }
