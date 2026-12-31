@@ -64,7 +64,7 @@ To change the engine, apply the patches to that commit, commit there, and write 
 | mark 5,000 chapters read          | 3.74     | 30.4           | 30.3                            | 30.0           |
 | make the four triggers again      | 0.14     | 0.33           | 0.20                            | 0.20           |
 
-The last row drops and makes four triggers, as LNReader does at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows the runs of the last three columns overlap, except that counting unread is slower on grierj/blood-sqlite.
+The last row drops and makes four triggers, as LNReader does at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows the runs of the last three columns overlap, with two exceptions on grierj/blood-sqlite: counting unread is slower, and searching names is a little faster than with patches 1 to 8, though not than with patches 1 to 7.
 
 - Its faster way to add rows leaves out tables with `AUTOINCREMENT`, as Blood's does. All five of LNReader's tables have it.
 - Its own figures compare it with SQLite engines written in Rust and Go, not with C SQLite. Some of them open the file as "trusted", which skips checking each index against its table. Doing that here changed the work of the first eight tasks by less than 1%.
