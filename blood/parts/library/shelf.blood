@@ -548,7 +548,7 @@ pub fn Pages.set_names(mut s: Pages, l: kit.Look, measure: |str, ui.Font| -> f32
             let n = s.shelf.novels[s.shelf.all[i].found[k]]
             let width = s.name_room(g, n, s.shelf.all[i].pinned.contains(n.id), digit)
             if s.cut_of(n, width, font) is .Some(_) { continue }
-            let (one, two) = if list { (kit.cut_by(n.name, width, |part| measure(part, font)), "") } else { kit.two_lines(n.name, width, |part| measure(part, font)) }
+            let (one, two) = if list { (kit.cut_by(n.name, width, |part| measure(part, font)), "") } else { kit.two_lines(n.name, TITLE.size, width, |part| measure(part, font)) }
             let id = n.id
             let name = n.name.clone()
             s.shelf.cut.insert(id, Cut { name: move name, width, size: font.size_pt, one: move one, two: move two })

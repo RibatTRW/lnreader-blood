@@ -326,19 +326,63 @@ fn most(words: str, ends: Vec<u64>, tail: str, width: f32, full: f32, measure: |
     lo
 }
 
-/// `words` in the two lines Android gives them in `width`, the second cut with "…".
-pub fn two_lines(words: str, width: f32, measure: |str| -> f32) -> (str, str) {
+/// `words`, whose letters are `size` tall, in the two lines Android gives them in `width`, the second cut with "…".
+pub fn two_lines(words: str, size: f32, width: f32, measure: |str| -> f32) -> (str, str) {
     let full = measure(words)
     if full <= width { return (words.clone(), "") }
     let ends = letters(words)
-    let k = most(words, ends, "", width, full, measure)
-    if k == 0 { return (cut_by(words, width, measure), "") }
-    // A single word that is too long breaks where the line ends.
-    let end = ends[k]
-    for i in 0..k {
-        if breaks(words, ends[k - i]) { end = ends[k - i]; break }
+    let end = balanced(words, ends, size, width, full, measure)
+    if end == 0 {
+        // A single word that is too long breaks where the line ends.
+        let k = most(words, ends, "", width, full, measure)
+        if k == 0 { return (cut_by(words, width, measure), "") }
+        end = ends[k]
+        for i in 0..k {
+            if breaks(words, ends[k - i]) { end = ends[k - i]; break }
+        }
     }
     (words[0..end].trim_end().clone(), cut_by(words[end..words.len()].trim_start().clone(), width, measure))
+}
+
+/// Where Android ends the first line of `words`; 0 when a word is wider than a line. React Native asks for Android's
+/// "high quality" breaking, which does not fill each line: over all the lines the text would need, even those a cover
+/// leaves out, it keeps the sum of the squared empty ends small, the last line's not counted, and each line costs
+/// `size * width` more.
+fn balanced(words: str, ends: Vec<u64>, size: f32, width: f32, full: f32, measure: |str| -> f32) -> u64 {
+    let cuts: Vec<u64> = [0]
+    for at in ends { if at == words.len() || breaks(words, at) { cuts.push(at) } }
+    let n = cuts.len() - 1
+    let wide: Vec<f32> = []
+    let gaps: f32 = 0.0
+    let rest = full
+    for i in 0..n {
+        let part = words[cuts[i]..cuts[i + 1]].trim()
+        let w = measure(part)
+        if w > width { return 0 }
+        wide.push(w)
+        rest -= w
+        if words[cuts[i + 1]..words.len()].starts_with(" ") { gaps += 1.0 }
+    }
+    let space = if gaps > 0.0 { rest / gaps } else { 0.0 }
+    // The cost of the lines from each word on, and where the first of them ends.
+    let cost: Vec<f32> = []
+    let next: Vec<u64> = []
+    for _ in 0..n + 1 { cost.push(0.0); next.push(n) }
+    for back in 0..n {
+        let from = n - 1 - back
+        let line: f32 = 0.0
+        let least: f32 = -1.0
+        for to in from + 1..n + 1 {
+            if to > from + 1 && words[cuts[to - 1]..words.len()].starts_with(" ") { line += space }
+            line += wide[to - 1]
+            if line > width { break }
+            let empty = if to == n { 0.0 } else { width - line }
+            let all = empty * empty + size * width + cost[to]
+            if least < 0.0 || all < least { least = all; next[from] = to }
+        }
+        cost[from] = least
+    }
+    cuts[next[0]]
 }
 
 /// Whether a line may end before the letter at `at`: at a space, after a hyphen inside a word, and beside a letter of

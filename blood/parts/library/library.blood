@@ -392,5 +392,5 @@ pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
 /// A name in one line or two, as wide as `width`.
 fn two_lines<Msg>(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, width: f32) -> (str, str) {
     let font = l.font(t)
-    kit.two_lines(words, width, |part| v.measure_text(part, font))
+    kit.two_lines(words, t.size, width, |part| v.measure_text(part, font))
 }
