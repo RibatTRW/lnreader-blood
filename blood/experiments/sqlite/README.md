@@ -38,6 +38,7 @@ Run `speed` with nothing else on the computer.
 
 Tried by hand, these differ too. None is among the recorded statements:
 
+- Renaming a table is refused when a trigger is on it or names it. Triggers on other tables no longer matter.
 - A recursive `WITH` works with `UNION ALL` only. One with `UNION`, `ORDER BY` or `LIMIT` is refused.
 - A correlated subquery in a grouped `SELECT` works when only `HAVING` reads aggregates and `HAVING` holds no subquery. Other such queries are refused.
 - When `UPDATE ... FROM` finds several rows for one, Blood takes the first and C SQLite the last. SQLite's documentation leaves the choice open.
