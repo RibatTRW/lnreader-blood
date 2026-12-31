@@ -148,7 +148,11 @@ fn Pages.draw_soon(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
     let p = l.t.p
     let side = ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true }
     v.col("page", ui.Box { h: .Fill }) { mut v =>
-        kit.app_bar(l, mut v, w.get(.UpcomingScreen_Title), .Some(.Back), .Small) { mut v => kit.icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), .Choose, .Some(if s.soon.filtered { p.primary } else { p.on_surface })) }
+        kit.app_bar(l, mut v, w.get(.UpcomingScreen_Title), .Some(.Back), .Small) { mut v =>
+            v.stack("action", ui.Box { w: .Fixed(52.0), h: .Fixed(52.0), pad: ui.Insets.all(6.0) }) { mut v =>
+                kit.icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), .Choose, .Some(if s.soon.filtered { p.primary } else { p.on_surface }))
+            }
+        }
         if !s.soon.loaded { return }
         let at = s.soon_tops(l)
         let (from, to) = span(l, s.list())
