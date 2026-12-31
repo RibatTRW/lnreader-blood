@@ -7,7 +7,8 @@
     "needs": ["ui", "webview", "files"],
     "proof": "same-flow",
     "check": "Open the same chapter in both apps and compare rendered text and layout.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the opened chapter has the same colours, font and box for every paragraph, and the two pictures of the whole screen have no differing pixel."
   },
   {
     "id": "RDR-02",
@@ -17,7 +18,8 @@
     "needs": ["webview"],
     "proof": "same-input",
     "check": "Sanitize identical hostile HTML fixtures and compare output strings.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same 39 hostile chapters through both sanitizers give the same text byte for byte (fixtures/sanitized.jsonl, recorded from LNReader's own)."
   },
   {
     "id": "RDR-03",
@@ -27,7 +29,8 @@
     "needs": ["ui", "webview", "i18n", "network"],
     "proof": "same-flow",
     "check": "Open a chapter returning empty text; tap both links.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: an empty chapter shows the same message and the same two links; the first fetches the chapter again, the second opens the report page in the browser."
   },
   {
     "id": "RDR-04",
@@ -37,7 +40,8 @@
     "needs": ["files", "network", "plugin-js"],
     "proof": "same-flow",
     "check": "Open a downloaded chapter offline and an undownloaded one online.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a downloaded chapter opens without a request to its source; one that is not downloaded is asked from the source once."
   },
   {
     "id": "RDR-05",
@@ -47,7 +51,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open a slow chapter and compare the placeholder colors and layout.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a slow source shows the same grey lines in the same places, and the light passes over them in the same direction."
   },
   {
     "id": "RDR-06",
@@ -57,7 +62,8 @@
     "needs": ["ui", "network", "webview"],
     "proof": "same-flow",
     "check": "Open an uncached chapter offline and use both buttons.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a source that is down gives the same message; Retry opens the chapter, and WebView opens its page in the app."
   },
   {
     "id": "RDR-07",
@@ -67,7 +73,8 @@
     "needs": ["webview", "network"],
     "proof": "same-flow",
     "check": "Go to next chapter; it appears without page reload and position correct.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the next chapter comes into the same page, without a reload, at its start."
   },
   {
     "id": "RDR-08",
@@ -77,7 +84,8 @@
     "needs": ["webview"],
     "proof": "same-input",
     "check": "Force a swap failure and confirm the chapter still appears.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: when putting the next chapter in fails, both load the page anew and show the whole chapter."
   },
   {
     "id": "RDR-09",
@@ -87,7 +95,8 @@
     "needs": ["webview"],
     "proof": "phone",
     "check": "Kill the render process while backgrounded and return to reader.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator, ending the page's process, in sight and away, brings the same chapter back at the same place in both apps. To close: end the process on a phone and return to the reader."
   },
   {
     "id": "RDR-10",
@@ -97,7 +106,8 @@
     "needs": ["webview", "plugin-js"],
     "proof": "same-flow",
     "check": "Open a chapter from an Arabic-language plugin.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: an Arabic source's chapter reads from right to left with the same box for every paragraph; the two pictures have no differing pixel."
   },
   {
     "id": "RDR-11",
@@ -107,7 +117,8 @@
     "needs": ["webview", "plugin-js", "files"],
     "proof": "same-flow",
     "check": "Install a plugin with custom assets and verify their effects.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the source's own script and style take effect in the page, and so do the person's snippets, before and after a change of chapter."
   },
   {
     "id": "RDR-12",
@@ -117,7 +128,8 @@
     "needs": ["webview", "network", "cookies", "plugin-js"],
     "proof": "same-flow",
     "check": "Open a chapter whose images require plugin headers.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the page's address is the source's site; a picture that is saved is asked for with the source's own headers, and both apps leave them out for a picture the page itself loads."
   },
   {
     "id": "RDR-13",
@@ -127,7 +139,8 @@
     "needs": ["webview"],
     "proof": "same-input",
     "check": "Render same chapter at same viewport and compare page count.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the same chapters give the same number of pages, left to right and right to left."
   },
   {
     "id": "RDR-14",
@@ -147,7 +160,8 @@
     "needs": ["webview", "ui", "i18n"],
     "proof": "same-flow",
     "check": "Scroll to chapter end; also check the last chapter message.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the end of a chapter says the same and offers the next; the last chapter says there is none."
   },
   {
     "id": "RDR-16",
@@ -157,7 +171,8 @@
     "needs": ["webview", "gestures", "ui"],
     "proof": "same-flow",
     "check": "Drag the seekbar in scroll and paged modes.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: dragging the seekbar to the same place scrolls as far, and turns to the same page in paged mode."
   },
   {
     "id": "RDR-17",
@@ -167,7 +182,8 @@
     "needs": ["webview", "ui"],
     "proof": "same-flow",
     "check": "Enable battery and time and compare footer values.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the footer shows the battery and the clock."
   },
   {
     "id": "RDR-18",
@@ -177,7 +193,8 @@
     "needs": ["webview", "ui"],
     "proof": "same-flow",
     "check": "Compare footer value at identical positions.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the footer shows the same percent when scrolling, and the same page of the same total in paged mode."
   },
   {
     "id": "RDR-19",
@@ -187,7 +204,8 @@
     "needs": ["webview", "gestures", "image-decode"],
     "proof": "same-flow",
     "check": "Long-press an image, pinch-zoom, then close.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a long press opens the picture, which may then be zoomed, and its button closes it."
   },
   {
     "id": "RDR-20",
@@ -207,7 +225,8 @@
     "needs": ["webview", "ui"],
     "proof": "same-input",
     "check": "Run same queries on same HTML and compare match counts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the same words give the same matches; fewer than three letters give none."
   },
   {
     "id": "RDR-22",
@@ -217,7 +236,8 @@
     "needs": ["webview"],
     "proof": "same-input",
     "check": "Search a very common string and compare the counter.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a word found more than 1500 times gives 1500 marks and a counter with a plus."
   },
   {
     "id": "RDR-23",
@@ -227,7 +247,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Step through matches past both ends.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: stepping past the last match goes to the first and back, with the same counter and place."
   },
   {
     "id": "RDR-24",
@@ -237,7 +258,8 @@
     "needs": ["ui", "brightness-or-orientation"],
     "proof": "same-flow",
     "check": "Toggle controls and observe system bars with fullscreen on and off.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: Android's bars hide with the reader's own in full-screen mode, and stay when it is off."
   },
   {
     "id": "RDR-25",
@@ -247,7 +269,8 @@
     "needs": ["ui", "gestures", "webview"],
     "proof": "same-flow",
     "check": "Tap the page twice.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a tap brings the bars, another hides them."
   },
   {
     "id": "RDR-26",
@@ -257,7 +280,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Compare titles; press back.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the bar names the novel and the chapter, and back leaves the reader."
   },
   {
     "id": "RDR-27",
@@ -267,7 +291,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Toggle and verify chapter bookmark column.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the button sets and clears the chapter's bookmark in the library."
   },
   {
     "id": "RDR-28",
@@ -277,7 +302,8 @@
     "needs": ["ui", "network", "plugin-js"],
     "proof": "same-flow",
     "check": "Refresh a chapter; confirm menu absent for a local novel.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: Refresh fetches the chapter again, and a novel from a file has no menu."
   },
   {
     "id": "RDR-29",
@@ -287,7 +313,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Use the menu item and compare URL.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the menu opens the chapter's own address in the app's web view."
   },
   {
     "id": "RDR-30",
@@ -297,7 +324,8 @@
     "needs": ["plugin-js", "deep-link"],
     "proof": "same-flow",
     "check": "Use the menu item and compare opened URL.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the menu opens the chapter's own address in the phone's browser."
   },
   {
     "id": "RDR-31",
@@ -307,7 +335,8 @@
     "needs": ["share-intent", "plugin-js"],
     "proof": "same-flow",
     "check": "Share and compare the text in the share sheet.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the menu shares the chapter's own address."
   },
   {
     "id": "RDN-01",
@@ -317,7 +346,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Use both buttons, including at first and last chapter.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: both buttons change the chapter; the one before the first is off."
   },
   {
     "id": "RDN-02",
@@ -327,7 +357,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-flow",
     "check": "Navigate past either end.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: past either end the chapter stays and the same words show."
   },
   {
     "id": "RDN-03",
@@ -337,7 +368,8 @@
     "needs": ["sqlite"],
     "proof": "same-flow",
     "check": "Exclude a scanlator and step through chapters.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the chapter of an excluded scanlator is passed over."
   },
   {
     "id": "RDN-04",
@@ -347,7 +379,8 @@
     "needs": ["network", "plugin-js", "sqlite"],
     "proof": "same-flow",
     "check": "Read past the last chapter of a paged novel.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: reading past the last stored chapter fetches the source's next page of chapters, saves the same rows and goes on."
   },
   {
     "id": "RDN-05",
@@ -357,7 +390,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Press it mid-chapter in both modes.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the button goes to the chapter's start, or to its first page."
   },
   {
     "id": "RDN-06",
@@ -377,7 +411,8 @@
     "needs": ["ui", "sqlite", "gestures"],
     "proof": "same-flow",
     "check": "Open drawer and tap a chapter.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the drawer lists the same chapters, and a tap opens the tapped one."
   },
   {
     "id": "RDN-08",
@@ -407,7 +442,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open search and press back.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: back closes the search first and stays in the chapter."
   },
   {
     "id": "RDN-11",
@@ -417,7 +453,8 @@
     "needs": ["gestures", "webview"],
     "proof": "same-flow",
     "check": "Swipe from each half with swipe gestures on and off.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a swipe from either half changes the chapter when swipes are on, and does nothing when they are off."
   },
   {
     "id": "RDN-12",
@@ -427,7 +464,8 @@
     "needs": ["gestures", "webview", "network"],
     "proof": "same-flow",
     "check": "Swipe down at top of a chapter.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: pulling down at the top fetches the chapter again."
   },
   {
     "id": "RDN-13",
@@ -437,7 +475,8 @@
     "needs": ["gestures", "webview"],
     "proof": "same-flow",
     "check": "Drag less and more than 30 percent.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a drag over less than 30 percent stays, a longer one turns the page."
   },
   {
     "id": "RDN-14",
@@ -447,7 +486,8 @@
     "needs": ["gestures", "webview"],
     "proof": "same-flow",
     "check": "Tap left, center and right thirds.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: taps on either side turn the page."
   },
   {
     "id": "RDN-15",
@@ -457,7 +497,8 @@
     "needs": ["gestures", "webview"],
     "proof": "same-flow",
     "check": "With tapToScroll on, tap both thirds.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: taps on the lower and upper third scroll as far."
   },
   {
     "id": "RDN-16",
@@ -467,7 +508,8 @@
     "needs": ["volume-keys", "webview"],
     "proof": "phone",
     "check": "Press volume keys in reader and on other screens.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator, the volume keys scroll as far in both apps, change no volume in the reader, and change it outside. To close: press a phone's own volume keys in the reader and on another screen."
   },
   {
     "id": "RDN-17",
@@ -477,7 +519,8 @@
     "needs": ["volume-keys", "webview"],
     "proof": "same-flow",
     "check": "Send page keycodes with setting on.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: page keys scroll as far as the volume keys."
   },
   {
     "id": "RDN-18",
@@ -487,7 +530,8 @@
     "needs": ["webview"],
     "proof": "same-flow",
     "check": "Enable and measure scroll distance over time.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the page moves on by itself, as far each time."
   },
   {
     "id": "RDN-19",
@@ -497,7 +541,8 @@
     "needs": ["webview", "network", "sqlite"],
     "proof": "same-flow",
     "check": "Scroll through several chapters continuously.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: near the end the next chapter is added under its divider, again and again."
   },
   {
     "id": "RDN-20",
@@ -507,7 +552,8 @@
     "needs": ["webview", "ui", "network"],
     "proof": "same-flow",
     "check": "Scroll to end offline and on the last chapter.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a source that is down gives the same message, Retry goes on, and the last chapter says it is the end."
   },
   {
     "id": "RDN-21",
@@ -517,7 +563,8 @@
     "needs": ["webview", "sqlite"],
     "proof": "same-flow",
     "check": "Scroll across boundaries and inspect header, progress and history.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: passed chapters are marked read, the open chapter follows, and old ones leave the page."
   },
   {
     "id": "RDN-22",
@@ -527,7 +574,8 @@
     "needs": ["webview", "sqlite"],
     "proof": "same-flow",
     "check": "Leave mid-chapter and reopen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a chapter opens again at its saved place."
   },
   {
     "id": "RDN-23",
@@ -537,7 +585,8 @@
     "needs": ["sqlite", "webview"],
     "proof": "same-flow",
     "check": "Stop at a position and compare progress column.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the same place saves the same percent."
   },
   {
     "id": "RDN-24",
@@ -547,7 +596,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Read to 96 then 97 percent and inspect unread flag.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: 96 percent leaves the chapter unread and 97 marks it read."
   },
   {
     "id": "RDN-26",
@@ -557,7 +607,8 @@
     "needs": ["sqlite"],
     "proof": "same-flow",
     "check": "Open a chapter and inspect history and lastReadAt.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the opened chapters, and only those, get the time they were read."
   },
   {
     "id": "RDN-27",
@@ -567,7 +618,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Read in incognito and verify database unchanged.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: reading in incognito mode leaves the library as it was."
   },
   {
     "id": "RDN-28",
@@ -577,7 +629,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Idle, background and TTS sessions; compare recorded durations.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Speech is not in the app yet, and this check asks for a session of it too. On an Android 15 emulator, reading time stops after the idle limit and while the app is away, as in LNReader. To close: compare the time of a speech session once speech is in the app."
   },
   {
     "id": "RDN-29",
@@ -587,7 +640,8 @@
     "needs": ["webview", "deep-link"],
     "proof": "same-flow",
     "check": "Tap anchor, normal and target=_blank links in a fixture.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a note scrolls in the page, a link for a new window opens the browser, and another opens in the page."
   },
   {
     "id": "RDN-30",
@@ -597,6 +651,7 @@
     "needs": ["webview", "ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Tap a novel URL of an installed plugin and press back.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The novel's own page is not in the app yet. On an Android 15 emulator, a link to a novel of an installed source opens the place for that page and back returns to the same spot, as in LNReader. To close: tap the link again once the novel page is in the app."
   }
 ]
