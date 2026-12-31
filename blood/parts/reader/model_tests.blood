@@ -303,3 +303,23 @@ test "in a right-to-left language the drawer and the menu are at the right" {
         assert menu.x + menu.w == 344.0
     }
 }
+
+/// Source: LNReader's loading light passes from left to right in every language, its brightening half first.
+test "the loading light goes from left to right in a right-to-left language too" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.s.look.words = words.Words.open("ar", "ar")
+        d.r.loading = true
+        let line = placed("loading").child("line").index(0)
+        let light = line.child("band").child("in").child("light")
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let was: f32 = 0.0
+        for i in 0..3 {
+            let _ = d.in_sight(mut w, 1_800_000_000 + i * 200_000_000)
+            let (.Some(up), .Some(down)) = (w.rect_of(light.child("up")), w.rect_of(light.child("down"))) else { assert false; return }
+            assert up.x < down.x
+            if i > 0 { assert up.x > was }
+            was = up.x
+        }
+    }
+}
