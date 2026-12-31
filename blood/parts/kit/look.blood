@@ -394,6 +394,12 @@ fn ends_of(words: str, wide: Vec<f32>, room: f32) -> str {
     "${words[0..at[left]]}…${words[at[right]..]}"
 }
 
+/// `words` in one line or two, as wide as `width`; the second is "" when one is enough.
+pub fn Look.two_lines<Msg>(l: Look, mut v: ui.View<Msg>, words: str, t: Type, width: f32) -> (str, str) {
+    let font = l.font(t)
+    two_lines(words, t.size, width, |part| v.measure_text(part, font))
+}
+
 /// `words`, whose letters are `size` tall, in the two lines Android gives them in `width`, the second cut with "…".
 pub fn two_lines(words: str, size: f32, width: f32, measure: |str| -> f32) -> (str, str) {
     let full = measure(words)

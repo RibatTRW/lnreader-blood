@@ -243,6 +243,8 @@ const PULL: f32 = 8.0
 const RING: f32 = 104.0
 const THICK: f32 = 16.0
 const TURN: f32 = 6.2831853
+const COUNT: kit.Type = kit.Type { size: 13.0 }
+const PERCENT: kit.Type = kit.Type { size: 11.0 }
 
 /// LNReader's ring with its legend. A touch on either takes the piece out.
 fn Pages.chart(s: Pages, l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, unit: str, parts: [Slice]) {
@@ -282,6 +284,7 @@ fn Pages.chart(s: Pages, l: kit.Look, mut v: ui.View<Msg>, key: str, title: str,
             }
         }
         v.col("legend", ui.Box {}) { mut v =>
+            let wide = l.w - l.edges.left - l.edges.right - 48.0 - side
             let order = [i for i in 0..parts.len()]
             order.sort_by(|a, b| parts[b].value.cmp(parts[a].value))
             for i in order {
@@ -296,10 +299,11 @@ fn Pages.chart(s: Pages, l: kit.Look, mut v: ui.View<Msg>, key: str, title: str,
                         v.rect("in", ui.Box { w: .Fixed(12.0 + 4.0 * t), h: .Fixed(12.0 + 4.0 * t), style: skin })
                         v.decorative()
                     }
-                    v.col("name", ui.Box {}) { mut v => l.text(mut v, "words", parts[i].name, kit.Type { size: 13.0, face: 2 }, p.on_surface); v.decorative() }
-                    l.hug(mut v, "count", "${parts[i].value}", kit.Type { size: 13.0 }, p.on_surface)
-                    v.decorative()
-                    v.row("part", ui.Box { w: .Hug, min_w: 32.0, justify: .End }) { mut v => l.hug(mut v, "words", "$share%", kit.Type { size: 11.0 }, p.on_surface_variant); v.decorative() }
+                    let (count, percent) = ("${parts[i].value}", "$share%")
+                    let sides = 37.0 + std.num.max<f32>(v.measure_text(count, l.font(COUNT)), 20.0) + std.num.max<f32>(v.measure_text(percent, l.font(PERCENT)), 32.0)
+                    v.col("name", ui.Box {}) { mut v => name_lines(l, mut v, parts[i].name, kit.Type { size: 13.0, face: 2 }, p.on_surface, std.num.max<f32>(wide - sides, 1.0)) }
+                    v.row("value", ui.Box { w: .Hug, min_w: 20.0, justify: .End }) { mut v => l.hug(mut v, "words", count, COUNT, p.on_surface); v.decorative() }
+                    v.row("part", ui.Box { w: .Hug, min_w: 32.0, justify: .End }) { mut v => l.hug(mut v, "words", percent, PERCENT, p.on_surface_variant); v.decorative() }
                 }
             }
         }
@@ -347,11 +351,12 @@ fn channel(bottom: f64, top: f64, turn: f64) -> u8 {
     std.num.clamp<f64>(std.f64.round(x * 255.0), 0.0, 255.0).to_u8()
 }
 
-/// Names in at most two lines, with a "…" where they are cut.
-fn two_lines<M>(l: kit.Look, mut v: ui.View<M>, key: str, words: str, t: kit.Type, ink: kit.Rgba, wide: f32, centered: bool) {
-    // Lines break at words, so two of them hold a little less than twice their width.
-    let fits = l.cut(mut v, words, t, wide * 1.8)
-    if centered { l.centered(mut v, key, fits, t, ink) } else { l.text(mut v, key, fits, t, ink) }
+/// `words` in the one or two lines LNReader gives them. The parent sets where they stand.
+fn name_lines<M>(l: kit.Look, mut v: ui.View<M>, words: str, t: kit.Type, ink: kit.Rgba, wide: f32) {
+    let (one, two) = l.two_lines(mut v, words, t, wide)
+    l.hug(mut v, "one", one, t, ink)
+    v.decorative()
+    if two != "" { l.hug(mut v, "two", two, t, ink); v.decorative() }
 }
 
 fn genre_head(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, b: genres.Branch, open: bool) {
@@ -366,8 +371,7 @@ fn genre_head(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, b: genres.Branch
             let wide = l.w - l.edges.left - l.edges.right - 56.0
             // Either the words beside the name or the count at the end.
             let taken = if b.children.len() > 0 { v.measure_text(more, l.font(kit.Type { size: 12.0 })) + 8.0 } else { 40.0 }
-            l.line(mut v, "name", b.name, HEAD, p.on_surface, std.num.max<f32>(wide - taken, 60.0))
-            v.decorative()
+            v.col("name", ui.Box { w: .Hug }) { mut v => name_lines(l, mut v, b.name, HEAD, p.on_surface, std.num.max<f32>(wide - taken, 60.0)) }
             if b.children.len() > 0 { l.hug(mut v, "more", more, kit.Type { size: 12.0 }, p.on_surface_variant); v.decorative() }
         }
         if b.children.len() == 0 { l.hug(mut v, "count", "${b.novels.len()}", kit.PLAIN, p.on_surface_variant); v.decorative(); v.spacer("gap", .Fixed(4.0), .Fixed(1.0)) }
@@ -385,7 +389,7 @@ fn Pages.genre(s: Pages, l: kit.Look, covers: kit.Covers, w: words.Words, mut v:
         v.col("children", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 12.0, specified: true } }) { mut v =>
             for c in b.children {
                 v.row("child ${c.name}", ui.Box { min_h: 38.0, align: .Center, pad: ui.Insets { bottom: 6.0, specified: true } }) { mut v =>
-                    v.col("name", ui.Box { w: .Fixed(bar / 2.0) }) { mut v => two_lines(l, mut v, "words", c.name, kit.PLAIN, p.on_surface, bar / 2.0, false) }
+                    v.col("name", ui.Box { w: .Fixed(bar / 2.0) }) { mut v => v.describe_label(c.name); name_lines(l, mut v, c.name, kit.PLAIN, p.on_surface, bar / 2.0) }
                     v.spacer("gap", .Fixed(8.0), .Fixed(1.0))
                     let track = v.style(ui.Style { radius: 6.0, bg: .Some(p.surface_variant.ui()), clip_children: true })
                     v.row("track", ui.Box { w: .Fixed(bar), h: .Fixed(12.0), style: track }) { mut v =>
@@ -420,8 +424,7 @@ fn Pages.genre(s: Pages, l: kit.Look, covers: kit.Covers, w: words.Words, mut v:
                     v.describe_label("${n.name}, novel")
                     kit.cover(l, mut v, "cover", covers, n.cover ?? "", 80.0, 120.0, 4.0, 20.0)
                     v.spacer("gap", .Fill, .Fixed(8.0))
-                    two_lines(l, mut v, "name", n.name, small, p.on_surface, 80.0, true)
-                    v.decorative()
+                    v.col("name", ui.Box { w: .Fixed(80.0), align: .Center }) { mut v => name_lines(l, mut v, n.name, small, p.on_surface, 80.0) }
                 }
             }
             v.spacer("after", .Fixed(CARD * (count - to).to_f32() + (if more { 0.0 } else { 16.0 })), .Fixed(1.0))

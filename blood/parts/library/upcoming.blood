@@ -183,7 +183,7 @@ fn Pages.draw_soon(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
                                 v.describe_label(n.name)
                                 kit.cover(l, mut v, "cover", covers, n.cover ?? "", 40.0, 56.0, 4.0, 20.0)
                                 v.col("name", ui.Box {}) { mut v =>
-                                    let (one, two) = two_lines(l, mut v, n.name, ROW_TITLE, l.w - l.edges.left - l.edges.right - 88.0)
+                                    let (one, two) = l.two_lines(mut v, n.name, ROW_TITLE, l.w - l.edges.left - l.edges.right - 88.0)
                                     l.hug(mut v, "one", one, ROW_TITLE, p.on_surface)
                                     if two != "" { l.hug(mut v, "two", two, ROW_TITLE, p.on_surface) }
                                     v.decorative()

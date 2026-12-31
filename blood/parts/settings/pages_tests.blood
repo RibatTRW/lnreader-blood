@@ -284,3 +284,26 @@ test "an empty reading time says that tracking is off only when it is" {
         assert untimed(kit.Prefs.of([(kit.APP, .Text(saved.clone()))]), false) == why
     }
 }
+
+/// STAT-04 to STAT-06: LNReader's `ChartLegend`, `GenreSection`, `GenreRow` and `NovelCard` give a long name
+/// two lines, `numberOfLines={2}`.
+test "a long name on the statistics page takes two lines" {
+    let long = "The Incomprehensible Lighthouse Keepers of the Wandering Northern Archipelago and the Bookshop That Remembers Everybody Who Ever Entered It"
+    let r = flow("statistics")
+    let f = Figures { loaded: true, names: [long.clone()], sources: [figures.Share { key: "alpha", novels: [5] }] }
+    f.novels = [data.Brief { id: 5, plugin_id: "alpha", name: long.clone(), path: "/5", cover: .None }]
+    f.branches = [genres.Branch { name: long.clone(), count: 1, novels: [5], children: [genres.Leaf { name: long.clone(), novels: [5] }] }]
+    r.d.p.figures = f
+    r.say(.Expand(long.clone()))
+    let section = list_id(1, 0).child("section $long")
+    let open = section.child("novels")
+    let card = open.child("cards").child("row").child("in").child("in").child("novel5").child("name")
+    for (what, id, t) in [("group", section.child("head").child("left").child("name"), HEAD), ("genre", open.child("children").child("child $long").child("name"), kit.PLAIN), ("card", card, kit.Type { size: 12.0 })] {
+        assert "$what: ${r.lines(id, t)}" == "$what: 2"
+    }
+    r.say(.Page(.Go(1)))
+    assert r.lines(list_id(1, 1).child("top").child("plugins").child("legend").child("row0").child("name"), kit.Type { size: 13.0, face: 2 }) == 2
+}
+
+/// How many lines of `t` high the box `id` is; 0 when it is not drawn.
+fn Flow.lines(r: Flow, id: ui.Id, t: kit.Type) -> u64 { std.f32.round((match r.w.rect_of(id) { .Some(at) => at.h, .None => 0.0 }) / r.d.sh.look.font(t).line_height).to_u64() }

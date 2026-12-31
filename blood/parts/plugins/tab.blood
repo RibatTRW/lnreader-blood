@@ -2,7 +2,7 @@
 namespace plugins
 
 /// The pages of other parts that this one opens.
-const GLOBAL_SEARCH: str = "global_search"
+const GLOBAL_SEARCH: str = "global search"
 const MIGRATION: str = "migration"
 const REPOSITORIES: str = "repositories"
 const BROWSE_SETTINGS: str = "browse_settings"

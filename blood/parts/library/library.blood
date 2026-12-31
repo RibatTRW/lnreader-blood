@@ -125,7 +125,7 @@ pub fn Pages.left(mut s: Pages, mut l: kit.Look) {
 pub fn Pages.again(mut s: Pages, mut l: kit.Look) {
     match s.page {
         "library" => s.open_sheet(mut l)
-        "updates" => s.goes.push(.Open(kit.Page { name: "taskQueue" }))
+        "updates" => s.goes.push(.Open(kit.Page { name: "task queue" }))
         "history" => if s.past.all.len() > 0 { s.open_novel(s.past.all[0].novel) }
         _ => {}
     }
@@ -395,8 +395,3 @@ pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
     }
 }
 
-/// A name in one line or two, as wide as `width`.
-fn two_lines<Msg>(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, width: f32) -> (str, str) {
-    let font = l.font(t)
-    kit.two_lines(words, t.size, width, |part| v.measure_text(part, font))
-}

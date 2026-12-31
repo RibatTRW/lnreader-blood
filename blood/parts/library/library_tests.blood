@@ -339,7 +339,7 @@ test "the search finds names and authors in any case, and goes on in every sourc
         r.type("FIXTURE")
         assert r.novels() == [5]
         r.press("Search for \"FIXTURE\" globally")
-        assert r.went == [.Open(kit.Page { name: "globalSearch", arg: "FIXTURE" })]
+        assert r.went == [.Open(kit.Page { name: "global search", arg: "FIXTURE" })]
         r.type("no such novel")
         assert r.novels() == [] && r.shows("Browse")
     }
@@ -889,7 +889,7 @@ test "the page's buttons, its pull and its tab lead on" {
         r.press("View Upcoming Updates")
         r.d.s.again(mut r.d.look)
         r.wait(2)
-        assert r.went == [.Open(kit.Page { name: "upcoming" }), .Open(kit.Page { name: "taskQueue" })]
+        assert r.went == [.Open(kit.Page { name: "upcoming" }), .Open(kit.Page { name: "task queue" })]
         r.press("Update Library")
         r.pan(.Held, 0.0, -20.0)
         r.pan(.Held, 0.0, -140.0)
