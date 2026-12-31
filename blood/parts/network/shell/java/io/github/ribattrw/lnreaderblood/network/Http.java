@@ -90,7 +90,12 @@ public final class Http {
         files = first.newBuilder().dispatcher(new okhttp3.Dispatcher()).build();
         OkHttpClient.Builder p = first.newBuilder().connectTimeout(PATIENCE, TimeUnit.SECONDS).readTimeout(PATIENCE, TimeUnit.SECONDS);
         // No limit of the client itself reaches into its search for the site's address.
-        if (!servers.isEmpty()) p.dns(resolver(servers, plain().callTimeout(PATIENCE, TimeUnit.SECONDS).build()));
+        if (!servers.isEmpty()) {
+            // Each search is two requests to the provider, and the limit does not run while one waits in line.
+            okhttp3.Dispatcher line = new okhttp3.Dispatcher();
+            line.setMaxRequestsPerHost(line.getMaxRequests());
+            p.dns(resolver(servers, plain().dispatcher(line).callTimeout(PATIENCE, TimeUnit.SECONDS).build()));
+        }
         pictures = p.build();
         pages = first;
     }
