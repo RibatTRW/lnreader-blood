@@ -60,10 +60,11 @@ def only_beta(removed: dict) -> None:
 
 def per_thumb(scrolled: dict) -> None:
     """How many pixels of the list one pixel of the thumb moves, for each drag: a row is 168 pixels high. The rows alone
-    say little, as both apps lose the finger's first jump, which is as long as the emulator is slow."""
+    vary by some with how much of the drag's start the emulator loses. To the nearest even number, as a row more or less
+    is half a percent."""
     for to, said in scrolled.items():
-        if to.startswith("dragged"):
-            scrolled[to] = round(int(said["rows"][0].split()[-1]) * 168 / said["thumb"])
+        if to.startswith("dragged to ") and "thumb" in said:
+            scrolled[to] = round(int(said["rows"][0].split()[-1]) * 168 / said["thumb"] / 2) * 2
 
 
 def main() -> int:

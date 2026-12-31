@@ -184,7 +184,7 @@
     "proof": "same-flow",
     "check": "Uninstall; inspect storage and Browse.",
     "status": "differs",
-    "reason": "The question, the words, the code, the stored values, the pin and the last used place go as in LNReader, also while an update downloads. LNReader also deletes the stored values of every plugin whose id only begins the same, such as linovelib with linovel; this app keeps them. The last used place is checked by a test, as the Sources page that sets it is not in the app yet."
+    "reason": "The question, the words, the code, the stored values, the pin and the last used place go as in LNReader, also while an update downloads. LNReader also deletes the stored values of every plugin whose id only begins the same, such as linovelib with linovel; this app keeps them. The last used place is checked by a test, as the Sources page that sets it is not in the app yet. For screen readers, LNReader goes on naming a details button on the removed plugin's row until the list is drawn anew; this app does not."
   },
   {
     "id": "PLG-18",
@@ -492,6 +492,6 @@
     "proof": "same-flow",
     "check": "With a long plugin list, drag the thumb in both apps and compare the scrolled position.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: on 400 plugins, the list moves the same distance for each pixel of the thumb."
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: on 400 plugins, the list moves the same distance for each pixel of the thumb, a drag to the end shows the last plugin and one back shows the first."
   }
 ]

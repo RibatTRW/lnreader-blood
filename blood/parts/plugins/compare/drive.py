@@ -566,13 +566,21 @@ def skeleton_and_thumb(p: Phone) -> dict:
     names = lambda: [w for w in p.words() if w.startswith("Made up")]
     out = {"at the top": names()[:3]}
     for to in (1300, 2050):
-        # A short scroll brings the thumb out for a moment; it then sits near the top of the list, at the right edge.
-        p.sh(f"input swipe 500 1500 500 1300 200; input swipe {p.edge} {p.top} {p.edge} {to} 1200")
-        time.sleep(1)
+        # A short scroll brings the thumb out for a moment; it then sits near the top of the list, at the right edge. The
+        # drag is slow, as both apps lose the finger's first jump, which is longer for a quick one.
+        p.sh(f"input swipe 500 1500 500 1300 200; input swipe {p.edge} {p.top} {p.edge} {to} 5000")
+        time.sleep(0.4)
+        at = thumb(p)  # Before the picture, as the thumb fades after 1.2 seconds.
         p.picture(f"thumb-{to}")
-        out[f"dragged to {to}"] = {"rows": names()[:3], "thumb": thumb(p)}
+        out[f"dragged to {to}"] = {"rows": names()[:3], "thumb": at}
         p.stop()
         p.plugins()
+    # To the very end and back to the top, in quick drags. The list is nudged in between, to bring the thumb out again.
+    # The pause is a person's: a touch 0.03 s after the nudge can come before a slow emulator has drawn the thumb.
+    p.sh(f"input swipe 500 1500 500 1300 200; input swipe {p.edge} {p.top} {p.edge} 2380 1500")
+    out["dragged to the end"] = names()[-3:]
+    p.sh(f"input swipe 500 1300 500 1400 200; sleep 0.3; input swipe {p.edge} 2060 {p.edge} 300 1500")
+    out["dragged back"] = names()[:3]
     return out
 
 
