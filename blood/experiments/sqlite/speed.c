@@ -91,13 +91,15 @@ static void add_long_novel(void) { add_chapters(1, 5000); }
 #define ADDED "CREATE TRIGGER added AFTER INSERT ON Chapter BEGIN UPDATE Novel SET totalChapters = totalChapters + 1," \
   " chaptersUnread = chaptersUnread + CASE WHEN NEW.unread = 1 THEN 1 ELSE 0 END WHERE id = NEW.novelId; END;"
 
-// LNReader does this at every start.
+// LNReader does this at every start, with four triggers on the same events.
 static void renew_triggers(void) {
-  run("DROP TRIGGER IF EXISTS added; DROP TRIGGER IF EXISTS changed; DROP TRIGGER IF EXISTS removed;" ADDED
+  run("DROP TRIGGER IF EXISTS added; DROP TRIGGER IF EXISTS changed; DROP TRIGGER IF EXISTS removed; DROP TRIGGER IF EXISTS sorted;" ADDED
       "CREATE TRIGGER changed AFTER UPDATE OF unread ON Chapter BEGIN UPDATE Novel SET"
       " chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE novelId = NEW.novelId AND unread = 1) WHERE id = NEW.novelId; END;"
       "CREATE TRIGGER removed AFTER DELETE ON Chapter BEGIN UPDATE Novel SET totalChapters = totalChapters - 1,"
-      " chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE novelId = OLD.novelId AND unread = 1) WHERE id = OLD.novelId; END");
+      " chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE novelId = OLD.novelId AND unread = 1) WHERE id = OLD.novelId; END;"
+      "CREATE TRIGGER sorted AFTER INSERT ON Category BEGIN"
+      " UPDATE Category SET sort = (SELECT IFNULL(sort, NEW.id)) WHERE id = NEW.id; END");
 }
 
 // Runs `sql`, or `work` where the task is more than one statement.
@@ -142,7 +144,10 @@ int main(int argc, char **argv) {
       " name TEXT NOT NULL, unread INTEGER DEFAULT 1, readTime TEXT, position INTEGER DEFAULT 0, page TEXT DEFAULT '1');"
       "CREATE UNIQUE INDEX chapterPath ON Chapter(novelId, path);"
       "CREATE INDEX chapterOrder ON Chapter(novelId, position, page, id);"
-      "CREATE INDEX chapterUnread ON Chapter(novelId, unread);" ADDED);
+      "CREATE INDEX chapterUnread ON Chapter(novelId, unread);"
+      "CREATE TABLE Category(id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, sort INTEGER);"
+      "CREATE UNIQUE INDEX categoryName ON Category(name);"
+      "CREATE INDEX categorySort ON Category(sort);" ADDED);
   timed("add 1,000 novels", NULL, add_novels, 1);
   timed("add 5,000 chapters with a trigger", NULL, add_long_novel, 1);
   for (int novel = 2; novel <= 20; novel++) add_chapters(novel, 1000);
@@ -152,6 +157,6 @@ int main(int argc, char **argv) {
   timed("search names", "SELECT id FROM Chapter WHERE name LIKE '%99%' ORDER BY id", NULL, 9);
   timed("mark one chapter read", "UPDATE Chapter SET unread = 0 WHERE id = 77", NULL, 99);
   timed("mark 5,000 chapters read", "UPDATE Chapter SET unread = 1 - unread WHERE novelId = 1", NULL, 5);
-  timed("make three triggers again", NULL, renew_triggers, 99);
+  timed("make the four triggers again", NULL, renew_triggers, 99);
   return heard && taken ? 0 : 1;
 }

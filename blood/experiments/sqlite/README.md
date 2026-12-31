@@ -50,21 +50,21 @@ To change the engine, apply the patches to that commit, commit there, and write 
 
 ## A faster version we tried
 
-[grierj/blood-sqlite](https://github.com/grierj/blood-sqlite) is `bsqlite` with much of its reading and writing rebuilt for speed. We moved the first seven patches to its commit `f093a62fa3c4` and compared both. It also gives C SQLite's answer to all 13,217 recorded statements, but it is no faster at LNReader's work, except for the last row. The middle of seven runs in turns on Linux x86_64, in milliseconds:
+[grierj/blood-sqlite](https://github.com/grierj/blood-sqlite) is `bsqlite` with much of its reading and writing rebuilt for speed. We moved the first seven patches to its commit `f093a62fa3c4` and compared both. It also gives C SQLite's answer to all 13,217 recorded statements, but it is no faster at LNReader's work, except for the last row. These are the middle times of seven runs of `speed.c` in turns, on Linux x86_64, in milliseconds:
 
-| Task                                         | C SQLite | Patches 1 to 7 | The same on grierj/blood-sqlite | Patches 1 to 8 |
-| -------------------------------------------- | -------- | -------------- | ------------------------------- | -------------- |
-| add 1,000 novels                             | 0.61     | 2.51           | 2.63                            | 2.36           |
-| add 5,000 chapters with a trigger            | 12.4     | 51.9           | 52.6                            | 51.6           |
-| list 5,000 chapters                          | 1.10     | 3.39           | 3.47                            | 3.36           |
-| library sorted by name                       | 0.43     | 0.59           | 0.60                            | 0.58           |
-| count unread per novel                       | 2.19     | 4.15           | 4.75                            | 4.33           |
-| search names                                 | 0.84     | 1.08           | 1.07                            | 1.09           |
-| mark one chapter read                        | 0.014    | 0.010          | 0.010                           | 0.010          |
-| mark 5,000 chapters read                     | 3.6      | 30.3           | 31.8                            | 31.0           |
-| drop and make LNReader's four triggers again | 0.27     | 0.68           | 0.35                            | 0.41           |
+| Task                              | C SQLite | Patches 1 to 7 | The same on grierj/blood-sqlite | Patches 1 to 8 |
+| --------------------------------- | -------- | -------------- | ------------------------------- | -------------- |
+| add 1,000 novels                  | 0.57     | 2.44           | 2.90                            | 2.75           |
+| add 5,000 chapters with a trigger | 13.2     | 51.1           | 51.4                            | 50.2           |
+| list 5,000 chapters               | 1.11     | 3.50           | 3.43                            | 3.30           |
+| library sorted by name            | 0.42     | 0.58           | 0.59                            | 0.58           |
+| count unread per novel            | 2.16     | 4.10           | 4.77                            | 4.23           |
+| search names                      | 0.85     | 1.07           | 1.03                            | 1.08           |
+| mark one chapter read             | 0.014    | 0.009          | 0.010                           | 0.009          |
+| mark 5,000 chapters read          | 3.74     | 30.4           | 30.3                            | 30.0           |
+| make the four triggers again      | 0.14     | 0.33           | 0.20                            | 0.20           |
 
-LNReader does the last one at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows the runs of the last three columns overlap, except that counting unread is slower on grierj/blood-sqlite.
+The last row drops and makes four triggers, as LNReader does at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows the runs of the last three columns overlap, except that counting unread is slower on grierj/blood-sqlite.
 
 - Its faster way to add rows leaves out tables with `AUTOINCREMENT`, as Blood's does. All five of LNReader's tables have it.
 - Its own figures compare it with SQLite engines written in Rust and Go, not with C SQLite. Some of them open the file as "trusted", which skips checking each index against its table. Doing that here changed the work of the first eight tasks by less than 1%.
