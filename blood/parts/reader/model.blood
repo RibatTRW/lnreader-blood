@@ -174,7 +174,7 @@ pub fn Reader.open(no: i64, depth: u64, id: i64, now: i64, mut s: kit.Shell, mov
     let (look, way) = (s.prefs.text(kit.READER_LOOK) ?? "", s.prefs.text(kit.READER_WAYS) ?? "")
     let r = Reader {
         no, depth, words: move w, now, first: id, face: Face.read(look), ways: Ways.read(way), look, way, picture: .None
-        doc: no * SHARE, touched: now, counted: now, bar: s.look.edges.top, home: s.home, rules: rules(s.prefs)
+        doc: no * SHARE, touched: now, counted: now, bar: s.look.edges.top, rules: rules(s.prefs)
     }
     r.op("reader.open", "")
     r.bars(s)
@@ -239,7 +239,8 @@ pub fn Reader.measure(mut r: Reader, s: kit.Shell) {
     r.tall = row_height(s.look)
     if r.hidden && r.ways.full { return }
     r.bar = s.look.edges.top
-    r.home = s.home
+    // LNReader's reader never hears that a navigation bar it hid is back, so its bars lie under that bar.
+    r.home = if r.ways.full { 0.0 } else { s.home }
 }
 
 /// Takes over changed settings and a changed theme.

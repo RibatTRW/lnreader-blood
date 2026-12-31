@@ -8,7 +8,7 @@ const FOUND: kit.Type = kit.Type { size: 12.0, line: 16.0 }
 const HELP: kit.Type = kit.Type { size: 12.0 }
 const ROW_NAME: kit.Type = kit.Type { size: 14.0, line: 20.0 }
 const ROW_DATE: kit.Type = kit.Type { size: 12.0, line: 16.0 }
-const DRAWER_NAME: kit.Type = kit.Type { size: 20.0, line: 28.0, face: 2 }
+const DRAWER_NAME: kit.Type = kit.Type { size: 20.0, line: 28.0 }
 
 const BAR: motion.Spring = motion.Spring { duration: 0.25, bounce: 0.0 }
 const BAR_FADE: motion.Spring = motion.Spring { duration: 0.15, bounce: 0.0 }
@@ -148,9 +148,7 @@ fn Reader.draw_top(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
 
 /// An icon with 12 dp around it, as most in LNReader's reader have.
 fn wide_button(l: kit.Look, mut v: ui.View<Act>, key: str, glyph: str, name: str, move act: Act, color: kit.Rgba, enabled: bool = true) {
-    v.stack("$key place", ui.Box { w: .Fixed(kit.TOUCH), h: .Fixed(kit.TOUCH), pad: ui.Insets.all(4.0) }) { mut v =>
-        kit.icon_button(l, mut v, key, glyph, name, move act, .Some(color), 24.0, enabled)
-    }
+    kit.icon_button(l, mut v, key, glyph, name, move act, .Some(color), 24.0, enabled, 12.0)
 }
 
 fn Reader.draw_find(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
@@ -188,7 +186,7 @@ fn Reader.draw_foot(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
     let shown = most(high - (64.0 + r.home) * (1.0 - at), 0.0)
     let bg = v.style(ui.Style { bg: .Some(p.surface.alpha(0.9).ui()), opacity: seen, group_opacity: seen < 1.0, clip_children: true })
     v.col("low", ui.Box { h: .Fill, justify: .End }) { mut v =>
-        v.row("foot", ui.Box { h: .Fixed(shown), align: .Start, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 8.0, specified: true }, style: bg }) { mut v =>
+        v.row("foot", ui.Box { h: .Fixed(shown), align: .Start, pad: ui.Insets { left: l.edges.left, right: l.edges.right, specified: true }, style: bg }) { mut v =>
             foot_button(l, mut v, "previous", kit.icons.CHEVRON_LEFT, "Previous chapter", .Previous, r.before is .Some(_))
             foot_button(l, mut v, "start", kit.icons.ARROW_COLLAPSE_UP, r.words.get(.ReaderScreen_Drawer_ScrollToTop), .Start, true)
             foot_button(l, mut v, "chapters", kit.icons.FORMAT_LIST_BULLETED, r.words.get(.Common_Chapters), .Drawer(true), true)
@@ -201,7 +199,7 @@ fn Reader.draw_foot(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
 /// A fifth of the footer. Without a chapter to go to it still answers, with words, as LNReader's does.
 fn foot_button(l: kit.Look, mut v: ui.View<Act>, key: str, glyph: str, name: str, move act: Act, there: bool) {
     let s = v.style(ui.Style { radius: 27.0, pressed_bg: .Some(l.pressed(.None)) })
-    v.row(key, ui.Box { w: .Fill, h: .Fixed(54.0), align: .Center, justify: .Center, style: s }) { mut v =>
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(66.0), align: .Center, justify: .Center, pad: ui.Insets { top: 4.0, specified: true }, style: s }) { mut v =>
         v.on_click(move act)
         v.describe_label(name)
         l.icon(mut v, "icon", glyph, 26.0, if there { l.t.p.on_surface } else { l.t.p.on_surface_disabled })
@@ -308,7 +306,7 @@ fn Reader.draw_rows(r: Reader, l: kit.Look, mut v: ui.View<Act>, wide: f32) {
             let c = all.rows[i]
             let here = r.reading(c.id)
             let ink = if here { p.on_secondary_container } else if c.unread { p.on_surface } else { p.outline }
-            let s = v.style(ui.Style { bg: if here { .Some(p.secondary_container.ui()) } else { .None }, pressed_bg: .Some(l.pressed(if here { .Some(p.secondary_container) } else { .None })), radius: 12.0 })
+            let s = v.style(ui.Style { bg: if here { .Some(p.secondary_container.ui()) } else { .None }, pressed_bg: .Some(l.pressed(if here { .Some(p.secondary_container) } else { .None })) })
             v.col_at("row", c.id.to_u64(), ui.Box { h: .Fixed(tall), pad: kit.pad(0.0, 2.0) }) { mut v =>
                 v.col("face", ui.Box { h: .Fill, pad: kit.pad(12.0, 10.0), gap: 2.0, justify: .Center, style: s }) { mut v =>
                     v.on_click(.Pick(c.id))
