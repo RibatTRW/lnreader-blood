@@ -139,7 +139,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
             system_dark
             version: bridge.ask("look.version", "") ?? ""
         }
-        shell.look.words = words.open(saved_language())
+        shell.look.words = app_words()
         shell.look.says = look.states()
         let _ = bridge.call("look.direction", std.bytes.of_str(if shell.look.rtl() { "rtl" } else { "ltr" })) ?? []
         let files = bridge.ask("app.files_dir", "") ?? ""

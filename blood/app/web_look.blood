@@ -1,0 +1,51 @@
+/// The app settings at the boundary of the two native web screens.
+namespace app
+
+@derive(std.Json)
+struct WebLook {
+    rtl: bool
+    dark: bool
+    background: u32
+    surface: u32
+    on_surface: u32
+    on_surface_variant: u32
+    on_surface_disabled: u32
+    surface_variant: u32
+    surface2: u32
+    primary: u32
+    ripple: u32
+    back: str
+    close: str
+    menu: str
+    check_title: str
+    check_hint: str
+    refresh: str
+    share: str
+    browse: str
+    clear: str
+    data_deleted: str
+}
+
+fn web_look(site: str) -> Vec<u8> needs { bridge.Java, data.Sqlite, std.sys.Fs } {
+    let files = bridge.ask("app.files_dir", "") ?? ""
+    let prefs = look.saved(files) catch { look.Unsaved { .. } => kit.Prefs.of([]) }
+    let dark = (bridge.ask("app.dark", "") ?? "1") == "1"
+    let t = kit.theme(prefs.choice(), dark, look.phone())
+    std.bytes.of_str(std.json.encode(web_chrome(t, app_words(), site)))
+}
+
+fn web_chrome(t: kit.Theme, w: words.Words, site: str) -> WebLook {
+    WebLook {
+        rtl: w.is_rtl(), dark: t.dark,
+        background: t.p.background.bits(), surface: t.p.surface.bits(), on_surface: t.p.on_surface.bits(),
+        on_surface_variant: t.p.on_surface_variant.bits(),
+        // The WebView arrows use IconButtonV2, not the palette's disabled text role.
+        on_surface_disabled: t.p.on_surface.alpha(0.38).bits(),
+        surface_variant: t.p.surface_variant.bits(), surface2: t.surface2.bits(),
+        primary: t.p.primary.bits(), ripple: t.ripple.bits(),
+        back: w.get(.Common_Back), close: w.get(.Common_Close), menu: w.get(.Common_MoreOptions),
+        check_title: w.get(.Webview_SiteCheckTitle), check_hint: w.with(.Webview_SiteCheckHint, [("site", site.clone())]),
+        refresh: w.get(.Webview_Refresh), share: w.get(.Webview_Share), browse: w.get(.Webview_OpenInBrowser),
+        clear: w.get(.Webview_ClearData), data_deleted: w.get(.Webview_DataDeleted),
+    }
+}

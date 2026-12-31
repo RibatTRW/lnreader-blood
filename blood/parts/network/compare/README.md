@@ -49,6 +49,10 @@ Two differences stay:
 
 Chromium repeats a request by itself when a kept connection was closed under it, so `/drop` arrives once or twice, in either app; `compare.py` counts equal ones once.
 
+## Screen appearance
+
+Use `/open` and `/closing` for the two screens on the same emulator, at the same width, density and font scale. In LNReader, use the Compare plugin's globe and the `closing` search. The WebView menu should use the chosen language (for example, Spanish for the menu and its clear-data confirmation). The site-check title and hint have no non-English translation in the reference, so both apps use its English strings and fill the same site address. For a color comparison, choose the same non-default theme in both apps. Compare the app controls, not the content the site serves or Android's share sheet.
+
 ## Decisions
 
 `decisions.json` holds the steps of 22 scenarios for the hidden page and the site check, 38 answers that are or are not site checks, and what LNReader decided for each. `blood test parts/network/rules` replays them. To record LNReader again, copy `decisions.test.tsx` into `src/components/__tests__/` of a checkout of `40443a6c`, and run there:
