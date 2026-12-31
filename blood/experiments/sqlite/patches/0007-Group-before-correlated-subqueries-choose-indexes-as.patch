@@ -6,6 +6,7 @@ Ties between indexes are broken with SQLite's cost formula, so rows come in the 
 Refusals name the missing table or index or the name already taken.
 The hooks stay silent for a table copy and a whole-table DELETE, and definitions leave changes() alone.
 ---
+ pkg/bsqlite/compat/sqlite3_shim.c     |  3 +-
  pkg/bsqlite/ffi/calls.blood           |  1 +
  pkg/bsqlite/ffi/ext.blood             |  1 +
  pkg/bsqlite/ffi/registry.blood        |  1 +
@@ -15,8 +16,22 @@ The hooks stay silent for a table copy and a whole-table DELETE, and definitions
  pkg/bsqlite/session/schema_exec.blood | 72 ++++++++++++++++++++++++++-
  pkg/bsqlite/session/writer.blood      |  7 ++-
  pkg/bsqlite/write/mutation/exec.blood |  8 ++-
- 9 files changed, 191 insertions(+), 15 deletions(-)
+ 10 files changed, 193 insertions(+), 16 deletions(-)
 
+diff --git a/pkg/bsqlite/compat/sqlite3_shim.c b/pkg/bsqlite/compat/sqlite3_shim.c
+index 66c2442..3c65bd5 100644
+--- a/pkg/bsqlite/compat/sqlite3_shim.c
++++ b/pkg/bsqlite/compat/sqlite3_shim.c
+@@ -544,7 +544,8 @@ BS_COLD static int bs_record_err(sqlite3 *db, uint64_t src_handle, int32_t rc) {
+             return bs_record_trap(db);
+         }
+         if (erc == BSQLITE_OK && primary != 0 &&
+-            (primary == rc || (rc == BSQLITE_TX && primary == BSQLITE_READONLY))) {
++            (primary == rc || (rc == BSQLITE_TX && primary == BSQLITE_READONLY) ||
++             (rc == BSQLITE_CONSTRAINT && primary == BSQLITE_SQL))) {
+             int mp = bs_map_primary(primary);
+             bs_maybe_mark_poisoned(db, mp);
+             int me = (extended != 0) ? (int)extended : mp;
 diff --git a/pkg/bsqlite/ffi/calls.blood b/pkg/bsqlite/ffi/calls.blood
 index 12e8c30..95703f1 100644
 --- a/pkg/bsqlite/ffi/calls.blood
