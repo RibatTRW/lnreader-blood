@@ -104,7 +104,7 @@ fn Screens.heard_page(mut s: Screens, mut l: kit.Look, n: News) {
         .Uninstall => {
             s.pending.retain(|id| id != n.item.id)
             if n.error is .Some(_) { return }
-            s.said.push(s.name(.BrowseScreen_UninstalledPlugin, n.item))
+            s.said.push(named(l, .BrowseScreen_UninstalledPlugin, n.item))
             if s.page.id == n.item.id { s.go.push(.Back) }
         }
         .Details => {
@@ -128,11 +128,11 @@ const FACT_NAME: kit.Type = kit.Type { size: 13.0 }
 pub fn Screens.draw_plugin(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>) {
     let c = l.t.p
     v.col("plugin", ui.Box { h: .Fill }) { mut v =>
-        kit.app_bar(l, mut v, s.say(.BrowseScreen_PluginDetails), .Some(.Back), .Small) { mut _v => }
+        kit.app_bar(l, mut v, l.tr(.BrowseScreen_PluginDetails), .Some(.Back), .Small) { mut _v => }
         let p = match s.item() {
             .Some(p) => p
             .None => {
-                if s.read { kit.empty_view(l, mut v, "empty", "(･Д･。", s.say(.BrowseScreen_PluginNotInstalled), []) }
+                if s.read { kit.empty_view(l, mut v, "empty", "(･Д･。", l.tr(.BrowseScreen_PluginNotInstalled), []) }
                 return
             }
         }
@@ -140,7 +140,7 @@ pub fn Screens.draw_plugin(s: Screens, l: kit.Look, covers: kit.Covers, mut v: u
             v.col("hero", ui.Box { align: .Center, pad: ui.Insets { top: 8.0, bottom: 20.0, specified: true } }) { mut v =>
                 v.col("picture", ui.Box { w: .Hug }) { mut v =>
                     icon(l, mut v, covers, p.icon, HERO, 12.0)
-                    v.describe_image("${p.name} ${s.say(.BrowseScreen_PluginIcon)}")
+                    v.describe_image("${p.name} ${l.tr(.BrowseScreen_PluginIcon)}")
                 }
                 v.spacer("a", .Fill, .Fixed(16.0))
                 l.centered(mut v, "name", p.name, TITLE, c.on_surface)
@@ -148,16 +148,16 @@ pub fn Screens.draw_plugin(s: Screens, l: kit.Look, covers: kit.Covers, mut v: u
                 l.centered(mut v, "id", p.id, kit.PLAIN, c.on_surface_variant)
             }
             v.row("facts", ui.Box { align: .Center }) { mut v =>
-                fact(l, mut v, "version", p.version, s.say(.AboutScreen_Version))
+                fact(l, mut v, "version", p.version, l.tr(.AboutScreen_Version))
                 v.rect("line", ui.Box { w: .Fixed(1.0), h: .Fixed(44.0), style: v.style(ui.Style { bg: .Some(c.outline.ui()), opacity: 0.5 }) })
-                fact(l, mut v, "language", s.language(p.lang), s.say(.BrowseScreen_Language))
+                fact(l, mut v, "language", language(l, p.lang), l.tr(.BrowseScreen_Language))
             }
             v.row("actions", ui.Box { gap: 12.0, pad: ui.Insets { top: 24.0, specified: true } }) { mut v =>
-                kit.button(l, mut v, "uninstall", s.say(.BrowseScreen_Uninstall), .Ask(true), .Outlined, "", .None, .Fill)
-                kit.button(l, mut v, "site", s.say(.AboutScreen_Website), .Website(p.clone()), .Contained, "", .None, .Fill)
+                kit.button(l, mut v, "uninstall", l.tr(.BrowseScreen_Uninstall), .Ask(true), .Outlined, "", .None, .Fill)
+                kit.button(l, mut v, "site", l.tr(.AboutScreen_Website), .Website(p.clone()), .Contained, "", .None, .Fill)
             }
             match s.page.fields {
-                .None => { v.spacer("c", .Fill, .Fixed(28.0)); l.centered(mut v, "loading", kit.tr("common.loading"), kit.PLAIN, c.primary) }
+                .None => { v.spacer("c", .Fill, .Fixed(28.0)); l.centered(mut v, "loading", l.tr(.Common_Loading), kit.PLAIN, c.primary) }
                 .Some(all) => if all.len() > 0 {
                     v.spacer("c", .Fill, .Fixed(28.0))
                     v.rect("rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(c.outline.ui()), opacity: 0.5 }) })
@@ -187,7 +187,7 @@ fn Screens.draw_field(s: Screens, l: kit.Look, mut v: ui.View<Act>, i: u64, f: F
             let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 0.0) })
             v.row("head", ui.Box { min_h: 56.0, align: .Center, style: press }) { mut v =>
                 v.on_click(.Unfold(i))
-                v.describe_label(s.words.with(.BrowseScreen_TogglePluginSetting, [("name", f.label.clone())]))
+                v.describe_label(l.words.with(.BrowseScreen_TogglePluginSetting, [("name", f.label.clone())]))
                 v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", f.label, kit.PLAIN, c.on_surface); v.decorative() }
                 l.icon(mut v, "way", if open { kit.icons.CHEVRON_UP } else { kit.icons.CHEVRON_DOWN }, 24.0, c.on_surface)
             }
@@ -201,7 +201,7 @@ fn Screens.draw_field(s: Screens, l: kit.Look, mut v: ui.View<Act>, i: u64, f: F
             v.spacer("above", .Fill, .Fixed(12.0))
             v.col("press", ui.Box {}) { mut v =>
                 v.on_click(.Unfold(i))
-                v.describe_label(s.words.with(.BrowseScreen_EditPluginSetting, [("name", f.label.clone())]))
+                v.describe_label(l.words.with(.BrowseScreen_EditPluginSetting, [("name", f.label.clone())]))
                 boxed(l, mut v, f.label) { mut v => v.col("words", ui.Box { min_h: 48.0, justify: .Center, pad: kit.pad(16.0, 4.0) }) { mut v => l.text(mut v, "in", words, kit.BODY, c.on_surface); v.decorative() } }
             }
         }
@@ -223,7 +223,7 @@ fn boxed(l: kit.Look, mut v: ui.View<Act>, name: str, body: |mut ui.View<Act>| -
 /// The question before an uninstall, and an open list of choices.
 fn Screens.draw_over(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
     if s.page.asking && s.item() is .Some(p) {
-        kit.alert(l, mut v, "uninstall", s.say(.BrowseScreen_Uninstall), s.name(.BrowseScreen_DeletePluginMessage, p), [(kit.tr("common.cancel"), Act.Ask(false)), (s.say(.BrowseScreen_Uninstall), Act.Uninstall)], .Some(.Ask(false)))
+        kit.alert(l, mut v, "uninstall", l.tr(.BrowseScreen_Uninstall), named(l, .BrowseScreen_DeletePluginMessage, p), [(l.tr(.Common_Cancel), Act.Ask(false)), (l.tr(.BrowseScreen_Uninstall), Act.Uninstall)], .Some(.Ask(false)))
     }
     if s.page.picking is .Some(i) && s.page.fields is .Some(all) {
         let options = [(all[i].options[o].label.clone(), Act.Choose(i, o)) for o in 0..all[i].options.len()]

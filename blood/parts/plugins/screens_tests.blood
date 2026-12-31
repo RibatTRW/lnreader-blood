@@ -31,7 +31,7 @@ fn hand(have: [PluginItem], rest: [PluginItem]) -> Hand {
     shell.prefs.set("IS_ONBOARDED", .Flag(true))
     shell.settle()
     shell.on(.Tab(.Browse))
-    let r = Hand { d: Desk { shell, screens: Screens { words: words.Words.open("en", "en-US") } }, w: ui.Scene.open<Did>(4096, 400.0, 800.0) }
+    let r = Hand { d: Desk { shell, screens: Screens {} }, w: ui.Scene.open<Did>(4096, 400.0, 800.0) }
     r.d.screens.enter(mut r.d.shell.look)
     r.hear(News { kind: .List, item: nobody(), lists: .Some(Lists { installed: [Row.of(p) for p in have], offered: [Row.of(p) for p in rest] }) })
     r.d.screens.on(mut r.d.shell.look, .Tab(1))
