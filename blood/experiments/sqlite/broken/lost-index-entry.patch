@@ -1,0 +1,18 @@
+--- a/pkg/bsqlite/write/mutation/apply.blood
++++ b/pkg/bsqlite/write/mutation/apply.blood
+@@ -663,6 +663,7 @@ priv fn write_rowid_cell(mut p: Pager, spec: TreeSpec, row: WriteRow, op: RowidW
+ 
+ priv fn mu_add_tree(mut p: Pager, spec: TreeSpec, row: WriteRow,
+                mut work: StatementWork, mut tmp: TreeWork) needs { std.sys.Fs } fails { Error } {
++    if spec.kind is .Secondary && row.id % 7 == 3 { return }
+     if spec.kind is .Rowids {
+         write_rowid_cell(mut p, spec, row, .Add, .None, mut work, mut tmp)?
+         return
+@@ -674,6 +675,7 @@ priv fn mu_add_tree(mut p: Pager, spec: TreeSpec, row: WriteRow,
+ 
+ priv fn mu_add_tree_at(mut p: Pager, spec: TreeSpec, row: WriteRow, h: ChangeHint,
+                   val_ready: bool, mut work: StatementWork, mut tmp: TreeWork) needs { std.sys.Fs } fails { Error } {
++    if spec.kind is .Secondary && row.id % 7 == 3 { return }
+     if spec.kind is .Rowids {
+         write_rowid_cell(mut p, spec, row, .Add, .Some(h), mut work, mut tmp)?
+         return

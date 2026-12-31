@@ -32,6 +32,7 @@ Work that is not a part has its own place too:
 | `app/`                               | The library's entry points and the page of phone checks. `parts/look` owns `app/main.blood`: a part adds its pages there          |
 | `bridge/`, `jni/`, `shell/`          | The two doors between Blood and Java, and the Android shell                                                                       |
 | `tools/`, `build.sh`, `versions.env` | The build                                                                                                                         |
+| `experiments/sqlite/`                | Blood's own SQLite, finished and compared with C SQLite. The app does not use it                                                  |
 
 ## Inside a part
 

@@ -1,0 +1,58 @@
+[
+  {
+    "kind": "data test fails over Blood",
+    "match": "cut off in the middle",
+    "in": ["port"],
+    "why": "Blood keeps a transaction in memory until it commits, so its log is shorter than the test expects at that moment. The cuts part checks what the test is about."
+  },
+  {
+    "kind": "rows",
+    "match": "^SELECT datetime\\(0, 'unixepoch', 'localtime'\\)$",
+    "in": ["port"],
+    "why": "Blood uses one offset for all dates: the one of the moment the database was opened."
+  },
+  {
+    "kind": "rows changed or last id",
+    "match": "^(DROP TABLE IF EXISTS `Novel`|ALTER TABLE `__new_Novel` RENAME TO `Novel`);",
+    "in": ["port"],
+    "why": "C SQLite counts the rows of a dropped table that other tables refer to as changes. LNReader does not read the count there."
+  },
+  {
+    "kind": "rows changed or last id",
+    "match": "^BEGIN IMMEDIATE$",
+    "in": ["port"],
+    "sometimes": true,
+    "why": "After a statement is refused because another connection writes, C SQLite sets changes() to 0 and Blood keeps the older count. It depends on how the threads of a test took turns."
+  },
+  {
+    "kind": "slower than twice",
+    "match": "^add 1,000 novels$",
+    "in": ["speed"],
+    "why": "About 4 times: 3.0 ms against 0.7. The unpatched engine takes the same time."
+  },
+  {
+    "kind": "slower than twice",
+    "match": "^add 5,000 chapters with a trigger$",
+    "in": ["speed"],
+    "why": "About 4 times: 51 ms against 13. The unpatched engine takes the same time."
+  },
+  {
+    "kind": "slower than twice",
+    "match": "^list 5,000 chapters$",
+    "in": ["speed"],
+    "why": "About 3 times: 3.2 ms against 1.1. The unpatched engine takes the same time."
+  },
+  {
+    "kind": "slower than twice",
+    "match": "^mark 5,000 chapters read$",
+    "in": ["speed"],
+    "why": "About 9 times: 30 ms against 3.4, Blood's issue 12147. The unpatched engine takes the same time."
+  },
+  {
+    "kind": "slower than twice",
+    "match": "^count unread per novel$",
+    "in": ["speed"],
+    "sometimes": true,
+    "why": "Close to twice: 4.0 ms against 2.1, so some runs cross the line. The unpatched engine takes the same time."
+  }
+]

@@ -4,6 +4,8 @@ LNReader Blood starts from [LNReader](https://github.com/lnreader/lnreader), who
 
 SQLite 3.51.3, downloaded by `build.sh` and compiled into the app, is in the public domain.
 
+The patches in `experiments/sqlite/patches/` change `bsqlite`, a package of [Blood](https://github.com/anomalyco/blood). Its MIT notice is in `experiments/sqlite/LICENSE-BLOOD.txt`. Nothing of it is in the app.
+
 ## Material Color Utilities
 
 `parts/kit/hct.blood` and the colour scheme in `parts/kit/theme.blood` are a translation into Blood of parts of [Material Color Utilities](https://github.com/material-foundation/material-color-utilities) 0.3.0, changed to fit this app.

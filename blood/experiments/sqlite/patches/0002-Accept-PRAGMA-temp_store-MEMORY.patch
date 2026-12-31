@@ -1,0 +1,26 @@
+Subject: [PATCH 2/7] Accept PRAGMA temp_store = MEMORY
+
+---
+ pkg/bsqlite/session/pragma.blood | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/pkg/bsqlite/session/pragma.blood b/pkg/bsqlite/session/pragma.blood
+index d449c0d..637f2aa 100644
+--- a/pkg/bsqlite/session/pragma.blood
++++ b/pkg/bsqlite/session/pragma.blood
+@@ -166,9 +166,10 @@ priv fn parse_pragma_inner(sql: [u8]) -> PragmaOp fails { Error } {
+         return .Threads
+     } else if name_eq(name, "temp_store") {
+         // sqlite3 getTempStore: 0..2 by number or name; anything else is DEFAULT.
+-        // Large sorts spill to an unlinked file, so MEMORY would be a lie.
++        // The setting is kept and read back. It does not change where a large sort goes: that
++        // still spills to an unlinked file.
+         if !negative && (text == "1" || name_eq(text, "file")) { return .SetTempStore(1) }
+-        if !negative && (text == "2" || name_eq(text, "memory")) { fail Error.Unsupported }
++        if !negative && (text == "2" || name_eq(text, "memory")) { return .SetTempStore(2) }
+         return .SetTempStore(0)
+     } else if name_eq(name, "wal_checkpoint") {
+         if name_eq(text, "truncate") { return .WalCheckpoint(.Truncate) }
+-- 
+2.56.1
+

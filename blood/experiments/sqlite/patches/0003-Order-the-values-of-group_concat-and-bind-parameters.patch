@@ -1,0 +1,403 @@
+Subject: [PATCH 3/7] Order the values of group_concat and bind parameters
+ inside WITH bodies of UPDATE and DELETE
+
+---
+ pkg/bsqlite/query/aggregate.blood        | 60 ++++++++++++++++++++++++
+ pkg/bsqlite/query/aggregate/finish.blood | 18 ++++++-
+ pkg/bsqlite/query/ctes.blood             |  1 +
+ pkg/bsqlite/query/group_scan.blood       |  2 +-
+ pkg/bsqlite/query/subquery.blood         |  1 +
+ pkg/bsqlite/query/subquery/bind.blood    |  3 ++
+ pkg/bsqlite/query/window/parse.blood     |  1 +
+ pkg/bsqlite/sql.blood                    | 30 +++++++++---
+ pkg/bsqlite/sql/bind.blood               |  4 ++
+ pkg/bsqlite/sql/slots.blood              | 17 ++++++-
+ pkg/bsqlite/write/subquery.blood         |  7 +--
+ 11 files changed, 130 insertions(+), 14 deletions(-)
+
+diff --git a/pkg/bsqlite/query/aggregate.blood b/pkg/bsqlite/query/aggregate.blood
+index befbe31..9bab840 100644
+--- a/pkg/bsqlite/query/aggregate.blood
++++ b/pkg/bsqlite/query/aggregate.blood
+@@ -51,9 +51,24 @@ priv struct AggState {
+     priv overflow: bool = false,
+ }
+ 
++/// One value an ordered group_concat has seen, kept until its group is complete.
++priv struct OrderedPart {
++    priv keys: Vec<OwnedVal>,
++    priv value: std.bytes.Bytes,
++    priv separator: std.bytes.Bytes,
++}
++
++@inline
++priv fn agg_order(q: Query, spec: AggArg) -> [OrderKey] from { q } {
++    let first = spec.order_first.to_u64()
++    q.agg_orders.view_of()[first..(first + spec.order_count.to_u64())]
++}
++
+ /// Out-of-line pools for aggregate state that is absent on the common path.
+ priv struct AggAux {
+     priv texts: Vec<std.bytes.Bytes> = [],
++    /// `AggState.text_id` indexes this pool instead of `texts` when the call has an order.
++    priv ordered: Vec<Vec<OrderedPart>> = [],
+     priv seen: Vec<std.SecureMap<Vec<u8>, u8>> = [],
+     priv bests: Vec<OwnedVal> = [],
+     priv scratch: std.bytes.Bytes = std.bytes.Bytes.new(),
+@@ -411,6 +426,51 @@ priv fn add_agg(spec: AggArg, v: Val, separator: Val, buf: Buf, coll: Collation,
+     false
+ }
+ 
++priv fn add_ordered_part(q: Query, row: RowView, spec: AggArg, v: Val, separator: Val, mut state: AggState,
++                         mut aux: AggAux, mut tmp: std.bytes.Bytes, mut retained: u64) fails { Error } {
++    if v is .Null { return }
++    let value = std.bytes.Bytes.new()
++    let sep = std.bytes.Bytes.new()
++    concat_value(v, row.buf(q, tmp), mut value, mut retained)?
++    if spec.separator is .Some { concat_value(separator, row.buf(q, tmp), mut sep, mut retained)? }
++    else { sep.push_byte(',') }
++    let keys: Vec<OwnedVal> = []
++    for o in agg_order(q, spec) {
++        let key = owned_of(eval_expr(q, row, o.expr, mut tmp)?, row.buf(q, tmp))
++        charge(mut retained, 64 + owned_data_len(key))?
++        keys.push(move key)
++    }
++    if state.text_id == 0 {
++        aux.ordered.push([])
++        state.text_id = aux.ordered.len().to_u32()
++    }
++    state.count += 1
++    charge(mut retained, 128)?
++    aux.ordered[state.text_id.to_u64() - 1].push(OrderedPart { keys, value, separator: sep })
++}
++
++/// Each separator belongs to the value after it, so it moves with that value.
++priv fn ordered_concat(q: Query, spec: AggArg, a: AggState, mut aux: AggAux, mut tmp: std.bytes.Bytes) -> Val fails { Error } {
++    if a.text_id == 0 { return Val.Null }
++    let order = agg_order(q, spec)
++    let colls: Vec<Collation> = [expr_coll(q, o.expr) for o in order]
++    let parts = std.mem.replace(mut aux.ordered[a.text_id.to_u64() - 1], [])
++    parts.sort_by(|x: OrderedPart, y: OrderedPart| -> Ordering {
++        for i in 0..order.len {
++            let ord = compare_owned_term(order[i].nulls, order[i].desc, colls[i], x.keys[i], y.keys[i])
++            if !(ord is .Equal) { return ord }
++        }
++        .Equal
++    })
++    let out = std.bytes.Bytes.new()
++    for i in 0..parts.len() {
++        if i > 0 { out.push_bytes(parts[i].separator.view_of()) }
++        out.push_bytes(parts[i].value.view_of())
++        if out.len() > MAX_BUFFERED_RECORD { fail Error.ResourceLimit }
++    }
++    computed(out.view_of(), true, mut tmp)?
++}
++
+ /// Finalize a scalar aggregate (`COUNT`, `SUM`, `AVG`, `TOTAL`) without touching
+ /// `aux` or `tmp`.
+ @inline
+diff --git a/pkg/bsqlite/query/aggregate/finish.blood b/pkg/bsqlite/query/aggregate/finish.blood
+index c5727a0..123e86c 100644
+--- a/pkg/bsqlite/query/aggregate/finish.blood
++++ b/pkg/bsqlite/query/aggregate/finish.blood
+@@ -257,6 +257,14 @@ priv fn emit_group_aggs(q: Query, row: RowView, gi: u64, grouped: bool, raw_row:
+         let sep: Val = if spec.separator is .Some(e) { eval_expr(q, row, e, mut tmp)? } else { Val.Null }
+         let v: Val = if spec.arg is .Some(e) { eval_expr(q, row, e, mut tmp)? } else { Val.Int(1) }
+         let coll: Collation = if spec.arg is .Some(e) { expr_coll(q, e) } else { .Binary }
++        if spec.order_count != 0 {
++            if grouped {
++                add_ordered_part(q, row, spec, v, sep, mut buckets.aggs[base + i], mut buckets.aux, mut tmp, mut buckets.retained)?
++            } else {
++                add_ordered_part(q, row, spec, v, sep, mut buckets.groups[0].aggs[i], mut buckets.aux, mut tmp, mut buckets.retained)?
++            }
++            continue
++        }
+         let won: bool = if grouped {
+             add_agg(spec, v, sep, row.buf(q, tmp), coll, mut buckets.aggs[base + i], mut buckets.aux, mut buckets.retained)?
+         } else {
+@@ -727,7 +735,9 @@ priv fn finish_groups(q: Query, t: TableRef, mut buckets: Buckets, mut results:
+             let base: u64 = i * n_aggs
+             for a in 0..n_aggs {
+                 let ares = try {
+-                    if all_scalar_aggs {
++                    if q.agg_args[a].order_count != 0 {
++                        ordered_concat(q, q.agg_args[a], buckets.aggs[base + a], mut buckets.aux, mut tmp)?
++                    } else if all_scalar_aggs {
+                         scalar_group_result(buckets.aggs[base + a], q.agg_args[a].func)?
+                     } else {
+                         group_result(buckets.aggs[base + a], q.agg_args[a].func, buckets.aux, mut tmp)?
+@@ -766,7 +776,11 @@ priv fn finish_groups(q: Query, t: TableRef, mut buckets: Buckets, mut results:
+                 }
+             }
+         } else {
+-            for a in 0..n_aggs { syms.push(group_result(buckets.groups[i].aggs[a], q.agg_args[a].func, buckets.aux, mut tmp)?) }
++            for a in 0..n_aggs {
++                syms.push(if q.agg_args[a].order_count != 0 {
++                    ordered_concat(q, q.agg_args[a], buckets.groups[i].aggs[a], mut buckets.aux, mut tmp)?
++                } else { group_result(buckets.groups[i].aggs[a], q.agg_args[a].func, buckets.aux, mut tmp)? })
++            }
+         }
+         if group_failed { continue }
+         if use_fast {
+diff --git a/pkg/bsqlite/query/ctes.blood b/pkg/bsqlite/query/ctes.blood
+index da91bf7..b24912a 100644
+--- a/pkg/bsqlite/query/ctes.blood
++++ b/pkg/bsqlite/query/ctes.blood
+@@ -311,6 +311,7 @@ priv fn leave_ctes(mut env: Scope, first: u64, depth: u64) fails { Error } {
+         let count = env.statements
+         let source: SyntaxSource = if env.view_stack.len() > 0 { .Stored }
+             else if env.pass is .Describe(uses) { .Prepared(uses) }
++            else if env.pass is .Bound(uses, _) { .Prepared(uses) }
+             else { .Direct(env.params) }
+         for i in first..env.bindings.len() {
+             let checked = env.lexical_probe is .Active && env.bindings[i].syntax_checked
+diff --git a/pkg/bsqlite/query/group_scan.blood b/pkg/bsqlite/query/group_scan.blood
+index c15efe8..9f23db3 100644
+--- a/pkg/bsqlite/query/group_scan.blood
++++ b/pkg/bsqlite/query/group_scan.blood
+@@ -173,7 +173,7 @@ priv fn gs_plan(q: Query, t: TableRef) -> Option<GsPlan> {
+     }
+     let arguments: Vec<GsArgument> = Vec.with_capacity(q.agg_args.len())
+     for spec in q.agg_args {
+-        if spec.filter is .Some || spec.separator is .Some { return .None }
++        if spec.filter is .Some || spec.separator is .Some || spec.order_count != 0 { return .None }
+         if spec.func is .Min | .Max { return .None }
+         if spec.arg is .Some(e) {
+             let .Some(ci) = gs_simple_col(q, t, e) else { return .None }
+diff --git a/pkg/bsqlite/query/subquery.blood b/pkg/bsqlite/query/subquery.blood
+index 3937496..d572e63 100644
+--- a/pkg/bsqlite/query/subquery.blood
++++ b/pkg/bsqlite/query/subquery.blood
+@@ -2487,6 +2487,7 @@ priv fn run_correlated_rows(mut p: Pager, mut q: Query, t: TableRef, s: Schema,
+         q_scan.distinct = false
+         q_scan.has_agg = false
+         q_scan.agg_args.clear()
++        q_scan.agg_orders.clear()
+         q_scan.windows.clear()
+         q_scan.window_defs.clear()
+         q_scan.win_orders.clear()
+diff --git a/pkg/bsqlite/query/subquery/bind.blood b/pkg/bsqlite/query/subquery/bind.blood
+index c9b7350..4ea7d96 100644
+--- a/pkg/bsqlite/query/subquery/bind.blood
++++ b/pkg/bsqlite/query/subquery/bind.blood
+@@ -1030,6 +1030,9 @@ priv fn reject_indexed_between(t: TableRef, q: Query) fails { Error } {
+                 if ok && (!mark_opt_reach(q, a.arg, mut in_other) ||
+                     !mark_opt_reach(q, a.separator, mut in_other) ||
+                     !mark_opt_reach(q, a.filter, mut in_other)) { ok = false }
++                for o in agg_order(q, a) {
++                    if ok && !mark_expr_reach(q, o.expr, 0, mut in_other) { ok = false }
++                }
+             }
+             for w in q.windows {
+                 if ok && (!mark_opt_reach(q, w.agg.arg, mut in_other) ||
+diff --git a/pkg/bsqlite/query/window/parse.blood b/pkg/bsqlite/query/window/parse.blood
+index 53c41e1..93ff09a 100644
+--- a/pkg/bsqlite/query/window/parse.blood
++++ b/pkg/bsqlite/query/window/parse.blood
+@@ -512,6 +512,7 @@ priv fn bind_windows(mut q: Query) fails { Error } {
+                 if spec.arg is .Some(e) && q.facts[e.raw].window { fail Error.Sql { at: 0 } }
+                 if spec.separator is .Some(e) && q.facts[e.raw].window { fail Error.Sql { at: 0 } }
+                 if spec.filter is .Some(e) && q.facts[e.raw].window { fail Error.Sql { at: 0 } }
++                for o in agg_order(q, spec) { if q.facts[o.expr.raw].window { fail Error.Sql { at: 0 } } }
+             },
+             _ => if expr_std_children(q.exprs[i].kind) is .Some(ch) {
+                 let args = q.args.view_of()
+diff --git a/pkg/bsqlite/sql.blood b/pkg/bsqlite/sql.blood
+index 150df94..1ee60b4 100644
+--- a/pkg/bsqlite/sql.blood
++++ b/pkg/bsqlite/sql.blood
+@@ -203,6 +203,9 @@ pub struct AggArg {
+     pub separator: Option<ExprId>,
+     pub filter: Option<ExprId>,
+     pub distinct: bool,
++    /// The ORDER BY terms inside the call: this range of `Query.agg_orders`.
++    priv order_first: u32 = 0,
++    priv order_count: u32 = 0,
+ }
+ 
+ @derive(Copy, Eq, Show)
+@@ -445,6 +448,7 @@ pub struct Query {
+     priv window_defs: Vec<WinDef> = [],
+     pub win_parts: Vec<ExprId> = [],
+     priv win_orders: Vec<OrderKey> = [],
++    priv agg_orders: Vec<OrderKey> = [],
+     /// The physical slots (`slot + 1` of the highest) a row must hold as contiguous
+     /// bytes: every column a filter, sort key, group key, HAVING term or aggregate
+     /// argument reads whole. A bare projected column is not here: it is written
+@@ -783,24 +787,30 @@ priv fn aggregate_of(name: str) -> Option<Aggregate> {
+ /// record entries there) and, when `max_terms` is `.Some`, rejecting more
+ /// than `limit` terms with `.Sql`. Zero-argument calls pass `.None` because
+ /// SQLite discards their `ORDER BY` clause before enforcing `SQLITE_LIMIT_COLUMN`.
+-priv fn parse_agg_order_by(mut p: Parser, mut q: Query, max_terms: Option<u64>) fails { Error } {
++priv fn parse_agg_order_by(mut p: Parser, mut q: Query, max_terms: Option<u64>) -> Vec<OrderKey> fails { Error } {
+     p.pos += 2
+     let aggs_before: u64 = q.agg_args.len()
+     let wins_before: u64 = q.windows.len()
+     let terms: u64 = 0
++    let keys: Vec<OrderKey> = []
+     loop {
+         if max_terms is .Some(limit) {
+             if terms >= limit { fail .Sql { at: p.peek().off } }
+         }
+         terms += 1
+-        let _ = parse_expr(mut p, mut q, 0)?
+-        if p.word("DESC") || p.word("ASC") { p.pos += 1 }
++        let expr = parse_expr(mut p, mut q, 0)?
++        let desc = p.consume("DESC")
++        if !desc { let _ = p.consume("ASC") }
++        let nulls: NullPlacement = .Native
+         if p.consume("NULLS") {
+-            if !p.consume("LAST") { p.expect("FIRST")? }
++            if p.consume("LAST") { nulls = .Last } else { p.expect("FIRST")?; nulls = .First }
+         }
++        // A bare integer is a constant here, as in OVER, not a select-list position.
++        keys.push(OrderKey { expr, desc, nulls, is_ord: false, ord: 0, ord_at: 0 })
+         if p.punct(',') { p.pos += 1 } else { break }
+     }
+     if q.agg_args.len() != aggs_before || q.windows.len() != wins_before { fail Error.Sql { at: p.peek().off } }
++    keys
+ }
+ 
+ priv fn parse_aggregate(mut p: Parser, mut q: Query, func: Aggregate, require_sep: bool) -> ExprId fails { Error } {
+@@ -834,9 +844,10 @@ priv fn parse_aggregate(mut p: Parser, mut q: Query, func: Aggregate, require_se
+     }
+     if require_sep && separator is .None { fail Error.Sql { at: p.peek().off } }
+     let has_order: bool = false
++    let order: Vec<OrderKey> = []
+     if !has_star && p.word("ORDER") && p.word_at(1, "BY") {
+         let order_limit: Option<u64> = if arg is .Some(_) { .Some(MAX_CALL_ORDER_TERMS) } else { .None }
+-        parse_agg_order_by(mut p, mut q, order_limit)?
++        order = parse_agg_order_by(mut p, mut q, order_limit)?
+         has_order = true
+     }
+     p.expect_punct(')')?
+@@ -850,9 +861,14 @@ priv fn parse_aggregate(mut p: Parser, mut q: Query, func: Aggregate, require_se
+     let over_here: bool = is_over_clause(p)
+     if has_order {
+         if arg is .Some && over_here { fail Error.Sql { at: p.peek().off } }
+-        q.has_ordered_agg = true
++        // The order changes only what group_concat returns; other calls stay refused.
++        if !(func is .Concat) || distinct { q.has_ordered_agg = true }
+     }
+-    let spec: AggArg = AggArg { func, arg, distinct, separator, filter }
++    let spec: AggArg = AggArg {
++        func, arg, distinct, separator, filter,
++        order_first: q.agg_orders.len().to_u32(), order_count: order.len().to_u32(),
++    }
++    for key in order { q.agg_orders.push(key) }
+     if over_here {
+         let over_at: u64 = p.peek().off
+         let (ref_name, wspec) = parse_over(mut p, mut q)?
+diff --git a/pkg/bsqlite/sql/bind.blood b/pkg/bsqlite/sql/bind.blood
+index 49bc65c..a8d3fb7 100644
+--- a/pkg/bsqlite/sql/bind.blood
++++ b/pkg/bsqlite/sql/bind.blood
+@@ -757,6 +757,7 @@ priv fn expr_matches_mode(q: Query, e: ExprId, depth: u32, mode: ExprScanMode) -
+     match q.exprs[e.raw].kind {
+         .Agg(i) => {
+             let spec: AggArg = q.agg_args[i]
++            for o in agg_order(q, spec) { if expr_matches_mode(q, o.expr, next, mode) { return true } }
+             (spec.arg is .Some(a) && expr_matches_mode(q, a, next, mode)) ||
+                 (spec.separator is .Some(s) && expr_matches_mode(q, s, next, mode)) ||
+                 (deep && spec.filter is .Some(fl) && expr_matches_mode(q, fl, next, mode))
+@@ -949,6 +950,7 @@ priv fn agg_uses_only_outer(q: Query, spec: AggArg) -> bool fails { Error } {
+     if spec.arg is .Some(e) { s = merge_scope_ref(s, expr_scope_ref(q, e, 0)?) }
+     if spec.separator is .Some(e) { s = merge_scope_ref(s, expr_scope_ref(q, e, 0)?) }
+     if spec.filter is .Some(e) { s = merge_scope_ref(s, expr_scope_ref(q, e, 0)?) }
++    for o in agg_order(q, spec) { s = merge_scope_ref(s, expr_scope_ref(q, o.expr, 0)?) }
+     s is .Outer
+ }
+ 
+@@ -1080,6 +1082,7 @@ priv fn expression_facts(q: Query, t: TableRef, node: ExprNode) -> ExprFacts fai
+             if spec.arg is .Some(e) && q.facts[e.raw].aggregate { fail Error.Unsupported }
+             if spec.separator is .Some(e) && q.facts[e.raw].aggregate { fail Error.Unsupported }
+             if spec.filter is .Some(e) && q.facts[e.raw].aggregate { fail Error.Unsupported }
++            for o in agg_order(q, spec) { if q.facts[o.expr.raw].aggregate { fail Error.Unsupported } }
+             if q.uses_outer && agg_uses_only_outer(q, spec)? {
+                 if !q.lexical_probe { fail .Unsupported }
+             } else {
+@@ -1359,6 +1362,7 @@ priv fn direct_length_args(q: Query, t: TableRef, mut need_full: Vec<bool>) -> O
+         if spec.arg is .Some(e) { len_arg[e.raw] = false }
+         if spec.separator is .Some(e) { len_arg[e.raw] = false }
+         if spec.filter is .Some(e) { len_arg[e.raw] = false }
++        for o in agg_order(q, spec) { len_arg[o.expr.raw] = false }
+     }
+     let args = q.args.view_of()
+     for node in q.exprs {
+diff --git a/pkg/bsqlite/sql/slots.blood b/pkg/bsqlite/sql/slots.blood
+index 5e1c202..bfb2882 100644
+--- a/pkg/bsqlite/sql/slots.blood
++++ b/pkg/bsqlite/sql/slots.blood
+@@ -505,7 +505,11 @@ priv fn set_limit(mut q: Query, first: i64, second: i64, swap: bool) {
+ /// without reading rows. The resulting flat program is borrowed on step.
+ priv struct ReadFragment { priv base: Option<u64>, priv sql: str, priv query: Query }
+ @derive(Copy)
+-priv enum ReadPass { Direct, Describe([SlotUse]), Execute([ReadFragment]) }
++priv enum ReadPass {
++    Direct, Describe([SlotUse]), Execute([ReadFragment]),
++    /// A subquery of UPDATE or DELETE: a WITH body in it reads the statement's own parameters.
++    Bound([SlotUse], [OwnedVal]),
++}
+ 
+ priv fn child_query(mut env: Scope, sql: str, base: Option<u64>) -> Query fails { Error } {
+     let defer_untrusted = env.schema_trust is .Untrusted && view_trust_gated(env.trust_check, env.view_stack.len())
+@@ -544,6 +548,17 @@ priv fn child_query(mut env: Scope, sql: str, base: Option<u64>) -> Query fails
+             env.fragments.push(ReadFragment { base, sql: sql.clone(), query: q.clone() })
+             q
+         }
++        .Bound(uses, held) => {
++            let values = copy_owned_values(held)
++            let q = parse_read(sql, [], .Some(SlotSource { uses, base }))?
++            if base is .Some {
++                resolve_scoped_operands(mut q, values.view_of(), mut env)?
++                propagate_deferred_values(mut q, values.view_of())
++            } else if !(defer_untrusted && query_has_untrusted(q)) {
++                resolve_scoped_operands(mut q, [], mut env)?
++            }
++            q
++        }
+         .Execute(fragments) => {
+             for fragment in fragments {
+                 if fragment.base == base && fragment.sql == sql {
+diff --git a/pkg/bsqlite/write/subquery.blood b/pkg/bsqlite/write/subquery.blood
+index 74b6b69..f1a984c 100644
+--- a/pkg/bsqlite/write/subquery.blood
++++ b/pkg/bsqlite/write/subquery.blood
+@@ -107,7 +107,7 @@ priv fn prepare_child_template(sql: str, base: Option<u64>, uses: [SlotUse], val
+     parsed
+ }
+ 
+-priv fn exec_child_query(mut p: Pager, cat: Catalog, move parsed: Query, values: [OwnedVal], outer: Option<OuterScope>, event_row: [OuterScope],
++priv fn exec_child_query(mut p: Pager, cat: Catalog, move parsed: Query, uses: [SlotUse], values: [OwnedVal], outer: Option<OuterScope>, event_row: [OuterScope],
+                          kind: SubqueryKind, opts: ChildRun, hash_key: std.crypto.SipKey, mut rel: Relation) needs { std.sys.Fs } fails { Error } {
+     if parsed.bounds.len() > 0 && !opts.describe_only {
+         apply_limit_plan(mut parsed, parsed.bounds[0], values, live_sql(p))?
+@@ -119,6 +119,7 @@ priv fn exec_child_query(mut p: Pager, cat: Catalog, move parsed: Query, values:
+     parsed.outer_extra = extra.clone()
+     let env = Scope {
+         tables: [], retained: 0, statements: 0, params: [],
++        pass: if values.len > 0 { .Bound(uses, values) } else { .Direct },
+         describe_only: opts.describe_only, no_values_merge: opts.no_values_merge,
+         outer: outer.clone(), outer_extra: move extra, hash_key,
+     }
+@@ -138,7 +139,7 @@ priv fn run_cached_child(mut p: Pager, cat: Catalog, sub: Subquery, outer: Optio
+                          mut rel: Relation) needs { std.sys.Fs } fails { Error } {
+     ensure_child_template(sub, fetch_kind, mut tmpl)?
+     let .Some(tq) = tmpl else { fail Error.Corrupt }
+-    exec_child_query(mut p, cat, tq.clone(), sub.values.view_of(), outer, event_row, fetch_kind, opts, hash_key, mut rel)?
++    exec_child_query(mut p, cat, tq.clone(), sub.uses.view_of(), sub.values.view_of(), outer, event_row, fetch_kind, opts, hash_key, mut rel)?
+ }
+ 
+ priv fn deferred_plain_entry_cached(mut p: Pager, cat: Catalog, sub: Subquery, outer: Option<OuterScope>, event_row: [OuterScope],
+@@ -557,7 +558,7 @@ priv fn resolve_dml_subset_with_key(mut p: Pager, cat: Catalog, t: Table, alias:
+                 let entry = if is_row {
+                     let rel = relation()
+                     let parsed = prepare_child_template(sub.sql, sub.base, sub.uses.view_of(), sub.values.view_of(), fetch_kind)?
+-                    exec_child_query(mut p, cat, move parsed, sub.values.view_of(), uncorrelated_outer(cache[i]), [], fetch_kind,
++                    exec_child_query(mut p, cat, move parsed, sub.uses.view_of(), sub.values.view_of(), uncorrelated_outer(cache[i]), [], fetch_kind,
+                         ChildRun { no_values_merge: sub.after_with }, hash_key, mut rel)?
+                     row_entry_from_relation(sub, mut rel)?
+                 } else {
+-- 
+2.56.1
+

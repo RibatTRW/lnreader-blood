@@ -82,5 +82,6 @@ The first also runs for every pull request. It asks in nine time zones, because 
 
 - `MODULES.md`: which folder each part of the port owns.
 - `parts/network/compare/README.md`: how requests are compared with LNReader.
+- `experiments/sqlite/README.md`: how Blood's own SQLite is compared with C SQLite, which the app uses.
 - `CONTRACT.md`: how parts call each other, Java and SQLite.
 - `BLOOD-ISSUES.md`: problems found in Blood itself.

@@ -1,0 +1,178 @@
+Subject: [PATCH 6/7] Report type names, transaction refusals and tied rows as
+ SQLite does
+
+---
+ pkg/bsqlite/query/index/access.blood     |  3 ++-
+ pkg/bsqlite/session/schema_exec.blood    | 21 ++++++++++-----------
+ pkg/bsqlite/session/statement.blood      |  8 ++++----
+ pkg/bsqlite/session/statement/exec.blood |  6 +++---
+ pkg/bsqlite/session/writer.blood         | 19 ++++++++++++++-----
+ 5 files changed, 33 insertions(+), 24 deletions(-)
+
+diff --git a/pkg/bsqlite/query/index/access.blood b/pkg/bsqlite/query/index/access.blood
+index 9fb0c60..2db9179 100644
+--- a/pkg/bsqlite/query/index/access.blood
++++ b/pkg/bsqlite/query/index/access.blood
+@@ -292,7 +292,8 @@ priv fn narrow_candidate(
+             match_keys_order_limit(q, t, keys, access, std.u64.MAX) is .Some
+         let ord_bonus: u64 = if ord_ok { 8 } else { 0 }
+         let sc = access_score(access, cand.tail is .Clustered, cand.is_unique, klen) + ord_bonus
+-        if sc > best_score {
++        // Of equal indexes SQLite walks the one made last, which decides the order of tied rows.
++        if sc > best_score || (sc == best_score && sc > 0 && !(cand.tail is .Clustered)) {
+             best_score = sc
+             best = .Some(plan)
+         }
+diff --git a/pkg/bsqlite/session/schema_exec.blood b/pkg/bsqlite/session/schema_exec.blood
+index f164d4a..70e5733 100644
+--- a/pkg/bsqlite/session/schema_exec.blood
++++ b/pkg/bsqlite/session/schema_exec.blood
+@@ -329,17 +329,7 @@ priv fn apply_schema_edit(
+                 ss_format_schema(mut s.pager)?
+                 let base = cat.trees.len()
+                 let make_seq = def.table.autoincrement is .Some && seq_table(cat) is .None
+-                let next = if make_seq {
+-                    let seq_id = TreeId { raw: base.to_u32() }
+-                    let seq_root = ss_new_root(mut s.pager, seq_id, PAGE_LEAF_TABLE)?
+-                    let _ = ss_schema_row(
+-                        mut s.pager, cat, "table", "sqlite_sequence", "sqlite_sequence",
+-                        seq_root, "CREATE TABLE sqlite_sequence(name,seq)", mut s.work, mut s.tree,
+-                    )?
+-                    TreeId { raw: (base + 1).to_u32() }
+-                } else {
+-                    TreeId { raw: base.to_u32() }
+-                }
++                let next = TreeId { raw: base.to_u32() }
+                 let ty = if def.table.without_rowid { PAGE_LEAF_INDEX } else { PAGE_LEAF_TABLE }
+                 let root = ss_new_root(mut s.pager, next, ty)?
+                 let table_row = ss_schema_row(
+@@ -356,6 +346,15 @@ priv fn apply_schema_edit(
+                     )?
+                     auto_rows.push((arow, ix_root))
+                 }
++                // SQLite lists sqlite_sequence after the table that first needs it.
++                if make_seq {
++                    let seq_id = TreeId { raw: next.raw + 1 + def.autos.len().to_u32() }
++                    let seq_root = ss_new_root(mut s.pager, seq_id, PAGE_LEAF_TABLE)?
++                    let _ = ss_schema_row(
++                        mut s.pager, cat, "table", "sqlite_sequence", "sqlite_sequence",
++                        seq_root, "CREATE TABLE sqlite_sequence(name,seq)", mut s.work, mut s.tree,
++                    )?
++                }
+                 (make_seq, root, table_row, auto_rows)
+             }
+             let before_epoch = s.pager.schema_epoch
+diff --git a/pkg/bsqlite/session/statement.blood b/pkg/bsqlite/session/statement.blood
+index ff909b4..1c5dfb8 100644
+--- a/pkg/bsqlite/session/statement.blood
++++ b/pkg/bsqlite/session/statement.blood
+@@ -366,8 +366,8 @@ priv fn point_col_label(table: Table, ci: u32) -> str {
+ 
+ priv fn point_col_decl(table: Table, ci: u32) -> str {
+     if ci == ROWID_COL {
+-        if table.rowid_alias is .Some(a) { shown_type(table.cols[a].decl) } else { "INTEGER" }
+-    } else { shown_type(table.cols[ci].decl) }
++        if table.rowid_alias is .Some(a) { table.cols[a].decl.clone() } else { "INTEGER" }
++    } else { table.cols[ci].decl.clone() }
+ }
+ 
+ /// Bind and plan a fresh [[PointSyntax]] directly into `FastSelect` or
+@@ -434,7 +434,7 @@ priv fn bind_point_syntax(pages: u64, cat: Catalog, b: [u8], syn: PointSyntax) -
+             fields[k] = .Stored { slot: fs, affinity: col.affinity }
+             if fs + 1 > need { need = fs + 1 }
+             let spec = result_column(col.name.clone(), col.affinity, col.coll, k)
+-            spec.decl = shown_type(col.decl)
++            spec.decl = col.decl.clone()
+             spec.has_coll = true
+             columns.push(move spec)
+         }
+@@ -474,7 +474,7 @@ priv fn bind_point_syntax(pages: u64, cat: Catalog, b: [u8], syn: PointSyntax) -
+             fields[k] = .Stored { slot: fs, affinity: col.affinity }
+             if fs + 1 > need { need = fs + 1 }
+             let spec = result_column(col.name.clone(), col.affinity, col.coll, k)
+-            spec.decl = shown_type(col.decl)
++            spec.decl = col.decl.clone()
+             spec.has_coll = true
+             columns.push(move spec)
+         }
+diff --git a/pkg/bsqlite/session/statement/exec.blood b/pkg/bsqlite/session/statement/exec.blood
+index 5bd5ee1..f4f37c3 100644
+--- a/pkg/bsqlite/session/statement/exec.blood
++++ b/pkg/bsqlite/session/statement/exec.blood
+@@ -85,11 +85,11 @@ pub fn Statement.column_name(st: Statement, column: u32) -> [u8] from { st } fai
+     st.plan.columns[column].name
+ }
+ 
+-pub fn Statement.column_decltype(st: Statement, column: u32) -> [u8] from { st } fails { Error } {
++pub fn Statement.column_decltype(st: Statement, column: u32) -> str fails { Error } {
+     live_statement(st)?
+     if column >= st.column_count() { fail Error.Usage }
+-    if st.plan.body is .Single { return st.plan.single_decl }
+-    st.plan.columns[column].decl
++    if st.plan.body is .Single { return shown_type(st.plan.single_decl) }
++    shown_type(st.plan.columns[column].decl)
+ }
+ 
+ @inline
+diff --git a/pkg/bsqlite/session/writer.blood b/pkg/bsqlite/session/writer.blood
+index d8d299a..dd60758 100644
+--- a/pkg/bsqlite/session/writer.blood
++++ b/pkg/bsqlite/session/writer.blood
+@@ -87,6 +87,11 @@ priv fn begin_deferred(mut s: Session, kind: Transaction) needs { std.sys.Fs } f
+     }
+ }
+ 
++priv fn refuse_control(mut s: Session, why: str) fails { Error } {
++    s.pager.err_why = why.clone()
++    fail Error.Transaction
++}
++
+ /// Execute one control statement. Every mark, release and rollback is the
+ /// pager's level stack; only the outermost COMMIT, END or RELEASE seals.
+ priv fn control(mut s: Session, move op: Control, header: bool, mut out: Output) needs { std.sys.Fs } fails { Error } {
+@@ -95,17 +100,17 @@ priv fn control(mut s: Session, move op: Control, header: bool, mut out: Output)
+     match op {
+         .Begin(mode) => {
+             if mode is .Immediate || mode is .Exclusive { require_writer(mut s)? }
+-            if in_transaction(s.pager) { fail Error.Transaction }
++            if in_transaction(s.pager) { return refuse_control(mut s, "cannot start a transaction within a transaction")? }
+             begin_explicit_session(mut s, mode)?
+         }
+         .Commit => {
+-            if !in_transaction(s.pager) { fail Error.Transaction }
++            if !in_transaction(s.pager) { return refuse_control(mut s, "cannot commit - no transaction is active")? }
+             verify_commit_names(s)?
+             check_session(mut s, .Transaction)?
+             commit_proved_session(mut s)?
+         }
+         .Rollback => {
+-            if !in_transaction(s.pager) { fail Error.Transaction }
++            if !in_transaction(s.pager) { return refuse_control(mut s, "cannot rollback - no transaction is active")? }
+             abort_session(mut s)?
+         }
+         .Save(name) => {
+@@ -113,7 +118,9 @@ priv fn control(mut s: Session, move op: Control, header: bool, mut out: Output)
+             let _ = mark_session(mut s, .Named(move name))?
+         }
+         .Release(name) => {
+-            let level = mark_named(s.pager, name)?
++            let .Ok(level) = (try mark_named(s.pager, name)) else {
++                return refuse_control(mut s, "no such savepoint: $name")?
++            }
+             // A failed outer RELEASE must leave *all* named markers live.
+             if s.pager.edits.tx is .OuterSavepoint && level.raw == 1 {
+                 verify_commit_names(s)?
+@@ -126,7 +133,9 @@ priv fn control(mut s: Session, move op: Control, header: bool, mut out: Output)
+             else if s.rules.foreign_keys { debt_release(mut s.rules.log, level)? }
+         }
+         .RollbackTo(name) => {
+-            let level = mark_named(s.pager, name)?
++            let .Ok(level) = (try mark_named(s.pager, name)) else {
++                return refuse_control(mut s, "no such savepoint: $name")?
++            }
+             let before_epoch = s.pager.schema_epoch
+             let schema_changed = s.pager.edits.levels[level.raw].schema != before_epoch
+             if schema_changed { advance_layout(mut s)? }
+-- 
+2.56.1
+

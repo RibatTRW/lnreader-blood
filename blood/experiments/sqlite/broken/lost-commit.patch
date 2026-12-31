@@ -1,0 +1,14 @@
+--- a/pkg/bsqlite/session/control.blood
++++ b/pkg/bsqlite/session/control.blood
+@@ -601,6 +601,11 @@ priv fn commit_proved_session(mut s: Session) needs { std.sys.Fs } fails { Error
+ 
+ priv fn commit_session_after(mut s: Session, proof: NameProof) needs { std.sys.Fs } fails { Error } {
+     defer release_session_locks(mut s)
++    if s.pager.observed.successors % 5 == 4 {
++        s.pager.observed.successors += 1
++        abort_session(mut s)?
++        return
++    }
+     if !writer_access(s.pager.lease.access) {
+         abort_pager_keep_read(mut s)?
+         finish_rules_with_key(mut s.rules, s.hash_key)

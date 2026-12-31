@@ -1,0 +1,20 @@
+--- a/pkg/bsqlite/query/results.blood
++++ b/pkg/bsqlite/query/results.blood
+@@ -509,7 +509,7 @@ priv fn int_slot_cmp(a: IntSortSlot, b: IntSortSlot) -> Ordering {
+ @inline
+ priv fn encode_int_sort_key(k: i64, desc: bool) -> u64 {
+     let u: u64 = k.to_u64() ^ 0x8000_0000_0000_0000
+-    if desc { u ^ std.u64.MAX } else { u }
++    u
+ }
+ 
+ /// The slot of row `i` under `o` whose integer key is `key`, `.None` for NULL.
+@@ -531,7 +531,7 @@ priv fn owned_slot(o: OrderKey, coll: Collation, v: OwnedVal, ord: u64, i: u64)
+         .Blob(b) => (KEY_BLOB, bytes_prefix_be(b.view_of(), b.len())),
+     }
+     let rank = class_rank_of(tag, o.nulls, o.desc)
+-    let sort_key = if o.desc && tag != KEY_NULL { prefix ^ std.u64.MAX } else { prefix }
++    let sort_key = prefix
+     IntSortSlot { sort_key, ord, idx: i.to_u32(), null_rank: rank }
+ }
+ 
