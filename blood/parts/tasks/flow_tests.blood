@@ -1,0 +1,313 @@
+/// Runs updates and migrations on the libraries and sources of LNReader's recorded ones, and compares
+/// everything that comes of them: every table, setting, request, message, queued task and progress.
+///
+/// `compare/record_flows.test.ts` writes `fixtures/flows.jsonl` with LNReader's own code. The phone's zone
+/// has to be the one it was recorded in: TZ=UTC. `LNB_FLOWS` names another recording.
+namespace tasks
+
+fn field(v: std.json.Value, name: str) -> std.json.Value { v.get(name) ?? std.json.Value.Null }
+fn items(v: std.json.Value) -> Vec<std.json.Value> { if v.is_array() { [v.at(i) ?? std.json.Value.Null for i in 0..v.len()] } else { [] } }
+fn said(v: std.json.Value, name: str) -> str { field(v, name).as_str() ?? "" }
+fn num(v: std.json.Value, name: str) -> i64 { field(v, name).as_i64() ?? 0 }
+fn json(s: str) -> std.json.Value { std.json.Value.parse(std.json.encode(s.clone())) ?? std.json.Value.Null }
+
+fn members(v: std.json.Value) -> Vec<str> {
+    if v is .Object { keys, .. } { [keys[i].clone() for i in 0..keys.len()] } else { [] }
+}
+
+/// One text for equal values, whatever the order of an object's fields. 0 and false, and an absent field and
+/// null, are the same in LNReader.
+fn plain(v: std.json.Value) -> str {
+    if v.is_array() { return "[${std.text.join([plain(x) for x in items(v)], ",")}]" }
+    if v is .Object { .. } {
+        let names = members(v)
+        names.sort()
+        return "{${std.text.join(["$n:${plain(field(v, n))}" for n in names if !field(v, n).is_null()], ",")}}"
+    }
+    if v.as_bool() is .Some(b) { return if b { "1" } else { "0" } }
+    if v.as_f64() is .Some(n) { return "$n" }
+    v.encode()
+}
+
+const NOW_NS: i64 = 1_781_517_600_000_000_000
+
+/// Every case takes place at one time.
+layer Frozen: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: NOW_NS } }
+    fn sleep(d: std.time.Duration) { let _ = d }
+    fn zone_offset(at: std.time.Timestamp) -> i64 { let _ = at; 0 }
+}
+
+/// Adds a line to the file of this kind of note in the folder `log`.
+fn note(log: str, kind: str, said: str) needs { std.sys.Fs } {
+    try {
+        let f = std.sys.Fs.open("$log/$kind", .Append)?
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "${json(said).encode()}\n")?
+    } catch { _ => assert false }
+}
+
+fn notes(log: str, kind: str) -> Vec<str> needs { std.sys.Fs } {
+    [parsed(l).as_str() ?? "" for l in (std.sys.Fs.read_text("$log/$kind") ?? "").lines()]
+}
+
+/// The phone and the sources of a recorded case. They write down what they are asked in the folder `log`.
+layer Made(log: str, from: str): Phone, update.Sources needs { std.sys.Fs, std.tasks.Tasks } {
+    fn toast(text: str) { note(log, "toast", text) }
+    fn show(n: Notice) { note(log, "show", std.json.encode(n)) }
+    fn dismiss(id: str) { note(log, "dismiss", id) }
+    fn warn(id: str, title: str, message: str) { note(log, "warn", "$id $title $message") }
+    fn kick() { note(log, "kick", "") }
+    fn online() -> bool { true }
+    fn lanes(id: str, count: u64) -> str {
+        let _ = id
+        note(log, "lanes", "$count")
+        while notes(log, "lanes ended").is_empty() { pause_for(2) }
+        std.text.join(notes(log, "lanes ended"), "")
+    }
+
+    fn novel(plugin: str, path: str) -> Option<plugins.SourceNovel> fails { plugins.Failed } {
+        note(log, "ask", "novel $plugin $path")
+        let told = answered(from, plugin, field(field(source(from, plugin), "novels"), path))?
+        .Some(std.json.decode<plugins.SourceNovel>(told) catch { _ => fail plugins.Failed { why: "The made-up novel cannot be read." } })
+    }
+    fn page(plugin: str, path: str, page: str) -> plugins.SourcePage fails { plugins.Failed } {
+        note(log, "ask", "page $plugin $path $page")
+        let told = answered(from, plugin, field(field(source(from, plugin), "listed"), "$path|$page"))?
+        std.json.decode<plugins.SourcePage>(told) catch { _ => fail plugins.Failed { why: "The made-up page cannot be read." } }
+    }
+    fn has_pages(plugin: str) -> bool { field(source(from, plugin), "pages").as_bool() ?? false }
+    fn save_cover(plugin: str, url: str, novel: i64) -> str fails { plugins.Failed } {
+        note(log, "ask", "cover $url")
+        let why = said(field(parsed(from), "covers"), url)
+        if why != "" { fail plugins.Failed { why } }
+        "file:///files/Novels/$plugin/$novel/cover.png"
+    }
+    fn rest(ms: i64) {
+        note(log, "ask", "rest $ms")
+        pause_for(ms / 10)
+    }
+}
+
+fn pause_for(ms: i64) needs { std.tasks.Tasks } { let _ = try std.tasks.sleep(std.time.millis(ms)) }
+fn parsed(from: str) -> std.json.Value { std.json.Value.parse(from) ?? std.json.Value.Null }
+fn source(from: str, plugin: str) -> std.json.Value { field(field(parsed(from), "sources"), plugin) }
+
+/// A text stands for an error. LNReader's plugins may name several translators, which the plugins part joins.
+fn answered(from: str, plugin: str, found: std.json.Value) -> str needs { std.tasks.Tasks } fails { plugins.Failed } {
+    pause_for(num(source(from, plugin), "ms"))
+    if found.is_null() { fail plugins.Failed { why: "Not found" } }
+    if found.as_str() is .Some(why) { fail plugins.Failed { why: why.clone() } }
+    found.encode().replace("[\"Team One\",\"Team Two\"]", "\"Team One, Team Two\"")
+}
+
+fn cell(v: data.Value) -> std.json.Value {
+    match v {
+        .Null => std.json.Value.Null
+        .Int(n) => std.json.Value.from_i64(n)
+        .Real(n) => std.json.Value.from_f64(n)
+        .Text(s) => json(s)
+    }
+}
+
+fn shelve(folder: str, c: std.json.Value) -> update.Books needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let library = data.open_library(folder, data.BuiltIn { default: "Default", local: "Local" })?
+    errdefer library.close()
+    for sql in items(field(c, "library")) { let _ = library.exec(sql.as_str() ?? "", [])? }
+    let tasks_db = data.tasks.open(folder, now_ms())?
+    errdefer tasks_db.close()
+    let settings = data.settings.open(folder)?
+    errdefer settings.close()
+    let kept = field(c, "settings")
+    for k in members(kept) { data.settings.set(settings, k, .Text(said(kept, k)))? }
+    update.Books.of(move library, move tasks_db, move settings)
+}
+
+struct Went { error: Option<str> = .None, said: Option<str> = .None, result: str = "null", raw: Vec<str> = [] }
+
+fn reopened(folder: str) -> update.Books needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let library = data.open_library(folder, data.BuiltIn { default: "Default", local: "Local" })?
+    errdefer library.close()
+    let tasks_db = data.tasks.open(folder, now_ms())?
+    errdefer tasks_db.close()
+    let settings = data.settings.open(folder)?
+    update.Books.of(move library, move tasks_db, move settings)
+}
+
+/// The task's body, as Java starts it.
+fn body(b: update.Books, w: words.Words, c: std.json.Value) -> Went
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources }
+    fails { data.SqlError, std.json.Bad, std.os.Errno, plugins.Failed, Stopped } {
+    let run = field(c, "run")
+    let options = field(run, "options")
+    let o = update.Options { download: field(options, "downloadNewChapters").as_bool() ?? false, details: field(options, "refreshNovelMetadata").as_bool() ?? false, manual: field(options, "manual").as_bool() ?? false }
+    let downloads: Vec<Download> = []
+    let op = said(run, "op")
+    if op == "novel" || op == "page" {
+        if op == "novel" { update.novel(b.library, said(run, "plugin"), said(run, "path"), num(run, "id"), o, mut downloads)? }
+        else { update.one_page(b.library, said(run, "plugin"), said(run, "name"), said(run, "path"), num(run, "id"), said(run, "page"), o, mut downloads)? }
+        return Went { raw: [download_payload(d) for d in downloads] }
+    }
+    if op == "interval" {
+        let kept = schedule.set_interval(b.library, num(run, "id"), num(run, "days"))?
+        return Went { result: if kept is .Some(k) { std.json.encode(k) } else { "null" } }
+    }
+    let kind = if op == "update" { UPDATE_LIBRARY } else { MIGRATE_NOVEL }
+    let about = field(run, "data")
+    let payload = if about.is_null() { "{\"name\":\"$kind\"}" } else { "{\"name\":\"$kind\",\"data\":${about.encode()}}" }
+    let _ = enqueue(b.tasks, w, [payload.clone()], false)?
+    let ready = start_ready(b.tasks, [], true)?
+    let id = ready.starts[0].id.clone()
+    let end = if op == "update" { update.run(b, w, id, field(about, "categoryId").as_i64())? } else { migrate.run(b, w, id, payload)? }
+    match end {
+        .Done { said } => Went { said: said.clone() }
+        .Failed { why } => Went { error: .Some(why.clone()) }
+        .Stopped => Went { error: .Some("stopped") }
+    }
+}
+
+fn ending(b: update.Books, w: words.Words, c: std.json.Value) -> Went
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources } {
+    body(b, w, c) catch {
+        plugins.Failed { why } => Went { error: .Some(why.clone()) }
+        data.SqlError { why, .. } => Went { error: .Some("SQLite: $why") }
+        std.json.Bad { .. } => Went { error: .Some("bad JSON") }
+        std.os.Errno { .. } => Went { error: .Some("errno") }
+        Stopped {} => Went { error: .Some("stopped") }
+    }
+}
+
+/// The threads Java would start for an update's `lanes`.
+fn serve_lanes(log: str, folder: str, w: words.Words) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources, std.tasks.Tasks } {
+    loop {
+        if !notes(log, "body ended").is_empty() { return }
+        let asked = notes(log, "lanes")
+        if asked.is_empty() { pause_for(2); continue }
+        let count = if asked[0] == "3" { 3u64 } else if asked[0] == "2" { 2 } else { 1 }
+        let why = std.tasks.for_n_bounded(count, 3) { _ => one_lane(folder, w) }
+        note(log, "lanes ended", std.text.join(why, ""))
+        return
+    }
+}
+
+fn one_lane(folder: str, w: words.Words) -> str needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources } {
+    try {
+        let b = reopened(folder)?
+        defer b.close()
+        let t = data.tasks.active_of_type(b.tasks, UPDATE_LIBRARY)?
+        update.lane(b, w, if t is .Some(t) { t.id.clone() } else { "" })?
+    } catch {
+        data.SqlError { why, .. } => return "SQLite: $why"
+        std.sys.IoError { path, .. } => return "file: $path"
+        std.json.Bad { .. } => return "bad JSON"
+        std.os.Errno { .. } => return "errno"
+        Stopped {} => return ""
+    }
+    ""
+}
+
+/// A download task without the numbers of its chapters.
+fn named(payload: std.json.Value) -> str {
+    let d = field(payload, "data")
+    "${num(d, "novelId")} ${said(d, "novelName")} ${said(d, "pluginId")}: ${std.text.join(["${said(c, "chapterName")} of ${num(c, "novelId")}" for c in items(field(d, "chapters"))], ", ")}"
+}
+
+/// Adds what differs to `wrong`.
+fn same(what: str, want: str, got: str, mut wrong: Vec<str>) { if want != got { wrong.push("$what\n    LNReader $want\n    Blood    $got") } }
+
+fn compare(b: update.Books, c: std.json.Value, went: Went, log: str) -> Vec<str> needs { data.Sqlite, std.sys.Fs } fails { data.SqlError } {
+    let wrong: Vec<str> = []
+    let after = field(c, "after")
+    let ordered = field(c, "ordered").as_bool() ?? false
+    // Which of several sources stores its chapters first is chance, and with it the numbers they get.
+    let chance = !ordered && members(field(c, "sources")).len() > 1
+    same("error", plain(field(after, "error")), if went.error is .Some(e) { plain(json(e)) } else { "null" }, mut wrong)
+    same("result", plain(field(after, "result")), plain(parsed(went.result)), mut wrong)
+    same("last words", plain(field(after, "said")), if went.said is .Some(e) { plain(json(e)) } else { "null" }, mut wrong)
+    for table in members(field(after, "tables")) {
+        let mixed = chance && table == "Chapter"
+        let (columns, rows) = b.library.table("SELECT * FROM $table ORDER BY ${if mixed { "novelId, path" } else { "id" }}", [])?
+        let want = items(field(field(after, "tables"), table))
+        if mixed { want.sort_by_key { r => (num(r, "novelId"), said(r, "path")) } }
+        if want.len() != rows.len() { wrong.push("$table: LNReader has ${want.len()} rows, Blood ${rows.len()}"); continue }
+        for i in 0..rows.len() {
+            for name in members(want[i]) {
+                if mixed && name == "id" { continue }
+                let at = try columns.index_of(name)
+                let got = if at is .Ok(j) { plain(cell(rows[i][j])) } else { "no such column" }
+                same("$table row $i $name", plain(field(want[i], name)), got, mut wrong)
+            }
+        }
+    }
+    let kept = data.settings.all(b.settings)?
+    let want_kept = field(after, "settings")
+    for k in members(want_kept) {
+        let got = data.settings.text(b.settings, k)? ?? "nothing"
+        let want = said(want_kept, k)
+        // JSON is compared by what it says.
+        same("setting $k", if want.starts_with("{") { plain(parsed(want)) } else { want }, if got.starts_with("{") { plain(parsed(got)) } else { got }, mut wrong)
+    }
+    for (k, _) in kept { if field(want_kept, k).is_null() { wrong.push("only Blood has the setting $k") } }
+    let want_asked = [a.as_str() ?? "" for a in items(field(after, "asked"))]
+    let asked = notes(log, "ask")
+    let want_toasts = [a.as_str() ?? "" for a in items(field(after, "toasts"))]
+    let toasts = notes(log, "toast")
+    if !ordered { want_asked.sort(); asked.sort(); want_toasts.sort(); toasts.sort() }
+    same("requests", std.text.join(want_asked, "\n      "), std.text.join(asked, "\n      "), mut wrong)
+    same("messages", std.text.join(want_toasts, "\n      "), std.text.join(toasts, "\n      "), mut wrong)
+    let queued = [plain(q) for q in items(field(after, "queued"))]
+    let waiting = if went.raw.is_empty() { [t.payload.clone() for t in data.tasks.active(b.tasks)? if t.type == data.tasks.DOWNLOAD] } else { [r.clone() for r in went.raw] }
+    let got_queued = [plain(parsed(p)) for p in waiting]
+    if chance {
+        queued = [named(q) for q in items(field(after, "queued"))]
+        got_queued = [named(parsed(p)) for p in waiting]
+        queued.sort()
+        got_queued.sort()
+    }
+    same("queued tasks", std.text.join(queued, "\n      "), std.text.join(got_queued, "\n      "), mut wrong)
+    if ordered {
+        let steps: Vec<str> = []
+        for p in items(field(after, "progress")) { steps.push("${plain(items(p)[0])} ${plain(items(p)[1])}") }
+        let got: Vec<str> = []
+        for s in notes(log, "show") {
+            let n = parsed(s)
+            got.push("${plain(field(n, "progress"))} ${plain(field(n, "progress_text"))}")
+        }
+        same("progress", std.text.join(steps, "\n      "), std.text.join(got, "\n      "), mut wrong)
+    }
+    wrong
+}
+
+test "updates and migrations do what LNReader's do" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, words.Zone, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let all = [std.json.Value.parse(l)? for l in std.sys.Fs.read_text(std.sys.Env.var("LNB_FLOWS") ?? "parts/tasks/fixtures/flows.jsonl")?.lines()]
+        let cases = [c.clone() for c in all if said(c, "case") != ""]
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let w = words.Words.open("en", "")
+        let wrong: Vec<str> = []
+        for i in 0..cases.len() {
+            let c = cases[i]
+            let folder = "${dir.path()}/$i"
+            std.sys.Fs.make_dir_all(folder)?
+            let log = "$folder/log"
+            std.sys.Fs.make_dir_all(log)?
+            let from = c.encode()
+            let b = shelve(folder, c)?
+            defer b.close()
+            provide { Made(log, from) } {
+                let went = scope {
+                    let lanes = fork { serve_lanes(log, folder, w) }
+                    let went = ending(b, w, c)
+                    note(log, "body ended", "")
+                    lanes.join_ok()
+                    went
+                }
+                for d in compare(b, c, went, log)? { wrong.push("${said(c, "case")}: $d") }
+            }
+        }
+        for d in wrong { std.sys.Stdio.eprintln(d) }
+        assert cases.len() > 40 && wrong.is_empty()
+    }
+}

@@ -1,0 +1,164 @@
+/// The Task Queue page. It draws the list that Java sends whenever the queue changes.
+namespace tasks
+
+@derive(Eq, Show)
+pub enum Press {
+    Back
+    Menu(bool)
+    CancelAll
+    /// Asks before it cancels the task with this ID.
+    Ask(str)
+    Keep
+    Cancel
+    Pause
+    Resume
+}
+
+/// It only draws and decides; `main` carries `asks`, `said` and `back` out.
+pub struct Page {
+    rows: Vec<Notice> = []
+    /// The first list has come.
+    read: bool = false
+    menu: bool = false
+    asking: Option<str> = .None
+    dots: ui.Id = ui.key("")
+    /// Operations for Java, with what they get.
+    pub asks: Vec<(str, str)> = []
+    pub said: Vec<str> = []
+    pub back: bool = false
+}
+
+/// The page came into sight as the one numbered `at` on the pile.
+pub fn Page.enter(mut s: Page, mut l: kit.Look, at: u64) {
+    s.dots = ui.key("root").child("page$at").child("in").child("tasks").child("queue").child("page").child("app_bar").child("more")
+    l.watch(s.dots)
+    s.asks.push(("tasks.watch", ""))
+}
+
+pub fn Page.leave(mut s: Page, mut l: kit.Look) {
+    l.forget(s.dots)
+    s.menu = false
+    s.asking = .None
+}
+
+/// Takes the queue as Java sent it.
+pub fn Page.heard(mut s: Page, news: [u8]) {
+    let words = news.to_vec().to_str() catch { std.Malformed { .. } => return }
+    // An empty answer is a queue that could not be read, which the log explains.
+    s.rows = std.json.decode<Vec<Notice>>(words) catch { std.json.Bad { .. } => return }
+    s.read = true
+    if s.rows.is_empty() { s.menu = false }
+    if s.asked() is .None { s.asking = .None }
+}
+
+/// The task the question is about, while it is in the queue.
+fn Page.asked(s: Page) -> Option<Notice> {
+    let id = s.asking.clone() ?? ""
+    for t in s.rows { if t.id == id { return .Some(t.clone()) } }
+    .None
+}
+
+fn Page.ask(mut s: Page, act: str, id: str = "") { s.asks.push(("tasks.act", std.json.encode(Act { act: act.clone(), id: id.clone() }))) }
+
+pub fn Page.on(mut s: Page, l: kit.Look, m: Press) {
+    match m {
+        .Back => s.back = true
+        .Menu(on) => s.menu = on
+        .CancelAll => {
+            s.menu = false
+            s.ask("cancel")
+            s.said.push(l.tr(.DownloadScreen_Cancelled))
+        }
+        .Ask(id) => s.asking = .Some(id.clone())
+        .Keep => s.asking = .None
+        .Cancel => {
+            if s.asked() is .Some(t) { s.ask("cancel", t.id) }
+            s.asking = .None
+        }
+        .Pause => s.ask("pause")
+        .Resume => s.ask("resume")
+    }
+}
+
+/// React Native's own text, which LNReader leaves as it is here.
+const WORDS: kit.Type = kit.Type { size: 14.0 }
+
+pub fn Page.draw(s: Page, l: kit.Look, mut v: ui.View<Press>) {
+    v.stack("queue", ui.Box { h: .Fill }) { mut v =>
+        v.col("page", ui.Box { h: .Fill }) { mut v =>
+            // LNReader does not translate this title, nor the words for an empty queue.
+            kit.app_bar(l, mut v, "Task Queue", .Some(.Back), .Small) { mut v =>
+                if !s.rows.is_empty() { kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.Common_MoreOptions), .Menu(true)) }
+            }
+            if s.rows.is_empty() {
+                if s.read { kit.empty_view(l, mut v, "empty", "(･o･;)", "No running tasks", []) }
+            } else {
+                v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: 100.0 + l.edges.bottom, specified: true } }) { mut v => for t in s.rows { row_of_task(l, mut v, t) } }
+            }
+        }
+        if !s.rows.is_empty() { s.draw_button(l, mut v) }
+    }
+    if s.menu {
+        kit.menu(l, mut v, "options", l.rect(s.dots) ?? ui.Rect { x: l.w - 56.0, y: 60.0, w: 40.0, h: 40.0 }, [(l.tr(.DownloadScreen_CancelDownloads), Press.CancelAll)], .Menu(false))
+    }
+    if s.asked() is .Some(t) {
+        kit.alert(l, mut v, "cancel task", l.tr(.TaskQueue_CancelTaskTitle), l.words.with(.TaskQueue_CancelTaskConfirmation, [("task", t.title.clone())]), [(l.tr(.TaskQueue_KeepTaskAction), Press.Keep), (l.tr(.TaskQueue_CancelTaskAction), Press.Cancel)], .Some(.Keep))
+    }
+}
+
+fn Page.draw_button(s: Page, l: kit.Look, mut v: ui.View<Press>) {
+    let goes = false
+    for t in s.rows { if t.state != data.tasks.PAUSED { goes = true } }
+    v.col("over", ui.Box { h: .Fill, align: .End, justify: .End, pad: ui.Insets { left: 16.0, right: 16.0 + l.edges.right, bottom: 16.0 + l.edges.bottom, specified: true } }) { mut v =>
+        if goes { kit.fab(l, mut v, "go", kit.icons.PAUSE, l.tr(.Common_Pause), "", .Pause) } else { kit.fab(l, mut v, "go", kit.icons.PLAY, l.tr(.Common_Resume), "", .Resume) }
+    }
+}
+
+fn row_of_task(l: kit.Look, mut v: ui.View<Press>, t: Notice) {
+    let p = l.t.p
+    v.row("task ${t.id}", ui.Box { gap: 8.0, align: .Center, pad: kit.pad(16.0, 16.0) }) { mut v =>
+        v.col("words", ui.Box {}) { mut v =>
+            l.text(mut v, "title", t.title, WORDS, p.on_surface)
+            if t.progress_text is .Some(said) { if said != "" { l.text(mut v, "said", said, WORDS, p.on_surface_variant) } }
+            v.spacer("gap", .Fill, .Fixed(8.0))
+            let width = l.w - l.edges.left - l.edges.right - 32.0 - 48.0
+            bar(l, mut v, width, if t.state == data.tasks.RUNNING { t.progress } else { .Some(t.progress ?? 0.0) })
+        }
+        kit.icon_button(l, mut v, "close", kit.icons.CLOSE, "${l.tr(.Common_Cancel)} ${t.title}", .Ask(t.id.clone()))
+    }
+}
+
+const BAR: f32 = 4.0
+
+/// Paper's progress bar. Without `done` a piece of it runs along, and widens on its way to the middle.
+fn bar(l: kit.Look, mut v: ui.View<Press>, w: f32, done: Option<f64>) {
+    let track = v.style(ui.Style { bg: .Some(l.t.surface2.ui()), clip_children: true })
+    v.stack("bar", ui.Box { w: .Fixed(w), h: .Fixed(BAR), style: track }) { mut v =>
+        let (from, to): (f32, f32) = match done {
+            .Some(part) => {
+                let part = std.num.clamp(part, 0.0, 1.0).to_f32()
+                v.describe_range(std.f32.round(part * 100.0), 0.0, 100.0)
+                (0.0, v.spring("part", part, l.pace(motion.SWIFT)))
+            }
+            .None => running_piece(l, mut v)
+        }
+        let (left, wide) = (std.num.max<f32>(from, 0.0) * w, std.num.min<f32>(to, 1.0) * w - std.num.max<f32>(from, 0.0) * w)
+        if wide <= 0.0 { return }
+        v.row("on", ui.Box { h: .Fill, pad: ui.Insets { left, specified: true } }) { mut v => kit.block(mut v, "fill", .Fixed(wide), .Fill, l.t.p.primary) }
+    }
+}
+
+/// Where the running piece begins and ends, as parts of the bar. It takes two seconds, eased at both ends.
+fn running_piece(l: kit.Look, mut v: ui.View<Press>) -> (f32, f32) {
+    if l.still { return (0.2, 0.8) }
+    let t = (l.now_ns / 1_000_000 % 2000).to_f32() / 2000.0
+    // The scene draws again while a spring runs; this one's target moves away every frame.
+    let _ = v.spring("runs", t, motion.SETTLE)
+    piece(if t < 0.5 { 2.0 * t * t } else { 1.0 - 2.0 * (1.0 - t) * (1.0 - t) })
+}
+
+/// Paper moves the piece's middle from the left edge past the right one, and scales it up to 0.6 and down again.
+fn piece(t: f32) -> (f32, f32) {
+    let (middle, wide): (f32, f32) = if t < 0.5 { (0.4 * t, 1.2 * t) } else { (0.2 + (t - 0.5) * 2.0, 0.6 - (t - 0.5) * 1.2) }
+    (middle - wide / 2.0, middle + wide / 2.0)
+}

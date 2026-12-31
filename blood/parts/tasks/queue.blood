@@ -1,0 +1,271 @@
+/// The queue: what may start, and what pausing, resuming, cancelling and ending do to a task. The row in
+/// `data.tasks` is the only truth. A body that is still at work finds out at its next step that its task is
+/// no longer running, so a stop works the same from the screen, a notification and Android itself.
+namespace tasks
+
+/// What the queue asks of the phone.
+pub shareable service Phone {
+    fn toast(text: str)
+    /// Draws a task's notification again, and the screen's list with it.
+    fn show(notice: Notice)
+    /// Takes a task's notifications away.
+    fn dismiss(id: str)
+    fn warn(id: str, title: str, message: str)
+    /// Tasks were added or may start: `start_ready` is asked again soon.
+    fn kick()
+    /// Whether the internet can be reached.
+    fn online() -> bool
+    /// Runs `update.lane` for the task on this many threads and waits for them. Answers why one failed, or "".
+    fn lanes(id: str, count: u64) -> str
+}
+
+/// The task was paused, cancelled or put back in the queue while its body ran. The body has to end.
+@derive(Copy, Eq, Show)
+pub struct Stopped {}
+
+/// How a body ended.
+@derive(std.Json, Eq, Show)
+pub enum Ended {
+    /// With words of its own for the notification, or without.
+    Done { said: Option<str> }
+    Failed { why: str }
+    /// Its task was no longer running, or it can go on only later.
+    Stopped
+}
+
+/// A task as its notification and the Task Queue screen show it.
+@derive(std.Json, Eq, Show)
+pub struct Notice {
+    pub id: str
+    pub state: str
+    pub title: str
+    /// The notification's one line of text.
+    pub text: str
+    /// The lines of an opened notification, when there are several.
+    pub lines: Vec<str> = []
+    /// 0 to 100. -1 is a bar that only moves, and -2 none.
+    pub percent: i64
+    pub progress: Option<f64> = .None
+    pub progress_text: Option<str> = .None
+}
+
+/// A task without its payload, which can hold a hundred chapters.
+struct Row { id: str, type: str, title: str, description: str, queue: str, state: str, progress: Option<f64>, progress_text: Option<str>, created_at: i64 }
+
+const ROW: str = "SELECT id, type, title, description, queueName, state, progress, progressText, createdAt FROM background_tasks"
+const ACTIVE: str = "state IN ('queued', 'running', 'paused')"
+const KEPT_MS: i64 = 86_400_000
+
+fn row(r: data.Row) -> Row needs { data.Sqlite } {
+    Row { id: r.text(0), type: r.text(1), title: r.text(2), description: r.text(3), queue: r.text(4), state: r.text(5), progress: r.maybe_real(6), progress_text: r.maybe(7), created_at: r.int(8) }
+}
+
+fn row_of(db: data.Db, id: str) -> Option<Row> needs { data.Sqlite } fails { data.SqlError } { db.first("$ROW WHERE id = ?", [data.text(id)], row)? }
+
+/// The rowid keeps tasks apart that were added within one millisecond.
+fn active(db: data.Db) -> Vec<Row> needs { data.Sqlite } fails { data.SqlError } { db.query("$ROW WHERE $ACTIVE ORDER BY createdAt, rowid", [], row)? }
+
+pub fn now_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 }
+
+fn Row.notice(t: Row) -> Notice {
+    let ended = t.state == data.tasks.SUCCEEDED || t.state == data.tasks.FAILED
+    let lines = [s.clone() for s in (t.progress_text.clone() ?? "").split("\n") if s.trim() != ""]
+    Notice {
+        id: t.id.clone(), state: t.state.clone(), title: t.title.clone(), progress: t.progress, progress_text: t.progress_text.clone()
+        text: if lines.is_empty() { t.description.clone() } else { lines[0].clone() }
+        percent: if ended { -2 } else if t.progress is .Some(p) { (std.num.clamp(p, 0.0, 1.0) * 100.0).to_i64() } else { -1 }
+        lines: if t.type == UPDATE_LIBRARY && !ended && lines.len() > 1 { lines } else { [] }
+    }
+}
+
+fn show(db: data.Db, id: str) needs { data.Sqlite, Phone } fails { data.SqlError } {
+    if row_of(db, id)? is .Some(t) { Phone.show(t.notice()) }
+}
+
+/// What the Task Queue screen lists. Asking also drops ended tasks that nothing reported for a day.
+pub fn list(db: data.Db) -> Vec<Notice> needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    data.tasks.delete_ended(db, now_ms() - KEPT_MS)?
+    [t.notice() for t in active(db)?]
+}
+
+/// Whether a new task has to wait although the phone is online, so that a message says it was queued.
+fn will_wait(type: str, queue: str, all: [Row]) -> bool {
+    for t in all { if t.queue == queue { return true } }
+    if is_backup(type) {
+        for t in all { if is_backup(t.type) && (type.ends_with("_RESTORE") || t.state == data.tasks.RUNNING) { return true } }
+        return false
+    }
+    if type != data.tasks.DOWNLOAD { return false }
+    let lanes: Set<str> = Set.new()
+    for t in all { if t.type == data.tasks.DOWNLOAD && t.state != data.tasks.PAUSED { let _ = lanes.insert(t.queue.clone()) } }
+    lanes.len() >= SOURCES_AT_ONCE
+}
+
+fn new_id() -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let h = std.enc.hex_str(std.sys.Random.bytes(16)?)
+    "${h[0..8]}-${h[8..12]}-${h[12..16]}-${h[16..20]}-${h[20..32]}"
+}
+
+/// Adds the tasks whose payloads are given, and answers how many. Of a kind that runs alone, one that is
+/// active keeps another out. `told` says when one has to wait, as LNReader does for what a person starts.
+pub fn enqueue(db: data.Db, w: words.Words, payloads: [str], told: bool) -> u64
+    needs { data.Sqlite, std.sys.Clock, std.sys.Random, Phone } fails { data.SqlError, std.json.Bad, std.os.Errno } {
+    let added: u64 = 0
+    for payload in payloads {
+        let p = std.json.decode<Payload>(payload)?
+        let queue = queue_of(p)
+        let all = active(db)?
+        let now = now_ms()
+        let t = data.tasks.Task { id: new_id()?, type: p.name.clone(), payload: payload.clone(), title: title(w, p), description: first_words(w, p), queue_name: queue.clone(), created_at: now, updated_at: now }
+        if data.tasks.add(db, t, !allows_many(p.name))? != t.id { continue }
+        added += 1
+        if told && will_wait(p.name, queue, all) { Phone.toast(w.with(.Notifications_TaskQueued, [("task", t.title.clone())])) }
+    }
+    if added > 0 { Phone.kick() }
+    added
+}
+
+/// A task that was just marked running, for Java to start `op` on a thread.
+@derive(std.Json, Eq, Show)
+pub struct Start { pub id: str, pub queue: str, pub op: str, pub notice: Notice }
+
+/// What is left to do in the queue besides what was started.
+@derive(std.Json, Eq, Show)
+pub struct Ready {
+    pub starts: Vec<Start> = []
+    /// Tasks run or wait for their turn.
+    pub work: bool = false
+    /// Every task that could start waits for the network.
+    pub offline: bool = false
+}
+
+/// Marks every task running whose turn has come. One runs per queue, and `busy` names queues whose last
+/// body has not ended yet although its task is no longer running. The oldest wait goes first; a resumed task
+/// waits again from then on, and one that Android stopped keeps its place.
+pub fn start_ready(db: data.Db, busy: [str], online: bool) -> Ready needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let taken: Set<str> = Set.new()
+    for q in busy { let _ = taken.insert(q.clone()) }
+    for t in active(db)? { if t.state == data.tasks.RUNNING { let _ = taken.insert(t.queue.clone()) } }
+    let out = Ready { work: !taken.is_empty() }
+    for t in db.query("$ROW WHERE state = 'queued' ORDER BY updatedAt, createdAt, rowid", [], row)? {
+        if taken.contains(t.queue) { continue }
+        if !online && needs_network(t.type) { out.offline = true; continue }
+        out.work = true
+        let _ = taken.insert(t.queue.clone())
+        if !data.tasks.start(db, t.id, SOURCES_AT_ONCE.to_i64(), now_ms())? { continue }
+        if row_of(db, t.id)? is .Some(r) { out.starts.push(Start { id: r.id.clone(), queue: r.queue.clone(), op: work_op(r.type), notice: r.notice() }) }
+    }
+    if out.work { out.offline = false }
+    out
+}
+
+pub fn pause(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    if data.tasks.pause(db, id, now_ms())? { show(db, id)? }
+}
+
+pub fn resume(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    if data.tasks.resume(db, id, now_ms())? { show(db, id)?; Phone.kick() }
+}
+
+/// The row goes at once. A body that is still at work finds that out itself.
+pub fn cancel(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    if data.tasks.cancel(db, id, now_ms())? { let _ = data.tasks.delete_if(db, id, data.tasks.CANCELLED)? }
+    Phone.dismiss(id)
+    Phone.kick()
+}
+
+pub fn pause_all(db: data.Db) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    for t in active(db)? { if t.state != data.tasks.PAUSED { pause(db, t.id)? } }
+}
+
+/// `busy` names tasks whose bodies have not ended yet. LNReader does not resume those either.
+pub fn resume_all(db: data.Db, busy: [str]) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    for t in active(db)? { if t.state == data.tasks.PAUSED && !has(busy, t.id) { resume(db, t.id)? } }
+}
+
+/// Cancels every task, or those of one type.
+pub fn cancel_all(db: data.Db, type: Option<str>) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    // The waiting ones first, so that none of them starts in between.
+    for running in [false, true] {
+        for t in active(db)? { if (t.state == data.tasks.RUNNING) == running && t.type == (type ?? t.type) { cancel(db, t.id)? } }
+    }
+}
+
+/// Puts a running task back at the head of its queue, with what it has done so far.
+pub fn requeue(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    let t = match row_of(db, id)? { .Some(t) => t, .None => return }
+    if data.tasks.finish(db, id, data.tasks.QUEUED, t.created_at)? { show(db, id)? }
+}
+
+/// `requeue` for all running tasks, or for those that cannot go on without the network.
+pub fn requeue_all(db: data.Db, only_network: bool) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    for t in active(db)? { if t.state == data.tasks.RUNNING && (!only_network || needs_network(t.type)) { requeue(db, t.id)? } }
+}
+
+/// Settles a task after its body has ended.
+pub fn ended(db: data.Db, w: words.Words, id: str, how: Ended) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    let t = match row_of(db, id)? { .Some(t) => t, .None => { Phone.dismiss(id); return } }
+    if t.state != data.tasks.RUNNING { Phone.show(t.notice()); return }
+    let (state, said) = match how {
+        .Done { said } => (data.tasks.SUCCEEDED, said.clone() ?? w.get(.Notifications_TaskCompleted))
+        .Failed { why } => (data.tasks.FAILED, w.with(.Notifications_TaskFailed, [("error", why.clone())]))
+        .Stopped => { requeue(db, id)?; return }
+    }
+    if data.tasks.finish_with(db, id, state, .None, .Some(said), now_ms())? { report(db, id)? }
+}
+
+/// Shows how a task ended; then nothing needs its row.
+fn report(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    let t = match row_of(db, id)? { .Some(t) => t, .None => return }
+    Phone.show(t.notice())
+    let _ = data.tasks.delete_if(db, id, t.state)?
+}
+
+/// After the app was killed: reports the tasks that `data.tasks.open` failed, and puts the others that were
+/// running back in the queue. Call it once per process, before anything starts. LNReader leaves those marked
+/// as running for good when WorkManager has lost them.
+pub fn recover(db: data.Db) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    for t in db.query("$ROW WHERE state = 'failed' ORDER BY createdAt, rowid", [], row)? { report(db, t.id)? }
+    requeue_all(db, false)?
+}
+
+// ---- for the bodies ----
+
+/// Reports how far a running task is, 0 to 1. Without `progress` its bar only moves. Fails when the task
+/// is no longer running.
+pub fn progress(db: data.Db, id: str, progress: Option<f64>, said: Option<str>) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError, Stopped } {
+    if !data.tasks.set_progress(db, id, progress, if (said.clone() ?? "") == "" { .None } else { said.clone() }, now_ms())? { fail Stopped {} }
+    show(db, id)?
+}
+
+/// Keeps where a running task has got to, for its next start. Fails when the task is no longer running.
+pub fn checkpoint(db: data.Db, id: str, text: str) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, Stopped } {
+    if !data.tasks.set_checkpoint(db, id, .Some(text.clone()), now_ms())? { fail Stopped {} }
+}
+
+/// Shows a notification beside the task's own. It goes when the task ends.
+pub fn warn(db: data.Db, id: str, title: str, message: str) needs { data.Sqlite, Phone } fails { data.SqlError } {
+    if row_of(db, id)?.is_some() { Phone.warn(id, title, message) }
+}
+
+/// Which chapters still wait for their download or are on it, and which novels have any.
+@derive(Eq)
+pub struct Downloading { pub chapters: Set<i64>, pub novels: Set<i64> }
+
+/// A download reports how many of its chapters are done over all of them, so its progress also says which.
+pub fn downloading(db: data.Db) -> Downloading needs { data.Sqlite } fails { data.SqlError } {
+    let out = Downloading { chapters: Set.new(), novels: Set.new() }
+    for t in data.tasks.active(db)? {
+        if t.type != data.tasks.DOWNLOAD { continue }
+        // A payload that cannot be read marks nothing.
+        let d = match try std.json.decode<DownloadPayload>(t.payload) { .Ok(p) => p.data, .Err(_) => continue }
+        let n = d.chapters.len()
+        let done = std.num.clamp(((t.progress ?? 0.0) * n.to_f64()).round().to_i64(), 0, n.to_i64()).to_u64()
+        if d.novel_id is .Some(id) { let _ = out.novels.insert(id) }
+        for i in 0..n {
+            if i >= done { let _ = out.chapters.insert(d.chapters[i].chapter_id) }
+            if d.chapters[i].novel_id is .Some(id) { let _ = out.novels.insert(id) }
+        }
+    }
+    out
+}

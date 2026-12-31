@@ -23,6 +23,7 @@ final class Startup {
             switch (step) {
                 case "data": Native.start(step, Startup::data); break;
                 case "plugins": case "refresh": Native.start(step, () -> plugins(step)); break;
+                case "tasks": io.github.ribattrw.lnreaderblood.tasks.Calls.opened(() -> done(step, null, -1)); break;
                 default: done(step, null, -1);
             }
             return;

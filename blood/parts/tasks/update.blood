@@ -1,0 +1,324 @@
+/// Looking for new chapters: one novel, and the task that goes through the library.
+namespace tasks.update
+
+/// What an update asks of the sources and the phone's files.
+pub shareable service Sources {
+    fn novel(plugin: str, path: str) -> Option<plugins.SourceNovel> fails { plugins.Failed }
+    fn page(plugin: str, path: str, page: str) -> plugins.SourcePage fails { plugins.Failed }
+    /// Whether the plugin can answer one page of a novel.
+    fn has_pages(plugin: str) -> bool
+    /// Stores a picture as the plugin wants it asked for, and answers its address.
+    fn save_cover(plugin: str, url: str, novel: i64) -> str fails { plugins.Failed }
+    fn rest(ms: i64)
+}
+
+/// A source gets this long to rest after each novel that worked.
+const REST_MS: i64 = 1000
+
+@derive(Copy, Eq)
+pub struct Options {
+    /// New chapters are listed in `downloads` for `tasks.enqueue`.
+    pub download: bool = false
+    /// Name, cover and details are taken from the source too.
+    pub details: bool = false
+    /// The person refreshed this novel, so its schedule is always worked out again.
+    pub manual: bool = false
+}
+
+fn sql(e: data.SqlError) -> plugins.Failed { plugins.Failed { why: "SQLite error ${e.code}: ${e.why}" } }
+
+pub fn found(c: plugins.ChapterItem) -> data.chapters.Found {
+    data.chapters.Found {
+        path: c.path.clone(), name: c.name.clone(), release_time: c.release_time.clone(), chapter_number: c.chapter_number, page: c.page.clone()
+        scanlators: if (c.scanlator.clone() ?? "") == "" { .None } else { .Some([c.scanlator.clone() ?? ""]) }
+    }
+}
+
+/// Stores what a source lists, and answers how many chapters are new.
+fn store(db: data.Db, plugin: str, name: str, novel: i64, listed: Option<Vec<plugins.ChapterItem>>, page: Option<str>, o: Options, mut downloads: Vec<tasks.Download>) -> u64
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let all = listed.clone() ?? []
+    if all.is_empty() { return 0 }
+    let there: Set<str> = Set.new()
+    for p in db.query("SELECT path FROM Chapter WHERE novelId = ?", [.Int(novel)], data.text_of)? { let _ = there.insert(p.clone()) }
+    let names: Map<str, str> = Map.new<str, str>()
+    for i in 0..all.len() {
+        if !there.contains(all[i].path) { let _ = names.insert(all[i].path.clone(), if all[i].name == "" { "Chapter ${i + 1}" } else { all[i].name.clone() }) }
+    }
+    data.chapters.insert(db, novel, [found(c) for c in all], data.chapters.Storing { page: page.clone(), updating: true })?
+    if o.download && names.len() > 0 {
+        let chapters: Vec<tasks.Chapter> = []
+        // LNReader names no order, and gets the one of SQLite's index on the path.
+        let stored = db.query("SELECT id, path FROM Chapter WHERE novelId = ? ORDER BY path", [.Int(novel)]) { r => (r.int(0), r.text(1)) }?
+        for (id, path) in stored {
+            if (try names.get(path)) is .Ok(n) { chapters.push(tasks.Chapter { chapter_id: id, chapter_name: n.clone() }) }
+        }
+        downloads.push(tasks.Download { novel_name: name.clone(), novel_id: .Some(novel), plugin_id: .Some(plugin.clone()), chapters })
+    }
+    names.len()
+}
+
+fn store_details(db: data.Db, plugin: str, id: i64, n: plugins.SourceNovel) needs { data.Sqlite, std.sys.Clock, Sources } fails { data.SqlError } {
+    let url = n.cover.clone() ?? ""
+    let cover = if url == "" { "" } else { match try Sources.save_cover(plugin, url, id) { .Ok(at) => "$at?${tasks.now_ms()}", .Err(_) => "" } }
+    let author = n.author.clone() ?? ""
+    if author == "" { author = "unknown" }
+    let _ = db.write() {
+        db.exec("UPDATE Novel SET name = ?, cover = NULLIF(?, ''), summary = NULLIF(?, ''), author = ?, artist = NULLIF(?, ''), genres = NULLIF(?, ''), status = NULLIF(?, ''), totalPages = ? WHERE id = ?", [data.text(n.name), data.text(cover), data.text(n.summary.clone() ?? ""), data.text(author), data.text(n.artist.clone() ?? ""), data.text(n.genres.clone() ?? ""), data.text(n.status.clone() ?? ""), .Int((n.total_pages ?? 0.0).to_i64()), .Int(id)])?
+    }?
+}
+
+/// Asks the source for one novel and stores what is new. What to download is in `downloads` even when this
+/// fails half-way.
+pub fn novel(db: data.Db, plugin: str, path: str, id: i64, o: Options, mut downloads: Vec<tasks.Download>)
+    needs { data.Sqlite, std.sys.Clock, words.Zone, Sources } fails { plugins.Failed } {
+    if plugin == "local" { return }
+    let (old_pages, old_chapters) = (db.first("SELECT totalPages, totalChapters FROM Novel WHERE id = ?", [.Int(id)]) { r => (r.int(0), r.int(1)) } catch { e => fail sql(e) }) ?? (0, 0)
+    let n = match Sources.novel(plugin, path)? { .Some(n) => n.clone(), .None => fail plugins.Failed { why: "The source answered with no novel." } }
+    let pages = (n.total_pages ?? 0.0).to_i64()
+    let new: u64 = 0
+    try {
+        if o.details { store_details(db, plugin, id, n)? }
+        else if pages != 0 { let _ = db.write() { db.exec("UPDATE Novel SET totalPages = ? WHERE id = ?", [.Int(pages), .Int(id)])? }? }
+        new += store(db, plugin, n.name, id, n.chapters, .None, o, mut downloads)?
+    } catch { e => fail sql(e) }
+    if pages > 1 && Sources.has_pages(plugin) {
+        // The last page of last time may have grown, then come the pages that were not there. One that fails
+        // is left for the next update.
+        let asked: Vec<i64> = if old_pages > 1 { [old_pages] } else { [] }
+        for page in old_pages + 1..=pages { asked.push(page) }
+        for page in asked {
+            let listed = match try Sources.page(plugin, path, "$page") { .Ok(p) => p.chapters.clone(), .Err(_) => continue }
+            match try store(db, plugin, n.name, id, listed, .Some("$page"), o, mut downloads) { .Ok(k) => new += k, .Err(_) => continue }
+        }
+    }
+    // A novel's first fetch is its back catalogue, not a release.
+    tasks.schedule.update(db, id, tasks.schedule.Cause { found_release: old_chapters > 0 && new > 0, manual: o.manual }) catch { e => fail sql(e) }
+}
+
+/// Fetches one page of a novel's chapters again.
+pub fn one_page(db: data.Db, plugin: str, name: str, path: str, id: i64, page: str, o: Options, mut downloads: Vec<tasks.Download>)
+    needs { data.Sqlite, std.sys.Clock, Sources } fails { plugins.Failed } {
+    let listed = Sources.page(plugin, path, page)?
+    let _ = store(db, plugin, name, id, listed.chapters, .Some(page.clone()), o, mut downloads) catch { e => fail sql(e) }
+}
+
+// ---- the task ----
+
+@derive(std.Json, Eq)
+struct Line { plugin: str, left: Vec<i64>, taken: bool = false }
+
+@derive(std.Json, Eq)
+struct Active { plugin: str, name: str }
+
+/// How far an update is, kept as its task's checkpoint. Its lanes run on threads that share only this, so
+/// each step is one transaction, and an update that Android stopped goes on with the novels that are left.
+/// LNReader starts such an update again from the first novel, which a large library never gets past.
+@derive(std.Json, Eq)
+struct Run { total: i64, not_due: i64 = 0, lines: Vec<Line>, active: Vec<Active> = [] }
+
+fn Run.left(r: Run) -> i64 {
+    let n: u64 = 0
+    for l in r.lines { n += l.left.len() }
+    n.to_i64()
+}
+
+/// The update as it stands, inside a transaction. Fails when its task is no longer running.
+fn stands(tdb: data.Db, id: str) -> Run needs { data.Sqlite } fails { data.SqlError, tasks.Stopped } {
+    let kept = tdb.first("SELECT checkpoint FROM background_tasks WHERE id = ? AND state = 'running'", [data.text(id)], data.text_of)?
+    match try std.json.decode<Run>(kept ?? "") { .Ok(r) => r, .Err(_) => fail tasks.Stopped {} }
+}
+
+fn keep(tdb: data.Db, id: str, r: Run) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let names = std.text.join([a.name.clone() for a in r.active], "\n")
+    let _ = tdb.exec("UPDATE background_tasks SET checkpoint = ?, progress = ?, progressText = NULLIF(?, ''), updatedAt = ? WHERE id = ?", [.Text(std.json.encode(r)), .Real((r.total - r.left()).to_f64() / std.num.max(r.total, 1).to_f64()), .Text(names), .Int(tasks.now_ms()), data.text(id)])?
+}
+
+fn take(tdb: data.Db, id: str, on: Option<str>) -> Option<(str, i64)> needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, tasks.Stopped } {
+    tdb.write() {
+        let r = stands(tdb, id)?
+        let next = r.next(on)
+        keep(tdb, id, r)?
+        next
+    }?
+}
+
+/// A novel of the source is under way.
+fn begin(tdb: data.Db, id: str, plugin: str, name: str) needs { data.Sqlite, std.sys.Clock, tasks.Phone } fails { data.SqlError, tasks.Stopped } {
+    tdb.write() {
+        let r = stands(tdb, id)?
+        r.active.push(Active { plugin: plugin.clone(), name: name.clone() })
+        keep(tdb, id, r)?
+    }?
+    tasks.show(tdb, id)?
+}
+
+/// The source's novel is no longer under way, and `done` is behind the update.
+fn finish(tdb: data.Db, id: str, plugin: str, done: Option<i64>) needs { data.Sqlite, std.sys.Clock, tasks.Phone } fails { data.SqlError, tasks.Stopped } {
+    tdb.write() {
+        let r = stands(tdb, id)?
+        r.leave(plugin, done)
+        keep(tdb, id, r)?
+    }?
+    tasks.show(tdb, id)?
+}
+
+/// The next novel of the source a lane is on, or of the next source that no lane has taken. One source is
+/// never asked twice at the same time.
+fn Run.next(mut r: Run, on: Option<str>) -> Option<(str, i64)> {
+    if on is .Some(plugin) { for l in r.lines { if l.plugin == plugin && !l.left.is_empty() { return .Some((l.plugin.clone(), l.left[0])) } } }
+    for i in 0..r.lines.len() {
+        if r.lines[i].taken || r.lines[i].left.is_empty() { continue }
+        r.lines[i].taken = true
+        return .Some((r.lines[i].plugin.clone(), r.lines[i].left[0]))
+    }
+    .None
+}
+
+fn Run.leave(mut r: Run, plugin: str, novel: Option<i64>) {
+    r.active = [a.clone() for a in r.active if a.plugin != plugin]
+    if novel is .Some(id) {
+        for i in 0..r.lines.len() { if r.lines[i].plugin == plugin { r.lines[i].left = [n for n in r.lines[i].left if n != id] } }
+    }
+}
+
+/// The databases an update works on.
+pub linear struct Books { pub library: data.Db, pub tasks: data.Db, pub settings: data.Db }
+
+pub fn Books.of(move library: data.Db, move tasks: data.Db, move settings: data.Db) -> Books { Books { library, tasks, settings } }
+
+pub fn Books.close(move b: Books) needs { data.Sqlite } {
+    let Books { library, tasks, settings } = move b
+    library.close()
+    tasks.close()
+    settings.close()
+}
+
+/// Settings under LNReader's names. What cannot be read counts as not set, field by field as in JavaScript.
+@derive(Copy)
+struct Wanted { download: bool, details: bool, skip: data.library.Skip, skip_not_due: bool }
+
+fn read(settings: data.Db, key: str) -> std.json.Value needs { data.Sqlite } fails { data.SqlError } {
+    std.json.Value.parse(data.settings.text(settings, key)? ?? "") ?? std.json.Value.Null
+}
+
+fn on(v: std.json.Value, name: str) -> bool { (v.get(name) ?? std.json.Value.Null).as_bool() ?? false }
+
+/// Whether every start of the app updates the library.
+pub fn on_launch(settings: data.Db) -> bool needs { data.Sqlite } fails { data.SqlError } { on(read(settings, "APP_SETTINGS")?, "updateLibraryOnLaunch") }
+
+fn wanted(settings: data.Db) -> Wanted needs { data.Sqlite } fails { data.SqlError } {
+    let v = read(settings, "APP_SETTINGS")?
+    Wanted {
+        download: on(v, "downloadNewChapters"), details: on(v, "refreshNovelMetadata"), skip_not_due: on(v, "smartUpdateSkipNotDue")
+        skip: data.library.Skip { skip_completed: on(v, "smartUpdateSkipCompleted"), skip_unstarted: on(v, "smartUpdateSkipUnstarted"), skip_with_unread: on(v, "smartUpdateSkipWithUnread") }
+    }
+}
+
+fn categories(settings: data.Db) -> data.library.Categories needs { data.Sqlite } fails { data.SqlError } {
+    let v = read(settings, "LIBRARY_SETTINGS")?
+    data.library.Categories { included_category_ids: ids(v, "globalUpdateIncludeCategoryIds"), excluded_category_ids: ids(v, "globalUpdateExcludeCategoryIds") }
+}
+
+fn ids(v: std.json.Value, name: str) -> Vec<i64> {
+    let all = v.get(name) ?? std.json.Value.Null
+    let out: Vec<i64> = []
+    if !all.is_array() { return out }
+    for i in 0..all.len() {
+        let n = (all.at(i) ?? std.json.Value.Null).as_f64() ?? 0.0
+        if n > 0.0 && n == n.floor() && n < 9e15 && !out.contains(n.to_i64()) { out.push(n.to_i64()) }
+    }
+    out
+}
+
+/// The novels to look at, grouped by source in the order their first novels come.
+fn plan(b: Books, category: Option<i64>) -> Run needs { data.Sqlite, std.sys.Clock, words.Zone } fails { data.SqlError } {
+    let not_due: i64 = 0
+    let all = if (category ?? 0) != 0 {
+        // Updating one category looks at everything in it, whatever is to be skipped.
+        data.library.in_category(b.library, category, true)?
+    } else {
+        let o = wanted(b.settings)?
+        let some = data.library.to_update(b.library, categories(b.settings)?, o.skip)?
+        if o.skip_not_due {
+            let today = tasks.release.local_day(tasks.now_ms())
+            let due = [n.clone() for n in some if tasks.release.is_due(n.next_update, today)]
+            not_due = (some.len() - due.len()).to_i64()
+            due
+        } else { some }
+    }
+    let r = Run { total: all.len().to_i64(), not_due, lines: [] }
+    for n in all {
+        let at: Option<u64> = .None
+        for i in 0..r.lines.len() { if r.lines[i].plugin == n.plugin_id { at = .Some(i) } }
+        match at {
+            .Some(i) => r.lines[i].left.push(n.id)
+            .None => r.lines.push(Line { plugin: n.plugin_id.clone(), left: [n.id] })
+        }
+    }
+    r
+}
+
+/// Updates the library, or one category of it, for the task `id`. A stopped update goes on where it was.
+pub fn run(b: Books, w: words.Words, id: str, category: Option<i64>) -> tasks.Ended
+    needs { data.Sqlite, std.sys.Clock, words.Zone, tasks.Phone } fails { data.SqlError, tasks.Stopped } {
+    let kept = b.tasks.first("SELECT checkpoint FROM background_tasks WHERE id = ?", [data.text(id)], data.text_of)? ?? ""
+    let r = match try std.json.decode<Run>(kept) {
+        .Ok(before) => before
+        .Err(_) => {
+            tasks.progress(b.tasks, id, .Some(0.0), .None)?
+            let new = plan(b, category)?
+            if new.total > 0 { data.settings.set(b.settings, "LAST_UPDATE_TIME", .Text(w.format(tasks.now_ms(), "YYYY-MM-DD HH:mm:ss")))? }
+            new
+        }
+    }
+    r.active = []
+    for i in 0..r.lines.len() { r.lines[i].taken = false }
+    tasks.checkpoint(b.tasks, id, std.json.encode(r))?
+    let sources: u64 = 0
+    for l in r.lines { if !l.left.is_empty() { sources += 1 } }
+    if sources > 0 {
+        let why = tasks.Phone.lanes(id, std.num.min(sources, tasks.SOURCES_AT_ONCE))
+        if why != "" { return .Failed { why } }
+        // A lane without the network leaves its novels for later.
+        let left = stands(b.tasks, id)?.left()
+        if left > 0 { return .Stopped }
+    } else if r.total == 0 && r.not_due == 0 { tasks.Phone.toast("There's no novel to be updated") }
+    if r.not_due > 0 { tasks.Phone.toast(w.count(.UpdatesScreen_SkippedNotInReleasePeriod, r.not_due, [])) }
+    tasks.progress(b.tasks, id, .Some(1.0), .None)?
+    .Done { said: .None }
+}
+
+/// One of the threads of an update: takes sources until none is left, and rests after each novel.
+pub fn lane(b: Books, w: words.Words, id: str)
+    needs { data.Sqlite, std.sys.Clock, std.sys.Random, words.Zone, Sources, tasks.Phone } fails { data.SqlError, std.os.Errno, std.json.Bad, tasks.Stopped } {
+    let want = wanted(b.settings)?
+    let o = Options { download: want.download, details: want.details }
+    let on: Option<str> = .None
+    loop {
+        let (plugin, next) = match take(b.tasks, id, on)? { .Some(n) => n.clone(), .None => return }
+        on = .Some(plugin.clone())
+        let n = match data.novels.by_id(b.library, next)? {
+            .Some(n) => n
+            // It was deleted since the update began.
+            .None => { finish(b.tasks, id, plugin, .Some(next))?; continue }
+        }
+        begin(b.tasks, id, plugin, n.name)?
+        let downloads: Vec<tasks.Download> = []
+        let went = try novel(b.library, plugin, n.path, next, o, mut downloads)
+        for d in downloads { let _ = tasks.enqueue(b.tasks, w, tasks.download_payloads(d), false)? }
+        match went {
+            .Ok(_) => Sources.rest(REST_MS)
+            .Err(e) => {
+                if !tasks.Phone.online() {
+                    finish(b.tasks, id, plugin, .None)?
+                    return
+                }
+                // A stop also ends the requests under way. That is no fault of the source.
+                let _ = stands(b.tasks, id)?
+                tasks.Phone.toast("${n.name}: ${e.why}")
+            }
+        }
+        finish(b.tasks, id, plugin, .Some(next))?
+    }
+}

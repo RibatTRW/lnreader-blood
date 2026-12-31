@@ -1,0 +1,153 @@
+/// The kinds of background work, by LNReader's names and in its JSON, so that a queue it wrote reads the same.
+namespace tasks
+
+pub const UPDATE_LIBRARY: str = "UPDATE_LIBRARY"
+pub const MIGRATE_NOVEL: str = "MIGRATE_NOVEL"
+pub const IMPORT_EPUB: str = "IMPORT_EPUB"
+pub const EXPORT_EPUB: str = "EXPORT_EPUB"
+
+/// How many sources download, or are asked for updates, at the same time.
+pub const SOURCES_AT_ONCE: u64 = 3
+/// LNReader never puts more chapters than this in one download task.
+pub const CHAPTERS_PER_TASK: u64 = 100
+
+const QUEUES: str = "lnreader-background-task"
+/// Any number of these may be active. Of the others there is one at a time.
+const MANY: [str; 4] = ["DOWNLOAD_CHAPTER", IMPORT_EPUB, EXPORT_EPUB, MIGRATE_NOVEL]
+const LOCAL: [str; 4] = [IMPORT_EPUB, EXPORT_EPUB, "LOCAL_BACKUP", "LOCAL_RESTORE"]
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Chapter {
+    pub chapter_id: i64
+    pub chapter_name: str = ""
+    @std.Json(omit_empty) pub novel_id: Option<i64> = .None
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Download {
+    pub novel_name: str = ""
+    @std.Json(omit_empty) pub novel_id: Option<i64> = .None
+    @std.Json(omit_empty) pub plugin_id: Option<str> = .None
+    pub chapters: Vec<Chapter> = []
+}
+
+@derive(std.Json)
+struct Named { name: str = "" }
+@derive(std.Json)
+struct File { filename: str = "" }
+
+/// What a task's payload says about its title, its queue and what it is about. Each kind has some of these.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct About {
+    novel_name: Option<str> = .None
+    novel_id: Option<i64> = .None
+    plugin_id: Option<str> = .None
+    chapters: Vec<Chapter> = []
+    files: Vec<File> = []
+    from_novel: Option<Named> = .None
+    category_id: Option<i64> = .None
+    category_name: Option<str> = .None
+}
+
+@derive(std.Json)
+struct Payload { name: str, data: Option<About> = .None }
+
+@derive(std.Json)
+struct DownloadPayload { name: str, data: Download }
+
+pub fn download_payload(d: Download) -> str { std.json.encode(DownloadPayload { name: data.tasks.DOWNLOAD, data: d.clone() }) }
+
+/// The payloads that download `d`, in parts of a hundred chapters.
+pub fn download_payloads(d: Download) -> Vec<str> {
+    let all = [Chapter { novel_id: if c.novel_id.is_some() { c.novel_id } else { d.novel_id }, ..c.clone() } for c in d.chapters]
+    let out: Vec<str> = []
+    let at: u64 = 0
+    while at < all.len() {
+        let end = std.num.min(at + CHAPTERS_PER_TASK, all.len())
+        let part = [all[i].clone() for i in at..end]
+        out.push(download_payload(Download { chapters: part, ..d.clone() }))
+        at = end
+    }
+    out
+}
+
+fn has(all: [str], one: str) -> bool {
+    for s in all { if s == one { return true } }
+    false
+}
+
+pub fn allows_many(type: str) -> bool { has(MANY, type) }
+
+pub fn needs_network(type: str) -> bool { !has(LOCAL, type) }
+
+fn is_backup(type: str) -> bool { type.ends_with("_BACKUP") || type.ends_with("_RESTORE") }
+
+/// Tasks of one queue run one after the other.
+fn queue_of(p: Payload) -> str {
+    if p.name == data.tasks.DOWNLOAD {
+        let plugin = if p.data is .Some(d) { d.plugin_id.clone() ?? "" } else { "" }
+        return "$QUEUES:download:${if plugin == "" { "legacy" } else { plugin }}"
+    }
+    if is_backup(p.name) { return if p.name.starts_with("LOCAL_") { data.tasks.LOCAL_BACKUP_QUEUE } else { data.tasks.REMOTE_BACKUP_QUEUE } }
+    "$QUEUES:task:${p.name}"
+}
+
+fn kind_name(w: words.Words, type: str) -> str {
+    let text: words.Text = match type {
+        "DOWNLOAD_CHAPTER" => .Notifications_DOWNLOADCHAPTER
+        "IMPORT_EPUB" => .Notifications_IMPORTEPUB
+        "EXPORT_EPUB" => .Notifications_EXPORTEPUB
+        "MIGRATE_NOVEL" => .Notifications_MIGRATENOVEL
+        "UPDATE_LIBRARY" => .Notifications_UPDATELIBRARY
+        "LOCAL_BACKUP" => .Notifications_LOCALBACKUP
+        "LOCAL_RESTORE" => .Notifications_LOCALRESTORE
+        "DRIVE_BACKUP" => .Notifications_DRIVEBACKUP
+        "DRIVE_RESTORE" => .Notifications_DRIVERESTORE
+        "SELF_HOST_BACKUP" => .Notifications_SELFHOSTBACKUP
+        "SELF_HOST_RESTORE" => .Notifications_SELFHOSTRESTORE
+        "WEBDAV_BACKUP" => .Notifications_WEBDAVBACKUP
+        "WEBDAV_RESTORE" => .Notifications_WEBDAVRESTORE
+        "S3_BACKUP" => .Notifications_S3BACKUP
+        "S3_RESTORE" => .Notifications_S3RESTORE
+        _ => return type.clone()
+    }
+    w.get(text)
+}
+
+fn title(w: words.Words, p: Payload) -> str {
+    let kind = kind_name(w, p.name)
+    let d = match p.data { .Some(d) => d, .None => return kind }
+    match p.name {
+        "DOWNLOAD_CHAPTER" | "EXPORT_EPUB" => "$kind: ${d.novel_name.clone() ?? ""}"
+        "IMPORT_EPUB" => if d.files.len() == 1 { "$kind: ${d.files[0].filename}" } else { "$kind (${d.files.len()})" }
+        "MIGRATE_NOVEL" => if d.from_novel is .Some(n) { "$kind: ${n.name}" } else { kind }
+        "UPDATE_LIBRARY" => if (d.category_name.clone() ?? "") == "" { kind } else { "$kind: ${d.category_name.clone() ?? ""}" }
+        _ => kind
+    }
+}
+
+/// What a task says until it reports progress.
+fn first_words(w: words.Words, p: Payload) -> str {
+    let said = match (p.name, p.data) {
+        ("DOWNLOAD_CHAPTER", .Some(d)) => if d.chapters.is_empty() { "" } else { d.chapters[0].chapter_name.clone() }
+        ("IMPORT_EPUB", .Some(d)) => if d.files.is_empty() { "" } else { d.files[0].filename.clone() }
+        ("EXPORT_EPUB", _) => w.get(.NovelScreen_Epub_PreparingExport)
+        _ => ""
+    }
+    if said == "" { w.get(.Common_Preparing) } else { said }
+}
+
+/// The operation that does a task's work. It gets the task's ID and answers an `Ended` in JSON. A part that
+/// is not built yet answers nothing, and the task fails saying so.
+fn work_op(type: str) -> str {
+    match type {
+        "UPDATE_LIBRARY" | "MIGRATE_NOVEL" => "tasks.work"
+        "DOWNLOAD_CHAPTER" => "downloads.work"
+        "IMPORT_EPUB" | "EXPORT_EPUB" => "epub.work"
+        "LOCAL_BACKUP" | "LOCAL_RESTORE" => "backup.work"
+        _ => "cloud_backup.work"
+    }
+}

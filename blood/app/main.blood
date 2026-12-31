@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -29,6 +29,7 @@ pub struct App {
     page_lost: bool = false
     /// Milliseconds of the clock that Android's events carry.
     now: i64 = 0
+    pub tasks: tasks.Page = tasks.Page {}
 }
 
 impl ui.App<Msg> for App {
@@ -45,6 +46,10 @@ impl ui.App<Msg> for App {
             .Novel(m) => {
                 s.novel(m)
                 if std.mem.take(mut s.novels.wants_keys) is .Some(id) { cmds.focus(id) }
+            }
+            .Tasks(m) => {
+                s.tasks.on(s.shell.look, m)
+                if std.mem.take(mut s.tasks.back) { s.go(.Back) }
             }
             .Go(m) => s.go(m)
             .Read(a) => s.read(a)
@@ -117,6 +122,8 @@ fn App.arrive(mut s: App, was: str) {
     if now == "browse" { s.plugins.enter(mut s.shell.look) }
     if now == "plugin" { s.plugins.open(top.arg, s.shell.pages.len()) } else if was == "plugin" && !s.has("plugin") { s.plugins.shut(mut s.shell.look) }
     s.settings.opened(mut s.shell, was, now)
+    if was == "task queue" { s.tasks.leave(mut s.shell.look) }
+    if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
@@ -189,6 +196,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             }
             "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
             "novel" => v.scope("novel", |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw(l, mut v, s.covers) }
+            "task queue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
             _ => {
                 if settings.owns(page.name) {
                     v.scope("settings", |move m: settings.Msg| -> Msg { .Settings(move m) }) { mut v => s.settings.draw(s.shell, s.covers, mut v, page.name) }
@@ -225,6 +233,7 @@ const READER: i32 = 9
 const NOVEL: i32 = 10
 const SETTINGS: i32 = 11
 const BROWSE: i32 = 12
+const TASKS: i32 = 13
 
 pub struct Host {
     pub app: App
@@ -280,7 +289,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
             .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })
         }
         if (bridge.ask("look.test_build", "") ?? "0") == "1" {
-            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }]
+            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }, kit.Page { name: "task queue", arg: "Task Queue" }]
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
@@ -551,6 +560,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         PLUGINS => h.plugins(text)
         NOVEL => h.novels(text, ev.t_ns)
         BROWSE => h.browsed(text)
+        TASKS => h.app.tasks.heard(text)
         _ => return
     }
     h.changed()
@@ -605,6 +615,8 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     for (op, words) in std.mem.take(mut h.app.novels.calls) {
         if (try bridge.call(op, std.bytes.of_str(words))) is .Err(e) { h.toast(e.why) }
     }
+    for (op, arg) in std.mem.take(mut h.app.tasks.asks) { if (try bridge.ask(op, arg)) is .Err(e) { h.toast(e.why) } }
+    for words in std.mem.take(mut h.app.tasks.said) { h.toast(words) }
     if (try look.save(h.files, mut h.app.shell.prefs)) is .Err(e) {
         h.app.shell.prefs.changed.clear()
         h.toast("The setting could not be saved: ${e.why}")

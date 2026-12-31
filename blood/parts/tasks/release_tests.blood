@@ -1,0 +1,93 @@
+/// Compares release prediction with LNReader's own, answer for answer.
+///
+/// `fixtures/release.jsonl` holds the calls that LNReader's release schedule tests make and those of the
+/// recorded parity rows, each with its arguments and LNReader's answer. `compare/record_release.mjs` writes
+/// it. The phone's zone has to be the one it was recorded in: TZ=UTC. `LNB_REPLAY` names another recording.
+namespace tasks.release
+
+fn at(v: std.json.Value, i: u64) -> std.json.Value { v.at(i) ?? std.json.Value.Null }
+fn field(v: std.json.Value, name: str) -> std.json.Value { v.get(name) ?? std.json.Value.Null }
+fn int(v: std.json.Value) -> i64 { v.as_i64() ?? 0 }
+fn ints(v: std.json.Value) -> Vec<i64> { [int(at(v, i)) for i in 0..v.len()] }
+fn list(days: [i64]) -> str { "[${std.text.join(["$d" for d in days], ",")}]" }
+
+fn shown(p: Pattern) -> str {
+    match p {
+        .EveryDays { days, on_schedule } => "{\"kind\":\"everyDays\",\"days\":$days,\"onSchedule\":$on_schedule}"
+        .Weekdays { days } => "{\"kind\":\"weekdays\",\"days\":${list(days)}}"
+        .Batches { every, on_schedule, length } => "{\"kind\":\"batches\",\"every\":$every,\"onSchedule\":$on_schedule,\"length\":$length}"
+        .DaysOfMonth { days } => "{\"kind\":\"daysOfMonth\",\"days\":${list(days)}}"
+        .WeekdayOfMonth { week, day_of_week } => "{\"kind\":\"weekdayOfMonth\",\"week\":$week,\"dayOfWeek\":$day_of_week}"
+    }
+}
+
+fn maybe(n: Option<i64>) -> str { if n is .Some(v) { "$v" } else { "null" } }
+
+fn told(s: Schedule) -> str {
+    "{\"interval\":${s.interval},\"lastRelease\":${maybe(s.last_release)},\"pattern\":${shown(s.pattern)},\"lateness\":${s.lateness},\"backsOff\":${s.backs_off},\"pastBreaks\":${list(s.past_breaks)}}"
+}
+
+fn pattern(v: std.json.Value) -> Pattern {
+    match field(v, "kind").as_str() ?? "" {
+        "weekdays" => .Weekdays { days: ints(field(v, "days")) }
+        "batches" => .Batches { every: int(field(v, "every")), on_schedule: int(field(v, "onSchedule")), length: int(field(v, "length")) }
+        "daysOfMonth" => .DaysOfMonth { days: ints(field(v, "days")) }
+        "weekdayOfMonth" => .WeekdayOfMonth { week: int(field(v, "week")), day_of_week: int(field(v, "dayOfWeek")) }
+        _ => .EveryDays { days: int(field(v, "days")), on_schedule: int(field(v, "onSchedule")) }
+    }
+}
+
+fn schedule(v: std.json.Value) -> Schedule {
+    Schedule {
+        interval: int(field(v, "interval")), last_release: field(v, "lastRelease").as_i64(), pattern: pattern(field(v, "pattern"))
+        lateness: int(field(v, "lateness")), backs_off: field(v, "backsOff").as_bool() ?? false, past_breaks: ints(field(v, "pastBreaks"))
+    }
+}
+
+fn dates(v: std.json.Value) -> Vec<Dates> {
+    [Dates { release_time: field(at(v, i), "releaseTime").as_str(), updated_time: field(at(v, i), "updatedTime").as_str() } for i in 0..v.len()]
+}
+
+fn stored(v: std.json.Value) -> Stored {
+    Stored { fetch_interval: int(field(v, "fetchInterval")), next_update: field(v, "nextUpdate").as_str(), last_updated_at: field(v, "lastUpdatedAt").as_str() }
+}
+
+fn answer(name: str, args: std.json.Value) -> str needs { words.Zone } {
+    let first = at(args, 0)
+    let second = at(args, 1)
+    match name {
+        "estimateSchedule" => told(estimate(dates(first), int(second)))
+        "computeNovelSchedule" => {
+            let c = compute(stored(first), dates(second), int(at(args, 2)), at(args, 3).as_bool() ?? false)
+            "{\"fetchInterval\":${c.fetch_interval},\"nextUpdate\":${c.next_update},\"schedule\":${told(c.schedule)}}"
+        }
+        "isDueForUpdate" => "${is_due(first.as_str(), int(second))}"
+        "shouldRecomputeSchedule" => {
+            let how = at(args, 2)
+            "${should_recompute(stored(first), int(second), field(how, "foundRelease").as_bool() ?? false, field(how, "manual").as_bool() ?? false)}"
+        }
+        "daysUntilNextUpdate" => maybe(days_until(field(first, "nextUpdate").as_str(), field(first, "status").as_str(), int(second)))
+        "detectPattern" => if detect_pattern(ints(first), ints(second), int(at(args, 2))) is .Some(p) { shown(p) } else { "null" }
+        "nextCheck" => "${schedule(first).next_check(int(second))}"
+        "startOfLocalDay" => "\"${start_as_iso(int(first))}\""
+        _ => "no such function"
+    }
+}
+
+test "release prediction answers what LNReader's does" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, words.Zone } {
+        let file = std.sys.Env.var("LNB_REPLAY") ?? "parts/tasks/fixtures/release.jsonl"
+        let calls = 0u64
+        let wrong: Vec<str> = []
+        for line in std.sys.Fs.read_text(file)?.lines() {
+            let call = std.json.Value.parse(line)?
+            let got = answer(field(call, "fn").as_str() ?? "", field(call, "args"))
+            calls += 1
+            let want = field(call, "answer").encode()
+            if got != want { wrong.push("$line\n  got $got") }
+        }
+        std.sys.Stdio.eprintln("$calls calls, ${wrong.len()} differ")
+        for i in 0..std.num.min(wrong.len(), 10) { std.sys.Stdio.eprintln(wrong[i]) }
+        assert calls > 80 && wrong.is_empty()
+    }
+}

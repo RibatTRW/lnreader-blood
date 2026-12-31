@@ -1,0 +1,221 @@
+/// Moving a novel in the library to another source, with what was read, its categories and its settings.
+namespace tasks.migrate
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub enum Prefer { Current, Destination }
+
+@derive(std.Json, Copy, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Options { pub cover: Prefer = .Current, pub metadata: Prefer = .Current, pub redownload_chapters: bool = true }
+
+/// The novel as it was when the move was asked for.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct From {
+    pub id: i64
+    pub plugin_id: str
+    pub path: str
+    pub name: str
+    pub cover: Option<str> = .None
+    pub summary: Option<str> = .None
+    pub author: Option<str> = .None
+    pub artist: Option<str> = .None
+    pub status: Option<str> = .None
+    pub genres: Option<str> = .None
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Move { pub plugin_id: str, pub from_novel: From, pub to_novel_path: str, pub options: Option<Options> = .None }
+
+@derive(std.Json)
+struct Payload { name: str, data: Move }
+
+/// What is left once the library holds the move. It is the task's checkpoint before the novel is deleted, so
+/// an app that is killed right after the move still does the rest and does not look for the old novel.
+@derive(std.Json, Eq)
+struct Rest { last_read: Option<str> = .None, download: Option<tasks.Download> = .None, unmatched: i64 = 0 }
+
+struct Old { id: i64, name: str, number: Option<f64>, unread: Option<i64>, downloaded: bool, kept: Vec<data.Value> }
+
+fn sql(e: data.SqlError) -> plugins.Failed { plugins.Failed { why: "SQLite error ${e.code}: ${e.why}" } }
+
+fn text(s: Option<str>) -> str { s.clone() ?? "" }
+
+/// `(number, place)` of the chapters that have a number, in order. A stored one wins, 0 included.
+fn numbered(novel: str, chapters: [(str, Option<f64>)]) -> Vec<(f64, u64)> {
+    let out: Vec<(f64, u64)> = []
+    for i in 0..chapters.len() {
+        let (name, stored) = chapters[i]
+        let known = stored ?? -1.0
+        let n = if known >= 0.0 && known.is_finite() { known } else { data.chapter_number(novel, name, .None) }
+        if n >= 0.0 && n.is_finite() { out.push((n, i)) }
+    }
+    out.sort_by(|a, b| if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) })
+    out
+}
+
+/// Pairs chapters by number, each at most once.
+fn matched(from: [(f64, u64)], to: [(f64, u64)]) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let (i, j): (u64, u64) = (0, 0)
+    while i < from.len() && j < to.len() {
+        if from[i].0 < to[j].0 { i += 1 } else if from[i].0 > to[j].0 { j += 1 } else {
+            out.push((from[i].1, to[j].1))
+            i += 1
+            j += 1
+        }
+    }
+    out
+}
+
+fn chosen(current: Option<str>, there: Option<str>, prefer: Prefer) -> data.Value {
+    let (first, second) = if prefer is .Destination { (text(there), text(current)) } else { (text(current), text(there)) }
+    .Text(if first == "" { second } else { first })
+}
+
+/// The novel at the new source, stored first when it is not in the library's tables yet.
+fn destination(b: tasks.update.Books, w: words.Words, m: Move) -> data.Novel
+    needs { data.Sqlite, std.sys.Clock, tasks.update.Sources, tasks.Phone } fails { plugins.Failed } {
+    if (data.novels.by_path(b.library, m.to_novel_path, m.plugin_id) catch { e => fail sql(e) }) is .Some(n) { return n.clone() }
+    let _ = match tasks.update.Sources.novel(m.plugin_id, m.to_novel_path)? {
+        .Some(n) => add(b.library, w, m.plugin_id, n)?
+        .None => Option<i64>.None
+    }
+    match data.novels.by_path(b.library, m.to_novel_path, m.plugin_id) catch { e => fail sql(e) } {
+        .Some(n) => n.clone()
+        .None => fail plugins.Failed { why: "Could not load ${m.to_novel_path} from ${m.plugin_id}" }
+    }
+}
+
+/// Stores a novel from its source, with its chapters and its cover, and answers its ID. `.None` means it
+/// was stored already. A cover that does not load says so and leaves the source's address.
+pub fn add(db: data.Db, w: words.Words, plugin: str, n: plugins.SourceNovel) -> Option<i64>
+    needs { data.Sqlite, std.sys.Clock, tasks.update.Sources, tasks.Phone } fails { plugins.Failed } {
+    let new = data.novels.Found {
+        path: n.path.clone(), name: n.name.clone(), cover: text(n.cover), summary: text(n.summary), author: text(n.author), artist: text(n.artist)
+        status: text(n.status), genres: text(n.genres), total_pages: (n.total_pages ?? 0.0).to_i64()
+    }
+    let id = data.novels.insert(db, plugin, new, [tasks.update.found(c) for c in n.chapters.clone() ?? []]) catch { e => fail sql(e) }
+    if id is .Some(id) && text(n.cover) != "" {
+        match try tasks.update.Sources.save_cover(plugin, text(n.cover), id) {
+            .Ok(at) => data.novels.set_cover(db, id, at) catch { e => fail sql(e) }
+            .Err(e) => {
+                let status = if e.why.starts_with("Failed to download: ") { e.why["Failed to download: ".len()..].clone() } else { "" }
+                tasks.Phone.toast(if status.len() == 3 && status >= "100" && status < "600" { w.with(.NovelScreen_CoverDownloadHttpError, [("status", status)]) } else { w.get(.NovelScreen_CoverDownloadError) })
+            }
+        }
+    }
+    id
+}
+
+/// Chapters on pages that were never opened are not stored yet, and could not be matched.
+fn load_pages(b: tasks.update.Books, plugin: str, n: data.Novel) needs { data.Sqlite, std.sys.Clock, tasks.update.Sources } fails { plugins.Failed } {
+    let pages = n.total_pages ?? 0
+    if pages <= 1 { return }
+    let there = [text(p) for p in data.chapters.pages(b.library, n.id) catch { e => fail sql(e) }]
+    for page in 2..=pages {
+        if there.contains("$page") { continue }
+        let listed = tasks.update.Sources.page(plugin, n.path, "$page")?
+        data.chapters.insert(b.library, n.id, [tasks.update.found(c) for c in listed.chapters.clone() ?? []], data.chapters.Storing { page: .Some("$page") }) catch { e => fail sql(e) }
+    }
+}
+
+const MOVED: str = "UPDATE Chapter SET bookmark = ?2, unread = ?3, readTime = ?4, timeSpent = COALESCE(timeSpent, 0) + COALESCE(?5, 0), progress = ?6 WHERE id = ?1"
+
+/// Moves what was read and deletes the old novel, all or nothing.
+fn store(b: tasks.update.Books, id: str, m: Move, to: data.Novel, there: [data.Chapter]) -> Rest needs { data.Sqlite, std.sys.Clock } fails { data.SqlError, plugins.Failed, tasks.Stopped } {
+    let from = m.from_novel.id
+    let o = m.options ?? Options {}
+    let numbers = numbered(to.name, [(c.name.clone(), c.chapter_number) for c in there])
+    b.library.write() {
+        // Read in here: what was read while the new source answered must not be lost.
+        let old = b.library.query("SELECT id, name, chapterNumber, unread, isDownloaded, bookmark, unread, readTime, timeSpent, progress FROM Chapter WHERE novelId = ? ORDER BY id", [.Int(from)]) { r =>
+            Old { id: r.int(0), name: r.text(1), number: r.maybe_real(2), unread: r.maybe_int(3), downloaded: r.flag(4), kept: [r.value(i) for i in 5..10i32] }
+        }?
+        let pairs = matched(numbered(m.from_novel.name, [(c.name.clone(), c.number) for c in old]), numbers)
+        let f = m.from_novel
+        let _ = b.library.exec("UPDATE Novel SET cover = ?, summary = ?, author = ?, artist = ?, status = ?, genres = ?, inLibrary = 1 WHERE id = ?", [chosen(f.cover, to.cover, o.cover), chosen(f.summary, to.summary, o.metadata), chosen(f.author, to.author, o.metadata), chosen(f.artist, to.artist, o.metadata), chosen(f.status, to.status, o.metadata), chosen(f.genres, to.genres, o.metadata), .Int(to.id)])?
+        // A new novel that is in one of the categories already keeps its own link there, so the pin moves first.
+        let _ = b.library.exec("UPDATE NovelCategory SET pinned = 1 WHERE novelId = ? AND categoryId IN (SELECT categoryId FROM NovelCategory WHERE novelId = ? AND pinned = 1)", [.Int(to.id), .Int(from)])?
+        let _ = b.library.exec("UPDATE OR IGNORE NovelCategory SET novelId = ? WHERE novelId = ?", [.Int(to.id), .Int(from)])?
+        let _ = b.library.exec("DELETE FROM NovelCategory WHERE novelId = ?", [.Int(from)])?
+        // Both triggers count all chapters of a novel again for each changed one.
+        let _ = b.library.exec("DROP TRIGGER IF EXISTS update_novel_stats_on_update", [])?
+        let _ = b.library.exec("DROP TRIGGER IF EXISTS update_novel_stats_on_delete", [])?
+        let taken: Set<i64> = Set.new()
+        let again: Vec<tasks.Chapter> = []
+        for (i, j) in pairs {
+            let _ = taken.insert(old[i].id)
+            let args: Vec<data.Value> = [.Int(there[j].id)]
+            for v in old[i].kept { args.push(v.clone()) }
+            let _ = b.library.exec(MOVED, args)?
+            if o.redownload_chapters && old[i].downloaded { again.push(tasks.Chapter { chapter_id: there[j].id, chapter_name: there[j].name.clone() }) }
+        }
+        let _ = b.library.exec("DELETE FROM Chapter WHERE novelId = ?", [.Int(from)])?
+        if b.library.exec("DELETE FROM Novel WHERE id = ?", [.Int(from)])? == 0 { fail plugins.Failed { why: "Novel $from no longer exists" } }
+        let _ = b.library.exec(data.UPDATE_TRIGGER, [])?
+        let _ = b.library.exec(data.DELETE_TRIGGER, [])?
+        // This changes nothing but runs the trigger once, which counts the moved chapters.
+        if !pairs.is_empty() { let _ = b.library.exec("UPDATE Chapter SET unread = unread WHERE id = ?", [.Int(there[pairs[0].1].id)])? }
+        let rest = Rest { unmatched: [c.id for c in old if c.unread == .Some(0) && !taken.contains(c.id)].len().to_i64() }
+        if !again.is_empty() { rest.download = .Some(tasks.Download { novel_name: to.name.clone(), novel_id: .Some(to.id), plugin_id: .Some(to.plugin_id.clone()), chapters: again }) }
+        if last_read(b.settings, f)? is .Some(last) {
+            for (i, j) in pairs { if old[i].id == last { rest.last_read = .Some(std.json.encode(there[j])) } }
+        }
+        tasks.checkpoint(b.tasks, id, std.json.encode(rest))?
+        rest
+    }?
+}
+
+@derive(std.Json)
+struct Read { id: i64, path: str }
+
+fn last_read(settings: data.Db, n: From) -> Option<i64> needs { data.Sqlite } fails { data.SqlError } {
+    let said = data.settings.text(settings, "LAST_READ_PREFIX_${n.plugin_id}_${n.path}")? ?? ""
+    match try std.json.decode<Read>(said) { .Ok(c) => if c.path == "" { .None } else { .Some(c.id) }, .Err(_) => .None }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct PageSettings { filter: Vec<str>, sort: Option<str> = .None, show_chapter_titles: Option<bool> = .None, excluded_scanlators: Option<Vec<str>> = .None }
+
+const PLAIN_SETTINGS: str = r#"{"showChapterTitles":true,"filter":[],"excludedScanlators":[]}"#
+
+/// The filters and the sort order of the novel's page, or the first ones where nothing usable is stored.
+fn page_settings(said: str) -> str { if (try std.json.decode<PageSettings>(said)) is .Ok(_) { said.clone() } else { PLAIN_SETTINGS } }
+
+/// Moves a novel for the task `id`, whose payload is given.
+pub fn run(b: tasks.update.Books, w: words.Words, id: str, payload: str) -> tasks.Ended
+    needs { data.Sqlite, std.sys.Clock, std.sys.Random, tasks.update.Sources, tasks.Phone }
+    fails { data.SqlError, std.json.Bad, std.os.Errno, plugins.Failed, tasks.Stopped } {
+    let m = std.json.decode<Payload>(payload)?.data
+    tasks.progress(b.tasks, id, .None, .None)?
+    let from = m.from_novel
+    let kept = b.tasks.first("SELECT checkpoint FROM background_tasks WHERE id = ?", [data.text(id)], data.text_of)? ?? ""
+    let gone = data.novels.by_id(b.library, from.id)?.is_none()
+    let rest = match try std.json.decode<Rest>(kept) {
+        .Ok(rest) => if gone { Option.Some(rest) } else { Option<Rest>.None }
+        .Err(_) => Option<Rest>.None
+    }
+    // A task that runs twice must not bring back a novel that an earlier move used up.
+    if gone && rest.is_none() { fail plugins.Failed { why: "Novel ${from.id} no longer exists" } }
+    if rest.is_none() {
+        let to = destination(b, w, m)?
+        load_pages(b, m.plugin_id, to)?
+        rest = .Some(store(b, id, m, to, data.chapters.all(b.library, to.id)?)?)
+    }
+    let rest = rest ?? Rest {}
+    let key = "${m.plugin_id}_${m.to_novel_path}"
+    let old_key = "NOVEL_SETTINGS_${from.plugin_id}_${from.path}"
+    let stored = data.settings.text(b.settings, old_key)?
+    let settings = page_settings(stored ?? "")
+    let new: Vec<(str, data.settings.Setting)> = [("NOVEL_SETTINGS_$key", data.settings.Setting.Text(settings.clone()))]
+    // LNReader mends settings that it cannot read where it finds them.
+    if stored.is_some() { new.push((old_key, .Text(settings))) }
+    if rest.last_read is .Some(c) { new.push(("LAST_READ_PREFIX_$key", .Text(c.clone()))) }
+    data.settings.set_all(b.settings, new)?
+    if rest.download is .Some(d) { let _ = tasks.enqueue(b.tasks, w, [tasks.download_payload(d)], false)? }
+    .Done { said: if rest.unmatched > 0 { .Some(w.count(.BrowseScreen_Migration_UnmatchedReadChapters, rest.unmatched, [])) } else { .None } }
+}

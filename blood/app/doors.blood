@@ -27,7 +27,7 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
         "settings" => settings.call(name, arg)
         "speech" => speech.call(name, arg)
         "system" => system.call(name, arg)
-        "tasks" => tasks.call(name, arg)
+        "tasks" => provide { tasks.Android, tasks.Plugins } { tasks.call(name, arg, saved_language()) }
         "trackers" => trackers.call(name, arg)
         "words" => words.call(name, arg)
         _ => .None

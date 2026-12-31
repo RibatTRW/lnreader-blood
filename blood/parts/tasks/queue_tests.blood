@@ -1,0 +1,258 @@
+/// Runs the queue through LNReader's cases, and stops tasks half-way.
+///
+/// `compare/record_queue.py` writes `fixtures/queue.jsonl` with the SQL of LNReader's queue, and
+/// `compare/record_flows.test.ts` the last line of `fixtures/flows.jsonl`, what LNReader makes of each kind
+/// of task.
+namespace tasks
+
+fn lines_of(file: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    [parsed(l) for l in std.sys.Fs.read_text("parts/tasks/fixtures/$file")?.lines()]
+}
+
+/// Does one recorded step, and answers what is there then in the words of the recording.
+fn step(db: data.Db, w: words.Words, s: std.json.Value, mut ids: Vec<str>) -> str
+    needs { data.Sqlite, std.sys.Clock, std.sys.Random, Phone } fails { data.SqlError, std.json.Bad, std.os.Errno } {
+    let payload = field(s, "add")
+    if payload != std.json.Value.Null {
+        let before = [t.id.clone() for t in data.tasks.active(db)?]
+        let _ = enqueue(db, w, [payload.encode()], false)?
+        let new = [t.id.clone() for t in data.tasks.active(db)? if !before.contains(t.id)]
+        ids.push(if new.is_empty() { "" } else { new[0].clone() })
+    }
+    for kind in ["pause", "resume", "cancel", "end"] {
+        let at = field(s, kind).as_u64() ?? continue
+        match kind {
+            "pause" => pause(db, ids[at])?
+            "resume" => resume(db, ids[at])?
+            "cancel" => cancel(db, ids[at])?
+            _ => ended(db, w, ids[at], .Done { said: .None })?
+        }
+    }
+    let ready = start_ready(db, [], true)?
+    let started = std.text.join([place(ids, r.id) for r in ready.starts], ",")
+    "[$started] ${std.text.join(["${place(ids, t.id)} ${t.type} ${t.state}" for t in data.tasks.active(db)?], ", ")}"
+}
+
+fn place(ids: Vec<str>, id: str) -> str { "${ids.index_of(id) ?? 99}" }
+
+fn recorded(after: std.json.Value) -> str {
+    "[${std.text.join([n.encode() for n in items(field(after, "started"))], ",")}] ${std.text.join(["${items(t)[0].encode()} ${items(t)[1].as_str() ?? ""} ${items(t)[2].as_str() ?? ""}" for t in items(field(after, "tasks"))], ", ")}"
+}
+
+test "tasks start, wait and end in LNReader's order" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite, std.sys.Clock.Test, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let w = words.Words.open("en", "")
+        let wrong: Vec<str> = []
+        let steps: u64 = 0
+        let all = lines_of("queue.jsonl")?
+        for i in 0..all.len() {
+            if said(all[i], "case") == "" { continue }
+            let folder = "${dir.path()}/$i"
+            std.sys.Fs.make_dir_all(folder)?
+            let db = data.tasks.open(folder, 0)?
+            defer db.close()
+            let ids: Vec<str> = []
+            provide { Made(folder, "") } {
+                for s in items(field(all[i], "steps")) {
+                    std.sys.Clock.Test.advance(std.time.seconds(1))
+                    let got = step(db, w, s, mut ids)?
+                    steps += 1
+                    same("${said(all[i], "case")}, step $steps", recorded(field(s, "after")), got, mut wrong)
+                }
+            }
+        }
+        for d in wrong { std.sys.Stdio.eprintln(d) }
+        assert steps > 70 && wrong.is_empty()
+    }
+}
+
+test "listing the tasks forgets the ones that ended more than a day ago" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.tasks.open(dir.path(), 0)?
+        defer db.close()
+        let all = lines_of("queue.jsonl")?
+        let c = all[all.len() - 1]
+        for r in items(field(c, "ages")) {
+            let _ = db.exec("INSERT INTO background_tasks (id, type, payload, title, description, queueName, state, attempt, createdAt, updatedAt) VALUES (?, 'IMPORT_EPUB', '', '', '', 'q', ?, 0, 0, ?)", [data.text(said(r, "id")), data.text(said(r, "state")), .Int(num(r, "updatedAt"))])?
+        }
+        let listed = [t.id.clone() for t in list(db)?]
+        let left = db.query("SELECT id FROM background_tasks ORDER BY rowid", [], data.text_of)?
+        assert std.text.join(listed, ",") == std.text.join([v.as_str() ?? "" for v in items(field(c, "listed"))], ",")
+        assert std.text.join(left, ",") == std.text.join([v.as_str() ?? "" for v in items(field(c, "left"))], ",")
+    }
+}
+
+fn waiting(part: (str, str), state: str) -> Row {
+    Row { id: "1", type: part.0.clone(), title: "", description: "", queue: part.1.clone(), state: state.clone(), progress: .None, progress_text: .None, created_at: 0 }
+}
+
+test "each kind of task is named, queued and counted as in LNReader" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite, Frozen } {
+        let all = lines_of("flows.jsonl")?
+        let c = all[all.len() - 1]
+        let w = words.Words.open("en", "")
+        let kinds = items(field(c, "kinds"))
+        let wrong: Vec<str> = []
+        let parts: Vec<(str, str)> = []
+        for k in kinds {
+            let p = std.json.decode<Payload>(said(k, "payload"))?
+            let queue = queue_of(p)
+            same(p.name, "${said(k, "title")} | ${said(k, "first")} | ${said(k, "queue")} | ${field(k, "many").encode()}", "${title(w, p)} | ${first_words(w, p)} | $queue | ${allows_many(p.name)}", mut wrong)
+            parts.push((p.name.clone(), queue))
+        }
+        let states = ["queued", "running", "paused"]
+        for s in 0..3u64 {
+            for i in 0..parts.len() {
+                let want = items(items(items(field(c, "waits"))[s])[i])
+                for j in 0..parts.len() { same("${parts[j].0} after a ${states[s]} ${parts[i].0}", want[j].encode(), "${will_wait(parts[j].0, parts[j].1, [waiting(parts[i], states[s])])}", mut wrong) }
+            }
+        }
+        for n in 0..2u64 {
+            let busy = [waiting(parts[i], "running") for i in 6..8 + n]
+            for j in 0..parts.len() { same("${parts[j].0} beside ${n + 2} downloads", items(items(field(c, "lanes"))[n])[j].encode(), "${will_wait(parts[j].0, parts[j].1, busy)}", mut wrong) }
+        }
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.tasks.open(dir.path(), 0)?
+        defer db.close()
+        for (i, id) in [(6u64, "a"), (7, "b"), (3, "c")] {
+            let _ = data.tasks.add(db, data.tasks.Task { id: id.clone(), type: parts[i].0.clone(), payload: said(kinds[i], "payload"), title: "", description: "", queue_name: parts[i].1.clone(), created_at: 0, updated_at: 0 }, false)?
+        }
+        for d in items(field(c, "downloading")) {
+            let progress: data.Value = if field(d, "progress").as_f64() is .Some(p) { .Real(p) } else { .Null }
+            let _ = db.exec("UPDATE background_tasks SET progress = ? WHERE id = 'a'", [progress])?
+            let now = downloading(db)?
+            let chapters: Vec<i64> = [n for n in now.chapters.items_view()]
+            let novels: Vec<i64> = [n for n in now.novels.items_view()]
+            chapters.sort()
+            novels.sort()
+            same("downloading at ${field(d, "progress").encode()}", "${field(d, "chapters").encode()} ${field(d, "novels").encode()}", "${std.json.encode(chapters)} ${std.json.encode(novels)}", mut wrong)
+        }
+        for d in wrong { std.sys.Stdio.eprintln(d) }
+        assert kinds.len() == 20 && wrong.is_empty()
+    }
+}
+
+/// The recorded case called `name`.
+fn case_of(name: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    for c in lines_of("flows.jsonl")? { if said(c, "case") == name { return c.clone() } }
+    std.json.Value.Null
+}
+
+// The task's goal: Android ends a data service after six hours, and a long queue has to go on afterwards.
+test "an update that Android stops goes on with the novels that are left" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, words.Zone, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let folder = dir.path()
+        let c = case_of("an update asks three sources at a time and rests after each novel")?
+        let w = words.Words.open("en", "")
+        let from = c.encode()
+        let b = shelve(folder, c)?
+        defer b.close()
+        let logs = ["$folder/first", "$folder/second"]
+        for l in logs { std.sys.Fs.make_dir_all(l)? }
+        provide { Made(logs[0], from) } { let _ = enqueue(b.tasks, w, ["{\"name\":\"UPDATE_LIBRARY\"}"], false)? }
+        let ends: Vec<str> = []
+        for log in logs {
+            provide { Made(log, from) } {
+                let ready = start_ready(b.tasks, [], true)?
+                let id = ready.starts[0].id.clone()
+                let end = scope {
+                    let lanes = fork { serve_lanes(log, folder, w) }
+                    let stop = fork {
+                        // B and C have been asked and rest, and A still answers.
+                        while log == logs[0] && notes(log, "ask").len() < 6 { pause_for(1) }
+                        if log == logs[0] { stop_all(folder) }
+                    }
+                    let end: Option<Ended> = try update.run(b, w, id, .None)
+                    note(log, "body ended", "")
+                    lanes.join_ok()
+                    stop.join_ok()
+                    match end { .Some(.Done { .. }) => "Done", .Some(.Failed { why }) => "Failed: $why", _ => "Stopped" }
+                }
+                ends.push(end)
+                if log == logs[0] { ended(b.tasks, w, id, .Stopped)? }
+            }
+        }
+        let asked = [[a.clone() for a in notes(l, "ask") if a.starts_with("novel")] for l in logs]
+        let shown = notes(logs[1], "show")
+        let both: Set<str> = Set.new()
+        for l in asked { for a in l { let _ = both.insert(a.clone()) } }
+        // Each source goes on with the novel it was on, and what is done stays done.
+        assert ends[0] == "Stopped" && ends[1] == "Done"
+        assert both.len() == 7 && asked[1].len() < 7
+        assert asked[0].len() + asked[1].len() <= 7 + 3
+        // The bar goes on from where it was.
+        assert (field(parsed(shown[0]), "progress").as_f64() ?? 0.0) > 0.0
+        assert (field(parsed(shown[shown.len() - 1]), "progress").as_f64() ?? 0.0) == 1.0
+    }
+}
+
+fn stop_all(folder: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, Phone } {
+    try {
+        let db = data.tasks.open(folder, now_ms())?
+        defer db.close()
+        requeue_all(db, false)?
+    } catch { _ => assert false }
+}
+
+// The task's goal: kill the app in the middle of each task kind. This is the one moment in a migration where
+// the old novel is gone and its settings and downloads have not moved yet.
+test "a migration that was killed after the library changed does the rest" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, words.Zone, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let folder = dir.path()
+        let c = case_of("a novel moves to a source that was never opened")?
+        let w = words.Words.open("en", "")
+        let b = shelve(folder, c)?
+        defer b.close()
+        let log = "$folder/log"
+        std.sys.Fs.make_dir_all(log)?
+        provide { Made(log, c.encode()) } {
+            let payload = "{\"name\":\"MIGRATE_NOVEL\",\"data\":${field(field(c, "run"), "data").encode()}}"
+            let _ = enqueue(b.tasks, w, [payload.clone()], false)?
+            let id = start_ready(b.tasks, [], true)?.starts[0].id.clone()
+            let m = std.json.decode<migrate.Payload>(payload)?.data
+            let to = migrate.destination(b, w, m)?
+            let _ = migrate.store(b, id, m, to, data.chapters.all(b.library, to.id)?)?
+            // The app starts again.
+            recover(b.tasks)?
+            assert start_ready(b.tasks, [], true)?.starts[0].id == id
+            let went = match migrate.run(b, w, id, payload)? { .Done { said } => Went { said: said.clone() }, e => Went { error: .Some("$e") } }
+            let wrong = compare(b, c, went, log)?
+            for d in wrong { std.sys.Stdio.eprintln(d) }
+            assert wrong.is_empty()
+        }
+    }
+}
+
+// BG-33, and the cure for tasks that LNReader leaves running for good.
+test "after a kill, tasks that run alone are reported as failed and the others wait again" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let folder = dir.path()
+        let w = words.Words.open("en", "")
+        let kinds = items(field(lines_of("flows.jsonl")?[42], "kinds"))
+        let db = data.tasks.open(folder, 0)?
+        defer db.close()
+        provide { Made(folder, "") } {
+            for i in [2u64, 3, 5, 6, 10] { let _ = enqueue(db, w, [said(kinds[i], "payload")], false)? }
+            let _ = start_ready(db, [], true)?
+            // Opening the queue in a new process marks the interrupted ones.
+            let _ = db.exec("UPDATE background_tasks SET state = 'failed', progressText = 'Interrupted because the app was closed. You can start it again.' WHERE state = 'running' AND type IN ('UPDATE_LIBRARY', 'LOCAL_BACKUP')", [])?
+            std.sys.Fs.write("$folder/show", [])?
+            recover(db)?
+            let shown = [(field(parsed(s), "title").as_str() ?? "", said(parsed(s), "state"), said(parsed(s), "text")) for s in notes(folder, "show")]
+            let failed = ["${s.0}: ${s.2}" for s in shown if s.1 == "failed"]
+            assert std.text.join(failed, "\n") == "Updating Library: Interrupted because the app was closed. You can start it again.\nLocal Backup: Interrupted because the app was closed. You can start it again."
+            assert std.text.join(["${t.type} ${t.state}" for t in data.tasks.active(db)?], ", ") == "EXPORT_EPUB queued, MIGRATE_NOVEL queued, DOWNLOAD_CHAPTER queued"
+        }
+    }
+}

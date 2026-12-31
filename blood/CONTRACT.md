@@ -57,6 +57,20 @@
 - `parts/browse` only queues a `MIGRATE_NOVEL` task, in the form LNReader stores. `parts/tasks` runs it.
 - What plugins store is in the settings under `.Plugins`, as `<plugin>_DB_<key>`. Kept page storage belongs to `parts/network`.
 
+## Background tasks
+
+`parts/tasks` keeps LNReader's queue: its table, kinds, payloads and order. Java's `Keeper` runs what may start, in a data service while the app may hold one, and otherwise in a job that Android starts again.
+
+- Add work with `tasks.add([payload])` from anywhere but `App.on`, where a page pushes the same request to its outbox. A payload is LNReader's JSON, such as `{"name":"UPDATE_LIBRARY"}`; `download_payloads` makes those of downloads, a hundred chapters in each. Rows written with `data.tasks.add` alone would wait until the next `tasks.kick`.
+- Some kinds are done by other parts. Java calls `<part>.work` with the task's ID on a thread of its own: `downloads`, `epub`, `backup` or `cloud_backup`, as `parts/tasks/kinds.blood` names them. It answers `tasks.Ended` as JSON. A part that has no `work` yet lets the task fail and say so.
+- While it works, it calls `tasks.progress`, `tasks.checkpoint` and `tasks.warn`. The first two fail with `tasks.Stopped` once the person paused or cancelled the task or Android took the time away: clean up and let it through.
+- A checkpoint is any text of the part's own. Save one after every piece that should not be done twice. After a pause, a kill or Android's time limit the task starts again and finds it in the row.
+- A task cut off by a kill goes back into the queue when several of its kind may wait. One that runs alone, such as an update or a backup, is marked failed and says so, as in LNReader.
+- `tasks.downloading` names the chapters that wait or are at work, for the marks in chapter lists. The news code `TASKS` brings the whole list whenever it changes, to the page that asked with `tasks.watch`.
+- `bridge.ask("tasks.schedule", "<hours>")` sets the updates by the clock: 12, 24, 48, 72 or 168, and 0 for none. The settings page stores `automaticLibraryUpdateIntervalHours` itself. It also adds `UPDATE_LIBRARY` when a person switches on `updateLibraryOnLaunch`, as LNReader does.
+- The Task Queue page is `kit.Page { name: "task queue" }`.
+- `schedule.update` predicts a novel's next release and stores it; call it after its chapters changed. `schedule.set_interval` stores the days a person chose, and 0 gives the prediction back.
+
 ## The screen
 
 - `BloodView` runs the app on one thread. Everything in `app.Host` belongs to that thread.
