@@ -345,7 +345,7 @@ test "the menu leaves out what a novel of the phone's own files cannot do" {
     }
 }
 
-/// Checklist NOV-44: found on a phone's screen, where the keyboard covered the field while a tag was typed.
+/// Checklist NOV-44.
 test "the field for a tag stays in sight when the keyboard opens" {
     provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
@@ -359,10 +359,20 @@ test "the field for a tag stays in sight when the keyboard opens" {
         assert r.w.focused() == in_form("info", "tag")
         r.d.look.edges.bottom = 420.0
         r.w.invalidate()
+        r.wait(1)
+        assert r.d.look.wake_ns > r.t
         r.wait(30)
         let field = r.w.rect_of(in_form("info", "tag")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
         let save = r.w.rect_of(r.named("Save") ?? ui.Id.none()) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
         assert field.h > 0.0 && field.y + field.h <= save.y && save.y + save.h <= 380.0
+        // A column that gets taller stays where the person scrolled it.
+        let column = over_id("info").child("viewport").child("face").child("body")
+        r.d.look.jump(column, 0.0)
+        r.wait(10)
+        r.d.look.edges.bottom = 380.0
+        r.w.invalidate()
+        r.wait(30)
+        assert r.w.scroll_range_of(column) is .Some(_) && r.w.scroll_of(column) == 0.0
         r.d.look.edges.bottom = 0.0
         r.w.invalidate()
         r.wait(30)
