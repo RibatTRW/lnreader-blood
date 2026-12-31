@@ -30,7 +30,7 @@ pub struct Page {
 
 /// The page came into sight as the one numbered `at` on the pile.
 pub fn Page.enter(mut s: Page, mut l: kit.Look, at: u64) {
-    s.dots = ui.key("root").child("page$at").child("in").child("tasks").child("queue").child("page").child("app_bar").child("more")
+    s.dots = ui.key("root").child("page$at").child("in").child("tasks").child("queue").child("page").child("app_bar").child("controls").child("more")
     l.watch(s.dots)
     s.asks.push(("tasks.watch", ""))
 }
@@ -39,6 +39,13 @@ pub fn Page.leave(mut s: Page, mut l: kit.Look) {
     l.forget(s.dots)
     s.menu = false
     s.asking = .None
+}
+
+/// Asks for the next frame while a bar runs. Call it once a frame, after `Look.follow`. A spring cannot keep such a bar
+/// going: it starts at its target, at rest, and nothing draws the page a second time.
+pub fn Page.follow(s: Page, mut l: kit.Look) {
+    if l.still { return }
+    for t in s.rows { if t.state == data.tasks.RUNNING && t.progress is .None { l.wake_ns = l.now_ns + SOON_NS } }
 }
 
 /// Takes the queue as Java sent it.
@@ -83,11 +90,14 @@ pub fn Page.on(mut s: Page, l: kit.Look, m: Press) {
 /// React Native's own text, which LNReader leaves as it is here.
 const WORDS: kit.Type = kit.Type { size: 14.0 }
 
+/// Shorter than a frame of any screen, so that the next one is not missed.
+const SOON_NS: u64 = 4_000_000
+
 pub fn Page.draw(s: Page, l: kit.Look, mut v: ui.View<Press>) {
     v.stack("queue", ui.Box { h: .Fill }) { mut v =>
         v.col("page", ui.Box { h: .Fill }) { mut v =>
             // LNReader does not translate this title, nor the words for an empty queue.
-            kit.app_bar(l, mut v, "Task Queue", .Some(.Back), .Small) { mut v =>
+            kit.app_bar(l, mut v, "Task Queue", .Some(.Back), .Large) { mut v =>
                 if !s.rows.is_empty() { kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.Common_MoreOptions), .Menu(true)) }
             }
             if s.rows.is_empty() {
@@ -140,7 +150,7 @@ fn bar(l: kit.Look, mut v: ui.View<Press>, w: f32, done: Option<f64>) {
                 v.describe_range(std.f32.round(part * 100.0), 0.0, 100.0)
                 (0.0, v.spring("part", part, l.pace(motion.SWIFT)))
             }
-            .None => running_piece(l, mut v)
+            .None => running_piece(l)
         }
         let (left, wide) = (std.num.max<f32>(from, 0.0) * w, std.num.min<f32>(to, 1.0) * w - std.num.max<f32>(from, 0.0) * w)
         if wide <= 0.0 { return }
@@ -149,11 +159,9 @@ fn bar(l: kit.Look, mut v: ui.View<Press>, w: f32, done: Option<f64>) {
 }
 
 /// Where the running piece begins and ends, as parts of the bar. It takes two seconds, eased at both ends.
-fn running_piece(l: kit.Look, mut v: ui.View<Press>) -> (f32, f32) {
+fn running_piece(l: kit.Look) -> (f32, f32) {
     if l.still { return (0.2, 0.8) }
     let t = (l.now_ns / 1_000_000 % 2000).to_f32() / 2000.0
-    // The scene draws again while a spring runs; this one's target moves away every frame.
-    let _ = v.spring("runs", t, motion.SETTLE)
     piece(if t < 0.5 { 2.0 * t * t } else { 1.0 - 2.0 * (1.0 - t) * (1.0 - t) })
 }
 

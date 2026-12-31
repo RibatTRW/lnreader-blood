@@ -19,7 +19,7 @@ fn practice(db: data.Db, id: str) -> Ended needs { data.Sqlite, std.sys.Clock, b
     let pace = std.json.decode<Pace>(t.payload)?.seconds
     let at = (std.json.decode<Done>(t.checkpoint ?? "") ?? Done { done: 0 }).done
     while at < steps.len() {
-        progress(db, id, .Some(at.to_f64() / steps.len().to_f64()), .Some(steps[at].clone()))?
+        progress(db, id, .Some(at.to_f64() / steps.len().to_f64()), .Some("${at + 1}/${steps.len()} · ${steps[at]}"))?
         let _ = bridge.ask("app.log", "practice ${t.title}: ${steps[at]}") ?? ""
         if steps[at] == "Fail" { return .Failed { why: "made to fail" } }
         if steps[at] == "Warn" { warn(db, id, t.title, "A warning beside the task.")? }

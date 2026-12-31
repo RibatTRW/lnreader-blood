@@ -34,6 +34,16 @@ ROWS = {
 ABOUT = {"BG-41": ["asked", "progress"], "BG-42": ["asked"], "BG-43": ["asked"], "BG-44": ["asked", "toasts"], "BG-45": ["asked"], "BG-47": ["asked", "toasts"], "BG-48": ["tables"], "BG-49": ["asked", "tables"], "BG-51": ["queued"], "BG-52": ["asked", "queued", "tables"]}
 
 
+# What only one app tells a screen reader: LNReader names the face of an empty page and its progress bars, this app the
+# three dots.
+UNNAMED = {"(o;)", "busy", "More options"}
+
+
+def plain(said):
+    """The words of a page, without what only one app names. A task's words come in an order that hangs on a pixel."""
+    return sorted(w for w in said if w not in UNNAMED) if isinstance(said, list) and "Task Queue" in said else said
+
+
 def recorded() -> dict:
     out = {}
     for line in (FIXTURES / "flows.jsonl").read_text().splitlines():
@@ -60,7 +70,7 @@ def main() -> int:
                     sys.exit(f"{row}: a step failed: {said['failed']}")
                 if key is not None:
                     said = said[key]
-            rows.setdefault(row, {})[" ".join(place)] = said
+            rows.setdefault(row, {})[" ".join(place)] = plain(said)
     for row, said in sorted(rows.items()):
         print(json.dumps({"id": row, kind: said}, ensure_ascii=False, sort_keys=True))
     return 0

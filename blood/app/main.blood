@@ -690,6 +690,7 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     }
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
     let top = h.app.shell.top().name
+    if top == "taskQueue" { h.app.tasks.follow(mut h.app.shell.look) }
     let shown = match top {
         "gallery" => h.app.gallery.shown(h.app.shell.look, h.scale)
         "browse" if h.app.plugins.at_sources() => h.app.browse.shown(h.app.shell.look, h.scale)

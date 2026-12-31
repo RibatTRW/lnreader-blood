@@ -39,6 +39,7 @@ fn Hand.wait(mut r: Hand, frames: u64) {
     for _ in 0..frames {
         r.t += 16_000_000
         r.d.shell.look.follow(mut r.w, r.t)
+        r.d.page.follow(mut r.d.shell.look)
         r.w.input(mut r.d, .Tick { now_ns: r.t })
         let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
     }
@@ -83,8 +84,13 @@ test "the queue shows each task's words and how far it is" {
     assert r.w.rect_of(row_at("b").child("words").child("said")) is .None
     // The update cannot say how far it is, so its bar runs.
     let before = r.w.rect_of(filled("c"))
-    r.wait(20)
-    assert r.w.rect_of(filled("c")) != before
+    // The piece is out of the track for part of each round, so a single later look can find it where it was.
+    let runs = false
+    for _ in 0..10u64 {
+        r.wait(8)
+        if r.w.rect_of(filled("c")) != before { runs = true }
+    }
+    assert runs
     r.hear([])
     assert r.w.rect_of(button_at()) is .None
     assert r.w.rect_of(scope_at().child("queue").child("page").child("empty")) is .Some(_)
@@ -109,7 +115,7 @@ test "a task is cancelled only after the question" {
 
 test "the menu cancels everything and says so" {
     let r = hand(three())
-    r.tap(scope_at().child("queue").child("page").child("app_bar").child("more"))
+    r.tap(scope_at().child("queue").child("page").child("app_bar").child("controls").child("more"))
     r.tap(scope_at().child("options").child("at").child("face").child("items").child("item").index(0))
     assert r.asked() == "tasks.act {\"act\":\"cancel\",\"id\":\"\",\"type\":null,\"busy\":[]}"
     assert r.toasts() == "Downloads cancelled."

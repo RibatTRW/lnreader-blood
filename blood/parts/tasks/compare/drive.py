@@ -3,7 +3,7 @@
 
   python3 drive.py lnreader|blood <output folder> --serial emulator-5554 [--only STEP,STEP]
 
-Needs a rooted emulator with the app installed; the app's own data is wiped. LNReader is its x86_64 release build of
+Needs a rooted emulator with the app installed and with animations on, without which LNReader's menus open unseen; the app's own data is wiped. LNReader is its x86_64 release build of
 the reference commit, this app its debug build. The site and its four sources are made up and run on this computer.
 Every step gives one entry of steps.json; pictures of the screens go beside it. LNReader's work is started on its
 screens. So are this app's updates; the rest goes through its debug build's receiver, as the screens that will start it
@@ -98,6 +98,10 @@ class Crew(Phone):
     def states(self) -> list[str]:
         return [f"{r['title']}: {r['state']}" for r in self.rows()]
 
+    def ended(self) -> list[dict]:
+        """Every task the store still has, those that are over too."""
+        return [{k: r[k] for k in ("title", "state", "progressText", "attempt")} for r in self.rows("1")]
+
     def notices(self) -> list[dict]:
         """The app's notifications, without the summary Android adds to several."""
         out = []
@@ -164,6 +168,7 @@ class Crew(Phone):
     def fresh(self) -> None:
         """An empty queue, the first library and no notification, with the app open."""
         self.stop()
+        self.sh("cmd statusbar collapse")
         self.site_as_before()
         self.sh(f"sqlite3 {self.tasks_db}", "DELETE FROM background_tasks;")
         rows = []
@@ -171,8 +176,9 @@ class Crew(Phone):
             for n in (1, 2):
                 id = 10 + s * 2 + n
                 rows.append(f"INSERT INTO Novel (id, pluginId, path, name, inLibrary, status) VALUES ({id}, '{source}', '{source}/{n}', '{title(source, n)}', 1, 'Ongoing');")
+                rows.append(f"INSERT INTO NovelCategory (novelId, categoryId) VALUES ({id}, 1);")
                 rows += [f"INSERT INTO Chapter (id, novelId, path, name, chapterNumber, position, page, releaseTime) VALUES ({id * 10 + c}, {id}, '{source}/{n}/{c}', 'Chapter {c}', {c}, {c - 1}, '1', '2026-05-{c * 7:02}');" for c in (1, 2, 3)]
-        self.sh(f"sqlite3 {self.files}/SQLite/lnreader.db", "DELETE FROM Chapter; DELETE FROM Novel;" + "".join(rows) + "PRAGMA wal_checkpoint(TRUNCATE);")
+        self.sh(f"sqlite3 {self.files}/SQLite/lnreader.db", "DELETE FROM Chapter; DELETE FROM NovelCategory; DELETE FROM Novel;" + "".join(rows) + "PRAGMA wal_checkpoint(TRUNCATE);")
         self.owned()
         self.open()
 
@@ -235,9 +241,11 @@ class Crew(Phone):
 
     def novel(self, name: str) -> None:
         """LNReader's page of a novel in the library."""
-        if not self.seen(name):
+        if not self.seen("Search library"):
             self.back()
-            self.library_tab()
+        if not self.seen(name):
+            self.sh("input swipe 540 1600 540 700 300")
+            time.sleep(1)
         self.tap(name)
         time.sleep(1)
 
@@ -267,6 +275,11 @@ class Crew(Phone):
 
     # ---- the page ----
 
+    def lasting(self, seconds: int) -> int:
+        """How long a chapter takes in a step that needs its first download still at work at the end: LNReader's screens
+        need up to a minute to start several."""
+        return 60 if self.app == "lnreader" else seconds
+
     def rest(self, kind: str) -> None:
         """Waits after a pause until the request that was out is over: LNReader refuses to resume a task before that."""
         time.sleep(self.shop.takes[kind] + 2)
@@ -285,15 +298,17 @@ class Crew(Phone):
         time.sleep(1)
 
     def shade(self, button: str) -> None:
-        """Presses a button of the app's only notification."""
+        """Presses a button of the only notification of the app that has it."""
         self.sh("cmd statusbar expand-notifications")
         time.sleep(1.5)
-        if not self.seen(button):
-            for n in self.nodes():
-                if n["words"] == "Expand":
-                    self.sh(f"input tap {(n['box'][0] + n['box'][2]) // 2} {(n['box'][1] + n['box'][3]) // 2}")
-                    time.sleep(1)
-                    break
+        for _ in range(3):
+            if self.seen(button):
+                break
+            # A group opens before the notification in it, and Android's own have the same arrow.
+            title = self.find(next(n["title"] for n in self.notices() if button in n["actions"]))["box"]
+            arrow = min((n["box"] for n in self.nodes() if n["words"] == "Expand"), key=lambda b: abs(b[1] - title[1]))
+            self.sh(f"input tap {(arrow[0] + arrow[2]) // 2} {(arrow[1] + arrow[3]) // 2}")
+            time.sleep(1)
         self.picture(f"shade-{button.lower()}")
         self.tap(button)
         self.sh("cmd statusbar collapse")
@@ -361,9 +376,9 @@ def from_updates(p: Crew) -> dict:
 
 @step
 def downloads(p: Crew) -> dict:
-    # Long enough that the first is still at work when LNReader's screens have started the last.
-    p.shop.takes["chapter"] = 15 if p.app == "lnreader" else 4
+    p.shop.takes["chapter"] = p.lasting(4)
     toasts = p.toasts(lambda: [p.download(s) for s in SOURCES] + [p.download("river")], 2, 3)
+    p.shop.takes["chapter"] = 4
     p.page()
     p.sh("input swipe 540 1500 540 1400 200")
     out = {"toasts": toasts, "most at once": max(sum(s.endswith("running") for s in now) for now in p.watch(lambda now: not now, 240))}
@@ -373,7 +388,7 @@ def downloads(p: Crew) -> dict:
 @step
 def pages(p: Crew) -> dict:
     """The page's own buttons, on work that lasts."""
-    p.shop.takes["chapter"] = 20
+    p.shop.takes["chapter"] = p.lasting(20)
     for s in ("river", "hill", "river"):
         p.download(s)
     p.page()
@@ -421,14 +436,25 @@ def cancel_one(p: Crew) -> dict:
 
 @step
 def buttons_of_a_notification(p: Crew) -> dict:
-    p.shop.takes["chapter"] = 10
+    p.shop.takes["chapter"] = p.lasting(20)
     p.download("river")
-    p.until(lambda: any(r["state"] == "running" and r["checkpoint"] for r in p.rows()), 40, "a finished chapter")
+    p.until(lambda: any(r["state"] == "running" and r["checkpoint"] for r in p.rows()), 90, "a finished chapter")
     p.shade("Pause")
     p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
     out = {"paused": p.states(), "notification": p.notices()}
-    p.rest("chapter")
     p.shade("Resume")
+    time.sleep(3)
+    out["Resume at once"] = p.states()
+    if p.rows()[0]["state"] == "running":
+        p.shade("Pause")
+        p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
+    p.rest("chapter")
+    out["notification after the request that was out"] = p.notices()
+    if p.notices():
+        p.shade("Resume")
+    else:
+        p.page()
+        p.tap("Resume")
     p.until(lambda: p.rows()[0]["state"] == "running", 20, "a running task")
     out["resumed"] = p.states()
     p.shade("Cancel")
@@ -500,7 +526,7 @@ def killed(p: Crew, start, at_work, again: float = 25) -> dict:
             break
     time.sleep(1)
     p.picture("killed")
-    return out | {"opened again": seen, "notifications": p.notices(), "tasks": [{k: r[k] for k in ("title", "state", "progressText", "attempt")} for r in p.rows("1")]}
+    return out | {"opened again": seen, "notifications": p.notices(), "tasks": p.ended()}
 
 
 @step
@@ -553,7 +579,7 @@ def force_stopped(p: Crew) -> dict:
     out = {"before": before, "stopped": p.states()}
     p.open()
     time.sleep(6)
-    return out | {"opened again": p.states()}
+    return out | {"opened again": p.states(), "notifications": p.notices(), "tasks": p.ended()}
 
 
 @step
@@ -652,6 +678,9 @@ def schedule(p: Crew) -> dict:
         out["opened again"] = job()
     else:
         for name in ("More", "Settings", "Library", "Automatic updates", "Every 12 hours"):
+            if name == "Automatic updates":
+                p.sh("input swipe 540 1800 540 600 300")
+                time.sleep(1)
             p.tap(name)
         time.sleep(2)
         out = {"work": p.sh(f"sqlite3 {work}", "SELECT worker_class_name, interval_duration, initial_delay, required_network_type FROM workspec WHERE interval_duration > 0;")}
