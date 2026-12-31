@@ -52,7 +52,7 @@
     "proof": "same-flow",
     "check": "Open a slow chapter and compare the placeholder colors and layout.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a slow source shows the same grey lines in the same places, and the light passes over them in the same direction."
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a slow source shows the same grey lines in the same places, and films show the light crossing them from left to right in both, in English and in Arabic."
   },
   {
     "id": "RDR-06",
