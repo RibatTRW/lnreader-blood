@@ -197,9 +197,9 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 ## `bsqlite` reads the whole schema again after each trigger change
 
 - **Blood:** 0.0.28, Linux x86_64
-- **What happened:** LNReader drops and makes its four triggers at every start. In our timing, such a step took 0.33 ms, against 0.14 in C, because each `CREATE TRIGGER` and `DROP TRIGGER` reads every table and index definition again.
+- **What happened:** LNReader drops and makes its four triggers at every start. In our timing, such a step took 0.30 ms, against 0.13 in C, because each `CREATE TRIGGER` and `DROP TRIGGER` reads every table and index definition again.
 - **Reproduce:** `python3 experiments/sqlite/compare.py speed` without the last patch, and look at its last task.
-- **What we do:** the last patch in `experiments/sqlite/` reads only the views and triggers again, which brings it to 0.20 ms.
+- **What we do:** the last patch in `experiments/sqlite/` reads only the views and triggers again, which brings it to 0.19 ms.
 
 ## `bsqlite` is slower than C SQLite at writing many rows
 

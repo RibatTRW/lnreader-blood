@@ -54,17 +54,17 @@ To change the engine, apply the patches to that commit, commit there, and write 
 
 | Task                              | C SQLite | Patches 1 to 7 | The same on grierj/blood-sqlite | Patches 1 to 8 |
 | --------------------------------- | -------- | -------------- | ------------------------------- | -------------- |
-| add 1,000 novels                  | 0.57     | 2.44           | 2.90                            | 2.75           |
-| add 5,000 chapters with a trigger | 13.2     | 51.1           | 51.4                            | 50.2           |
-| list 5,000 chapters               | 1.11     | 3.50           | 3.43                            | 3.30           |
-| library sorted by name            | 0.42     | 0.58           | 0.59                            | 0.58           |
-| count unread per novel            | 2.16     | 4.10           | 4.77                            | 4.23           |
-| search names                      | 0.85     | 1.07           | 1.03                            | 1.08           |
-| mark one chapter read             | 0.014    | 0.009          | 0.010                           | 0.009          |
-| mark 5,000 chapters read          | 3.74     | 30.4           | 30.3                            | 30.0           |
-| make the four triggers again      | 0.14     | 0.33           | 0.20                            | 0.20           |
+| add 1,000 novels                  | 0.72     | 2.46           | 2.24                            | 2.48           |
+| add 5,000 chapters with a trigger | 11.8     | 46.8           | 46.8                            | 46.8           |
+| list 5,000 chapters               | 1.05     | 3.11           | 3.12                            | 3.10           |
+| library sorted by name            | 0.41     | 0.56           | 0.56                            | 0.55           |
+| count unread per novel            | 2.03     | 3.81           | 4.42                            | 3.98           |
+| search names                      | 0.80     | 1.02           | 0.99                            | 1.04           |
+| mark one chapter read             | 0.014    | 0.009          | 0.009                           | 0.009          |
+| mark 5,000 chapters read          | 3.09     | 27.9           | 28.3                            | 28.2           |
+| make the four triggers again      | 0.13     | 0.30           | 0.19                            | 0.19           |
 
-The last row drops and makes four triggers, as LNReader does at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows the runs of the last three columns overlap, with two exceptions on grierj/blood-sqlite: counting unread is slower, and searching names is a little faster than with patches 1 to 8, though not than with patches 1 to 7.
+The last row drops and makes four triggers, as LNReader does at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows, one difference between the last three columns stands out: counting unread takes 16% longer on grierj/blood-sqlite. With patch 8 it takes about 4% longer than without, although it runs the same number of instructions. The rest is within 6%, or within the spread of the runs.
 
 - Its faster way to add rows leaves out tables with `AUTOINCREMENT`, as Blood's does. All five of LNReader's tables have it.
 - Its own figures compare it with SQLite engines written in Rust and Go, not with C SQLite. Some of them open the file as "trusted", which skips checking each index against its table. Doing that here changed the work of the first eight tasks by less than 1%.
