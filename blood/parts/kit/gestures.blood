@@ -172,32 +172,33 @@ pub fn Pull.on(mut p: Pull, t: Tug) -> bool {
     }
 }
 
-/// Wraps the scrolling column `id`, which `Look.watch` follows, with a refresh circle above it.
-pub fn pull<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pull, id: ui.Id, busy: bool, send: |Tug| -> Msg, body: |mut ui.View<Msg>| -> ()) {
+/// Wraps the scrolling column `id`, which `Look.watch` follows, with a refresh circle above it. The circle starts
+/// `top` further down, for a column that lies under a bar.
+pub fn pull<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pull, id: ui.Id, busy: bool, send: |Tug| -> Msg, body: |mut ui.View<Msg>| -> (), top: f32 = 0.0) {
     let clip = v.style(ui.Style { clip_children: true })
     v.stack(key, ui.Box { h: .Fill, style: clip }) { mut v =>
         body(mut v)
         let down = v.spring("circle", if busy { PULL_FAR } else { p.dy }, if p.held { AT_ONCE } else { l.pace(motion.SWIFT) })
-        if down >= 0.5 { circle(l, mut v, down, busy) }
+        if down >= 0.5 { circle(l, mut v, down, busy, top) }
     }
     let pan = l.pan
-    let top = l.place(id).y <= 0.0
+    let at_top = l.place(id).y <= 0.0
     v.on_input_masked(WHEEL, |move e| {
         if !(pan.axis is .Down) { return .Pass }
         if pan.phase is .Let || pan.phase is .Stop { return if p.held { .Send(send(if pan.phase is .Let { .Lift } else { .Stop })) } else { .Pass } }
         if !(pan.phase is .Held) { return .Pass }
         match e.kind {
-            .Wheel { dy, .. } => if (top && dy < 0.0) || p.dy > 0.0 { .Send(send(.Move(dy))) } else { .Pass }
+            .Wheel { dy, .. } => if (at_top && dy < 0.0) || p.dy > 0.0 { .Send(send(.Move(dy))) } else { .Pass }
             _ => .Pass
         }
     })
 }
 
-/// The refresh circle, `down` below the top edge.
-fn circle<Msg>(l: Look, mut v: ui.View<Msg>, down: f32, busy: bool) {
+/// The refresh circle, `down` below `top`.
+fn circle<Msg>(l: Look, mut v: ui.View<Msg>, down: f32, busy: bool, top: f32) {
     let c = l.t.p
     let turn = if busy && !l.calm { spin(l, mut v) } else { down / PULL_FAR * 270.0 }
-    v.row("over", ui.Box { justify: .Center, pad: ui.Insets { top: at_least(down - 20.0, 0.0) } }) { mut v =>
+    v.row("over", ui.Box { justify: .Center, pad: ui.Insets { top: at_least(top + down - 20.0, 0.0) } }) { mut v =>
         let disc = v.style(ui.Style { corners: .Capsule, bg: .Some(c.primary.ui()), shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: 0.25, rotation: turn, opacity: within(down / 40.0, 0.0, 1.0), pad: ui.Insets.all(9.0) })
         v.stack("disc", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), style: disc }) { mut v => l.icon(mut v, "arrow", kit.icons.REFRESH, 22.0, c.on_primary) }
         if busy { v.describe_label(l.tr(.Common_Loading)) } else { v.decorative() }

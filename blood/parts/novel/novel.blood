@@ -1,2 +1,679 @@
-/// Novel page and its chapter list.
+/// The page of a novel: what it knows and what a touch changes. Drawing is in `head`, `list` and `over`, and
+/// everything that waits is in `work`.
+///
+/// `main` calls `follow` when another page may be on top, `refresh` after every event, `lay` before every frame
+/// and `on` for a message, and carries out what `jobs`, `calls`, `goes` and `says` then hold.
 namespace novel
+
+/// What another page may open a novel with when the library may not have it. A number is a novel's id.
+@derive(Eq, Show, std.Json)
+pub struct Wanted { pub plugin: str = "", pub path: str = "", pub name: str = "", pub cover: str = "" }
+
+@derive(Copy, Eq, Show)
+pub enum Strip { Genres, Status, Tags }
+
+@derive(Eq, Show)
+pub enum Act {
+    Back, Close, Yes, Escape
+    /// The header.
+    Cover, SaveCover, PickCover, Everywhere, CopyName, Follow, Sets, Due, Trackers, Migrate, Site, Unfold, Slide(Strip, f32), Read, Rows
+    /// The app bar and its menus.
+    Refresh, Export, Jump, Downloads, More, Get(u64), Extra(u64)
+    /// The chapters.
+    Tug(kit.Tug), Top, Seek(f32), Tap(i64), Hold(i64), Download(i64), File(i64), Turn(u64), Pages
+    /// The selection.
+    Clear, All, With(Do), Earlier(bool)
+    /// The sheets.
+    Sheet(kit.Pulled), Side(kit.Swipe), Filter(data.chapters.Filter), Sort(u64), Titles(bool), Ignore
+    /// The dialogs.
+    Tick(u64), Edit, Reset, Status(str), AddTag, Untag(str), Flip(u64), Found(i64), Amount(i64), Spin(Spin)
+    /// Something another part of the app will bring.
+    Soon
+    /// The bar that offers to delete what a novel taken out of the library left.
+    Drop, Later
+    Untrack(str)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Spin { Hold, Move(f32), Let, To(i64) }
+
+/// What stands over the page. A chapter is named by its id, because the rows may be read again meanwhile.
+@derive(Copy, Eq, Show)
+enum Over { None, Cover, Downloads, More, File(i64), Sets, Due, Info, Jump, Amount, Ignore }
+
+@derive(Copy, Eq, Show)
+enum Drawer { Rows, Pages, Trackers }
+
+/// The chapters a page knows more of than its rows show.
+struct Mark { id: i64, name: str }
+
+/// A tracker the person signed in to, and what it says of this novel.
+struct Tracker { name: str, on: Option<Tracked> = .None }
+
+/// LNReader's entry under `TRACKED_NOVEL_PREFIX_<id>_<tracker>`; the trackers' own part writes it.
+@derive(Eq, Show, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Tracked { title: str = "", total_chapters: Option<f64> = .None, status: str = "", progress: f64 = 0.0, score: Option<f64> = .None }
+
+/// The words of a row, cut to the room they have.
+struct Cut { title: str, under: str, width: f32, size: f32 }
+
+/// One novel's page. Pages stay while they are under another, so Back finds each as it was left.
+struct Page {
+    at: ui.Id
+    arg: str
+    number: u64
+    want: Wanted
+    id: i64 = 0
+    n: Option<data.Novel> = .None
+    source: str = ""
+    /// The source was asked for the novel, and its answer is awaited.
+    opening: bool = false
+    why: str = ""
+    pages: Vec<str> = []
+    /// Pages of the source's list whose chapters are on their way or could not be had.
+    asked: Vec<str> = []
+    fetching: bool = false
+    page: u64 = 0
+    set: Arranged = Arranged {}
+    order: data.chapters.Order = .PositionAsc
+    rows: Vec<data.chapters.Line> = []
+    loaded: bool = false
+    cuts: Map<i64, Cut> = Map.new<i64, Cut>()
+    first: Option<Mark> = .None
+    last: Option<Mark> = .None
+    scanlators: Vec<str> = []
+    /// Chapters whose download waits or runs.
+    busy: Marks = Marks {}
+    trackers: Vec<Tracker> = []
+    due: Option<i64> = .None
+    /// In the order they were picked: a further long press reaches from the last one.
+    picked: Vec<i64> = []
+    marks: Marks = Marks {}
+    /// The summary is open; `.None` until the novel is known, which decides it.
+    unfolded: Option<bool> = .None
+    updating: bool = false
+    pull: kit.Pull = kit.Pull {}
+    genres_x: f32 = 0.0
+    /// The novel's name and its summary in the lines there is room for.
+    name: Folded = Folded {}
+    summary: Folded = Folded {}
+    /// When the offer to delete downloads goes away by itself; 0 for none.
+    offer_ns: u64 = 0
+    glide: Option<Glide> = .None
+    had: str = ""
+}
+
+@derive(Copy)
+struct Glide { from: f32, to: f32 = 0.0, start_ns: u64 = 0 }
+
+/// Words folded into at most some lines, and what they were folded from.
+struct Folded { of: str = "", width: f32 = 0.0, size: f32 = 0.0, lines: Vec<str> = [] }
+
+pub struct Pages {
+    w: words.Words
+    pub jobs: Vec<Job> = []
+    /// Operations for Java with their text, which bring nothing back: pickers, the clipboard and the motor.
+    pub calls: Vec<(str, str)> = []
+    pub goes: Vec<kit.Go> = []
+    pub says: Vec<str> = []
+    /// A field that wants the keyboard as soon as it is drawn.
+    pub wants_keys: Option<ui.Id> = .None
+    /// When `refresh` wants to be called though nothing happens until then; 0 for never.
+    pub due_ns: u64 = 0
+    all: Vec<Page> = []
+    /// The page on top is one of `all`, the last.
+    on_top: bool = false
+    count: u64 = 0
+    now: u64 = 0
+    read_ns: u64 = 0
+    /// The settings the pages depend on, and the texts they came from.
+    seen: str = ""
+    format: words.DateFormat = .Default
+    relative: bool = true
+    resume_fab: bool = false
+    no_backdrop: bool = false
+    no_haptics: bool = false
+    day: str = ""
+    over: Over = .None
+    drawer: Drawer = .Rows
+    sheet: kit.Sheet = kit.Sheet {}
+    side: kit.Pager = kit.Pager {}
+    ticks: Vec<(i64, str, kit.Tick)> = []
+    /// The categories have still to be read for `Over.Sets`; `follows` when the novel then joins the library.
+    wants_sets: bool = false
+    follows: bool = false
+    edit: Editing = Editing {}
+    jump: Jumping = Jumping {}
+    wheel: Wheel = Wheel {}
+}
+
+pub fn Pages.open(move w: words.Words) -> Pages { Pages { w: move w } }
+
+/// The scope `main` draws the dialogs in, which stand over everything.
+pub const OVER: str = "novel over"
+fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
+
+fn Pages.top(s: Pages) -> Option<u64> { if s.on_top && s.all.len() > 0 { .Some(s.all.len() - 1) } else { .None } }
+
+fn Page.list(p: Page) -> ui.Id { p.at.child("pull").child("list") }
+fn Page.head(p: Page) -> ui.Id { p.list().child("head") }
+fn Page.face(p: Page) -> ui.Id { p.head().child("face").child("who") }
+fn Page.button(p: Page, key: str) -> ui.Id { p.at.child("bar").child(key) }
+/// Where the rows start in the scrolled column.
+fn Page.top(p: Page, l: kit.Look) -> f32 { match l.rect(p.head()) { .Some(r) => r.h, .None => 0.0 } }
+fn Page.row_id(p: Page, i: u64) -> ui.Id { p.list().child("row").index(i) }
+
+/// The novel is Android's own files, not a source's.
+fn Page.is_local(p: Page) -> bool { match p.n { .Some(n) => n.is_local ?? false, .None => p.want.plugin == "local" } }
+fn Page.in_library(p: Page) -> bool { match p.n { .Some(n) => n.in_library ?? false, .None => false } }
+fn Page.title(p: Page) -> str { match p.n { .Some(n) => n.name.clone(), .None => p.want.name.clone() } }
+fn Page.cover(p: Page) -> str { match p.n { .Some(n) => given(n.cover), .None => p.want.cover.clone() } }
+fn Page.has_pages(p: Page) -> bool { p.pages.len() > 1 || (match p.n { .Some(n) => n.total_pages ?? 0, .None => 0 }) > 1 }
+fn Page.page_name(p: Page) -> str { if p.page < p.pages.len() { p.pages[p.page].clone() } else { "1" } }
+fn Page.key(p: Page, start: str) -> str { "$start${p.want.plugin}_${p.want.path}" }
+
+fn Page.which(p: Page) -> data.chapters.Which {
+    data.chapters.Which { page: .Some(p.page_name()), filter: p.set.filter.clone(), excluded: p.set.excluded.clone(), order: p.order }
+}
+
+fn Page.row_of(p: Page, id: i64) -> Option<u64> {
+    for i in 0..p.rows.len() { if p.rows[i].id == id { return .Some(i) } }
+    .None
+}
+
+fn Page.job(p: Page, act: Do) -> Job {
+    Job { act, at: p.number, novel: p.id, plugin: p.want.plugin.clone(), path: p.want.path.clone(), name: p.title() }
+}
+
+/// Tells which novels' pages are open, the last on top if `on_top`: where each is drawn and what it was opened with.
+pub fn Pages.follow(mut s: Pages, mut l: kit.Look, open: [(ui.Id, str)], on_top: bool) {
+    let was = s.top()
+    let had = if was is .Some(i) { Option<u64>.Some(s.all[i].number) } else { Option<u64>.None }
+    while s.all.len() > 0 {
+        let last = s.all.len() - 1
+        if last < open.len() && s.all[last].at == open[last].0 && s.all[last].arg == open[last].1 { break }
+        l.forget(s.all[last].list())
+        l.forget(s.all[last].head())
+        l.forget(s.all[last].face())
+        s.all.truncate(last)
+    }
+    while s.all.len() < open.len() {
+        let (at, arg) = (open[s.all.len()].0, open[s.all.len()].1.clone())
+        s.count += 1
+        let p = Page { at, arg: arg.clone(), number: s.count, want: Wanted {} }
+        let id: Option<i64> = try std.num.parse_i64(arg)
+        if id is .Some(n) { p.id = n } else if (try std.json.decode<Wanted>(arg)) is .Ok(w) { p.want = w.clone() }
+        l.watch(p.list())
+        l.watch(p.head())
+        l.watch(p.face())
+        s.all.push(move p)
+    }
+    s.on_top = on_top
+    let now = if s.top() is .Some(i) { Option<u64>.Some(s.all[i].number) } else { Option<u64>.None }
+    if had == now { return }
+    s.shut(mut l)
+    s.sheet = kit.Sheet {}
+    if now is .None { s.due_ns = 0 }
+    if s.top() is .Some(i) { s.all[i].had = "" }
+}
+
+/// Whether Back has something of ours to leave before the page itself.
+pub fn Pages.inner_back(s: Pages) -> bool {
+    match s.top() { .Some(i) => !(s.over is .None) || s.sheet.open || s.all[i].picked.len() > 0, .None => false }
+}
+
+/// Back, for what `inner_back` tells of.
+pub fn Pages.left(mut s: Pages, mut l: kit.Look) {
+    let .Some(i) = s.top() else { return }
+    if !(s.over is .None) { s.shut(mut l) } else if s.sheet.open { s.sheet = kit.Sheet {} } else { s.all[i].pick([]) }
+}
+
+fn Pages.shut(mut s: Pages, mut l: kit.Look) {
+    match s.over {
+        .Info => for f in INFO_FIELDS { l.unedit(in_form("info", f)) }
+        .Jump => l.unedit(jump_id())
+        .Amount => l.unedit(amount_id())
+        _ => {}
+    }
+    s.over = .None
+    s.ticks.clear()
+    s.wants_sets = false
+    s.follows = false
+}
+
+/// Words were typed into a field.
+pub fn Pages.typed(mut s: Pages, id: ui.Id) {
+    if s.over is .Jump && id == jump_id() { s.jump.wrong = ""; s.jump.found.clear() }
+}
+
+/// A key of the keyboard that ends a field was pressed.
+pub fn Pages.sent(mut s: Pages, mut l: kit.Look, id: ui.Id) {
+    match s.over {
+        .Info if id == in_form("info", "tag") => s.add_tag(mut l)
+        .Jump if id == jump_id() => s.search(l)
+        .Amount if id == amount_id() => s.get_amount(mut l)
+        _ => {}
+    }
+}
+
+fn Page.pick(mut p: Page, ids: [i64]) {
+    p.picked = ids.to_vec()
+    p.marks = Marks.of(p.picked)
+}
+
+/// A press on something the novel is needed for, before it is there.
+fn Pages.not_yet(mut s: Pages) { s.says.push("Not available while loading") }
+
+const LATER: str = "This page is not in the app yet."
+
+pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Act) {
+    let .Some(i) = s.top() else { return }
+    match msg {
+        .Back => s.goes.push(.Back)
+        .Close => s.shut(mut l)
+        .Escape => s.left(mut l)
+        .Cover => s.over = if s.over is .Cover { .None } else { .Cover }
+        .SaveCover => {
+            if s.all[i].n is .None { s.not_yet(); return }
+            if s.all[i].cover() == "" { s.says.push(s.w.get(.NovelScreen_NoCoverFound)); return }
+            let job = Job { uri: s.all[i].cover(), ..s.all[i].job(.SaveCover) }
+            s.calls.push(("novel.pick_folder", std.json.encode(job)))
+        }
+        .PickCover => if s.all[i].n is .None { s.not_yet() } else { s.calls.push(("novel.pick_picture", std.json.encode(s.all[i].job(.SetCover)))) }
+        .Everywhere => s.goes.push(.Open(kit.Page { name: "global_search", arg: s.all[i].title() }))
+        .CopyName => { s.calls.push(("look.copy", s.all[i].title())); s.says.push(s.w.with(.Common_CopiedToClipboard, [("name", s.all[i].title())])) }
+        .Follow => s.press_heart(p, i)
+        .Sets => if s.all[i].n is .Some(_) { s.wants_sets = true; s.follows = false; s.over = .None }
+        .Due => { s.over = .Due; s.wheel = Wheel.at(days_of(s.all[i])) }
+        .Trackers => s.open_sheet(mut l, .Trackers)
+        .Migrate => s.goes.push(.Open(kit.Page { name: "migration", arg: "${s.all[i].id}" }))
+        .Site => s.jobs.push(s.all[i].job(.Site))
+        .Unfold => s.all[i].unfolded = .Some(!(s.all[i].unfolded ?? false))
+        .Slide(which, x) => match which { .Genres => s.all[i].genres_x = x, .Status => s.edit.status_x = x, .Tags => s.edit.tags_x = x }
+        .Read => { let to = if s.all[i].last is .Some(m) { Option<i64>.Some(m.id) } else if s.all[i].first is .Some(m) { Option<i64>.Some(m.id) } else { Option<i64>.None }; if to is .Some(id) { s.read(id) } }
+        .Rows => s.open_sheet(mut l, .Rows)
+        .Pages => s.open_sheet(mut l, .Pages)
+        .Refresh => s.update(p, i)
+        .Export | .Soon => s.says.push(LATER.clone())
+        .Jump => if s.all[i].n is .Some(_) { s.open_jump(mut l) }
+        .Downloads => { l.watch(s.all[i].button("get")); s.over = .Downloads }
+        .More => { l.watch(s.all[i].button("more")); s.over = .More }
+        .Get(k) => { s.shut(mut l); s.get(mut l, i, k) }
+        .Extra(k) => { s.shut(mut l); s.extra(mut l, p, i, k) }
+        .Tug(t) => if s.all[i].pull.on(t) { s.update(p, i) }
+        .Top => if l.calm { l.jump(s.all[i].list(), 0.0) } else { s.all[i].glide = .Some(Glide { from: l.place(s.all[i].list()).y }) }
+        .Seek(y) => { s.all[i].glide = .None; l.jump(s.all[i].list(), y) }
+        .Tap(id) => if s.all[i].picked.len() == 0 { s.read(id) } else {
+            let picked = s.all[i].picked.clone()
+            picked.retain(|k| k != id)
+            if picked.len() == s.all[i].picked.len() { picked.push(id) }
+            s.all[i].pick(picked)
+        }
+        .Hold(id) => {
+            if s.all[i].picked.len() == 0 && !s.no_haptics { s.calls.push(("novel.buzz", "")) }
+            s.all[i].pick(reach(s.all[i].picked, id, [r.id for r in s.all[i].rows]))
+        }
+        .Download(id) => s.jobs.push(s.queue(i, .Given, [id]))
+        .File(id) => if s.all[i].row_of(id) is .Some(r) { l.watch(s.all[i].row_id(r).child("file").child("button")); s.over = .File(id) }
+        .Turn(k) => s.turn(mut l, mut p, i, k)
+        .Clear => s.all[i].pick([])
+        .All => s.all[i].pick([r.id for r in s.all[i].rows])
+        .With(act) => {
+            let ids = s.all[i].picked.clone()
+            s.jobs.push(match act { .Queue => s.queue(i, .Given, ids), _ => Job { ids: move ids, on: true, ..s.all[i].job(act) } })
+            s.all[i].pick([])
+        }
+        .Earlier(read) => {
+            s.jobs.push(Job { ids: s.all[i].picked.clone(), on: read, ..s.all[i].job(.Previous) })
+            s.all[i].pick([])
+        }
+        .Drop => { s.all[i].offer_ns = 0; s.jobs.push(s.all[i].job(.DeleteAll)) }
+        .Later => s.all[i].offer_ns = 0
+        .Untrack(name) => p.remove("TRACKED_NOVEL_PREFIX_${s.all[i].id}_$name")
+        .Sheet(_) | .Side(_) | .Filter(_) | .Sort(_) | .Titles(_) => s.on_sheet(mut l, mut p, i, msg)
+        _ => s.on_dialog(mut l, mut p, i, msg)
+    }
+}
+
+fn Pages.read(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "reader", arg: "$id" })) }
+
+fn days_of(p: Page) -> i64 { let n = match p.n { .Some(n) => n.fetch_interval ?? 0, .None => 0 }; if n < 0 { -n } else { 0 } }
+
+/// A download of `take`; `ids` for `.Given`.
+fn Pages.queue(s: Pages, i: u64, move take: Take, ids: [i64] = []) -> Job {
+    Job { take, ids: ids.to_vec(), page: s.all[i].page_name(), arranged: s.all[i].set.json(), sort: s.all[i].order, label: s.w.get(.Notifications_DOWNLOADCHAPTER), ..s.all[i].job(.Queue) }
+}
+
+fn Pages.press_heart(mut s: Pages, p: kit.Prefs, i: u64) {
+    if s.all[i].n is .None { s.not_yet(); return }
+    if !s.all[i].in_library() && p.on("LIBRARY_SETTINGS", "promptForCategoryOnAdd", false) { s.wants_sets = true; s.follows = true; return }
+    s.jobs.push(Job { preferred: preferred(p), ..s.all[i].job(.Follow) })
+}
+
+/// The category new novels go to, when the person chose one.
+fn preferred(p: kit.Prefs) -> Option<i64> { p.whole("LIBRARY_SETTINGS", "defaultCategoryId") }
+
+fn Pages.update(mut s: Pages, p: kit.Prefs, i: u64) {
+    if s.all[i].updating || s.all[i].n is .None || s.all[i].is_local() { return }
+    s.all[i].updating = true
+    s.jobs.push(Job { downloads: p.on(kit.APP, "downloadNewChapters", false), details: p.on(kit.APP, "refreshNovelMetadata", false), label: s.w.get(.Notifications_DOWNLOADCHAPTER), ..s.all[i].job(.Refresh) })
+}
+
+/// The entries of the download menu.
+const GETS: [words.Text; 7] = [.NovelScreen_Download_Next, .NovelScreen_Download_Next5, .NovelScreen_Download_Next10, .NovelScreen_Download_Custom, .NovelScreen_Download_Unread, .Common_All, .NovelScreen_Download_Delete]
+
+fn Pages.get(mut s: Pages, mut l: kit.Look, i: u64, k: u64) {
+    if s.all[i].n is .None { return }
+    match k {
+        0 => s.jobs.push(s.queue(i, .Next { count: 1, only_unread: false }))
+        1 => s.jobs.push(s.queue(i, .Next { count: 5, only_unread: false }))
+        2 => s.jobs.push(s.queue(i, .Next { count: 10, only_unread: false }))
+        3 => {
+            s.over = .Amount
+            l.edit(amount_id(), "0", .Number, .Done)
+        }
+        4 => s.jobs.push(s.queue(i, .Unread))
+        5 => s.jobs.push(s.queue(i, .All))
+        _ => s.jobs.push(s.all[i].job(.DeleteAll))
+    }
+}
+
+/// The entries of the page's own menu, as far as they fit the novel.
+fn Page.extras(p: Page) -> Vec<words.Text> {
+    let out: Vec<words.Text> = []
+    if !p.is_local() { out.push(.Webview_Refresh) }
+    if p.in_library() { out.push(.Categories_Header) }
+    if !p.is_local() { out.push(.Webview_Share) }
+    out.push(.NovelScreen_Edit_Info)
+    out.push(.NovelScreen_Edit_Cover)
+    out
+}
+
+fn Pages.extra(mut s: Pages, mut l: kit.Look, p: kit.Prefs, i: u64, k: u64) {
+    let all = s.all[i].extras()
+    if k >= all.len() { return }
+    match all[k] {
+        .Webview_Refresh => s.update(p, i)
+        .Categories_Header => { s.wants_sets = true; s.follows = false }
+        .Webview_Share => if s.all[i].n is .Some(_) { s.jobs.push(s.all[i].job(.Share)) }
+        .NovelScreen_Edit_Info => if s.all[i].n is .Some(n) { s.open_info(mut l, n) }
+        _ => if s.all[i].n is .Some(_) { s.calls.push(("novel.pick_picture", std.json.encode(s.all[i].job(.SetCover)))) }
+    }
+}
+
+/// Goes to another page of the source's list.
+fn Pages.turn(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, k: u64) {
+    if s.sheet.open { s.sheet = kit.Sheet {} }
+    if k >= s.all[i].pages.len() || k == s.all[i].page { return }
+    s.all[i].page = k
+    s.all[i].rows.clear()
+    s.all[i].loaded = false
+    s.all[i].had = ""
+    s.all[i].pick([])
+    p.set(s.all[i].key("NOVEL_PAGE_INDEX_PREFIX_"), .Number(k.to_f64()))
+}
+
+/// Keeps how the chapters are arranged.
+fn Pages.arrange(mut s: Pages, mut p: kit.Prefs, i: u64) {
+    p.set(s.all[i].key("NOVEL_SETTINGS_"), .Text(s.all[i].set.json()))
+    s.all[i].pick([])
+    s.all[i].had = ""
+}
+
+/// Takes the answer of a job.
+pub fn Pages.done(mut s: Pages, mut l: kit.Look, answer: str, now_ns: u64) {
+    let job = std.json.decode<Job>(answer) catch { std.json.Bad { .. } => return }
+    let place: Option<u64> = .None
+    for i in 0..s.all.len() { if s.all[i].number == job.at { place = .Some(i) } }
+    s.tell(job)
+    let .Some(i) = place else { return }
+    s.all[i].had = ""
+    match job.act {
+        .Open => {
+            s.all[i].opening = false
+            if job.why != "" { s.all[i].why = job.why.clone() } else if job.missing { s.all[i].why = s.w.get(.NovelScreen_NotFound) } else {
+                s.all[i].id = job.novel
+                if job.uri.trim() != "" && !kit.no_cover(job.uri) { s.jobs.push(Job { uri: job.uri.clone(), ..job.again(.Cover) }) }
+            }
+        }
+        .Page => {
+            s.all[i].fetching = false
+            if job.why != "" && s.all[i].rows.len() == 0 && !s.all[i].loaded { s.all[i].why = job.why.clone() }
+        }
+        .Refresh => s.all[i].updating = false
+        .Info => if job.why == "" && job.on && s.over is .Info { s.shut(mut l) } else { s.edit.saving = false }
+        .Follow => s.all[i].offer_ns = if job.why == "" && !job.on && job.count > 0 && !s.all[i].is_local() { now_ns + OFFER_NS } else { 0 }
+        _ => {}
+    }
+}
+
+/// How long Paper's snackbar stays.
+const OFFER_NS: u64 = 7_000_000_000
+
+fn Job.again(j: Job, act: Do) -> Job { Job { act, at: j.at, novel: j.novel, plugin: j.plugin.clone(), path: j.path.clone(), name: j.name.clone() } }
+
+/// What the person is told of a job's end.
+fn Pages.tell(mut s: Pages, job: Job) {
+    if job.why != "" {
+        match job.act {
+            // These two tell on the page itself.
+            .Open | .Page => {}
+            .Refresh | .Follow => s.says.push("Failed updating: ${job.why}")
+            .Cover => s.says.push(if http_status(job.why) is .Some(n) { s.w.with(.NovelScreen_CoverDownloadHttpError, [("status", n)]) } else { s.w.get(.NovelScreen_CoverDownloadError) })
+            _ => s.says.push(job.why.clone())
+        }
+        return
+    }
+    match job.act {
+        .Refresh => s.says.push(s.w.with(.NovelScreen_UpdatedToast, [("name", job.name.clone())]))
+        .Follow => s.says.push(s.w.get(if job.on { .BrowseScreen_AddedToLibrary } else { .BrowseScreen_RemoveFromLibrary }))
+        .SaveCover => s.says.push(s.w.get(if job.folder == "" { .NovelScreen_CoverNotSaved } else { .NovelScreen_CoverSaved }))
+        .Queue => if job.waits { s.says.push(s.w.with(.Notifications_TaskQueued, [("task", job.label.clone())])) }
+        .Delete => if job.label != "" { s.says.push(s.w.with(.Common_Deleted, [("name", job.label.clone())])) } else if job.count > 0 { s.says.push(s.w.with(.UpdatesScreen_DeletedChapters, [("num", "${job.count}")])) }
+        .DeleteAll => if job.count > 0 { s.says.push(s.w.with(.UpdatesScreen_DeletedChapters, [("num", "${job.count}")])) }
+        _ => {}
+    }
+}
+
+// ---- what is read ----
+
+/// How often the page looks whether its data changed, and how long it leaves between two readings while a
+/// download or an update changes it all the time.
+const LOOK_NS: u64 = 500_000_000
+const REST_NS: u64 = 250_000_000
+const FRAME_NS: u64 = 8_000_000
+const GLIDE_NS: u64 = 300_000_000
+
+const TABLES: [str; 5] = ["Novel", "Category", "NovelCategory", "Chapter", "background_tasks"]
+
+/// Reads the page on top again when its data, a setting it depends on or the day changed. True when it has to
+/// be drawn again.
+pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str, now_ns: u64) -> bool
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } {
+    s.now = now_ns
+    let .Some(i) = s.top() else { return false }
+    let anew = s.settle(p, i)
+    s.due_ns = now_ns + LOOK_NS
+    if s.glide(mut l, i, now_ns) { s.due_ns = now_ns + FRAME_NS; anew = true }
+    if s.all[i].offer_ns > 0 {
+        if now_ns >= s.all[i].offer_ns { s.all[i].offer_ns = 0; anew = true } else { s.due_ns = std.num.min<u64>(s.due_ns, s.all[i].offer_ns) }
+    }
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    // The day turns over at midnight and with the phone's time or its zone, and the rows with it.
+    let day = "${s.w.format(now, "YYYY-MM-DD")} ${words.Zone.standard()} ${words.Zone.summer(now)}"
+    if day != s.day { s.day = move day; for k in 0..s.all.len() { s.all[k].cuts = Map.new<i64, Cut>() }; anew = true }
+    let want = "${data.version(TABLES)} ${s.day}\n${s.seen}"
+    if want == s.all[i].had && !s.wants_sets && !s.jump.wants { return anew }
+    if s.all[i].had != "" && !s.wants_sets && !s.jump.wants && now_ns < s.read_ns + REST_NS { s.due_ns = s.read_ns + REST_NS; return anew }
+    s.all[i].had = move want
+    s.read_ns = now_ns
+    let why = s.load(mut l, mut p, i, files, now) catch {
+        data.SqlError { code: _, why } => why
+        std.sys.IoError { kind, path } => "$kind at $path"
+    }
+    if why != "" { if s.all[i].loaded { s.says.push(move why) } else { s.all[i].why = move why } }
+    s.recheck(mut l, i)
+    true
+}
+
+/// Closes what is about a chapter that is gone, and keeps the menu of a file at its row.
+fn Pages.recheck(mut s: Pages, mut l: kit.Look, i: u64) {
+    if s.over is .File(id) {
+        match s.all[i].row_of(id) { .Some(r) => l.watch(s.all[i].row_id(r).child("file").child("button")), .None => s.shut(mut l) }
+    }
+}
+
+/// Scrolls a step further, and tells whether there is more to go.
+fn Pages.glide(mut s: Pages, mut l: kit.Look, i: u64, now_ns: u64) -> bool {
+    let .Some(g) = s.all[i].glide else { return false }
+    if l.pan.phase is .Held { s.all[i].glide = .None; return false }
+    if g.start_ns == 0 { s.all[i].glide = .Some(Glide { start_ns: now_ns, ..g }); return true }
+    let t = std.num.min<f32>((now_ns - g.start_ns).to_f32() / GLIDE_NS.to_f32(), 1.0)
+    let left = 1.0 - t
+    l.jump(s.all[i].list(), g.to + (g.from - g.to) * left * left * left)
+    // A jump also says that a finger holds something, which none does here.
+    l.grab = false
+    if t >= 1.0 { s.all[i].glide = .None }
+    t < 1.0
+}
+
+/// Takes the settings over when they changed, and tells whether they did.
+fn Pages.settle(mut s: Pages, p: kit.Prefs, i: u64) -> bool {
+    let of = s.all[i]
+    let now = "${p.text(kit.APP) ?? ""}\n${p.text(of.key("NOVEL_SETTINGS_")) ?? ""}\n${p.text("TRACKERS") ?? ""}"
+    for name in TRACKERS { now.push("\n${p.text("TRACKED_NOVEL_PREFIX_${of.id}_$name") ?? ""}") }
+    if now == s.seen { return false }
+    s.seen = move now
+    s.relative = p.on(kit.APP, "relativeTimestamps", true)
+    s.format = words.DateFormat.from_setting(p.field(kit.APP, "dateFormat")) ?? .Default
+    s.resume_fab = p.on(kit.APP, "useFabForContinueReading", false)
+    s.no_backdrop = p.on(kit.APP, "hideBackdrop", false)
+    s.no_haptics = p.on(kit.APP, "disableHapticFeedback", false)
+    for k in 0..s.all.len() { s.all[k].cuts = Map.new<i64, Cut>() }
+    true
+}
+
+/// The only category every library has besides Local.
+const DEFAULT: i64 = 1
+
+fn Pages.load(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, files: str, now: i64) -> str
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } fails { data.SqlError, std.sys.IoError } {
+    if s.all[i].why != "" { return "" }
+    let db = library(files)?
+    defer db.close()
+    let n = if s.all[i].id > 0 { data.novels.by_id(db, s.all[i].id)? } else { data.novels.by_path(db, s.all[i].want.path, s.all[i].want.plugin)? }
+    if n is .None {
+        if s.all[i].want.path == "" { s.all[i].why = s.w.get(.NovelScreen_NotFound); return "" }
+        if !s.all[i].opening { s.all[i].opening = true; s.jobs.push(s.all[i].job(.Open)) }
+        return ""
+    }
+    if n is .Some(there) {
+        s.all[i].id = there.id
+        s.all[i].want = Wanted { plugin: there.plugin_id.clone(), path: there.path.clone(), name: there.name.clone(), cover: given(there.cover) }
+        if s.all[i].unfolded is .None { s.all[i].unfolded = .Some(!(there.in_library ?? false)) }
+        s.all[i].due = schedule.days_left(there.next_update, given(there.status), words.day(now))
+        s.all[i].source = source_name(p, there.plugin_id)
+    }
+    s.all[i].n = move n
+    s.load_rows(mut p, i, db)?
+    s.all[i].trackers = trackers(p, s.all[i].id)
+    s.all[i].busy = Marks.of(downloading(files)?)
+    if s.wants_sets { s.load_sets(p, i, db)? }
+    if std.mem.take(mut s.jump.wants) { s.jump_to(mut l, i, db, now)? }
+    ""
+}
+
+/// What the plugin calls itself, or its id for one that the repositories do not list.
+fn source_name(p: kit.Prefs, id: str) -> str {
+    for one in std.json.decode<Vec<Listed>>(p.text("AVAILABLE_PLUGINS") ?? "") ?? [] { if one.id == id && one.name != "" { return one.name.clone() } }
+    id.clone()
+}
+
+@derive(std.Json)
+struct Listed { id: str = "", name: str = "" }
+
+fn Pages.load_rows(mut s: Pages, mut p: kit.Prefs, i: u64, db: data.Db) needs { data.Sqlite } fails { data.SqlError } {
+    let id = s.all[i].id
+    let total = match s.all[i].n { .Some(n) => n.total_pages ?? 0, .None => 0 }
+    let pages: Vec<str> = []
+    if total > 0 { for k in 1..total + 1 { pages.push("$k") } } else { for one in data.chapters.pages(db, id)? { if one is .Some(name) { pages.push(name.clone()) } } }
+    if pages.len() == 0 { pages.push("1") }
+    s.all[i].pages = move pages
+    // LNReader once stored the number as text.
+    let key = s.all[i].key("NOVEL_PAGE_INDEX_PREFIX_")
+    let old: Option<f64> = try std.num.parse_f64(p.text(key) ?? "")
+    let kept = p.number(key) ?? old ?? 0.0
+    s.all[i].page = if kept >= 0.0 && kept < s.all[i].pages.len().to_f64() { kept.to_u64() } else if kept < 0.0 { 0 } else { s.all[i].pages.len() - 1 }
+    if kept != s.all[i].page.to_f64() { p.set(key, .Number(s.all[i].page.to_f64())) }
+    s.all[i].set = match p.text(s.all[i].key("NOVEL_SETTINGS_")) { .Some(t) => Arranged.of(t), .None => Arranged {} }
+    s.all[i].order = s.all[i].set.sort ?? std.json.decode<data.chapters.Order>("\"${p.field(kit.APP, "defaultChapterSort")}\"") ?? .PositionAsc
+    let which = s.all[i].which()
+    let rows = data.chapters.lines(db, id, which)?
+    if rows.len() == 0 && which.filter.len() == 0 && !s.all[i].is_local() && !s.all[i].asked.contains(s.all[i].page_name()) {
+        // The source may have a page the library was never given.
+        if data.chapters.count(db, id, data.chapters.Which { page: which.page.clone() })? == 0 {
+            s.all[i].asked.push(s.all[i].page_name())
+            s.all[i].fetching = true
+            s.jobs.push(Job { page: s.all[i].page_name(), ..s.all[i].job(.Page) })
+        }
+    }
+    s.all[i].cuts = Map.new<i64, Cut>()
+    s.all[i].rows = move rows
+    s.all[i].loaded = true
+    // What a download or another page removed cannot stay picked.
+    if s.all[i].picked.len() > 0 {
+        let there = Marks.of([r.id for r in s.all[i].rows])
+        let left = s.all[i].picked.clone()
+        left.retain(|id| there.has(id))
+        if left.len() != s.all[i].picked.len() { s.all[i].pick(left) }
+    }
+    s.all[i].first = match data.chapters.first_unread(db, id, s.all[i].which())? { .Some(c) => .Some(Mark { id: c.id, name: c.name.clone() }), .None => .None }
+    s.all[i].scanlators = data.chapters.scanlators(db, id)?
+    s.load_last(mut p, i, db)?
+}
+
+@derive(std.Json)
+struct Kept { id: Option<i64> = .None, path: str = "" }
+
+/// The chapter read last: the stored one if the library still has it, or the one read last there.
+fn Pages.load_last(mut s: Pages, mut p: kit.Prefs, i: u64, db: data.Db) needs { data.Sqlite } fails { data.SqlError } {
+    let key = s.all[i].key("LAST_READ_PREFIX_")
+    let stored = p.text(key)
+    let kept = std.json.decode<Kept>(stored ?? "") ?? Kept {}
+    let there = if kept.id is .Some(_) && kept.path != "" { data.chapters.by_path(db, s.all[i].id, kept.path)? } else { Option<data.Chapter>.None }
+    if there is .None { there = data.chapters.last_read(db, s.all[i].id)? }
+    match there {
+        .Some(c) => {
+            if kept.id != .Some(c.id) || kept.path != c.path { p.set(key, .Text(std.json.encode(c))) }
+            s.all[i].last = .Some(Mark { id: c.id, name: c.name.clone() })
+        }
+        .None => { if stored.is_some() { p.remove(key) }; s.all[i].last = .None }
+    }
+}
+
+/// The categories for the dialog that asks for them, or straight into the library when there are none to pick.
+fn Pages.load_sets(mut s: Pages, p: kit.Prefs, i: u64, db: data.Db) needs { data.Sqlite } fails { data.SqlError } {
+    s.wants_sets = false
+    if s.follows && !data.categories.has_own(db)? {
+        s.follows = false
+        s.jobs.push(Job { categories: .Some([]), preferred: preferred(p), ..s.all[i].job(.Follow) })
+        return
+    }
+    s.ticks.clear()
+    let all = data.categories.counting(db, [s.all[i].id])?
+    for c in all { s.ticks.push((c.id, c.name.clone(), if c.novels_count > 0 && !s.follows { .On } else { .Off })) }
+    s.over = .Sets
+}
+
+const TRACKERS: [str; 4] = ["AniList", "MyAnimeList", "MangaUpdates", "Kitsu"]
+
+/// The trackers the person signed in to, and this novel's entry with each.
+fn trackers(p: kit.Prefs, novel: i64) -> Vec<Tracker> {
+    let out: Vec<Tracker> = []
+    for name in TRACKERS {
+        if !p.has("TRACKERS", name) { continue }
+        out.push(Tracker { name: name.clone(), on: match try std.json.decode<Tracked>(p.text("TRACKED_NOVEL_PREFIX_${novel}_$name") ?? "") { .Ok(t) => .Some(t.clone()), .Err(_) => .None } })
+    }
+    out
+}
