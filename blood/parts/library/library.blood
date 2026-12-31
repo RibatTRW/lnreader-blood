@@ -132,7 +132,7 @@ pub fn Pages.again(mut s: Pages, mut l: kit.Look) {
 }
 
 fn Pages.open_novel(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "novel", arg: "$id" })) }
-fn Pages.open_chapter(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "chapter", arg: "$id" })) }
+fn Pages.open_chapter(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "reader", arg: "$id" })) }
 
 fn Pages.open_sheet(mut s: Pages, mut l: kit.Look) {
     s.shelf.sheet = kit.Sheet { open: true }

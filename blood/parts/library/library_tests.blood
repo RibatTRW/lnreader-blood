@@ -533,18 +533,18 @@ test "a started novel goes on at its last chapter, and the round button at the n
         r.back()
         assert r.has(r.play(0)) && r.has(r.play(1)) && !r.has(r.play(2)) && r.has(r.play(3)) && r.has(r.play(4))
         r.touch(r.play(0))
-        assert r.went == [.Open(kit.Page { name: "chapter", arg: "45" })]
+        assert r.went == [.Open(kit.Page { name: "reader", arg: "45" })]
         r.d.prefs.set(kit.APP, .Text(r#"{"useLibraryFAB":true}"#))
         r.wait(60)
         r.press("Resume")
-        assert r.went[1] == .Open(kit.Page { name: "chapter", arg: "22" })
+        assert r.went[1] == .Open(kit.Page { name: "reader", arg: "22" })
         r.press("Filter")
         r.press("Display")
         r.press("Continue reading button")
         r.back()
         assert r.has(r.play(0)) && r.has(r.play(4))
         r.touch(r.play(0))
-        assert r.went[2] == .Open(kit.Page { name: "chapter", arg: "45" })
+        assert r.went[2] == .Open(kit.Page { name: "reader", arg: "45" })
         r.hold(r.cell(0))
         r.back()
         assert !r.has(r.play(0)) && !r.has(r.play(4))
@@ -871,7 +871,7 @@ test "updates are found by novel, and open their chapter or novel" {
         let row = r.d.s.list().child("row").index(1)
         r.touch(row.child("press"))
         r.touch(row.child("press").child("novel"))
-        assert r.went == [.Open(kit.Page { name: "chapter", arg: "33" }), .Open(kit.Page { name: "novel", arg: "4" })]
+        assert r.went == [.Open(kit.Page { name: "reader", arg: "33" }), .Open(kit.Page { name: "novel", arg: "4" })]
         r.type("nothing like it")
         assert r.shows("No recent updates")
     }
@@ -1076,7 +1076,7 @@ test "the history has each novel's last chapter by day, and leads back to it" {
         r.touch(row.child("press").child("novel"))
         r.d.s.again(mut r.d.look)
         r.wait(2)
-        assert r.went == [.Open(kit.Page { name: "chapter", arg: "45" }), .Open(kit.Page { name: "novel", arg: "5" }), .Open(kit.Page { name: "novel", arg: "5" })]
+        assert r.went == [.Open(kit.Page { name: "reader", arg: "45" }), .Open(kit.Page { name: "novel", arg: "5" }), .Open(kit.Page { name: "novel", arg: "5" })]
     }
 }
 
