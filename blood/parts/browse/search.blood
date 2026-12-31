@@ -126,9 +126,10 @@ fn Pages.draw_search(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<M
     let part = o.search.progress()
     if part > 0.0 {
         progress_bar(l, mut v, part)
-        v.row("chips", ui.Box { pad: ui.Insets { left: 8.0, right: 8.0, top: 16.0, specified: true } }) { mut v => kit.chip(l, mut v, "found", "Has results", o.only_found, .OnlyFound, kit.icons.FILTER_VARIANT, false, false) }
+        v.row("chips", ui.Box { pad: ui.Insets { left: 14.0, right: 14.0, top: 16.0, specified: true } }) { mut v => kit.chip(l, mut v, "found", "Has results", o.only_found, .OnlyFound, kit.icons.FILTER_VARIANT, false, false) }
     }
-    v.stack("area", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
+    // The keyboard covers LNReader's page and moves only the button.
+    v.stack("area", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom - l.keys, specified: true } }) { mut v =>
         let rows = o.search.shown(o.only_found)
         if rows.len() == 0 {
             v.col("none", ui.Box { h: .Fill, pad: ui.Insets { top: 8.0, bottom: 60.0, specified: true } }) { mut v => kit.empty_view(l, mut v, "empty", FACE, "${w.get(.GlobalSearch_SearchIn)} ${w.get(.GlobalSearch_AllSources)}", []) }
@@ -136,11 +137,11 @@ fn Pages.draw_search(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<M
             v.scroll(o.list_key(), ui.Box { h: .Fill }) { mut v =>
                 v.spacer("start", .Fill, .Fixed(8.0))
                 for r in rows { s.draw_source_row(l, covers, mut v, o, r) }
-                v.spacer("end", .Fill, .Fixed(60.0))
+                v.spacer("end", .Fill, .Fixed(60.0 + l.keys))
             }
         }
         if o.offer() is .Some((_, copied)) {
-            v.col("offer", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: l.edges.right + 16.0, bottom: std.num.max<f32>(32.0 - l.edges.bottom, 16.0), specified: true } }) { mut v =>
+            v.col("offer", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: l.edges.right + 16.0, bottom: l.keys + std.num.max<f32>(32.0 - l.edges.bottom, 16.0), specified: true } }) { mut v =>
                 kit.fab(l, mut v, "button", if copied { kit.icons.CONTENT_PASTE } else { kit.icons.BOOK_OPEN_PAGE_VARIANT }, w.get(if copied { .GlobalSearch_OpenCopiedNovel } else { .GlobalSearch_OpenNovel }), "", .Offer)
             }
         }
