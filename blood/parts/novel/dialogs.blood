@@ -120,6 +120,11 @@ pub fn chapter_number(query: str, most: u64) -> Option<i64> {
     .Some(n.to_i64())
 }
 
+/// What a jump says to any other text.
+pub fn wrong_number(w: words.Words, most: u64) -> str {
+    "${w.get(.NovelScreen_JumpToChapterModal_Error_ValidChapterNumber)} (${if most > 0 { "1–$most" } else { "≥ 1" }})"
+}
+
 fn Pages.jump_to(mut s: Pages, mut l: kit.Look, i: u64, db: data.Db, now: i64) needs { data.Sqlite, words.Zone, words.ShortDates } fails { data.SqlError } {
     let id = s.all[i].id
     let most = s.all[i].rows.len()
@@ -128,7 +133,7 @@ fn Pages.jump_to(mut s: Pages, mut l: kit.Look, i: u64, db: data.Db, now: i64) n
             let all = data.chapters.by_number(db, id, n)?
             if all.len() > 0 { s.go_to(mut l, i, all[0].id); return }
         }
-        s.jump.wrong = "${s.w.get(.NovelScreen_JumpToChapterModal_Error_ValidChapterNumber)} (${if most > 0 { "1–$most" } else { "≥ 1" }})"
+        s.jump.wrong = wrong_number(s.w, most)
         return
     }
     let all = if s.jump.query == "" { [] } else { data.chapters.by_name(db, id, s.jump.query)? }
