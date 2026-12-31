@@ -3,6 +3,10 @@ namespace network
 /// Five minutes: how long a closed check keeps its site quiet, and how long a check may stay open.
 pub const QUIET_MS: u64 = 300_000
 
+/// How long a page must have been open to count when it does not finish loading. Advertisements can
+/// keep a page loading for as long as it is shown, and LNReader's check then stays until its time is up.
+const OPEN_MS: u64 = 5_000
+
 /// One site's check. Every request for that site waits for the same one.
 @derive(std.Json)
 pub struct Check { id: u64, url: str, origin: str, user_agent: str, tickets: Vec<u64> }
@@ -78,13 +82,14 @@ priv fn check_host(mut c: Checks, on: bool, now: u64, mut acts: Vec<Act>) {
     while !c.queue.is_empty() { end_check(mut c, c.queue[0].id, false, now, mut acts) }
 }
 
-/// The check's page speaks once a second. It has passed when it is a finished page of the same
-/// origin that is no longer a check.
+/// The check's page speaks once a second. It has passed when it is a page of the same origin that is
+/// no longer a check, and is finished or has been open for `OPEN_MS`.
 priv fn check_said(mut c: Checks, e: Event, mut acts: Vec<Act>) {
     let .Some(k) = c.active else { return }
     if k.id != e.id { return }
     let said = std.json.Value.parse(e.text) catch { std.json.Bad { .. } => return }
-    if member(said, "id") != "${k.id}" || member(said, "ready") != "true" || member(said, "challenge") != "false" { return }
+    if member(said, "id") != "${k.id}" || member(said, "challenge") != "false" { return }
+    if member(said, "ready") != "true" && (member(said, "open").parse_u64() ?? 0) < OPEN_MS { return }
     let at = std.url.parse(member(said, "url")) catch { std.Malformed { .. } => return }
     if at.origin() == k.origin { end_check(mut c, k.id, true, e.now, mut acts) }
 }
@@ -94,24 +99,28 @@ priv fn unhelped(mut c: Checks, e: Event) {
     if web_origin(e.url) is .Some(origin) { c.quiet.insert(origin, e.now + QUIET_MS) }
 }
 
-/// LNReader's script, word for word: it tells once a second whether the page is still a check. The
-/// element names are on check pages only, not on ordinary pages with a check box.
+/// LNReader's script and `open`: it tells once a second whether the page is still a check, and for how
+/// many milliseconds it has not been one. A page without a body has no title yet, and so tells nothing.
+/// The element names are on check pages only, not on ordinary pages with a check box.
 priv fn watcher(id: u64) -> str {
     """
     (function() {
       if (window.__lnrSiteCheckWatch) { window.__lnrSiteCheckWatch(); return; }
       var titles = ['just a moment...', 'attention required! | cloudflare',
         'one moment...', 'un instant...', 'bot verification'];
+      var since = 0;
       function report() {
         var title = (document.title || '').trim().toLowerCase();
         var challenge = titles.indexOf(title) !== -1 ||
           /\\bcloudflare\\b/.test(title) ||
           !!document.querySelector('#challenge-form, #challenge-stage, #challenge-running, #cf-challenge-running');
+        since = challenge || !document.body ? 0 : since || Date.now();
         window.ReactNativeWebView.postMessage(JSON.stringify({
           id: $id,
           url: window.location.href,
           ready: document.readyState === 'complete',
-          challenge: challenge
+          challenge: challenge,
+          open: since ? Date.now() - since : 0
         }));
       }
       window.__lnrSiteCheckWatch = report;

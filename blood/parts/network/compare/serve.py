@@ -79,7 +79,17 @@ PAGES = {
     "/three": ("200 OK", ["Content-Type: text/html"], page("<h1>Third</h1>", "Third").encode()),
     "/style.css": ("200 OK", ["Content-Type: text/css", "Content-Encoding: gzip"], gzip.compress(b"p{color:red}", mtime=0)),
 }
-COOKIE = "<script>setTimeout(function(){document.cookie='%s=1; path=/';location.reload()},1500)</script>"
+COOKIE = "<script>setTimeout(function(){document.cookie='%s=1; path=/';location.reload()},%d)</script>"
+# Stand-ins for a site check: each lets a visitor through once its own script has set a cookie.
+# path: (what the check page also holds, how many ms it takes, the page behind it). /never keeps a page loading.
+GUARDED = {
+    "/guarded": ("", 1500, page("inside", "Inside")),
+    "/guarded-page": ("", 1500, page("inside", "Inside")),
+    "/endless-frame": ("", 1500, page("inside", "Inside", "onload=function(){document.body.appendChild(document.createElement('iframe')).src='/never'}")),
+    "/endless-picture": ("", 1500, page("inside<img src='/never'>", "Inside")),
+    "/endless-script": ("", 1500, page("inside<script src='/never'></script>", "Inside")),
+    "/endless-check": ("<img src='/never'>", 12000, page("inside", "Inside")),
+}
 
 
 # Bodies that end early, whole length promised: (headers, all bytes, bytes sent).
@@ -96,12 +106,11 @@ def answer(method, path, head, body):
         return "304 Not Modified", ['ETag: "one"'], b""
     if path == "/echo":
         return "200 OK", ["Content-Type: text/plain"], b"%s %d\n" % (method.encode(), len(body)) + body
-    # A stand-in for a site check: it lets a visitor through once its own script has set a cookie.
-    if path in ("/guarded", "/guarded-page"):
-        name = path[1:]
-        if f"{name}=1" in head:
-            return "200 OK", ["Content-Type: text/html"], page("inside", "Inside").encode()
-        return "403 Forbidden", ["Content-Type: text/html", "Server: cloudflare", "cf-mitigated: challenge"], CHECK.replace("</body>", COOKIE % name + "</body>").encode()
+    if path in GUARDED:
+        more, takes, inside = GUARDED[path]
+        if f"{path[1:]}=1" in head:
+            return "200 OK", ["Content-Type: text/html"], inside.encode()
+        return "403 Forbidden", ["Content-Type: text/html", "Server: cloudflare", "cf-mitigated: challenge"], CHECK.replace("</body>", more + COOKIE % (path[1:], takes) + "</body>").encode()
     return PAGES.get(path, PAGES["/404"])
 
 
@@ -251,6 +260,10 @@ def handle(sock, at):
             log.write(json.dumps({"at": time.time(), "port": at, "head": head.decode("latin1"), "body": body.hex()}) + "\n")
         if path == "/drop":
             return
+        if path == "/never":
+            # Longer than a check may stay open.
+            time.sleep(400)
+            return
         if path in CUT:
             headers, whole, part = CUT[path]
             sock.sendall("\r\n".join(["HTTP/1.1 200 OK", *headers, f"Content-Length: {len(whole)}", "", ""]).encode() + part)
@@ -317,6 +330,8 @@ STATIC = {
     "/reset-agent": json.dumps([[{"call": "set_user_agent", "method": ""}]]).encode(),
     "/named": json.dumps([[{"call": "fetch", "url": "https://example.com/"}]]).encode(),
     "/choose": json.dumps([[{"call": "set_dns_provider", "method": "3"}], [{"call": "fetch", "url": "https://example.com/"}]]).encode(),
+    # Each opens one check, whose page or the page behind it never finishes loading.
+    **{f"/{kind}": json.dumps([[c("fetch_api", f"/endless-{kind}")]]).encode() for kind in ("frame", "picture", "script", "check")},
     "/kept": json.dumps([[{"call": "kept_storage", "keep_for": "compare"}]]).encode(),
     "/plugin.js": (here / "plugin.js").read_text().replace("SITE", site).encode(),
 }

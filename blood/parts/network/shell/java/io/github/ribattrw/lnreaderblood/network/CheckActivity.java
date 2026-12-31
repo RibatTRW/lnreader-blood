@@ -40,7 +40,8 @@ public final class CheckActivity extends PageActivity {
         shown = this;
         String site = getIntent().getStringExtra("site");
         show(new Web(this, getIntent().getStringExtra("agent"), null, new Web.Heard() {
-            @Override public void finished() { Desk.tell(Desk.event("check_loaded", "id", id)); }
+            // From the page's beginning: Android calls it finished only once every frame in it has stopped loading.
+            @Override public void moved(String url, boolean loading) { Desk.tell(Desk.event("check_loaded", "id", id)); }
             @Override public void said(String text) { Desk.tell(Desk.event("check_said", "id", id, "text", text)); }
             @Override public void progress(double done) { bar.show(progress = done); }
             @Override public void gone() { heard("close"); }
