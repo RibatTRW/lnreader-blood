@@ -20,10 +20,11 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from replay_android import make_plugins_folder, through_app
+from replay_android import through_app
 from shop import Shop
 
 PACKAGES = {"lnreader": "com.rajarsheechatterjee.LNReader.preRelease", "blood": "io.github.ribattrw.lnreaderblood.debug"}
+TABS = ["Library", "Updates", "History", "Browse", "More"]
 STEPS = {}
 
 
@@ -71,10 +72,11 @@ class Phone:
                 out.append(n["words"])
         # LNReader's bottom bar gives the name of each tab twice, for its button and for the text in it, and a badge's
         # number on its own before them. Blood gives a tab's name and number as one.
-        if out[-5:] == out[-10:-5]:
-            return out[:-5]
-        bar = [w.split(", ") for w in out[-5:]]
-        return out[:-5] + [b[1] for b in bar if len(b) == 2] + [b[0] for b in bar]
+        bar = [w.partition(", ") for w in out[-5:]]
+        if [name for name, _, _ in bar] != TABS or not all(n.isdigit() for _, comma, n in bar if comma):
+            return out
+        rest = out[:-5]
+        return rest if rest[-5:] == TABS else rest + [n for _, _, n in bar if n] + TABS
 
     def find(self, words: str, seconds: float = 15, near: str = "") -> dict:
         end = time.time() + seconds
@@ -229,8 +231,6 @@ def hashed(text: str) -> str:
 def empty(p: Phone) -> dict:
     p.stop()
     p.sh(f"pm clear {p.package}")
-    if p.app == "blood":
-        make_plugins_folder(p.serial)
     p.open()
     p.tap("Complete")
     time.sleep(3)

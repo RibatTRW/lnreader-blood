@@ -46,10 +46,11 @@ def main() -> int:
         out = {}
         for place in places:
             said = steps
-            for key in place:
-                if "failed" in said:
+            for key in [*place, None]:
+                if isinstance(said, dict) and "failed" in said:
                     sys.exit(f"{row}: a step failed: {said['failed']}")
-                said = said[key]
+                if key is not None:
+                    said = said[key]
             out[" ".join(place)] = said
         print(json.dumps({"id": row, sys.argv[2]: out}, ensure_ascii=False, sort_keys=True))
     return 0
