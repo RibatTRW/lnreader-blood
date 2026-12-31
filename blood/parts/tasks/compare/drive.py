@@ -766,6 +766,30 @@ def six_hours(p: Crew) -> dict:
     return {"all chapters": sorted(set(steps)) == list(range(1, 91)), "in order": steps == sorted(steps), "worked twice on": len(steps) - len(set(steps)), "crashes": said, "after": p.notices()}
 
 
+@step
+def six_hours_of_an_update(p: Crew) -> dict:
+    """The same limit in the middle of a library update. Only this app, newly installed: Android 15 was seen not to time
+    an app's next service after it had stopped one."""
+    if p.app != "blood":
+        return {}
+    p.shop.takes["novel"] = 25
+    p.sh("device_config put activity_manager data_sync_fgs_timeout_duration 60000")
+    p.sh("logcat -c")
+    try:
+        p.update()
+        p.until(lambda: loaded(p), 20, "the first request")
+        p.sh("input keyevent 3")
+        p.idle(400)
+    finally:
+        p.sh("device_config delete activity_manager data_sync_fgs_timeout_duration")
+    log = p.sh("logcat -d")
+    said = [l.split(": ", 1)[-1] for l in log.splitlines() if "ForegroundServiceDidNotStopInTime" in l or "FATAL EXCEPTION" in l]
+    stopped = log.count("FGS (dataSync) timed out")
+    if not stopped:
+        raise RuntimeError("Android did not stop the service")
+    return {"asked in order": loaded(p), "times stopped": stopped, "crashes": said, "after": p.notices(), "library": p.library()}
+
+
 def main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("app", choices=("lnreader", "blood")), a.add_argument("out"), a.add_argument("--serial", required=True)
