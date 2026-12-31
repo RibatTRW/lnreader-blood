@@ -150,7 +150,8 @@
     "needs": ["webview", "ui"],
     "proof": "same-flow",
     "check": "Page past the last page and first page.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: turning past the last page shows the chapter's name sliding in, then the next chapter's first page; turning back past the first page does the same with the chapter before."
   },
   {
     "id": "RDR-15",
@@ -215,7 +216,8 @@
     "needs": ["saf-picker", "files", "network", "webview"],
     "proof": "same-flow",
     "check": "Save a remote and a downloaded image and compare bytes.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a picture of the source and one of a downloaded chapter, saved to a chosen folder, have the same name and bytes."
   },
   {
     "id": "RDR-21",
@@ -401,7 +403,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Open by button and swipe; close by back.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the button and a pull from the edge open the drawer; back and a pull the other way close it, in left-to-right and right-to-left languages."
   },
   {
     "id": "RDN-07",
@@ -422,7 +425,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Scroll away and use each button.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: the buttons go to the top, the end and the open chapter."
   },
   {
     "id": "RDN-09",
@@ -432,7 +436,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Scroll a novel with thousands of chapters.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: a novel of 2500 chapters loads more as the drawer moves, to the last one."
   },
   {
     "id": "RDN-10",
