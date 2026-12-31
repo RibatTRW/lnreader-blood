@@ -40,8 +40,9 @@ UNNAMED = {"(o;)", "busy", "More options"}
 
 
 def plain(said):
-    """The words of a page, without what only one app names. A task's words come in an order that hangs on a pixel."""
-    return sorted(w for w in said if w not in UNNAMED) if isinstance(said, list) and "Task Queue" in said else said
+    """The words of a page, without what only one app names. A task's words come in an order that hangs on a pixel,
+    on which it also hangs whether the reader of the screen leaves out words that stand there twice."""
+    return sorted(set(said) - UNNAMED) if isinstance(said, list) and "Task Queue" in said else said
 
 
 def recorded() -> dict:
