@@ -7,7 +7,8 @@
     "needs": ["ui", "plugin-js", "sqlite", "network", "files"],
     "proof": "same-flow",
     "check": "Open a never-seen novel from Browse in both apps; compare novel and chapter rows and cover file.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a novel never seen, opened from its source, stores the same novel and chapter rows and cover file."
   },
   {
     "id": "NOV-02",
@@ -17,7 +18,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Open a library novel offline; chapter list and header appear identically.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: with the network off a library novel shows the same header and rows."
   },
   {
     "id": "NOV-03",
@@ -27,7 +29,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open a new novel on a slow source and compare the loading screen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same waiting shapes while a slow source answers."
   },
   {
     "id": "NOV-04",
@@ -37,7 +40,8 @@
     "needs": ["ui", "plugin-js", "i18n"],
     "proof": "same-flow",
     "check": "Open a novel with a plugin that throws and compare the error text.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a source that throws gives the same words and buttons."
   },
   {
     "id": "NOV-05",
@@ -47,7 +51,8 @@
     "needs": ["plugin-js", "network", "sqlite"],
     "proof": "same-flow",
     "check": "Open page 2 of a paged novel and compare inserted chapters.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: page 2 of a paged novel adds the same chapter rows."
   },
   {
     "id": "NOV-06",
@@ -57,7 +62,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select page 3, leave, reopen; page 3 is selected.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: page 3 is open again after leaving, and the same number is stored."
   },
   {
     "id": "NOV-07",
@@ -67,7 +73,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-flow",
     "check": "Compare header for novels of each status.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the header of eight novels, one for each status."
   },
   {
     "id": "NOV-08",
@@ -77,7 +84,8 @@
     "needs": ["ui", "image-decode", "settings-store"],
     "proof": "same-flow",
     "check": "Compare header with hide-backdrop on and off.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the header with the backdrop shown and hidden."
   },
   {
     "id": "NOV-09",
@@ -87,7 +95,8 @@
     "needs": ["network", "image-decode", "plugin-js"],
     "proof": "same-input",
     "check": "Log the cover request headers for a plugin with imageRequestInit.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the request for the cover carries the same header that the made-up plugin asks for."
   },
   {
     "id": "NOV-10",
@@ -97,7 +106,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Expand cover and press Back; screen stays on novel.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the cover opens large, and Back returns to the novel."
   },
   {
     "id": "NOV-11",
@@ -107,7 +117,8 @@
     "needs": ["saf-picker", "files", "network"],
     "proof": "same-flow",
     "check": "Save a cover and compare file name name_id.ext and bytes.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the saved cover has the same name and the same bytes."
   },
   {
     "id": "NOV-12",
@@ -128,7 +139,8 @@
     "needs": ["saf-picker", "files", "sqlite", "image-decode"],
     "proof": "same-flow",
     "check": "Pick an image; compare cover.png and database cover value.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a picked picture gives the same cover file and the same address in the database."
   },
   {
     "id": "NOV-14",
@@ -138,7 +150,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap title; global search opens prefilled.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The title asks for the global search page with the novel's name, but that page is not built yet. To close: when browsing has its global search, tap the title in both apps."
   },
   {
     "id": "NOV-15",
@@ -148,7 +161,8 @@
     "needs": ["gestures", "clipboard"],
     "proof": "same-flow",
     "check": "Long-press title and paste; toast shown.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a long press on the title copies the same name and says the same."
   },
   {
     "id": "NOV-16",
@@ -158,7 +172,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Compare summary state for library and non-library novels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the summary is folded for a library novel and open for another."
   },
   {
     "id": "NOV-17",
@@ -179,7 +194,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Scroll 50-200dp and compare screenshots.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the bar after scrolling by three distances."
   },
   {
     "id": "NOV-19",
@@ -189,7 +205,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Toggle heart; compare inLibrary, NovelCategory rows and toast.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the heart changes the same rows and says the same."
   },
   {
     "id": "NOV-20",
@@ -199,7 +216,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Set default category, follow a novel, compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a followed novel goes to the default category in both."
   },
   {
     "id": "NOV-21",
@@ -209,7 +227,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Unfollow a novel with downloads; press Delete in snackbar.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: unfollowing a novel with downloads offers to delete them, and Delete removes the same files."
   },
   {
     "id": "NOV-22",
@@ -219,7 +238,8 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Long-press heart, pick categories, compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a long press on the heart, then three categories: the same rows."
   },
   {
     "id": "NOV-23",
@@ -229,7 +249,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Pick two categories and OK; then press Edit.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: two categories are stored, and Edit leads to the categories."
   },
   {
     "id": "NOV-24",
@@ -250,7 +271,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Pick 7 days; compare stored fetchInterval and highlighted button.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: 7 days picked on the wheel store the same interval and light the same button."
   },
   {
     "id": "NOV-26",
@@ -260,7 +282,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Compare button with no tracker, logged in, and linked.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: no button when signed out, Tracking when signed in, and Tracked when linked."
   },
   {
     "id": "NOV-27",
@@ -270,7 +293,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "account",
     "check": "Log into two trackers and open the sheet.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The sheet lists a card for each signed-in tracker, seen with two stored by hand beside LNReader. No tracker can be signed in to yet, and the logos are letter tiles. To close: when the trackers part signs in, sign in to two and compare the sheet."
   },
   {
     "id": "NOV-33",
@@ -280,7 +304,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Press Migrate and compare the screen.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The button asks for the migration page with this novel, but that page is not built yet. To close: when it is, press Migrate in both apps."
   },
   {
     "id": "NOV-34",
@@ -290,7 +315,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Press WebView; same URL loads.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: WebView opens the same address."
   },
   {
     "id": "NOV-35",
@@ -300,7 +326,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare label and target before and after reading.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same words and the same chapter before and after reading."
   },
   {
     "id": "NOV-36",
@@ -310,7 +337,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable the setting; compare FAB label and collapse.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the floating button has the same words and folds while the list moves."
   },
   {
     "id": "NOV-37",
@@ -320,7 +348,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Scroll down and press the button.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the button returns the list to its top."
   },
   {
     "id": "NOV-38",
@@ -330,7 +359,8 @@
     "needs": ["ui", "gestures", "network", "plugin-js", "sqlite"],
     "proof": "same-flow",
     "check": "Pull on a novel whose source gained chapters; compare rows and toast.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: pulling on a novel whose source gained chapters stores the same rows and says the same."
   },
   {
     "id": "NOV-39",
@@ -340,7 +370,8 @@
     "needs": ["network", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Enable setting, refresh, check download queue.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "New chapters are put in the task queue with the setting on, as LNReader does, but nothing works the queue off yet. To close: when downloads run, refresh with the setting on and compare the files."
   },
   {
     "id": "NOV-40",
@@ -350,7 +381,8 @@
     "needs": ["ui", "network"],
     "proof": "same-flow",
     "check": "Choose Refresh and compare result.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: Refresh in the menu does the same as pulling."
   },
   {
     "id": "NOV-41",
@@ -360,7 +392,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Check menu item presence in and out of library.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: Edit categories stands in the menu only for a library novel."
   },
   {
     "id": "NOV-42",
@@ -370,7 +403,8 @@
     "needs": ["share-intent"],
     "proof": "same-flow",
     "check": "Share and compare the text received.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the shared text is the same."
   },
   {
     "id": "NOV-43",
@@ -380,7 +414,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Edit all fields, save, compare the Novel row.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: all fields edited and saved give the same row."
   },
   {
     "id": "NOV-44",
@@ -432,7 +467,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Feed free-form release strings and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: 22 free-form release dates read the same."
   },
   {
     "id": "NOV-49",
@@ -442,7 +478,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Change device time with the list open.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the day words move at once when the time zone changes and at midnight. One difference is kept: after a time zone change LNReader moves a date that names no zone, such as March 10, to the day before or after, and the port keeps the day the source wrote."
   },
   {
     "id": "NOV-50",
@@ -452,7 +489,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Compare screenshots of each row state.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: rows of every state look the same."
   },
   {
     "id": "NOV-51",
@@ -462,7 +500,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a row; same chapter opens.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A tap asks for the reader with the same chapter, but the reader is not joined to the app yet. To close: when it is, tap a row in both apps."
   },
   {
     "id": "NOV-52",
@@ -472,7 +511,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Scroll a 3000-chapter novel to the end.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a novel of 3,000 chapters scrolls to its last row."
   },
   {
     "id": "NOV-53",
@@ -482,7 +522,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Drag thumb to bottom of a long novel.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the thumb reaches the last of 3,000 chapters."
   },
   {
     "id": "NOV-54",
@@ -492,7 +533,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare count with filters on and off.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same count with each filter on and off."
   },
   {
     "id": "NOV-55",
@@ -513,7 +555,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Press ellipsis, choose page 7.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the dots open the page list, and page 7 opens."
   },
   {
     "id": "NOV-57",
@@ -523,7 +566,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Cycle and compare visible rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same rows for each step of the filter for downloads."
   },
   {
     "id": "NOV-58",
@@ -533,7 +577,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Cycle and compare visible rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same rows for each step of the filter for unread chapters."
   },
   {
     "id": "NOV-59",
@@ -543,7 +588,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Cycle and compare visible rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same rows for each step of the filter for bookmarks."
   },
   {
     "id": "NOV-60",
@@ -553,7 +599,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Compare icon with and without filter.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the filter button changes its colour with a filter on."
   },
   {
     "id": "NOV-61",
@@ -563,7 +610,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Exclude one group and compare list and counts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: one group left out gives the same rows and count."
   },
   {
     "id": "NOV-62",
@@ -573,7 +621,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Toggle and compare order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same order by source, both ways."
   },
   {
     "id": "NOV-63",
@@ -583,7 +632,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Toggle and compare order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same order by name, both ways."
   },
   {
     "id": "NOV-64",
@@ -593,7 +643,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Switch and compare row titles.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same titles by name and by number."
   },
   {
     "id": "NOV-65",
@@ -603,7 +654,8 @@
     "needs": ["settings-store"],
     "proof": "same-flow",
     "check": "Set on novel A, check B unaffected, restart app.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: settings of one novel stay with it over a restart, and another novel keeps its own."
   },
   {
     "id": "NOV-66",
@@ -613,7 +665,8 @@
     "needs": ["settings-store"],
     "proof": "same-flow",
     "check": "Change default sort and open a fresh novel.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: another default order shows in a novel opened for the first time."
   },
   {
     "id": "NOV-67",
@@ -623,7 +676,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Enter 500 and compare highlighted position.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a jump to 500 leaves the same chapter at the same place."
   },
   {
     "id": "NOV-68",
@@ -644,7 +698,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Search a common word and compare results.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a common word in the names gives the same list."
   },
   {
     "id": "NOV-70",
@@ -654,7 +709,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Enable and jump; reader opens.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A jump with the option on asks for the reader with the same chapter, but the reader is not joined to the app yet. To close: when it is, jump with the option on in both apps."
   },
   {
     "id": "NOV-71",
@@ -664,7 +720,8 @@
     "needs": ["gestures", "haptics", "settings-store"],
     "proof": "same-flow",
     "check": "Long-press; row selected.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a long press picks the row."
   },
   {
     "id": "NOV-72",
@@ -674,7 +731,8 @@
     "needs": ["gestures"],
     "proof": "same-flow",
     "check": "Select 3, long-press 10; 3-10 selected.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: 3 picked and then a long press on 10 picks 3 to 10."
   },
   {
     "id": "NOV-73",
@@ -684,7 +742,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Toggle rows and close.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: rows picked and put back, and the bar closed."
   },
   {
     "id": "NOV-74",
@@ -694,7 +753,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Select all on a 3000-chapter novel; count matches.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: Select all on 3,000 chapters picks them all, and a bookmark reaches every one."
   },
   {
     "id": "NOV-75",
@@ -704,7 +764,8 @@
     "needs": ["ui", "sqlite", "network"],
     "proof": "same-flow",
     "check": "Download 3 selected; compare queue.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The same three chapters are put in the task queue, but nothing works the queue off yet. To close: when downloads run, download three picked chapters in both apps."
   },
   {
     "id": "NOV-76",
@@ -714,7 +775,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete selected downloads; files and flags gone.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the picked downloads are gone from the disk and from the rows."
   },
   {
     "id": "NOV-77",
@@ -724,7 +786,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Bookmark mixed selection; each flips.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: a mixed selection: each bookmark flips, as in LNReader."
   },
   {
     "id": "NOV-78",
@@ -734,7 +797,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare unread flags.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same unread flags."
   },
   {
     "id": "NOV-79",
@@ -744,7 +808,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare unread and progress columns.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: the same unread and progress values."
   },
   {
     "id": "NOV-80",
@@ -754,7 +819,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Select chapter 10; compare rows up to it.",
-    "status": "open"
+    "status": "differs",
+    "reason": "LNReader takes the chapters stored before this one, by ID, so a chapter that a source inserted later is missed or marked out of order. The port takes those before it in reading order: page, place, then ID. With chapters stored in order both give the same rows, seen side by side on an Android 15 emulator."
   },
   {
     "id": "NOV-81",
@@ -764,7 +830,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "On a read chapter, run action; compare rows.",
-    "status": "open"
+    "status": "differs",
+    "reason": "LNReader takes the chapters stored before this one, by ID, so a chapter that a source inserted later is missed or marked out of order. The port takes those before it in reading order: page, place, then ID. With chapters stored in order both give the same rows, seen side by side on an Android 15 emulator."
   },
   {
     "id": "NOV-82",
@@ -774,6 +841,7 @@
     "needs": ["ui", "gestures", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Tap downloaded icon, Delete; toast shown.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: Delete in the row's menu removes the file and says the same."
   }
 ]
