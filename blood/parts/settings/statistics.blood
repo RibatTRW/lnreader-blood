@@ -128,8 +128,9 @@ fn Pages.statistics(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words,
         if s.figures.fault != "" { kit.error_view(l, mut v, "error", s.figures.fault, []); return }
         if !s.figures.loaded { return }
         let at = kit.pager_at(l, mut v, "pages", s.pager, l.w)
-        tab_bar(l, w, mut v, s.pager.at, at)
-        let high = std.num.max<f32>(l.h - 152.0 - l.edges.top - 49.0, 1.0)
+        let tall = tab_height(l, w, mut v)
+        tab_bar(l, w, mut v, s.pager.at, at, tall)
+        let high = std.num.max<f32>(l.h - 152.0 - l.edges.top - tall - 1.0, 1.0)
         kit.pager(l, mut v, "pages", s.pager, TABS.len(), l.w, high, |p| .Page(p)) { mut v, i =>
             v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 16.0, bottom: 40.0 + l.foot, specified: true } }) { mut v =>
                 match i {
@@ -142,12 +143,23 @@ fn Pages.statistics(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words,
     }
 }
 
+/// What LNReader's tabs keep free around their words, on both sides together.
+const TAB_ROOM: f32 = 28.0
+
+/// Names that do not fit beside each other, as with large text, take a second line.
+fn tab_height(l: kit.Look, w: words.Words, mut v: ui.View<Msg>) -> f32 {
+    let font = l.font(kit.LABEL)
+    let lines: f32 = 1.0
+    for t in TABS { if v.measure_text(w.get(t), font) > l.w / TABS.len().to_f32() - TAB_ROOM { lines = 2.0 } }
+    std.num.max<f32>(lines * font.line_height + TAB_ROOM, 48.0)
+}
+
 /// Tabs that share the width, over a line that follows the pages.
-fn tab_bar(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, on: u64, at: f32) {
+fn tab_bar(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, on: u64, at: f32, tall: f32) {
     let p = l.t.p
     let wide = l.w / TABS.len().to_f32()
     let bg = v.style(ui.Style { bg: .Some(p.surface.ui()) })
-    v.stack("tabs", ui.Box { h: .Fixed(48.0), style: bg }) { mut v =>
+    v.stack("tabs", ui.Box { h: .Fixed(tall), style: bg }) { mut v =>
         v.row("names", ui.Box { h: .Fill }) { mut v =>
             for i in 0..TABS.len() {
                 let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
@@ -155,7 +167,8 @@ fn tab_bar(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, on: u64, at: f32) {
                     v.on_click(.Page(.Go(i)))
                     v.describe_label(w.get(TABS[i]))
                     l.selected(mut v, i == on)
-                    l.line(mut v, "words", w.get(TABS[i]), kit.LABEL, if i == on { p.primary } else { p.secondary }, wide - 16.0)
+                    let ink = v.style(ui.Style { color: .Some((if i == on { p.primary } else { p.secondary }).ui()), font: l.font(kit.LABEL), text_align: .Some(.Center) })
+                    v.text_box("words", w.get(TABS[i]), .Fixed(wide - TAB_ROOM), .Hug, ink)
                     v.decorative()
                 }
             }
@@ -350,8 +363,9 @@ fn genre_head(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, b: genres.Branch
         v.describe_label("${b.name}, ${b.novels.len()} novels, ${if open { "expanded" } else { "collapsed" }}")
         v.row("left", ui.Box { gap: 8.0, align: .Baseline }) { mut v =>
             let more = "${w.count(.GenreStats_Subgenres, b.children.len().to_i64(), [])} · ${w.count(.GenreStats_TotalNovels, b.novels.len().to_i64(), [])}"
-            let wide = l.w - l.edges.left - l.edges.right - 56.0 - 40.0
-            let taken = if b.children.len() > 0 { v.measure_text(more, l.font(kit.Type { size: 12.0 })) + 8.0 } else { 0.0 }
+            let wide = l.w - l.edges.left - l.edges.right - 56.0
+            // Either the words beside the name or the count at the end.
+            let taken = if b.children.len() > 0 { v.measure_text(more, l.font(kit.Type { size: 12.0 })) + 8.0 } else { 40.0 }
             l.line(mut v, "name", b.name, HEAD, p.on_surface, std.num.max<f32>(wide - taken, 60.0))
             v.decorative()
             if b.children.len() > 0 { l.hug(mut v, "more", more, kit.Type { size: 12.0 }, p.on_surface_variant); v.decorative() }
