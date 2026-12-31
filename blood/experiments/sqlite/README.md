@@ -13,14 +13,14 @@ python3 compare.py recorded threads   # only these parts
 
 It builds both engines first, prints every difference in full and ends with 1 when one is not listed in `known.json`, or when a listed one no longer appears, unless it is marked `sometimes`. You need Linux, Python 3, curl, unzip, clang 23 with lld, and Blood at the version in `../../versions.env`. Everything lands in `out/`. A first build takes about a minute on 16 cores and 3 GB of memory.
 
-| Part       | What it does                                                                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `recorded` | sends the 13,217 statements LNReader's own code sent while its tests ran to both engines, compares every answer, then lets C SQLite check and read each of the 303 files |
-| `port`     | runs the port's data tests over each engine, unchanged down to `parts/data/c/sqlite.c`, then replays every call they made on both and compares the answers               |
-| `cuts`     | cuts Blood's log at 900 chosen bytes and kills 100 writers, then checks that both engines read a sound library in its old or new state                                   |
-| `threads`  | opens and writes one database from eight threads and checks that no write is lost                                                                                        |
-| `speed`    | times eight library tasks and lists each that takes more than twice as long as in C                                                                                      |
-| `broken`   | breaks Blood's engine in three ways and checks that `recorded` notices a lost index entry, a wrong order and a lost commit                                               |
+| Part       | What it does                                                                                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recorded` | sends the 13,217 statements LNReader's own code sent while its tests ran to both engines, compares every answer, then lets C SQLite check each of the 303 files and compares every stored row |
+| `port`     | runs the port's data tests over each engine, unchanged down to `parts/data/c/sqlite.c`, then replays every call they made on both and compares the answers                                    |
+| `cuts`     | cuts Blood's log at 900 chosen bytes and kills 100 writers, then checks that both engines read a sound library in the state C SQLite has before or after that write                           |
+| `threads`  | opens and writes one database from eight threads and checks that no write is lost                                                                                                             |
+| `speed`    | times eight library tasks and lists each that takes more than twice as long as in C                                                                                                           |
+| `broken`   | breaks Blood's engine in three ways and checks that `recorded` notices a lost index entry, a wrong order and a lost commit, and that `cuts` and `threads` notice the lost commit              |
 
 Run `speed` with nothing else on the computer.
 
@@ -38,6 +38,7 @@ Run `speed` with nothing else on the computer.
 
 Tried by hand, these differ too. None is among the recorded statements:
 
+- A recursive `WITH` works with `UNION ALL` only. One with `UNION`, `ORDER BY` or `LIMIT` is refused.
 - A correlated subquery in a grouped `SELECT` works when only `HAVING` reads aggregates and `HAVING` holds no subquery. Other such queries are refused.
 - When `UPDATE ... FROM` finds several rows for one, Blood takes the first and C SQLite the last. SQLite's documentation leaves the choice open.
 - A missing column and a missing table after a comma are refused as "not found", without the name. A view or trigger whose name is taken is refused as a syntax error.

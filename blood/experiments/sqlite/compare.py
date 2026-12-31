@@ -6,7 +6,9 @@
 Ends with 1 when a difference is not listed in known.json or a listed one no longer appears.
 """
 import collections
+import contextlib
 import datetime
+import io
 import json
 import lzma
 import os
@@ -25,7 +27,10 @@ from engines import Db, Engine, Refused
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = HERE / "out"
 PORT = HERE.parents[1]
-UNSTEADY = re.compile(r"'now'|\bRANDOM\(|CURRENT_TIME", re.I)
+# As build.sh finds it.
+BLOOD = os.environ.get("BLOOD") or shutil.which("blood") or str(pathlib.Path.home() / ".blood/bin/blood")
+DRAWN = re.compile(r"\s+ORDER BY RANDOM\(\) LIMIT (\?|\d+)\s*$", re.I)
+A_TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?Z?")
 
 # Its offset in 1970 was not the one of today, and it has no summer time: the difference that
 # localtime makes shows on every computer and on every day.
@@ -45,12 +50,22 @@ def timeless(rows):
     """The rows with every time of the last hour made equal: the engines ran milliseconds apart."""
 
     def one(v):
-        if isinstance(v, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+Z", v):
-            age = time.time() - datetime.datetime.fromisoformat(v).timestamp()
-            return "just now" if 0 <= age < 3600 else v
+        if isinstance(v, str) and A_TIME.fullmatch(v):
+            # Without a Z it is the local time of datetime('now', 'localtime') or the UTC of datetime('now').
+            read = datetime.datetime.fromisoformat(v)
+            ages = [time.time() - t.timestamp() for t in (read, read.replace(tzinfo=datetime.timezone.utc))]
+            return "just now" if any(-1 < age < 3600 for age in ages) else v
         return v
 
     return [tuple(map(one, r)) for r in rows]
+
+
+def drawn(db, sql, values, answer):
+    """A random pick as what the engines must agree on: how many rows, and that they are among those to pick from."""
+    limit = DRAWN.search(sql)
+    names, types, rows = answer
+    pool = db.ask(DRAWN.sub("", sql), values[:-1] if limit[1] == "?" else values)[2]
+    return names, types, [(len(rows), all(row in pool for row in rows)), *sorted(pool, key=repr)]
 
 
 def report(kind, sql, theirs, ours, show=True):
@@ -95,6 +110,8 @@ class Pair:
             total = None
             try:
                 rows = d.run(sql) if script else d.ask(sql, values)
+                if rows:
+                    rows = (*rows[:2], timeless(rows[2])) if not DRAWN.search(sql) else drawn(d, sql, values, rows)
                 if not re.match(r"\s*(SELECT|PRAGMA)", sql, re.I):
                     total = (d.e.changes64(d.at), d.e.last_insert_rowid(d.at))
                 got.append(("ran", rows, total, sorted(set(h[:2] for h in d.heard)), d.e.get_autocommit(d.at)))
@@ -103,7 +120,7 @@ class Pair:
         self.tally["statements"] += 1
         a, b = got
         full = f"{sql}{' <- ' + json.dumps(list(values), ensure_ascii=False) if values else ''}"
-        if a == b or (a[0] == b[0] == "ran" and UNSTEADY.search(sql)):
+        if a == b:
             self.tally["same"] += 1
             return
         if a[0] != b[0]:
@@ -112,9 +129,6 @@ class Pair:
             kind, x, y = "words of a refusal", a[1], b[1]
         elif a[1] != b[1]:
             (names, types, rows), (names2, types2, rows2) = a[1], b[1]
-            if (names, types) == (names2, types2) and timeless(rows) == timeless(rows2):
-                self.tally["same"] += 1
-                return
             if rows == rows2:
                 kind, x, y = "column names or types", (names, types), (names2, types2)
             else:
@@ -134,26 +148,31 @@ def everything(db):
     """The whole content of a database, for comparing two files."""
     schema = db.ask("SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name")[2]
     tables = [r[1] for r in schema if r[0] == "table"]
-    return {"schema": schema, **{t: db.ask(f'SELECT * FROM "{t}" ORDER BY 1, 2')[2] for t in tables}}
+    return {"schema": schema, **{t: timeless(db.ask(f'SELECT * FROM "{t}" ORDER BY 1, 2')[2]) for t in tables}}
 
 
-def settle(c, path, tally, say, steady):
+def settle(c, path, tally, say):
     """What each engine left on disk, read by C SQLite."""
     tally["files"] += 1
     ours = Db(c, f"{path}.blood.db")
+    theirs = Db(c, f"{path}.c.db")
     sound = ours.ask("PRAGMA integrity_check")[2]
     if sound != [("ok",)]:
         tally["unsound files"] += 1
         say("file unsound to C SQLite", str(path.name), [("ok",)], sound)
     else:
-        theirs = Db(c, f"{path}.c.db")
+        # LNReader's own statements can leave a row without its parent; then both files must.
+        x, y = (d.ask("PRAGMA foreign_key_check")[2] for d in (theirs, ours))
+        if x != y:
+            tally["broken foreign keys"] += 1
+            say("rows without their parent", str(path.name), x, y)
         a, b = everything(theirs), everything(ours)
-        theirs.close()
         for table in a:
-            if a[table] != b.get(table) and (steady or table == "schema"):
+            if a[table] != b.get(table):
                 tally["tables stored differently"] += 1
                 x, y = (sorted(set(map(repr, p)) - set(map(repr, q))) for p, q in ((a[table], b.get(table, [])), (b.get(table, []), a[table])))
                 say("stored rows", f"{path.name} {table}", x, y)
+    theirs.close()
     ours.close()
 
 
@@ -184,7 +203,7 @@ def recorded(c, blood, quiet=False):
         for sql, values in steps:
             pair.put(sql, values)
         pair.close()
-        settle(c, path, tally, say, not any(UNSTEADY.search(s) for s, _ in steps))
+        settle(c, path, tally, say)
     say.repeats()
     print("recorded:", dict(tally))
     return tally
@@ -223,7 +242,7 @@ def data_tests(library, name):
     (ws / "parts" / "data" / "vendor").mkdir()
     shutil.copy(OUT / "c/src/sqlite3.h", ws / "parts" / "data" / "vendor")
     env = {**os.environ, "TZ": "UTC", "LIBRARY_PATH": str(library), "LD_LIBRARY_PATH": str(library)}
-    done = subprocess.run([os.environ.get("BLOOD", "blood"), "test", "data"], cwd=ws, env=env, capture_output=True, text=True)
+    done = subprocess.run([BLOOD, "test", "data"], cwd=ws, env=env, capture_output=True, text=True)
     said = done.stdout + done.stderr
     total = re.search(r"picked=(\d+) executed=\d+ passed=(\d+)", said)
     if not total:
@@ -274,7 +293,7 @@ def port(c, blood):
     for pair in pairs.values():
         pair.close()
     for path in files.values():
-        settle(c, path, tally, say, False)
+        settle(c, path, tally, say)
     say.repeats()
     print("port:", dict(tally))
 
@@ -303,22 +322,28 @@ def opened(db):
     return db
 
 
-def cuts(c, blood):
-    """1,000 writes of Blood's cut off: 900 at a chosen byte of its log, 100 by killing the writer."""
-    at, pick, tally = fresh("cuts"), random.Random(48), collections.Counter()
+def cuts(c, blood, logs=900, kills=100):
+    """Writes of Blood's cut off: some at a chosen byte of its log, some by killing the writer."""
+    at, pick, tally = fresh(f"cuts-{blood.name}"), random.Random(48), collections.Counter()
     base = at / "base.db"
     db = opened(Db(blood, base))
     db.run(CHAPTERS)
     db.ask("PRAGMA wal_checkpoint(TRUNCATE)")
     db.ask("PRAGMA wal_autocheckpoint = 0")
     log = pathlib.Path(f"{base}-wal")
-    # The state after each commit, and how long the log then was.
-    reader = Db(c, base)
-    states, ends = [everything(reader)], [0]
+    # The state after each commit is C SQLite's answer to the same writes, so a commit that
+    # Blood reports and does not keep is missed. `ends` is how long Blood's log then was.
+    right, reader = opened(Db(c, at / "right.db")), Db(c, base)
+    right.run(CHAPTERS)
+    states, ends = [everything(right)], [0]
     for n in range(30):
+        write_some(right, n)
         write_some(db, n)
-        states.append(everything(reader))
+        states.append(everything(right))
         ends.append(log.stat().st_size)
+        if everything(reader) != states[-1]:
+            report("cut-off write", f"commit {n + 1} before any cut", "the state after it", "another one")
+    right.close()
     whole, file = log.read_bytes(), base.read_bytes()
     reader.close()
     db.close()
@@ -343,7 +368,7 @@ def cuts(c, blood):
                 tally[f"read by {engine.name}"] += 1
 
     cut = at / "cut.db"
-    for n in range(900):
+    for n in range(logs):
         k = 1 + n % 30
         size = pick.randrange(ends[k - 1], ends[k] + 1)
         kept = bytearray(whole[:size])
@@ -354,12 +379,14 @@ def cuts(c, blood):
         pathlib.Path(f"{cut}-wal").write_bytes(kept)
         judge(cut, states[k - 1 : k + 1], f"commit {k} cut after {size} of {ends[k]} bytes")
         tally["logs cut"] += 1
-    for n in range(100):
+    for n in range(kills):
         for tail in ("", "-wal", "-shm"):
             pathlib.Path(f"{cut}{tail}").unlink(missing_ok=True)
         cut.write_bytes(file)
-        writer = subprocess.Popen([sys.executable, __file__, "--write", str(cut)], stdout=subprocess.PIPE, text=True)
-        writer.stdout.readline()
+        writer = subprocess.Popen([sys.executable, __file__, "--write", blood.path, str(cut)], stdout=subprocess.PIPE, text=True)
+        if writer.stdout.readline() != "ready\n":
+            report("cut-off write", f"writer {n}", "ready to write", f"ended with {writer.wait()}")
+            continue
         time.sleep(pick.uniform(0, 0.06))
         writer.send_signal(signal.SIGKILL)
         last = int(([0] + writer.stdout.read().split())[-1])
@@ -367,11 +394,13 @@ def cuts(c, blood):
         judge(cut, states[last : last + 2], f"writer killed after commit {last}")
         tally["writers killed"] += 1
         tally["killed between the first and last commit"] += 0 < last < 30
+    if not tally["killed between the first and last commit"]:
+        report("cut-off write", "killed writers", "some killed between two commits", "none")
     print("cuts:", dict(tally))
 
 
-def write_until_killed(path):
-    db = opened(Db(Engine("Blood", OUT / "blood/prefix/lib/libsqlite3.so.0"), path))
+def write_until_killed(library, path):
+    db = opened(Db(Engine("Blood", library), path))
     print("ready", flush=True)
     for n in range(30):
         write_some(db, n)
@@ -384,7 +413,7 @@ def threads(c, blood):
     for engine in (c, blood):
         tally = collections.Counter()
         for turn in range(20):
-            path, gate, opening = fresh("threads") / "a.db", threading.Barrier(8), threading.Lock()
+            path, gate, opening = fresh(f"threads-{engine.name}") / "a.db", threading.Barrier(8), threading.Lock()
 
             def work():
                 gate.wait()
@@ -454,6 +483,16 @@ def broken(c, blood):
         print(f"  {words}: {sign} {usual[sign]} -> {found[sign]}")
         if found[sign] <= usual[sign]:
             report("broken engine not noticed", words, "", dict(found))
+    lost = Engine("lost-commit", OUT / "lost-commit/prefix/lib/libsqlite3.so.0")
+    for part, sizes in ((cuts, (60, 5)), (threads, ())):
+        before = len(new)
+        with contextlib.redirect_stdout(io.StringIO()):
+            part(c, lost, *sizes)
+        noticed = sum(what != "killed writers" for _, what in new[before:])
+        del new[before:]
+        print(f"  a lost commit: {part.__name__} reports {noticed}")
+        if not noticed:
+            report("broken engine not noticed", f"a lost commit in {part.__name__}", "", "nothing reported")
 
 
 ALL = {f.__name__: f for f in (recorded, port, cuts, threads, speed, broken)}
@@ -461,7 +500,7 @@ ALL = {f.__name__: f for f in (recorded, port, cuts, threads, speed, broken)}
 
 def main():
     if sys.argv[1:2] == ["--write"]:
-        return write_until_killed(sys.argv[2])
+        return write_until_killed(*sys.argv[2:4])
     asked = sys.argv[1:] or list(ALL)
     if set(asked) - set(ALL):
         sys.exit(__doc__)

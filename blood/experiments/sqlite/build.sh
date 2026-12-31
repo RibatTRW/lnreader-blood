@@ -19,7 +19,8 @@ here=$PWD
 mkdir -p out
 
 broken=${1:-}
-if [ -z "$broken" ] && [ ! -f out/c/libsqlite3.so ]; then
+cstamp=$(echo "$SQLITE_ZIP $SQLITE_SHA256 $cc" | cat - build.sh record.c | sha256sum)
+if [ -z "$broken" ] && [ "$(cat out/c/stamp 2>/dev/null)" != "$cstamp" ]; then
   rm -rf out/c && mkdir -p out/c/src
   curl -fsSL --retry 3 -o out/c/sqlite.zip "https://sqlite.org/$SQLITE_ZIP"
   echo "$SQLITE_SHA256  out/c/sqlite.zip" | sha256sum -c --quiet || stop "the SQLite download is not the pinned one"
@@ -39,6 +40,7 @@ if [ -z "$broken" ] && [ ! -f out/c/libsqlite3.so ]; then
   ln -sf libsqlite3.so.0 out/c/recording/libsqlite3.so
   wait "$first"
   ln -s libsqlite3.so.0 out/c/libsqlite3.so
+  echo "$cstamp" > out/c/stamp
 fi
 
 name=blood

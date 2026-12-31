@@ -138,7 +138,7 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
   - `UPDATE a SET n = 5 WHERE id IN (WITH m(i) AS (VALUES(?1)) SELECT i FROM m)`, answered with "usage error"
   - `ALTER TABLE a RENAME TO b` while any trigger exists, also one on another table
   - `SELECT n, (SELECT count(*) FROM a b WHERE b.n = a.n) FROM a GROUP BY n`
-- **What we do:** the app keeps C SQLite. The patches in `experiments/sqlite/` add them.
+- **What we do:** the app keeps C SQLite. The patches in `experiments/sqlite/` make these work; its README lists the forms that are still refused.
 
 ## `bsqlite` answers some things differently from C SQLite
 
@@ -149,7 +149,7 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
   - `SELECT datetime(0, 'unixepoch', 'localtime')` gives the time in UTC, whatever the computer's zone.
   - `INSERT INTO q(id) SELECT id FROM a WHERE 0` into an empty `AUTOINCREMENT` table leaves no row in `sqlite_sequence`; C leaves one with 0. `sqlite_master` also lists `sqlite_sequence` before the table that caused it instead of after.
   - Where two indexes fit a query equally well, Blood can choose the other one. Rows that no `ORDER BY` separates then come in another order.
-- **What we do:** the patches make each of these the same, except that `localtime` uses one offset for all dates.
+- **What we do:** the patches make these the same, with two exceptions. `localtime` uses one offset for all dates, and rows that tie under a descending `ORDER BY` can still come in another order.
 
 ## `bsqlite` error texts say less than C SQLite's
 
@@ -171,14 +171,14 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Blood:** 0.0.28
 - **What happened:** `sqlite3_mprintf`, `sqlite3_vmprintf`, `sqlite3_str_new` and `sqlite3_str_append` are missing, so a program that uses them does not link. `sqlite3_update_hook` accepts a callback and never calls it.
 - **Reproduce:** set an update hook and insert a row.
-- **What we do:** the patches add the functions and call the update and rollback hooks.
+- **What we do:** the patches add the `sqlite3_str` functions and call the update and rollback hooks. They do not add `sqlite3_mprintf` and `sqlite3_vmprintf`, which our C file does not use.
 
 ## `bsqlite` sometimes refuses to open during a write
 
 - **Blood:** 0.0.28
 - **What happened:** while another connection wrote without a pause, 44 of 900 opens failed with "database is locked"; C SQLite refused none. Opening also reads the file: 64 MB took 17 ms, against 0.1 ms in C.
-- **Reproduce:** one thread inserts rows in a loop in WAL mode, and three others each open the same file 300 times. We have not found the cause.
-- **What we do:** nothing yet. The app opens its connections before it writes.
+- **Reproduce:** one thread inserts rows in a loop in WAL mode, and three others each open the same file 300 times. Opening reads the file, so it can meet the other connection's commit.
+- **What we do:** the patches make a refused open try again every millisecond for up to 5,000 times.
 
 ## `bsqlite` keeps a whole transaction in memory
 
@@ -207,4 +207,4 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 | list 5,000 chapters                                            | 1.1      | 3.2   | 3.0   |
 
 - **Reproduce:** `python3 experiments/sqlite/compare.py speed`. It also times four tasks that take less than twice as long.
-- **What we do:** nothing. Our patches neither cause nor cure it.
+- **What we do:** nothing. The patches do not change it. They turn off Blood's prepared fast writes on a connection with an update hook, as this test has, so we also timed the unpatched engine, in turn with the patched one. The middle of seven runs was 32.8 ms unpatched and 32.3 ms patched for the first task, 2.5 and 2.9 for the second, 55.6 and 54.8 for the third, and 3.9 and 3.7 for the last.

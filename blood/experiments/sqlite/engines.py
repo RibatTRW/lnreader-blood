@@ -8,7 +8,7 @@ class Refused(Exception):
 
 class Engine:
     def __init__(self, name, path):
-        self.name = name
+        self.name, self.path = name, str(path)
         lib = C.CDLL(str(path), mode=C.RTLD_LOCAL)
         ptr, text, num, big = C.c_void_p, C.c_char_p, C.c_int, C.c_int64
         for fn, gives, takes in [
