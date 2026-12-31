@@ -1,0 +1,543 @@
+/// Intent: "1:1 parity" of the novel's page, the checklist rows named over each test. The steps are the checklist's
+/// own, done with a finger; what each should do is LNReader's NovelScreen and the components under it.
+namespace novel
+
+/// The page on a screen of its own: what `main` does around it, without Android.
+struct Desk { s: Pages, look: kit.Look, prefs: kit.Prefs, covers: kit.Covers = kit.Covers.new() }
+
+impl ui.App<Act> for Desk {
+    fn draw(d: Desk, mut v: ui.View<Act>) {
+        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+            v.scope("novel", |move m: Act| -> Act { move m }) { mut v => d.s.draw(d.look, mut v, d.covers) }
+            v.scope(OVER, |move m: Act| -> Act { move m }) { mut v => d.s.draw_over(d.look, mut v, d.covers) }
+        }
+    }
+    fn on(mut d: Desk, msg: Act, mut cmds: ui.Cmds<Act>) {
+        d.s.on(mut d.look, mut d.prefs, msg)
+        if std.mem.take(mut d.s.wants_keys) is .Some(id) { cmds.focus(id) }
+    }
+}
+
+struct Flow {
+    d: Desk, w: ui.Scene<Act>, sh: ui.FakeShell = ui.FakeShell {}, files: str, arg: str, t: u64 = 1_000_000_000
+    said: Vec<str> = []
+    went: Vec<kit.Page> = []
+    called: Vec<(str, str)> = []
+    /// What the page asked of a source or a file, which this computer has not.
+    slow: Vec<Job> = []
+}
+
+/// A computer has no Android to ask for its short dates.
+layer NoAndroid: words.ShortDates { fn write(_tag: str, _ms: i64) -> str fails { words.NoShortDate } { fail words.NoShortDate {} } }
+
+/// A followed novel with twelve chapters of two translators, the first three read and the fourth begun, one of 5,000
+/// chapters, one of three source pages that is not followed, and one of the phone's own files.
+const NOVELS: str = "INSERT INTO Novel (id, path, pluginId, name, author, artist, summary, status, genres, inLibrary, isLocal, totalPages, fetchInterval, nextUpdate) VALUES
+    (1, 'made/lantern', 'made-up', 'The Far Lantern', 'A. Writer', 'B. Painter', 'A keeper of lamps walks home.', 'Ongoing', 'Fantasy, Slice of Life', 1, 0, 0, 3, '2027-01-03T00:00:00.000Z'),
+    (2, 'made/chronicle', 'made-up', 'A Long Chronicle', '', '', '', 'Completed', '', 1, 0, 0, 0, NULL),
+    (3, 'made/atlas', 'made-up', 'Atlas in Three Parts', 'C. Mapper', '', 'Maps.', 'On Hiatus', '', 0, 0, 3, 0, NULL),
+    (4, 'made/book', 'local', 'A Book of Mine', '', '', '', 'Unknown', '', 1, 1, 0, 0, NULL);
+INSERT INTO Category (id, name, sort) VALUES (3, 'Reading Now', 3), (4, 'Later', 4);
+INSERT INTO NovelCategory (novelId, categoryId) VALUES (1, 3), (2, 1), (4, 2);
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+INSERT INTO Chapter (id, novelId, path, name, bookmark, unread, readTime, isDownloaded, chapterNumber, page, position, progress, releaseTime, scanlator)
+SELECT i, 1, 'ch-' || i, 'The ' || i || '. Lamp', i = 5, i > 3, CASE WHEN i <= 3 THEN '2026-12-0' || i || 'T18:30:00.000Z' END, i IN (1, 2, 7), i, '1', i - 1, CASE WHEN i = 4 THEN 42 WHEN i < 4 THEN 100 END,
+    CASE i WHEN 12 THEN '2026-12-31T08:00:00.000Z' WHEN 11 THEN '2026-12-30T08:00:00.000Z' WHEN 10 THEN '2026-11-02T08:00:00.000Z' WHEN 9 THEN 'Season 2' END,
+    CASE WHEN i IN (2, 4) THEN 'Night Team' WHEN i IN (3, 6) THEN 'Day Team' END FROM n WHERE i <= 12
+UNION ALL SELECT 100 + i, 2, 'ch-' || i, 'Chapter ' || i, 0, 1, NULL, 0, i, '1', i - 1, NULL, NULL, NULL FROM n
+UNION ALL SELECT 6000 + i, 3, 'ch-' || i, 'Map ' || i, 0, 1, NULL, 0, i, '1', i - 1, NULL, NULL, NULL FROM n WHERE i <= 4
+UNION ALL SELECT 6100 + i, 4, 'ch-' || i, 'Part ' || i, 0, 1, NULL, 1, i, '1', i - 1, NULL, NULL, NULL FROM n WHERE i <= 2"
+
+fn run(files: str, words: str) -> str needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = library(files)?
+    defer db.close()
+    db.run(words)?
+}
+
+/// Puts the library above in `files`, on the last day of 2026 at ten o'clock.
+fn fill(files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Clock.TestControl } fails { data.SqlError, std.sys.IoError } {
+    std.sys.Clock.Test.advance(std.time.millis(1_798_711_200_000))
+    let _ = run(files, NOVELS)?
+}
+
+fn page_at() -> ui.Id { ui.key("root").child("novel").child("page") }
+
+fn flow(files: str, arg: str, app: str = "{}") -> Flow
+    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 800.0
+    let r = Flow { d: Desk { s: Pages.open(words.Words.open("en", "en-US")), look, prefs: kit.Prefs.of([(kit.APP, .Text(app.clone()))]) }, w: ui.Scene.open<Act>(8192, 400.0, 800.0), files: files.clone(), arg: arg.clone() }
+    r.wait(10)
+    r
+}
+
+fn Flow.wait(mut r: Flow, frames: u64) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.s.follow(mut r.d.look, [(page_at(), r.arg.clone())], true)
+        if r.d.s.refresh(mut r.d.look, mut r.d.prefs, r.files, r.t) { r.w.invalidate() }
+        r.d.look.follow(mut r.w, r.t)
+        // Every letter as wide as half its height, as `ui.OutlineText` has it.
+        r.d.s.lay(r.d.look, |words, font| words.len.to_f32() * font.effective_pt() * 0.5)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+        for job in std.mem.take(mut r.d.s.jobs) {
+            if job.act.is_slow() { r.slow.push(job.clone()); continue }
+            let mine = std.json.decode<Job>(std.json.encode(job)) catch { std.json.Bad { .. } => continue }
+            // Where the chapters' files are, only Android says.
+            if mine.act is .Delete | .DeleteAll { if (try r.delete(mut mine)) is .Err(e) { mine.why = e.why.clone() } } else { work(mut mine, r.files) }
+            r.d.s.done(mut r.d.look, std.json.encode(mine), r.t)
+            r.w.invalidate()
+        }
+        for words in std.mem.take(mut r.d.s.says) { r.said.push(words.clone()) }
+        for go in std.mem.take(mut r.d.s.goes) { if go is .Open(p) { r.went.push(p.clone()) } }
+        for one in std.mem.take(mut r.d.s.calls) { r.called.push(one.clone()) }
+    }
+}
+
+fn Flow.delete(r: Flow, mut job: Job) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
+    let db = opened(r.files)?
+    defer db.close()
+    store(mut job, db, "${r.files}/Novels") catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        data.chapters.FilesStay { path, why } => fail Wrong { why: "$path: $why" }
+        data.novels.Unknown {} => fail Wrong { why: "unknown" }
+    }
+}
+
+/// What a screen reader hears of the controls on the screen, the last one drawn last.
+fn Flow.heard(r: Flow) -> Vec<(ui.Id, str)> {
+    let (nodes, gone, bytes): (Vec<ui.engine.A11yNode>, Vec<u64>, Vec<u8>) = ([], [], [])
+    let _ = r.w.a11y.pack_full(mut nodes, mut gone, mut bytes)
+    [(ui.Id { bits: n.id }, bytes[n.label_at.to_u64()..n.label_at.to_u64() + n.label_len.to_u64()].to_vec().to_str() ?? "") for n in nodes]
+}
+
+/// The control with these words that lies over the others.
+fn Flow.named(r: Flow, words: str) -> Option<ui.Id> {
+    let found: Option<ui.Id> = .None
+    for (id, said) in r.heard() { if said == words { found = .Some(id) } }
+    found
+}
+
+fn Flow.shows(r: Flow, words: str) -> bool { r.named(words) is .Some(_) }
+
+fn Flow.words(r: Flow, id: ui.Id) -> str {
+    for (at, said) in r.heard() { if at == id { return said.clone() } }
+    ""
+}
+
+/// Touches the middle of a control as a finger would: something over it takes the touch.
+fn Flow.touch(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates, std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(45)
+}
+
+fn Flow.press(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates, std.test.Asserts } {
+    match r.named(words) { .Some(id) => r.touch(id), .None => std.test.fail_msg("nothing is called $words among ${[h.1.clone() for h in r.heard()]}") }
+}
+
+/// What `main` makes of a finger that rests on a control.
+fn Flow.hold(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates, std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    let (a, b) = (((at.x + at.w / 2.0) * 16.0).to_i32(), ((at.y + at.h / 2.0) * 16.0).to_i32())
+    let rest = kit.Rest {}
+    let down = ui.engine.HostEvent { kind: ui.engine.EV_DOWN, mods: 0, a, b, t_ns: r.t }
+    rest.on(down)
+    ui.android.route<Desk, Act>(mut r.w, mut r.d, down)
+    r.wait(35)
+    if rest.take(r.t) is .Some(press) { ui.android.route<Desk, Act>(mut r.w, mut r.d, press) }
+    r.w.input(mut r.d, .Cancel)
+    ui.android.route<Desk, Act>(mut r.w, mut r.d, ui.engine.HostEvent { kind: ui.engine.EV_UP, mods: 0, a, b, t_ns: r.t })
+    r.wait(45)
+}
+
+fn Flow.type(mut r: Flow, id: ui.Id, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
+    r.d.look.retype(id, words.clone())
+    r.d.s.typed(id)
+    r.wait(5)
+}
+
+fn Flow.scroll(mut r: Flow, y: f32) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
+    r.d.look.jump(page_at().child("pull").child("list"), y)
+    r.wait(10)
+}
+
+fn Flow.back(mut r: Flow) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
+    r.d.s.left(mut r.d.look)
+    r.w.invalidate()
+    r.wait(45)
+}
+
+fn Flow.row(r: Flow, k: u64) -> ui.Id { r.d.s.all[0].row_id(k) }
+fn Flow.file(r: Flow, k: u64) -> ui.Id { r.row(k).child("file").child("button") }
+fn Flow.ids(r: Flow) -> Vec<i64> { [c.id for c in r.d.s.all[0].rows] }
+/// The rows' words, scrolled to where all twelve chapters of the first novel are drawn.
+fn Flow.rows(r: Flow) -> Vec<str> { [r.words(r.row(k)) for k in 0..r.d.s.all[0].rows.len()] }
+
+/// Checklist NOV-02, NOV-07, NOV-17, NOV-46, NOV-47, NOV-48, NOV-50.
+test "a novel of the library shows its details and its chapters without its source" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1", r#"{"dateFormat":"YYYY-MM-DD"}"#)
+        for words in ["The Far Lantern", "In library", "3 days", "12 chapters", "A keeper of lamps walks home."] { assert r.shows(words) }
+        assert r.slow.len() == 0
+        r.scroll(400.0)
+        assert r.rows() == [
+            "The 1. Lamp", "The 2. Lamp, Night Team", "The 3. Lamp, Day Team", "The 4. Lamp, Night Team •  Progress 42 %", "The 5. Lamp", "The 6. Lamp, Day Team"
+            "The 7. Lamp", "The 8. Lamp", "The 9. Lamp, Season 2", "The 10. Lamp, 2026-11-02", "The 11. Lamp, Yesterday", "The 12. Lamp, Today"
+        ]
+    }
+}
+
+/// Checklist NOV-49.
+test "the rows say Yesterday instead of Today once the day is over" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.scroll(400.0)
+        assert r.words(r.row(11)) == "The 12. Lamp, Today"
+        std.sys.Clock.Test.advance(std.time.millis(15 * 3_600_000))
+        r.wait(45)
+        assert r.words(r.row(11)) == "The 12. Lamp, Yesterday"
+    }
+}
+
+/// Checklist NOV-01, NOV-03, NOV-04.
+test "a novel the library does not have is asked of its source, and the page says why that failed" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, std.json.encode(Wanted { plugin: "made-up", path: "made/new", name: "Not Seen Before" }))
+        assert r.shows("Not Seen Before") && !r.shows("WebView")
+        assert r.slow.len() == 1 && r.slow[0].act is .Open && r.slow[0].path == "made/new" && r.slow[0].plugin == "made-up"
+        let job = r.slow[0].clone()
+        job.why = "The site is closed for today."
+        r.d.s.done(mut r.d.look, std.json.encode(job), r.t)
+        r.w.invalidate()
+        r.wait(45)
+        assert r.shows("The site is closed for today.") && !r.shows("Not Seen Before")
+        let there = flow(files, std.json.encode(Wanted { plugin: "made-up", path: "made/lantern", name: "The Far Lantern" }))
+        assert there.slow.len() == 0 && there.shows("12 chapters")
+    }
+}
+
+/// Checklist NOV-19, NOV-21.
+test "the heart follows and lets go, and what is on the phone can be deleted then" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.press("In library")
+        assert r.said == ["Removed from library"]
+        assert run(files, "SELECT inLibrary, (SELECT count(*) FROM NovelCategory WHERE novelId = 1) FROM Novel WHERE id = 1")? == "0|0"
+        r.press("Delete")
+        assert r.said == ["Removed from library", "Deleted 3 chapters"]
+        assert run(files, "SELECT count(*) FROM Chapter WHERE novelId = 1 AND isDownloaded = 1")? == "0"
+        r.press("Add to library")
+        assert r.said[2] == "Added to library" && !r.shows("Delete")
+        assert run(files, "SELECT inLibrary, (SELECT group_concat(categoryId) FROM NovelCategory WHERE novelId = 1) FROM Novel WHERE id = 1")? == "1|1"
+    }
+}
+
+/// Checklist NOV-20, NOV-22, NOV-23.
+test "a novel goes to the chosen default category, and a long press on the heart picks others" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "3")
+        r.d.prefs.set("LIBRARY_SETTINGS", .Text(r#"{"defaultCategoryId":4}"#))
+        r.press("Add to library")
+        assert run(files, "SELECT group_concat(categoryId) FROM NovelCategory WHERE novelId = 3")? == "4"
+        r.hold(r.named("In library") ?? ui.Id.none())
+        r.press("Reading Now")
+        r.press("Ok")
+        assert run(files, "SELECT group_concat(categoryId) FROM (SELECT categoryId FROM NovelCategory WHERE novelId = 3 ORDER BY categoryId)")? == "3,4"
+        r.hold(r.named("In library") ?? ui.Id.none())
+        r.press("Edit")
+        assert r.went == [kit.Page { name: "categories" }]
+    }
+}
+
+/// Checklist NOV-25.
+test "a chosen number of days is kept and lights the button" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.press("3 days")
+        r.d.s.on(mut r.d.look, mut r.d.prefs, .Spin(.To(7)))
+        r.wait(45)
+        r.press("Ok")
+        assert run(files, "SELECT fetchInterval FROM Novel WHERE id = 1")? == "-7"
+        assert r.d.s.all[0].n is .Some(n) && n.fetch_interval == .Some(-7)
+    }
+}
+
+/// Checklist NOV-14, NOV-15, NOV-33, NOV-34, NOV-35, NOV-42.
+test "the header's buttons lead where LNReader's do" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        let title = r.d.s.all[0].face().child("details").child("title")
+        r.touch(title)
+        r.press("Migrate")
+        r.press("Continue reading The 3. Lamp")
+        assert r.went == [kit.Page { name: "globalSearch", arg: "The Far Lantern" }, kit.Page { name: "migration", arg: "1" }, kit.Page { name: "reader", arg: "3" }]
+        r.hold(title)
+        assert r.called == [("look.copy", "The Far Lantern")] && r.said == ["Copied to clipboard: The Far Lantern"]
+        assert r.went.len() == 3
+        r.press("WebView")
+        r.press("More")
+        r.press("Share")
+        assert [j.act for j in r.slow] == [.Site, .Share]
+        r.d.prefs.set("LAST_READ_PREFIX_made-up_made/lantern", .Text(r#"{"id":6,"path":"ch-6"}"#))
+        r.back()
+        let _ = run(files, "UPDATE Novel SET summary = 'Another one.' WHERE id = 1")?
+        r.wait(60)
+        assert r.shows("Continue reading The 6. Lamp")
+    }
+}
+
+/// Checklist NOV-41.
+test "the menu leaves out what a novel of the phone's own files cannot do" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "4")
+        assert !r.shows("WebView") && !r.shows("Migrate") && !r.shows("Download") && r.w.rect_of(r.file(0)) is .None
+        r.press("More")
+        assert !r.shows("Refresh") && !r.shows("Share") && r.shows("Edit info")
+        let source = flow(files, "3")
+        source.press("More")
+        assert source.shows("Refresh") && source.shows("Share") && !source.shows("Categories")
+    }
+}
+
+/// Checklist NOV-43, NOV-44, NOV-45.
+test "edited details are kept, and Reset puts back what the dialog found" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.press("More")
+        r.press("Edit info")
+        r.type(in_form("info", "title"), "The Near Lantern")
+        r.type(in_form("info", "tag"), "Drama")
+        r.d.s.sent(mut r.d.look, in_form("info", "tag"))
+        r.w.invalidate()
+        r.wait(5)
+        r.press("Remove Fantasy")
+        r.press("Save")
+        let stored = "SELECT name, author, artist, summary, status, genres FROM Novel WHERE id = 1"
+        assert run(files, stored)? == "The Near Lantern|A. Writer|B. Painter|A keeper of lamps walks home.|Ongoing|Slice of Life,Drama"
+        assert r.shows("The Near Lantern") && !r.shows("Save")
+        r.press("More")
+        r.press("Edit info")
+        r.type(in_form("info", "author"), "Somebody")
+        r.press("Reset")
+        assert run(files, "SELECT author FROM Novel WHERE id = 1")? == "A. Writer"
+        assert r.shows("Save") && r.d.look.typed(in_form("info", "author")) == "A. Writer"
+    }
+}
+
+/// Checklist NOV-54, NOV-57 to NOV-66.
+test "filters, order, titles and left out translators are each novel's own and stay" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.press("Filter")
+        r.press("Downloaded")
+        assert r.ids() == [1, 2, 7]
+        r.press("Downloaded")
+        assert r.ids() == [3, 4, 5, 6, 8, 9, 10, 11, 12]
+        r.press("Unread")
+        assert r.ids() == [4, 5, 6, 8, 9, 10, 11, 12]
+        r.press("Ignore scanlators")
+        r.press("Night Team")
+        r.press("Submit")
+        assert r.ids() == [5, 6, 8, 9, 10, 11, 12]
+        r.press("Sort")
+        r.press("By chapter name")
+        assert r.ids() == [10, 11, 12, 5, 6, 8, 9]
+        r.press("By chapter name")
+        assert r.ids() == [9, 8, 6, 5, 12, 11, 10]
+        r.press("Display")
+        r.press("Chapter number")
+        r.back()
+        assert r.shows("7 chapters")
+        r.scroll(400.0)
+        assert r.words(r.row(1)) == "Chapter 8"
+        let again = flow(files, "1", r#"{"defaultChapterSort":"positionDesc"}"#)
+        assert again.ids().len() == 12 && again.ids()[0] == 12
+        again.d.prefs = kit.Prefs.of([(kit.APP, .Text("{}")), ("NOVEL_SETTINGS_made-up_made/lantern", .Text(r.d.prefs.text("NOVEL_SETTINGS_made-up_made/lantern") ?? ""))])
+        again.wait(45)
+        assert again.ids() == [9, 8, 6, 5, 12, 11, 10]
+    }
+}
+
+/// Checklist NOV-05, NOV-06.
+test "a page of the source's list that was never opened is fetched, and the page stays open for the next time" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "3")
+        assert r.ids() == [6001, 6002, 6003, 6004] && r.slow.len() == 0
+        r.press("Page 3")
+        assert r.slow.len() == 1 && r.slow[0].act is .Page && r.slow[0].page == "3"
+        assert r.ids() == []
+        let _ = run(files, "INSERT INTO Chapter (id, novelId, path, name, page, position) VALUES (7001, 3, 'c-1', 'Far Map', '3', 0)")?
+        r.d.s.done(mut r.d.look, std.json.encode(r.slow[0]), r.t)
+        r.wait(45)
+        assert r.ids() == [7001] && r.slow.len() == 1
+        assert r.d.prefs.number("NOVEL_PAGE_INDEX_PREFIX_made-up_made/atlas") == .Some(2.0)
+    }
+}
+
+/// Checklist NOV-71 to NOV-74, NOV-77 to NOV-81.
+test "picked chapters are bookmarked, marked read and marked unread together" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.scroll(400.0)
+        r.hold(r.row(3))
+        assert r.called == [("novel.buzz", "")] && r.d.s.all[0].picked == [4] && r.d.s.inner_back()
+        r.hold(r.row(6))
+        r.touch(r.row(4))
+        assert r.d.s.all[0].picked == [4, 6, 7] && r.went.len() == 0
+        r.press("Bookmarked")
+        assert run(files, "SELECT group_concat(id) FROM Chapter WHERE bookmark = 1 AND novelId = 1")? == "4,5,6,7"
+        assert !r.d.s.inner_back()
+        r.hold(r.row(3))
+        r.touch(r.row(1))
+        r.press("Mark as read")
+        assert run(files, "SELECT group_concat(id) FROM Chapter WHERE unread = 0 AND novelId = 1")? == "1,2,3,4"
+        r.hold(r.row(3))
+        r.press("Mark as unread")
+        assert run(files, "SELECT unread, progress FROM Chapter WHERE id = 4")? == "1|0"
+        r.hold(r.row(7))
+        r.press("Mark previous as read")
+        assert run(files, "SELECT count(*) FROM Chapter WHERE unread = 0 AND novelId = 1")? == "8"
+        r.hold(r.row(5))
+        r.press("Mark previous as unread")
+        assert run(files, "SELECT group_concat(id) FROM Chapter WHERE unread = 0 AND novelId = 1")? == "7,8"
+        r.hold(r.row(5))
+        r.press("Select all")
+        assert r.d.s.all[0].picked.len() == 12
+        r.back()
+        assert r.d.s.all[0].picked.len() == 0
+        r.touch(r.row(5))
+        assert r.went == [kit.Page { name: "reader", arg: "6" }]
+    }
+}
+
+/// Checklist NOV-75, NOV-76, NOV-82, and the download menu with it.
+test "downloads go to the queue once, and a file is deleted from its row or for all picked chapters" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        r.press("Download")
+        r.press("Next 5 chapters")
+        assert downloading(files)? == [3, 4, 5, 6, 8] && r.said == []
+        r.press("Download")
+        r.press("Custom")
+        r.type(amount_id(), "2")
+        r.press("Download")
+        assert downloading(files)? == [3, 4, 5, 6, 8, 4, 5]
+        assert r.said == ["Downloading Chapter queued"]
+        r.scroll(400.0)
+        assert r.w.rect_of(r.row(2).child("file").child("busy")) is .Some(_)
+        r.touch(r.file(6))
+        r.press("Delete")
+        assert r.said[1] == "Deleted The 7. Lamp"
+        r.hold(r.row(0))
+        r.touch(r.row(1))
+        r.press("Delete")
+        assert r.said[2] == "Deleted 2 chapters"
+        assert run(files, "SELECT count(*) FROM Chapter WHERE isDownloaded = 1 AND novelId = 1")? == "0"
+    }
+}
+
+/// Checklist NOV-67 to NOV-70.
+test "a jump shows the chapter in the middle, lists several of a name and says what it takes" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "2")
+        r.press("Jump to Chapter")
+        for wrong in ["0", "5001"] {
+            r.type(jump_id(), wrong)
+            r.press("Search")
+            assert r.shows("Enter a valid chapter number (1–5000)")
+        }
+        r.type(jump_id(), "500")
+        r.press("Search")
+        let at = r.w.rect_of(r.row(499)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert std.f32.abs(at.y + at.h / 2.0 - 400.0) < 1.0
+        r.press("Jump to Chapter")
+        r.press("Search by Chapter Name, Turn off to search by chapter number.")
+        r.type(jump_id(), "Chapter 499")
+        r.press("Search")
+        assert r.d.s.jump.found.len() == 11
+        r.press("Open Chapter, Turn off to scroll to it in the chapter list.")
+        r.type(jump_id(), "Chapter 4999")
+        r.press("Search")
+        assert r.went == [kit.Page { name: "reader", arg: "5099" }]
+    }
+}
+
+/// Checklist NOV-37, NOV-52: "A 5,000-chapter novel opens and flings without dropped touches."
+test "of 5,000 chapters only the rows on the screen are drawn, and the button goes back to the top" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "2")
+        assert r.shows("5000 chapters")
+        r.scroll(200_000.0)
+        let drawn: u64 = 0
+        for k in 0..5000u64 { if r.w.rect_of(r.row(k)) is .Some(_) { drawn += 1 } }
+        assert drawn >= 13 && drawn <= 30
+        r.press("Scroll to top")
+        assert r.d.look.place(r.d.s.all[0].list()).y == 0.0 && !r.shows("Scroll to top")
+    }
+}

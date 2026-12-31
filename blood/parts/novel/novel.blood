@@ -283,7 +283,7 @@ pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Act) {
             s.calls.push(("novel.pick_folder", std.json.encode(job)))
         }
         .PickCover => if s.all[i].n is .None { s.not_yet() } else { s.calls.push(("novel.pick_picture", std.json.encode(s.all[i].job(.SetCover)))) }
-        .Everywhere => s.goes.push(.Open(kit.Page { name: "global_search", arg: s.all[i].title() }))
+        .Everywhere => s.goes.push(.Open(kit.Page { name: "globalSearch", arg: s.all[i].title() }))
         .CopyName => { s.calls.push(("look.copy", s.all[i].title())); s.says.push(s.w.with(.Common_CopiedToClipboard, [("name", s.all[i].title())])) }
         .Follow => s.press_heart(p, i)
         .Sets => if s.all[i].n is .Some(_) { s.wants_sets = true; s.follows = false; s.over = .None }
