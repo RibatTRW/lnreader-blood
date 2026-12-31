@@ -169,6 +169,8 @@ fn Page.is_local(p: Page) -> bool { match p.n { .Some(n) => n.is_local ?? false,
 fn Page.in_library(p: Page) -> bool { match p.n { .Some(n) => n.in_library ?? false, .None => false } }
 fn Page.title(p: Page) -> str { match p.n { .Some(n) => n.name.clone(), .None => p.want.name.clone() } }
 fn Page.cover(p: Page) -> str { match p.n { .Some(n) => given(n.cover), .None => p.want.cover.clone() } }
+/// The cover's address as `kit.Covers` asks for it: one on the source's site is fetched the way the plugin says.
+fn Page.picture(p: Page) -> str { if p.is_local() { p.cover() } else { plugins.picture(p.want.plugin, p.cover()) } }
 fn Page.has_pages(p: Page) -> bool { p.pages.len() > 1 || (match p.n { .Some(n) => n.total_pages ?? 0, .None => 0 }) > 1 }
 fn Page.page_name(p: Page) -> str { if p.page < p.pages.len() { p.pages[p.page].clone() } else { "1" } }
 fn Page.key(p: Page, start: str) -> str { "$start${p.want.plugin}_${p.want.path}" }

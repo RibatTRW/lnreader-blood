@@ -31,7 +31,7 @@ pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Act>, covers: kit.C
 pub fn whole(uri: str) -> str { "whole:$uri" }
 
 fn Pages.draw_cover(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: kit.Covers) {
-    let uri = s.all[i].cover()
+    let uri = s.all[i].picture()
     let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true, blocks_input: true, fade_enter: !l.calm, fade_exit: !l.calm })
     v.stack("cover", ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: shade }) { mut v =>
         v.describe_dialog()

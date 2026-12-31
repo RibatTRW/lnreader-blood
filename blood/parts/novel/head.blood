@@ -67,7 +67,7 @@ fn Pages.draw_head(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: k
                 v.stack("cover", ui.Box { w: .Fixed(COVER_W + 8.0), h: .Fixed(COVER_H), pad: kit.pad(4.0, 0.0) }) { mut v =>
                     v.on_click(.Cover)
                     v.describe_label(p.title())
-                    kit.cover(l, mut v, "picture", covers, p.cover(), COVER_W, COVER_H, 6.0)
+                    kit.cover(l, mut v, "picture", covers, p.picture(), COVER_W, COVER_H, 6.0)
                 }
                 v.col("details", ui.Box { min_h: COVER_H, justify: .Center, pad: ui.Insets { left: 12.0, bottom: 16.0, specified: true } }) { mut v => s.draw_details(l, mut v, i) }
             }
@@ -83,7 +83,7 @@ fn Pages.draw_head(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: k
 }
 
 fn Pages.draw_backdrop(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: kit.Covers) {
-    let uri = s.all[i].cover()
+    let uri = s.all[i].picture()
     // The space is as high as the details, which are only known once they were drawn.
     let .Some(r) = l.rect(s.all[i].face()) else { return }
     if kit.no_cover(uri) || r.h < 1.0 { return }

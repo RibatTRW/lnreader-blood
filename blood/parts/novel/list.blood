@@ -267,8 +267,8 @@ fn px(scale: f32, dp: f32) -> u32 { std.f32.round(dp * scale).to_u32() }
 pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
     let out: Vec<kit.Shown> = []
     let .Some(i) = s.top() else { return out }
-    let uri = s.all[i].cover()
-    if kit.no_cover(uri) { return out }
+    let uri = s.all[i].picture()
+    if kit.no_cover(s.all[i].cover()) { return out }
     if s.over is .Cover { out.push(kit.Shown { uri: whole(uri), w: px(scale, l.w), h: px(scale, l.h) }) }
     out.push(kit.Shown { uri: uri.clone(), w: px(scale, COVER_W), h: px(scale, COVER_H) })
     if !s.no_backdrop && l.rect(s.all[i].face()) is .Some(r) && r.h >= 1.0 { out.push(kit.Shown { uri: behind(uri), w: px(scale, l.w), h: px(scale, r.h) }) }
@@ -277,13 +277,21 @@ pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
 
 // ---- a screen reader's long press ----
 
+/// What a screen reader offers as a long press: where, what it is called and what it does.
+pub fn Pages.presses(s: Pages, l: kit.Look) -> Vec<(ui.Id, str, Act)> {
+    let out: Vec<(ui.Id, str, Act)> = []
+    let .Some(i) = s.top() else { return out }
+    let p = s.all[i]
+    if !(s.over is .None) || s.sheet.open || p.n is .None { return out }
+    out.push((p.face().child("details").child("title"), "Copy", Act.CopyName))
+    out.push((p.head().child("buttons").child("heart").child("press"), l.tr(.Categories_SetCategories), Act.Sets))
+    let (from, to) = p.near(l)
+    for r in from..to { out.push((p.row_id(r), "Select", Act.Hold(p.rows[r].id))) }
+    out
+}
+
 /// What a long press on `id` does, for a screen reader, which offers it by name.
 pub fn Pages.held(s: Pages, l: kit.Look, id: ui.Id) -> Option<Act> {
-    let i = s.top()?
-    let p = s.all[i]
-    if id == p.face().child("details").child("title") { return .Some(.CopyName) }
-    if id == p.head().child("buttons").child("heart").child("press") { return .Some(.Sets) }
-    let (from, to) = p.near(l)
-    for r in from..to { if p.row_id(r) == id { return .Some(.Hold(p.rows[r].id)) } }
+    for (at, _, does) in s.presses(l) { if at == id { return .Some(does.clone()) } }
     .None
 }

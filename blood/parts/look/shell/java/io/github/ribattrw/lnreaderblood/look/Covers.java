@@ -92,6 +92,9 @@ final class Covers {
 
     private static Bitmap shrink(String uri, int w, int h) throws IOException {
         if (uri.startsWith("look:sample/")) return sample(Integer.parseInt(uri.substring(12)), w, h);
+        boolean whole = uri.startsWith("whole:");
+        // Another name for the same picture: Blood's list of covers knows one size for each address.
+        if (whole || uri.startsWith("back:")) uri = uri.substring(uri.indexOf(':') + 1);
         byte[] file = bytes(uri);
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
@@ -102,13 +105,21 @@ final class Covers {
         while (o.outWidth / (o.inSampleSize * 2) >= w && o.outHeight / (o.inSampleSize * 2) >= h) o.inSampleSize *= 2;
         Bitmap from = BitmapFactory.decodeByteArray(file, 0, file.length, o);
         if (from == null) throw new IOException("not a picture Android can read");
+        Bitmap to = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
+        if (whole) {
+            float fit = Math.min((float) w / from.getWidth(), (float) h / from.getHeight());
+            int wide = Math.round(from.getWidth() * fit), high = Math.round(from.getHeight() * fit);
+            int left = (w - wide) / 2, top = (h - high) / 2;
+            new Canvas(to).drawBitmap(from, null, new Rect(left, top, left + wide, top + high), smooth);
+            from.recycle();
+            return to;
+        }
         // Fills the box and cuts what is over, evenly on both sides.
         float scale = Math.max((float) w / from.getWidth(), (float) h / from.getHeight());
         int cutW = Math.round(w / scale), cutH = Math.round(h / scale);
         int x = (from.getWidth() - cutW) / 2, y = (from.getHeight() - cutH) / 2;
-        Bitmap to = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new Canvas(to).drawBitmap(from, new Rect(x, y, x + cutW, y + cutH), new Rect(0, 0, w, h),
-                new Paint(Paint.FILTER_BITMAP_FLAG));
+        new Canvas(to).drawBitmap(from, new Rect(x, y, x + cutW, y + cutH), new Rect(0, 0, w, h), smooth);
         from.recycle();
         return to;
     }
