@@ -26,7 +26,7 @@ pub fn Pages.draw(s: Pages, l: kit.Look, mut v: ui.View<Act>, covers: kit.Covers
         kit.pull(l, mut v, "pull", p.pull, p.list(), p.updating, |t| Act.Tug(t), |mut v| v.scroll("list", ui.Box { h: .Fill }) { mut v =>
             s.draw_head(l, mut v, i, covers)
             s.draw_rows(l, mut v, i)
-            v.spacer("end", .Fill, .Fixed(100.0 + l.edges.bottom))
+            v.spacer("end", .Fill, .Fixed(END + l.edges.bottom))
         }, l.edges.top + 32.0)
         if p.rows.len() > 0 {
             let top = l.edges.top + BAR

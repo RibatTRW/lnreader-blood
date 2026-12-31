@@ -90,6 +90,10 @@ struct Page {
     /// The source had its turn since this page was turned to, so a failure or an empty answer is not asked for forever.
     asked: bool = false
     page: u64 = 0
+    /// The source's page whose chapters are listed. LNReader leaves the former ones there while the next page is
+    /// awaited, and for as long as it cannot be had.
+    listed: str = ""
+    failed: bool = false
     set: Arranged = Arranged {}
     order: data.chapters.Order = .PositionAsc
     rows: Vec<data.chapters.Line> = []
@@ -408,7 +412,7 @@ fn Page.extras(p: Page) -> Vec<words.Text> {
     let out: Vec<words.Text> = []
     if !p.is_local() { out.push(.Webview_Refresh) }
     if p.in_library() { out.push(.Categories_Header) }
-    if !p.is_local() { out.push(.Webview_Share) }
+    out.push(.Webview_Share)
     out.push(.NovelScreen_Edit_Info)
     out.push(.NovelScreen_Edit_Cover)
     out
@@ -431,8 +435,6 @@ fn Pages.turn(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, k: u64) {
     if s.sheet.open { s.sheet = kit.Sheet {} }
     if k >= s.all[i].pages.len() || k == s.all[i].page { return }
     s.all[i].page = k
-    s.all[i].rows.clear()
-    s.all[i].loaded = false
     s.all[i].asked = false
     s.all[i].had = ""
     s.all[i].pick([])
@@ -466,7 +468,11 @@ pub fn Pages.done(mut s: Pages, mut l: kit.Look, answer: str, now_ns: u64) {
                 if job.uri.trim() != "" && !kit.no_cover(job.uri) { s.jobs.push(Job { uri: job.uri.clone(), ..job.again(.Cover) }) }
             }
         }
-        .Page => { let come = job.page.clone(); s.all[i].fetching.retain(|name| name != come) }
+        .Page => {
+            let come = job.page.clone()
+            s.all[i].fetching.retain(|name| name != come)
+            if come == s.all[i].page_name() { s.all[i].failed = job.why != "" }
+        }
         .Refresh => { s.all[i].updating = false; if job.why == "" { s.all[i].asked = false } }
         .Info => if job.why == "" && job.on && s.over is .Info { s.shut(mut l) } else { s.edit.saving = false }
         .Follow => s.all[i].offer_ns = if job.why == "" && !job.on && job.count > 0 && !s.all[i].is_local() { now_ns + OFFER_NS } else { 0 }
@@ -636,16 +642,23 @@ fn Pages.load_rows(mut s: Pages, mut p: kit.Prefs, i: u64, db: data.Db) needs { 
     s.all[i].order = s.all[i].set.sort ?? std.json.decode<data.chapters.Order>("\"${p.field(kit.APP, "defaultChapterSort")}\"") ?? .PositionAsc
     let which = s.all[i].which()
     let rows = data.chapters.lines(db, id, which)?
-    if rows.len() == 0 && which.filter.len() == 0 && !s.all[i].is_local() && !s.all[i].asked {
+    let lacks = false
+    if rows.len() == 0 && which.filter.len() == 0 && !s.all[i].is_local() {
         // The source may have a page the library was never given.
-        if data.chapters.count(db, id, data.chapters.Which { page: which.page.clone() })? == 0 {
+        lacks = data.chapters.count(db, id, data.chapters.Which { page: which.page.clone() })? == 0
+        if lacks && !s.all[i].asked {
             s.all[i].asked = true
+            s.all[i].failed = false
             if !s.all[i].is_fetching() {
                 s.all[i].fetching.push(s.all[i].page_name())
                 s.jobs.push(Job { page: s.all[i].page_name(), ..s.all[i].job(.Page) })
             }
         }
     }
+    if lacks && s.all[i].listed != "" && (s.all[i].is_fetching() || s.all[i].failed) {
+        which.page = .Some(s.all[i].listed.clone())
+        rows = data.chapters.lines(db, id, which)?
+    } else { s.all[i].listed = s.all[i].page_name() }
     s.all[i].cuts = Map.new<i64, Cut>()
     s.all[i].rows = move rows
     s.all[i].loaded = true
@@ -656,7 +669,7 @@ fn Pages.load_rows(mut s: Pages, mut p: kit.Prefs, i: u64, db: data.Db) needs { 
         left.retain(|id| there.has(id))
         if left.len() != s.all[i].picked.len() { s.all[i].pick(left) }
     }
-    s.all[i].first = match data.chapters.first_unread(db, id, s.all[i].which())? { .Some(c) => .Some(Mark { id: c.id, name: c.name.clone() }), .None => .None }
+    s.all[i].first = match data.chapters.first_unread(db, id, which)? { .Some(c) => .Some(Mark { id: c.id, name: c.name.clone() }), .None => .None }
     s.all[i].scanlators = data.chapters.scanlators(db, id)?
     s.load_last(mut p, i, db)?
 }

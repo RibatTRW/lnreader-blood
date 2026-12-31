@@ -69,12 +69,13 @@ fn step_to(files: str, progress: str) needs { data.Sqlite, std.sys.Fs, std.sys.C
 
 fn page_at() -> ui.Id { ui.key("root").child("novel").child("page") }
 
-fn flow(files: str, arg: str, app: str = "{}") -> Flow
+fn flow(files: str, arg: str, app: str = "{}", place: f64 = 0.0) -> Flow
     needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
     let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
     look.w = 400.0
     look.h = 800.0
     let r = Flow { d: Desk { s: Pages.open(words.Words.open("en", "en-US")), look, prefs: kit.Prefs.of([(kit.APP, .Text(app.clone()))]) }, w: ui.Scene.open<Act>(8192, 400.0, 800.0), files: files.clone(), arg: arg.clone() }
+    if place > 0.0 { r.d.prefs.set("NOVEL_PAGE_INDEX_PREFIX_made-up_made/atlas", .Number(place)) }
     r.wait(10)
     r
 }
@@ -337,7 +338,7 @@ test "the menu leaves out what a novel of the phone's own files cannot do" {
         let r = flow(files, "4")
         assert !r.shows("WebView") && !r.shows("Migrate") && !r.shows("Download") && r.w.rect_of(r.file(0)) is .None
         r.press("More")
-        assert !r.shows("Refresh") && !r.shows("Share") && r.shows("Edit info")
+        assert !r.shows("Refresh") && r.shows("Share") && r.shows("Edit info")
         let source = flow(files, "3")
         source.press("More")
         assert source.shows("Refresh") && source.shows("Share") && !source.shows("Edit categories")
@@ -437,7 +438,7 @@ test "a page of the source's list that was never opened is fetched, and the page
         assert r.ids() == [6001, 6002, 6003, 6004] && r.slow.len() == 0
         r.press("Page 3")
         assert r.slow.len() == 1 && r.slow[0].act is .Page && r.slow[0].page == "3"
-        assert r.ids() == []
+        assert r.ids() == [6001, 6002, 6003, 6004]
         let _ = run(files, "INSERT INTO Chapter (id, novelId, path, name, page, position) VALUES (7001, 3, 'c-1', 'Far Map', '3', 0)")?
         r.d.s.done(mut r.d.look, std.json.encode(r.slow[0]), r.t)
         r.wait(45)
@@ -454,8 +455,7 @@ test "a page of the source that failed is asked for again when it is turned to, 
         defer dir.close_quiet()
         let files = dir.path()
         fill(files)?
-        let r = flow(files, "3")
-        r.press("Page 3")
+        let r = flow(files, "3", "{}", 2.0)
         assert r.slow.len() == 1 && !r.shows("0 chapters")
         r.d.s.done(mut r.d.look, std.json.encode(Job { why: "no answer", ..r.slow[0].clone() }), r.t)
         r.wait(90)
@@ -472,6 +472,25 @@ test "a page of the source that failed is asked for again when it is turned to, 
         r.d.s.done(mut r.d.look, std.json.encode(r.slow[2]), r.t)
         r.wait(45)
         assert r.shows("0 chapters") && r.slow.len() == 3
+    }
+}
+
+/// Checklist NOV-05. LNReader's getChapters replaces the chapters only with an answer.
+test "a page of the source that cannot be had leaves the former chapters listed, and one without chapters does not" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "3")
+        r.press("Page 3")
+        r.d.s.done(mut r.d.look, std.json.encode(Job { why: "no answer", ..r.slow[0].clone() }), r.t)
+        r.wait(90)
+        assert r.ids() == [6001, 6002, 6003, 6004] && r.shows("4 chapters")
+        r.press("Page 2")
+        r.d.s.done(mut r.d.look, std.json.encode(r.slow[1]), r.t)
+        r.wait(90)
+        assert r.ids() == [] && r.shows("0 chapters")
     }
 }
 
@@ -598,7 +617,8 @@ test "a jump shows the chapter in the middle, lists several of a name and says w
         r.type(jump_id(), "500")
         r.press("Search")
         let at = r.w.rect_of(r.row(499)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-        assert std.f32.abs(at.y + at.h / 2.0 - 400.0) < 1.0
+        // LNReader measures the middle above the 100 of empty space the list ends with.
+        assert std.f32.abs(at.y + at.h / 2.0 - 350.0) < 1.0
         r.press("Jump to Chapter")
         r.press("Search by Chapter Name, Turn off to search by chapter number.")
         r.type(jump_id(), "Chapter 499")

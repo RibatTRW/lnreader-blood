@@ -154,9 +154,12 @@ fn Pages.go_to(mut s: Pages, mut l: kit.Look, i: u64, id: i64) {
     s.shut(mut l)
     let list = s.all[i].list()
     let place = l.place(list)
-    let y = middle_of(s.all[i].top(l), r, place.view, place.most)
+    let y = middle_of(s.all[i].top(l), r, place.view - END - l.edges.bottom, place.most)
     if l.calm { l.jump(list, y) } else { s.all[i].glide = .Some(Glide { from: place.y, to: y }) }
 }
+
+/// The empty space after the last chapter. LNReader leaves it out when it looks for the middle of the list.
+const END: f32 = 100.0
 
 /// How far a list of rows from `top` on is scrolled with row `r` in the middle of `view`.
 pub fn middle_of(top: f32, r: u64, view: f32, most: f32) -> f32 {

@@ -242,7 +242,7 @@ fn Pages.draw_turner(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let count = p.pages.len()
     v.row("turner", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, bottom: 16.0, specified: true } }) { mut v =>
         turn_step(l, mut v, "back", if l.rtl() { kit.icons.CHEVRON_RIGHT } else { kit.icons.CHEVRON_LEFT }, "Show previous", if p.page > 0 { .Some(p.page - 1) } else { .None })
-        v.row("between", ui.Box { justify: .SpaceEvenly, align: .Center }) { mut v =>
+        v.row("between", ui.Box { gap: 8.0, justify: .SpaceEvenly, align: .Center }) { mut v =>
             let bar = page_bar(count, p.page)
             for k in 0..bar.len() {
                 let on = bar[k] == .Some(p.page)
