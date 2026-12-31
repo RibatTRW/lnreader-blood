@@ -320,11 +320,11 @@ test "in a right-to-left language the drawer and the menu are at the right" {
     }
 }
 
-/// Source: LNReader's reader, seen on Android 15: it hides Android's navigation bar, and its own lower bar
-/// then keeps to the screen's edge when that bar is back.
-test "the reader's own lower bar leaves no room for a navigation bar it hides" {
+/// Source: LNReader's ReaderFooter and ChapterDrawer, seen on Android 15: the lower bar stands above
+/// Android's navigation bar, and the drawer, open while that bar is hidden, keeps 8 to the edge.
+test "the lower bar and the drawer leave room for a navigation bar that is in sight" {
     provide { std.sys.SystemFs } {
-        for (full, high) in [(true, 66.0f32), (false, 90.0f32)] {
+        for (full, edge) in [(true, 12.0f32), (false, 28.0f32)] {
             let d = desk(1, [(kit.READER_WAYS, "{\"fullScreenMode\":$full}")])?
             d.shows()
             d.s.home = 24.0
@@ -333,7 +333,14 @@ test "the reader's own lower bar leaves no room for a navigation bar it hides" {
             let w = ui.Scene.open<Act>(256, 360.0, 800.0)
             let _ = d.in_sight(mut w, 1_000_000_000)
             let foot = w.rect_of(placed("low").child("foot")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-            assert (foot.y, foot.h) == (800.0 - high, high)
+            assert (foot.y, foot.h) == (710.0, 90.0)
+            d.r.on(mut d.s, .Drawer(true))
+            d.s.home = if full { 0.0 } else { 24.0 }
+            d.r.measure(d.s)
+            d.work()
+            let _ = d.in_sight(mut w, 3_000_000_000)
+            let last = w.rect_of(placed("drawer").child("at").child("in").child("face").child("jumps").child("down")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            assert last.y + last.h == 800.0 - edge
         }
     }
 }

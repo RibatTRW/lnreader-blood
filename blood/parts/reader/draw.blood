@@ -251,7 +251,10 @@ fn Reader.draw_replace(r: Reader, l: kit.Look, mut v: ui.View<Act>, text: str) {
 }
 
 /// How high the drawer's list is, between its title and its buttons.
-fn Reader.list_height(r: Reader, l: kit.Look) -> f32 { most(l.h - r.bar - 65.0 - drawer_foot(l) - most(r.home, 8.0), 0.0) }
+fn Reader.list_height(r: Reader, l: kit.Look) -> f32 { most(l.h - r.bar - 65.0 - drawer_foot(l) - r.drawer_edge(), 0.0) }
+/// `home` keeps its size while the lower bar slides away, but the drawer opens over a screen without Android's bar.
+fn Reader.drawer_edge(r: Reader) -> f32 { if r.hidden && r.ways.full { 8.0 } else { most(r.home, 8.0) } }
+
 fn drawer_foot(l: kit.Look) -> f32 { 9.0 + 2.0 * (l.sp(20.0) + 20.0 + 8.0) }
 
 fn row_height(l: kit.Look) -> f32 { 26.0 + l.sp(ROW_NAME.line) + l.sp(ROW_DATE.line) }
@@ -342,7 +345,7 @@ fn Reader.draw_jumps(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
             if all.up == below { down = here; to_down = to } else { up = here; to_up = to }
         }
     }
-    v.col("jumps", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0 + most(r.home, 8.0), specified: true }, gap: 8.0 }) { mut v =>
+    v.col("jumps", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0 + r.drawer_edge(), specified: true }, gap: 8.0 }) { mut v =>
         kit.button(l, mut v, "up", up, .Glide(to_up), .Contained, "", .None, .Fill)
         kit.button(l, mut v, "down", down, .Glide(to_down), .Contained, "", .None, .Fill)
     }
