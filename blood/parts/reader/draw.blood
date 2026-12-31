@@ -55,10 +55,30 @@ pub fn Reader.draw(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
     if r.ask is .Some((replace, text)) { if replace { r.draw_replace(l, mut v, text) } else { r.draw_remove(l, mut v, text) } }
 }
 
+/// LNReader's ErrorScreenV2, over the reader's own background.
 fn Reader.draw_error(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
-    let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
-    v.stack("failed", ui.Box { h: .Fill, style: bg }) { mut v =>
-        kit.empty_view(l, mut v, "view", "ಥ_ಥ", r.error, [(r.words.get(.Common_Retry), kit.icons.REFRESH, .Refresh), ("WebView", kit.icons.EARTH, .Visit(.Web))])
+    let bg = v.style(ui.Style { bg: .Some(r.paper_of(l).ui()) })
+    let press = v.style(ui.Style { radius: 50.0, pressed_bg: .Some(l.pressed(.None)) })
+    let ink = l.t.p.outline
+    let doings: [(str, str, Act)] = [(r.words.get(.Common_Retry), kit.icons.REFRESH, .Refresh), ("WebView", kit.icons.EARTH, .Visit(.Web))]
+    v.col("failed", ui.Box { h: .Fill, align: .Center, justify: .Center, style: bg }) { mut v =>
+        // As high as Android makes a line with these letters.
+        v.col("face", ui.Box { h: .Fixed(l.sp(71.0)), justify: .Center }) { mut v =>
+            l.centered(mut v, "words", "ಥ_ಥ", kit.Type { size: 44.0 }, ink)
+            v.decorative()
+        }
+        v.col("why", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 20.0, specified: true } }) { mut v => l.centered(mut v, "words", r.error, kit.PLAIN, ink) }
+        v.row("doings", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            for i in 0..doings.len() {
+                v.col_at("doing", i, ui.Box { w: .Fixed((l.w - 16.0) / 3.0), align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 8.0, specified: true }, style: press }) { mut v =>
+                    v.on_click(doings[i].2.clone())
+                    v.describe_label(doings[i].0)
+                    l.icon(mut v, "glyph", doings[i].1, 24.0, ink)
+                    l.hug(mut v, "words", doings[i].0, kit.PLAIN, ink)
+                    v.decorative()
+                }
+            }
+        }
     }
 }
 

@@ -345,6 +345,20 @@ test "the lower bar and the drawer leave room for a navigation bar that is in si
     }
 }
 
+/// Source: LNReader's ErrorScreenV2, each button a third of the row with 4 around it, side by side in the middle.
+test "a chapter that cannot be fetched offers another try and the web view, as LNReader does" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.r.error = "The source is down"
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let _ = d.in_sight(mut w, 1_000_000_000)
+        for (i, left) in [(0u64, 61.3f32), (1, 184.0f32)] {
+            let at = w.rect_of(placed("failed").child("doings").child("doing").index(i)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            assert (std.f32.abs(at.x - left) < 0.1, std.f32.abs(at.w - 114.7) < 0.1) == (true, true)
+        }
+    }
+}
+
 /// Source: LNReader's loading light passes from left to right in every language, its brightening half first.
 test "the loading light goes from left to right in a right-to-left language too" {
     provide { std.sys.SystemFs } {
