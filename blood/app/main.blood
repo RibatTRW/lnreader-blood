@@ -178,7 +178,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
-        let app = App { shell: move shell, library: library.Pages.open(words.open(saved_language())) }
+        let app = App { library: library.Pages.open(shell.look.words.clone()), shell: move shell }
         app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
         app.tests.days = days(app.shell.look.words, std.sys.Clock.wall().ns / 1_000_000)
         // The bar tells of waiting updates before the Browse tab was ever opened.

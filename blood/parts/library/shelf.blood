@@ -141,7 +141,7 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
             match i {
                 0 => s.jobs.push(update_job(s.w, .None))
                 1 => s.update_shelf(at)
-                2 => s.says.push(NOT_YET)
+                2 => s.says.push(NOT_YET.clone())
                 _ => if at < s.shelf.all.len() && s.shelf.all[at].rows.len() > 0 {
                     let rows = s.shelf.all[at].rows
                     // Frames come at even steps, so the time is mixed well before it picks.
@@ -164,7 +164,7 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Continue(novel) => if s.shelf.read.lookup(novel) is .Some(c) { s.open_chapter(c) }
         .Everywhere => s.goes.push(.Open(kit.Page { name: "globalSearch", arg: s.shelf.query.clone() }))
         .Browse => s.goes.push(.Tab(.Browse))
-        .Import => s.says.push(NOT_YET)
+        .Import => s.says.push(NOT_YET.clone())
         .Resume => if s.shelf.latest is .Some(c) { s.open_chapter(c) }
         .Sets => s.wants_sets = true
         .Pin => {
