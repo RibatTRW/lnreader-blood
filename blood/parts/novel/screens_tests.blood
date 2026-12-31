@@ -60,6 +60,13 @@ fn fill(files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Cloc
     let _ = run(files, NOVELS)?
 }
 
+/// Tells the queue how far its tasks are.
+fn step_to(files: str, progress: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = data.tasks.open(files, 1_798_711_200_000)?
+    defer db.close()
+    let _ = db.run("UPDATE background_tasks SET progress = $progress")?
+}
+
 fn page_at() -> ui.Id { ui.key("root").child("novel").child("page") }
 
 fn flow(files: str, arg: str, app: str = "{}") -> Flow
@@ -363,6 +370,15 @@ test "edited details are kept, and Reset puts back what the dialog found" {
         r.press("Reset")
         assert run(files, "SELECT author FROM Novel WHERE id = 1")? == "A. Writer"
         assert r.shows("Save") && r.d.look.typed(in_form("info", "author")) == "A. Writer"
+        // LNReader writes the genres anew only when a tag comes or goes.
+        r.press("Cancel")
+        let _ = run(files, "UPDATE Novel SET genres = 'Action, Drama' WHERE id = 1")?
+        r.wait(45)
+        r.press("More")
+        r.press("Edit info")
+        r.type(in_form("info", "title"), "The Far Lantern")
+        r.press("Save")
+        assert run(files, "SELECT name, genres FROM Novel WHERE id = 1")? == "The Far Lantern|Action, Drama"
     }
 }
 
@@ -424,6 +440,56 @@ test "a page of the source's list that was never opened is fetched, and the page
     }
 }
 
+/// Checklist NOV-05. LNReader's openPage asks the source each time such a page is turned to, and only the newest
+/// request ends its loading state.
+test "a page of the source that failed is asked for again when it is turned to, and no other page's answer ends its wait" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "3")
+        r.press("Page 3")
+        assert r.slow.len() == 1 && !r.shows("0 chapters")
+        r.d.s.done(mut r.d.look, std.json.encode(Job { why: "no answer", ..r.slow[0].clone() }), r.t)
+        r.wait(90)
+        assert r.shows("0 chapters") && r.slow.len() == 1
+        r.press("Page 2")
+        r.press("Page 3")
+        assert [j.page.clone() for j in r.slow] == ["3", "2", "3"]
+        r.press("Page 2")
+        r.press("Page 3")
+        assert r.slow.len() == 3
+        r.d.s.done(mut r.d.look, std.json.encode(r.slow[1]), r.t)
+        r.wait(45)
+        assert !r.shows("0 chapters")
+        r.d.s.done(mut r.d.look, std.json.encode(r.slow[2]), r.t)
+        r.wait(45)
+        assert r.shows("0 chapters") && r.slow.len() == 3
+    }
+}
+
+/// Checklist NOV-26 and NOV-27, from LNReader's TrackedItemCard.
+test "a tracker's card shows the score as that tracker counts" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let r = flow(files, "1")
+        assert !r.shows("Tracking")
+        r.d.prefs.set("TRACKERS", .Text(r#"{"AniList":{"name":"AniList","auth":{"accessToken":"made-up","meta":{"userId":1,"scoreFormat":"POINT_5"}}},"Kitsu":{"name":"Kitsu","auth":{"accessToken":"made-up"}}}"#))
+        r.wait(45)
+        assert r.shows("Tracking")
+        for (name, score) in [("AniList", "4"), ("Kitsu", "15")] {
+            r.d.prefs.set("TRACKED_NOVEL_PREFIX_1_$name", .Text("{\"title\":\"A Lantern\",\"status\":\"CURRENT\",\"progress\":3,\"totalChapters\":12,\"score\":$score}"))
+        }
+        r.wait(45)
+        r.press("Tracked")
+        assert r.shows("4★") && r.shows("7.5") && r.shows("3/12") && r.shows("Reading")
+    }
+}
+
 /// Checklist NOV-71 to NOV-74, NOV-77 to NOV-81.
 test "picked chapters are bookmarked, marked read and marked unread together" {
     provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
@@ -475,6 +541,10 @@ test "downloads go to the queue once, and a file is deleted from its row or for 
         r.press("Download")
         r.press("Next 5 chapters")
         assert downloading(files)? == [3, 4, 5, 6, 8] && r.said == []
+        // LNReader's getDownloadIndex: before the third of five chapters the task says 0.4.
+        step_to(files, "0.4")?
+        assert downloading(files)? == [5, 6, 8]
+        step_to(files, "NULL")?
         r.press("Download")
         r.press("Custom")
         r.type(amount_id(), "2")
@@ -587,6 +657,14 @@ test "a long summary is folded for a novel of the library, open for another, and
         r.press(words)
         assert r.height(words) == 76.0
         assert flow(files, "3").height(words) == open
+        // LNReader's NovelSummary has nothing to unfold without one.
+        let _ = run(files, "UPDATE Novel SET summary = ''")?
+        let none = flow(files, "1")
+        let said = "No summary"
+        let high = none.height(said)
+        none.press(said)
+        assert none.height(said) == high && none.d.s.all[0].unfolded == .Some(false)
+        assert none.w.rect_of(none.d.s.all[0].head().child("summary").child("fold")) is .None && r.w.rect_of(r.d.s.all[0].head().child("summary").child("fold")) is .Some(_)
     }
 }
 

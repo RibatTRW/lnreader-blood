@@ -203,17 +203,18 @@ fn Pages.draw_info(s: Pages, l: kit.Look, mut v: ui.View<Act>) {
             form_field(l, mut v, "info", INFO_FIELDS[k], hints[k], hints[k])
             v.spacer("under$k", .Fill, .Fixed(12.0))
         }
-        if s.edit.genres.len() > 0 {
+        let tags = genres(s.edit.genres)
+        if tags.len() > 0 {
             let t = kit.Type { size: 12.0 }
             let wide: f32 = 0.0
-            for g in s.edit.genres { wide += v.measure_text(capital(g), l.font(t)) + 63.0 }
+            for g in tags { wide += v.measure_text(capital(g), l.font(t)) + 63.0 }
             v.spacer("gap 3", .Fill, .Fixed(8.0))
             kit.across(l, mut v, "tags", s.edit.tags_x, wide, l.dialog_width(), l.font(t).line_height + 14.0, |x| Act.Slide(.Tags, x)) { mut v => v.row("in", ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
-                for k in 0..s.edit.genres.len() {
-                    let g = capital(s.edit.genres[k])
+                for k in 0..tags.len() {
+                    let g = capital(tags[k])
                     let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.secondary_container.ui()) })
                     v.row_at("tag", k, ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, pad: kit.pad(16.0, 0.0), style: skin }) { mut v =>
-                        v.on_click(.Untag(s.edit.genres[k].clone()))
+                        v.on_click(.Untag(tags[k].clone()))
                         v.describe_label("${l.tr(.Common_Remove)} $g")
                         l.hug(mut v, "words", g, t, l.t.p.on_secondary_container)
                         v.decorative()
@@ -417,6 +418,21 @@ pub fn tracked_status(stored: str) -> str {
 /// A number of a tracker as JavaScript writes it, and with one digit after the point for a broken one.
 fn figure(n: f64) -> str { if n == std.f64.floor(n) { "${n.to_i64()}" } else { let tenths = std.f64.round(n * 10.0).to_i64(); "${tenths / 10}.${tenths % 10}" } }
 
+/// A score as its tracker counts: Kitsu keeps halves doubled, and AniList has a scale of the person's choice.
+pub fn score_words(tracker: str, counts: str, score: f64) -> str {
+    if score == 0.0 { return "-" }
+    match tracker {
+        "Kitsu" => figure(score / 2.0)
+        "AniList" => match counts {
+            "POINT_10_DECIMAL" => figure(score / 10.0)
+            "POINT_5" => "${figure(score)}★"
+            "POINT_3" => (if score == 1.0 { "☹️" } else if score == 2.0 { "😐" } else if score == 3.0 { "😃" } else { "-" }).clone()
+            _ => figure(score)
+        }
+        _ => figure(score)
+    }
+}
+
 fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { top: 16.0, bottom: l.edges.bottom, specified: true } }) { mut v =>
         for k in 0..s.all[i].trackers.len() {
@@ -444,7 +460,7 @@ fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
                         }
                         kit.block(mut v, "line", .Fill, .Fixed(1.0), EDGE)
                         let total = if (on.total_chapters ?? 0.0) > 0.0 { figure(on.total_chapters ?? 0.0) } else { "-" }
-                        let said = [tracked_status(on.status), "${figure(on.progress)}/$total", if (on.score ?? 0.0) > 0.0 { figure(on.score ?? 0.0) } else { "-" }]
+                        let said = [tracked_status(on.status), "${figure(on.progress)}/$total", score_words(t.name, t.counts, on.score ?? 0.0)]
                         v.row("said", ui.Box { h: .Fixed(50.0) }) { mut v =>
                             for n in 0..said.len() {
                                 if n > 0 { kit.block(mut v, "line$n", .Fixed(1.0), .Fill, EDGE) }

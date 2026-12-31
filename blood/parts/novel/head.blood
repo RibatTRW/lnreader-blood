@@ -182,7 +182,7 @@ fn Pages.draw_summary(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let t = kit.Type { size: 14.0, line: 20.0 }
     let ink = l.t.p.on_surface_variant
     v.stack("summary", ui.Box {}) { mut v =>
-        v.on_click(.Unfold)
+        if stored != "" { v.on_click(.Unfold) }
         v.describe_label(words)
         v.col("words", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, bottom: if open { 24.0 } else { 8.0 }, specified: true } }) { mut v =>
             v.decorative()
@@ -190,6 +190,7 @@ fn Pages.draw_summary(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
                 for k in 0..p.summary.lines.len() { l.hug(mut v, "line$k", p.summary.lines[k], t, ink) }
             }
         }
+        if stored == "" { return }
         v.col("fold", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { bottom: if open { 0.0 } else { 4.0 }, specified: true } }) { mut v =>
             v.decorative()
             let strip = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: if open { 1.0 } else { 0.7 } })
@@ -225,9 +226,10 @@ fn Pages.draw_count(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
     v.row("count", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 12.0 + l.edges.right, top: 8.0, bottom: 8.0, specified: true }, style: press }) { mut v =>
         v.on_click(.Rows)
-        let words = "${p.rows.len()} ${l.tr(.NovelScreen_Chapters)}"
+        let waits = !p.loaded || (p.is_fetching() && p.rows.len() == 0)
+        let words = if waits { l.tr(.NovelScreen_Chapters) } else { "${p.rows.len()} ${l.tr(.NovelScreen_Chapters)}" }
         v.describe_label(words)
-        if !p.loaded || (p.fetching && p.rows.len() == 0) { kit.skeleton(l, mut v, "words", 120.0, 14.0, 4.0) } else { l.hug(mut v, "words", words, kit.PLAIN, l.t.p.on_surface); v.decorative() }
+        if waits { kit.skeleton(l, mut v, "words", 120.0, 14.0, 4.0) } else { l.hug(mut v, "words", words, kit.PLAIN, l.t.p.on_surface); v.decorative() }
         v.spacer("apart", .Fill, .Fixed(1.0))
         kit.icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, l.tr(.Common_Filter), .Rows, .Some(if p.set.filter.len() > 0 { FILTERED } else { l.t.p.on_surface }))
     }

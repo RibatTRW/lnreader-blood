@@ -10,7 +10,8 @@ struct Editing {
     /// The details as the dialog found them, for Reset.
     was: Info = Info {}
     status: str = ""
-    genres: Vec<str> = []
+    /// As stored, and only written anew when a tag comes or goes.
+    genres: str = ""
     status_x: f32 = 0.0
     tags_x: f32 = 0.0
     saving: bool = false
@@ -68,7 +69,7 @@ fn in_form(dialog: str, key: str) -> ui.Id { over_id(dialog).child("viewport").c
 
 fn Pages.open_info(mut s: Pages, mut l: kit.Look, n: data.Novel) {
     let was = Info { name: n.name.clone(), author: given(n.author), artist: given(n.artist), summary: given(n.summary), status: given(n.status), genres: given(n.genres) }
-    s.edit = Editing { status: was.status.clone(), genres: genres(was.genres), was: was.clone() }
+    s.edit = Editing { status: was.status.clone(), genres: was.genres.clone(), was: was.clone() }
     let words = [was.name.clone(), was.author.clone(), was.artist.clone(), was.summary.clone(), ""]
     for k in 0..INFO_FIELDS.len() { l.edit(in_form("info", INFO_FIELDS[k]), words[k].clone(), .Text, .Done) }
     s.over = .Info
@@ -81,7 +82,7 @@ fn Pages.save_info(mut s: Pages, l: kit.Look, i: u64, back: bool) {
     let info = if back { s.edit.was.clone() } else {
         Info {
             name: l.typed(in_form("info", "title")), author: l.typed(in_form("info", "author")), artist: l.typed(in_form("info", "artist"))
-            summary: l.typed(in_form("info", "summary")), status: s.edit.status.clone(), genres: std.text.join(s.edit.genres, ",")
+            summary: l.typed(in_form("info", "summary")), status: s.edit.status.clone(), genres: s.edit.genres.clone()
         }
     }
     s.jobs.push(Job { info, on: !back, ..s.all[i].job(.Info) })
@@ -91,9 +92,9 @@ fn Pages.add_tag(mut s: Pages, mut l: kit.Look) {
     let id = in_form("info", "tag")
     let one = l.typed(id).trim().clone()
     if one == "" { return }
-    // LNReader keeps the tags in one text, so a comma in a tag makes two of it.
-    let all = std.text.join(s.edit.genres, ",")
-    s.edit.genres = genres(if all == "" { one } else { "$all,$one" })
+    let all = genres(s.edit.genres)
+    all.push(one)
+    s.edit.genres = std.text.join(all, ",")
     l.retype(id, "")
 }
 
@@ -103,6 +104,10 @@ fn Pages.open_jump(mut s: Pages, mut l: kit.Look) {
     s.wants_keys = .None
     l.edit(jump_id(), "", .Number, .Search)
 }
+
+/// Names as a reader looks them up, near LNReader's Intl.Collator: letters first, and of two that differ only in
+/// their case the small one.
+pub fn name_order(a: str, b: str) -> std.Ordering { std.text.lower(a).cmp(std.text.lower(b)).then(b.cmp(a)) }
 
 /// Asks the library for what stands in the field; `refresh` brings the answer.
 fn Pages.search(mut s: Pages, l: kit.Look) {
@@ -229,14 +234,14 @@ fn Pages.on_dialog(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, msg:
                 let words = [was.name.clone(), was.author.clone(), was.artist.clone(), was.summary.clone()]
                 for k in 0..words.len() { l.retype(in_form("info", INFO_FIELDS[k]), words[k].clone()) }
                 s.edit.status = was.status.clone()
-                s.edit.genres = genres(was.genres)
+                s.edit.genres = was.genres.clone()
                 s.save_info(l, i, true)
             }
             _ => {}
         }
         .Status(one) => s.edit.status = one.clone()
         .AddTag => s.add_tag(mut l)
-        .Untag(one) => { let gone = one.clone(); s.edit.genres.retain(|g| g != gone) }
+        .Untag(one) => { let gone = one.clone(); let all = genres(s.edit.genres); all.retain(|g| g != gone); s.edit.genres = std.text.join(all, ",") }
         .Flip(k) => if k == 0 {
             let by_name = !s.jump.by_name
             s.jump = Jumping { by_name, opens: s.jump.opens }
@@ -251,7 +256,7 @@ fn Pages.on_dialog(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, msg:
         .Ignore => {
             s.ticks.clear()
             let all = s.all[i].scanlators.clone()
-            all.sort_by(|a, b| a.cmp(b))
+            all.sort_by(|a, b| name_order(a, b))
             for one in all { s.ticks.push((0, one.clone(), if s.all[i].set.excluded.contains(one) { .On } else { .Off })) }
             s.over = .Ignore
         }

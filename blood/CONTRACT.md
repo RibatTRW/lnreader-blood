@@ -100,7 +100,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 ## The novel page
 
 - `novel.Pages` holds every open novel page. What it wants done is in `goes`, `says`, `calls` and `jobs`; `main` empties these after each message and each reading.
-- A `Job` changes the library, a file or a source. `novel.start` in Java runs them one after another on one thread beside the screen, except those `Do.is_slow` names, which wait for a site and run each on a thread of its own. The answer is the same `Job`, and comes back as the news `NOVEL`.
+- A `Job` changes the library, a file or a source. In Java, `novel.work` runs them one after another on one thread beside the screen. `novel.start` takes those `Do.is_slow` names, which wait for a site or a file, and runs each on a thread of its own. The answer is the same `Job`, and comes back as the news `NOVEL`.
 - `schedule.update(db, id, found, manual)` works out when a novel's next chapters are expected. Call it after every check of a source, as `services/updates` does in LNReader; `schedule.is_due` says whether an update of the library looks at a novel.
 - `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `parts/tasks` runs them.
 - `Covers` takes two prefixes before an address: `whole:` for a picture that is not cropped, and `back:` for one in the shape of the space behind the novel's details.

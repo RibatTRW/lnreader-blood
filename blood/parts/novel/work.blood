@@ -248,6 +248,12 @@ fn has_to_wait(active: [data.tasks.Task], lane: str) -> bool {
     lanes.len() >= LANES
 }
 
+/// How many of a task's chapters it is through with: before each, it says which part of them lies behind it.
+pub fn chapters_done(progress: Option<f64>, count: u64) -> u64 {
+    let n = std.f64.floor((progress ?? 0.0) * count.to_f64() + 0.5)
+    if n <= 0.0 { 0 } else { std.num.min<u64>(n.to_u64(), count) }
+}
+
 /// The chapters that wait for their download or are on it.
 fn downloading(files: str) -> Vec<i64> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
     let db = data.tasks.open(files, std.sys.Clock.wall().ns / 1_000_000)?
@@ -256,7 +262,10 @@ fn downloading(files: str) -> Vec<i64> needs { data.Sqlite, std.sys.Fs, std.sys.
     for t in data.tasks.active(db)? {
         if t.type != data.tasks.DOWNLOAD { continue }
         // A task that does not say what it downloads marks nothing.
-        if (try std.json.decode<DownloadTask>(t.payload)) is .Ok(d) { for c in d.data.chapters { out.push(c.chapter_id) } }
+        if (try std.json.decode<DownloadTask>(t.payload)) is .Ok(d) {
+            let all = d.data.chapters
+            for k in chapters_done(t.progress, all.len())..all.len() { out.push(all[k].chapter_id) }
+        }
     }
     out
 }

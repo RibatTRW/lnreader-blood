@@ -55,7 +55,7 @@ fn Page.title_room(p: Page, l: kit.Look, c: data.chapters.Line) -> f32 {
 
 fn Pages.draw_rows(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let p = s.all[i]
-    if !p.loaded || (p.fetching && p.rows.len() == 0) {
+    if !p.loaded || (p.is_fetching() && p.rows.len() == 0) {
         for k in 0..7u64 {
             v.row_at("wait", k, ui.Box { h: .Fixed(56.0), align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } }) { mut v =>
                 v.col("lines", ui.Box { gap: 5.0 }) { mut v =>
