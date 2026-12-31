@@ -106,7 +106,9 @@ pub fn app_bar<Msg>(l: Look, mut v: ui.View<Msg>, title: str, move back: Option<
         return
     }
     let (tall, t, under): (f32, Type, f32) = if size is .Large { (152.0, Type { size: 28.0, line: 36.0 }, 28.0) } else { (112.0, Type { size: 24.0, line: 32.0 }, 24.0) }
-    v.col("app_bar", ui.Box { h: .Fixed(tall + l.edges.top), style: bg, pad: ui.Insets { top: l.edges.top + 8.0, ..edge } }) { mut v =>
+    // Paper sets the large bar's buttons 6 dp nearer to its top than the medium one's.
+    let above: f32 = if size is .Large { 2.0 } else { 8.0 }
+    v.col("app_bar", ui.Box { h: .Fixed(tall + l.edges.top), style: bg, pad: ui.Insets { top: l.edges.top + above, ..edge } }) { mut v =>
         v.row("controls", ui.Box { h: .Fixed(52.0), align: .Center }) { mut v =>
             if move back is .Some(msg) { back_button(l, mut v, move msg) }
             v.spacer("middle", .Fill, .Fixed(1.0))

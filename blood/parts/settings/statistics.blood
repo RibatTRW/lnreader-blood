@@ -24,6 +24,9 @@ pub struct Figures {
 
 const TABS: [words.Text; 3] = [.GeneralSettings, .StatsScreen_Plugins, .StatsScreen_ReadingTime]
 const NOVEL_ROW: f32 = 76.0
+/// LNReader draws an opened section's content this far down and leaves the section as high as without it, so
+/// the content's end lies under the next section's head.
+const LOWER: f32 = 14.0
 const TIME_ROW: f32 = 72.0
 const CARD: f32 = 96.0
 /// Novels a genre shows until all are asked for.
@@ -189,7 +192,7 @@ fn Pages.overview(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, m
         v.col("section ${b.name}", ui.Box {}) { mut v =>
             let open = s.open.contains(b.name)
             genre_head(l, w, mut v, b, open)
-            if open { v.col("novels", ui.Box {}) { mut v => s.genre(l, covers, w, mut v, b) } }
+            if open { v.col("novels", ui.Box { pad: ui.Insets { top: LOWER } }) { mut v => s.genre(l, covers, w, mut v, b) } }
         }
     }
 }
@@ -381,7 +384,7 @@ fn Pages.genre(s: Pages, l: kit.Look, covers: kit.Covers, w: words.Words, mut v:
         }
     }
     if b.novels.len() == 0 {
-        v.col("none", ui.Box { pad: kit.pad(16.0, 12.0) }) { mut v => l.text(mut v, "words", w.get(.GenreStats_NoNovels), kit.Type { size: 13.0 }, p.on_surface_variant) }
+        v.col("none", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0 } }) { mut v => l.text(mut v, "words", w.get(.GenreStats_NoNovels), kit.Type { size: 13.0 }, p.on_surface_variant) }
         return
     }
     v.col("title", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 12.0 } }) { mut v => l.text(mut v, "words", w.get(.GenreStats_Novels), kit.PLAIN, p.on_surface_variant) }
@@ -419,7 +422,7 @@ fn Pages.genre(s: Pages, l: kit.Look, covers: kit.Covers, w: words.Words, mut v:
             }
         }
     }
-    v.spacer("end", .Fill, .Fixed(20.0))
+    v.spacer("end", .Fill, .Fixed(20.0 - LOWER))
 }
 
 fn Pages.plugins(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>) {
@@ -448,7 +451,7 @@ fn Pages.plugins(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mu
             kit.divider(l, mut v, "line")
             if !open { return }
             let count = one.novels.len()
-            v.col("novels", ui.Box {}) { mut v =>
+            v.col("novels", ui.Box { h: .Fixed(count.to_f32() * NOVEL_ROW), pad: ui.Insets { top: LOWER } }) { mut v =>
                 let (from, to) = near(l, body_id(s.depth, 1, one.key), NOVEL_ROW, count)
                 v.spacer("before", .Fill, .Fixed(from.to_f32() * NOVEL_ROW))
                 for at in from..to {

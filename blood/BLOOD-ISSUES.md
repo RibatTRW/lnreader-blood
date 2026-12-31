@@ -39,11 +39,11 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Reproduce:** `blood build app.main --target android-x86_64 --emit cdylib -o libapp.so`
 - **What we do:** test on newer emulators, which translate ARM code, and on a phone. `tools/api_floor.py` refuses Java calls that are too new.
 
-## Making a folder and writing a file fail under an emulator's ARM translation
+## Making or removing a folder and writing a file fail under an emulator's ARM translation
 
 - **Blood:** 0.0.28, Android 15 x86_64 emulator
 - **What happened:** `std.sys.Fs.make_dir_all` fails with "File exists". The same APK passes on an ARM64 phone, so the cause may be the emulator's translation and not Blood. `std.sys.Fs.write` fails there too, with "Invalid argument", after the file is complete: a system call trace shows its last step, opening the folder, with `O_DIRECT` in place of `O_DIRECTORY`. That flag's number on ARM (0x4000) is `O_DIRECT` on Intel, so it seems to be passed on untranslated. We have not traced `make_dir_all`.
-- **`std.sys.Fs.remove_tree` ends the app there.** Blood asks the running system for its processor (`getauxval`, then `uname`) to pick the number of `getdents64`: 61 on ARM, 217 on Intel. The translation passes calls on by their ARM numbers but the answer it gives makes Blood pick 217, which on ARM is `add_key`, and Android stops any app that makes that call. A trace shows it as Intel's 248. On a phone the answer and the numbers agree.
+- **`std.sys.Fs.remove_tree` ends the app there.** Blood asks the running system for its processor (`getauxval`, then `uname`) to pick the number of `getdents64`: 61 on ARM, 217 on Intel. The translation passes calls on by their ARM numbers but the answer it gives makes Blood pick 217, which on ARM is `add_key`, and Android stops any app that makes that call. A trace shows it as Intel's 248. On a phone the answer and the numbers agree. When the advanced settings deleted the files of read chapters, it answered "Invalid argument" there instead and removed nothing; we have not traced why the two differ.
 - **Reproduce:** run the `folders` check from `README.md` on that emulator.
 - **What we do:** prove file and folder behavior on a real ARM64 device, or on the emulator with a tracer that corrects the flag and the number; deleting a downloaded chapter was seen working that way. `parts/data` makes its folder only when it is not there yet, and `parts/plugins` and `parts/novel` make one folder at a time.
 
