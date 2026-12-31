@@ -448,6 +448,7 @@ def web_storage(p: Phone) -> dict:
 def remove(p: Phone) -> None:
     """Uninstalls the plugin whose details are open."""
     p.tap("Uninstall")
+    p.find("Are you sure you want to uninstall*")
     yes = [n for n in p.nodes() if n["words"] in ("OK", "Ok", "Uninstall")][-1]["box"]
     p.sh(f"input tap {(yes[0] + yes[2]) // 2} {(yes[1] + yes[3]) // 2}")
 
@@ -506,11 +507,11 @@ def restored(p: Phone) -> dict:
     p.stop()
     p.sh(f"rm {p.files}/Plugins/gamma/index.js")
     if p.app == "blood":
-        p.shop.up.update(one=False)  # Its start would fetch the code again.
+        p.shop.up["one/gamma.js"] = False  # Its start would fetch the code again.
         p.open()
         time.sleep(4)
         said = through_app(p.serial, [{"id": "", "code": "", "flow": "reload", "args": "", "reqs": []}]).done[0]["said"]
-        p.shop.up.update(one=True)
+        p.shop.up.clear()
         return {"dropped": json.loads(said), "installed": p.installed()}
     all = p.list("INSTALL_PLUGINS")
     code = {f[:-9]: p.sh(f"cat {p.files}/Plugins/{f}") for f in p.code() if f.endswith("/index.js")}
