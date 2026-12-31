@@ -256,7 +256,7 @@ fn Desk.in_sight(mut d: Desk, mut w: ui.Scene<Act>, now: u64) -> Vec<i64> {
         w.input(mut d, .Tick { now_ns: t })
         let _ = w.step(d, mut sh, ui.OutlineText {})
     }
-    let list = placed("drawer").child("at").child("in").child("face").child("list")
+    let list = placed("drawer").child("at").child("in").child("face").child("rows").child("list")
     let .Some(seen) = w.rect_of(list) else { return [] }
     let out: Vec<i64> = []
     for id in 1..d.count + 1 {
@@ -276,6 +276,22 @@ test "the drawer of a long novel opens at the chapter being read" {
         let rows = d.in_sight(mut ui.Scene.open<Act>(256, 360.0, 800.0), 1_000_000_000)
         assert rows.len() > 7
         assert rows[0] == 398
+    }
+}
+
+/// Source: LNReader's drawer keeps its two buttons under the list while the list's thumb shows, and lays the thumb over it.
+test "the drawer's buttons stay in sight while a long list moves" {
+    provide { std.sys.SystemFs } {
+        let d = desk(400, [], 1000)?
+        d.shows()
+        d.r.on(mut d.s, .Drawer(true))
+        d.work()
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let _ = d.in_sight(mut w, 1_000_000_000)
+        let face = placed("drawer").child("at").child("in").child("face")
+        assert w.rect_of(face.child("rows").child("over").child("fast")) is .Some(_)
+        let low = w.rect_of(face.child("jumps")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert low.h > 0.0 && low.y + low.h == 800.0
     }
 }
 

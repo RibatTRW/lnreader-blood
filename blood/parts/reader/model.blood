@@ -626,7 +626,7 @@ fn Reader.scroll_by(mut r: Reader, by: f64) {
 fn Reader.root(r: Reader) -> ui.Id { ui.key("root").child("page${r.depth}").child("in").child("reader") }
 pub fn Reader.search_field(r: Reader) -> ui.Id { r.root().child("top").child("find").child("words") }
 pub fn Reader.by_field(r: Reader) -> ui.Id { r.root().child("replace").child("viewport").child("face").child("body").child("edge").child("by box").child("by") }
-pub fn Reader.list_id(r: Reader) -> ui.Id { r.root().child("drawer").child("at").child("in").child("face").child("list") }
+pub fn Reader.list_id(r: Reader) -> ui.Id { r.root().child("drawer").child("at").child("in").child("face").child("rows").child("list") }
 
 /// Whether the page would search for these words. LNReader wants three letters, or a sign.
 fn searchable(typed: str) -> bool {
