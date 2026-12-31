@@ -136,9 +136,9 @@ pub fn Gallery.draw(g: Gallery, l: Look, covers: Covers, mut v: ui.View<Play>) {
     let high = at_least(l.h - bar - 48.0, 1.0)
     v.col("gallery", ui.Box { h: .Fill }) { mut v =>
         if g.finding {
-            search_bar(l, mut v, "search", search_id(search_at()), "Search the library", kit.icons.ARROW_LEFT, tr("common.back"), .Find(false), .Clear) { mut _v => }
+            search_bar(l, mut v, "search", search_id(search_at()), "Search the library", kit.icons.ARROW_LEFT, l.tr(.Common_Back), .Find(false), .Clear) { mut _v => }
         } else {
-            app_bar(l, mut v, "Controls", .Some(.Back), .Small) { mut v => icon_button(l, mut v, "find", kit.icons.MAGNIFY, tr("common.search"), .Find(true)) }
+            app_bar(l, mut v, "Controls", .Some(.Back), .Small) { mut v => icon_button(l, mut v, "find", kit.icons.MAGNIFY, l.tr(.Common_Search), .Find(true)) }
         }
         let at = pager_at(l, mut v, "pages", g.pager, l.w)
         tabs(l, mut v, "tabs", PAGES, g.pager.at, at, l.w, g.tabs_x, |x| .TabsX(x), |i| .Page(.Go(i)))
@@ -168,7 +168,7 @@ fn Gallery.buttons(g: Gallery, l: Look, mut v: ui.View<Play>) {
         }
         v.row("icons", ui.Box { gap: 8.0, align: .Center }) { mut v =>
             icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, "Filter", .Told("Filter"))
-            icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, tr("common.moreOptions"), .Told("More"))
+            icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.Common_MoreOptions), .Told("More"))
             icon_button(l, mut v, "off", kit.icons.DOTS_VERTICAL, "Off", .Told(""), .None, 24.0, false)
         }
         fab(l, mut v, "fab", kit.icons.PLAY, "Resume", "Resume", .Told("Resume"))
@@ -245,7 +245,7 @@ fn Gallery.states(_g: Gallery, l: Look, mut v: ui.View<Play>) {
         v.col("lines", ui.Box { gap: 12.0 }) { mut v => for i in 0..3u64 { skeleton(l, mut v, "line$i", 200.0 - i.to_f32() * 40.0, 16.0, 8.0) } }
     }
     empty_view(l, mut v, "empty", "Σ(ಠ_ಠ)", "Your library is empty. Add series to your library from Browse.", [("Browse", kit.icons.COMPASS_OUTLINE, .Told("Browse"))])
-    error_view(l, mut v, "error", "Could not reach the source", [(tr("common.retry"), kit.icons.REFRESH, .Told("Retry"))])
+    error_view(l, mut v, "error", "Could not reach the source", [(l.tr(.Common_Retry), kit.icons.REFRESH, .Told("Retry"))])
 }
 
 /// The gallery's dialogs, over everything else.
@@ -259,13 +259,13 @@ pub fn Gallery.draw_over(g: Gallery, l: Look, mut v: ui.View<Play>) {
     match g.shows {
         .Nothing => {}
         .Dialog => dialog(l, mut v, "ask", "Delete downloads", .Some(.Open(.Nothing)), |mut v, _room| edge(mut v, |mut v| l.text(mut v, "words", "All downloaded chapters of this novel will be removed from the phone.", SUPPORT, l.t.p.on_surface_variant))) { mut v =>
-            button(l, mut v, "no", tr("common.cancel"), .Open(.Nothing))
-            button(l, mut v, "yes", tr("common.ok"), .Open(.Nothing))
+            button(l, mut v, "no", l.tr(.Common_Cancel), .Open(.Nothing))
+            button(l, mut v, "yes", l.tr(.Common_Ok), .Open(.Nothing))
         }
         .List => dialog(l, mut v, "ask", "Sort by", .Some(.Open(.Nothing)), |mut v, room| dialog_list(l, mut v, "choices", 20.0 * ROW, room, |mut v| for i in 0..20u64 { radio_row(l, mut v, "row$i", "Choice ${i + 1}", i == 2, .Item(i)) })) { mut v =>
-            button(l, mut v, "no", tr("common.cancel"), .Open(.Nothing))
+            button(l, mut v, "no", l.tr(.Common_Cancel), .Open(.Nothing))
         }
         .Menu => menu(l, mut v, "options", l.rect(anchor_id()) ?? ui.Rect { x: 16.0, y: 200.0, w: 100.0, h: 40.0 }, [("Edit", .Item(0)), ("Share", .Item(1)), ("Delete", .Item(2))], .Open(.Nothing))
-        .Notice => alert(l, mut v, "ask", "Clear history?", "This cannot be undone.", [(tr("common.cancel"), .Open(.Nothing)), (tr("common.ok"), .Open(.Nothing))], .Some(.Open(.Nothing)))
+        .Notice => alert(l, mut v, "ask", "Clear history?", "This cannot be undone.", [(l.tr(.Common_Cancel), .Open(.Nothing)), (l.tr(.Common_Ok), .Open(.Nothing))], .Some(.Open(.Nothing)))
     }
 }

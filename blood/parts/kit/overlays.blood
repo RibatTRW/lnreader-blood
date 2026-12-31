@@ -69,7 +69,7 @@ pub fn alert<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: s
     for a in answers { wide += v.measure_text(a.0, l.font(LABEL)) + 32.0 }
     let stacked = wide > l.dialog_width()
     let deep = if stacked { answers.len().to_f32() * (button_height(l) + 4.0) } else { 0.0 }
-    dialog(l, mut v, key, title, close, |mut v, _room| edge(mut v, |mut v| l.text(mut v, "detail", detail, SUPPORT, l.t.p.on_surface_variant)), |mut v| {
+    dialog(l, mut v, key, title, close, |mut v, _room| edge(mut v, |mut v| l.sided(mut v, "detail", detail, SUPPORT, l.t.p.on_surface_variant)), |mut v| {
         let g = if stacked { v.open_col("answers", ui.Box { align: .End, gap: 4.0 }) } else { v.open_row("answers", ui.Box { w: .Hug, gap: 8.0 }) }
         for i in 0..answers.len() { button(l, mut v, "answer$i", answers[i].0, answers[i].1.clone()) }
         v.end(move g)
@@ -90,6 +90,7 @@ pub fn dialog_list<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, co
 }
 
 /// Where LNReader puts a menu: under what it belongs to, above it when there is no room, on the screen always.
+/// The first number is a padding, so it counts from where a line starts; `menu` says what comes of that.
 pub fn menu_place(l: Look, anchor: ui.Rect, w: f32, h: f32) -> (f32, f32) {
     let low = l.h - l.edges.bottom - 8.0
     let under = anchor.y + anchor.h + 4.0
@@ -97,7 +98,8 @@ pub fn menu_place(l: Look, anchor: ui.Rect, w: f32, h: f32) -> (f32, f32) {
     (at_least(std.num.min<f32>(anchor.x, l.w - l.edges.right - 16.0 - w), l.edges.left + 16.0), at_least(std.num.min<f32>(y, low - h), l.edges.top + 8.0))
 }
 
-/// A menu at `anchor`, a rectangle on the screen.
+/// A menu at `anchor`, a rectangle on the screen. LNReader takes its place from the left and uses it as one from where
+/// a line starts, so in a right-to-left language the menu opens at the other side of the screen.
 pub fn menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, anchor: ui.Rect, items: [(str, Msg)], move close: Msg) {
     let over = v.style(layer(l, 0.0, 0.15))
     let widest: f32 = 0.0

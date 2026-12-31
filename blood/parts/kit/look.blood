@@ -42,9 +42,16 @@ pub struct Pan {
     pub vy: f32 = 0.0
 }
 
+/// Follows one scroll step of a finger, in dp or pixels of the screen, and returns what the controls get: across,
+/// it grows towards the next page or card, which lie to the left in a right-to-left language.
+pub fn Look.pan_step(mut l: Look, phase: Phase, dx: f32, dy: f32, vx: f32, vy: f32) -> (f32, f32) {
+    let on: f32 = if l.rtl() { -1.0 } else { 1.0 }
+    l.pan.step(phase, dx * on, dy, vx * on, vy)
+}
+
 /// Follows one scroll step and returns it with the other axis taken out: a pan that starts across stays
 /// across, as under Android's own gesture handling.
-pub fn Pan.step(mut p: Pan, phase: Phase, dx: f32, dy: f32, vx: f32, vy: f32) -> (f32, f32) {
+fn Pan.step(mut p: Pan, phase: Phase, dx: f32, dy: f32, vx: f32, vy: f32) -> (f32, f32) {
     let fresh = !(p.phase is .Held) && phase is .Held
     if fresh || p.axis is .None {
         p.axis = if dx == 0.0 && dy == 0.0 { .None } else if std.f32.abs(dx) > std.f32.abs(dy) { .Across } else { .Down }
@@ -62,9 +69,11 @@ pub struct Place { pub y: f32 = 0.0, pub most: f32 = 0.0, pub view: f32 = 0.0 }
 /// Everything a draw reads that is not the app's own state. `main` keeps one up to date.
 pub struct Look {
     pub t: Theme
+    /// The app's language, English until `main` opens the saved one or the phone's.
+    pub words: words.Words = words.Words.open("", "")
     /// Android's table from sp to dp; empty until the phone sends it.
     pub curve: Vec<u8> = []
-    /// Status bar, cut-out, navigation bar and keyboard together.
+    /// Status bar, cut-out, navigation bar and keyboard together, as paddings: `left` is where a line starts.
     pub edges: ui.Insets = ui.Insets.zero()
     /// What a page leaves free at its bottom: `edges.bottom`, or less over the bottom bar.
     pub foot: f32 = 0.0
@@ -93,6 +102,19 @@ pub struct Look {
 }
 
 pub fn Look.new(t: Theme) -> Look { Look { t } }
+
+/// LNReader's text in the app's language.
+pub fn Look.tr(l: Look, text: words.Text) -> str { l.words.get(text) }
+
+/// The app reads from right to left. `Shell.draw` turns every row, padding and alignment around for it; ask
+/// this only where a place on the screen itself counts, such as a finger's.
+pub fn Look.rtl(l: Look) -> bool { l.words.is_rtl() }
+
+/// Turns whatever is drawn in it around for the app's language. `Shell.draw` puts it around the whole screen.
+fn Look.side(l: Look) -> ui.Direction { if l.rtl() { .RightToLeft } else { .LeftToRight } }
+
+/// Takes over the phone's edges, whose left and right are the screen's own.
+pub fn Look.fit(mut l: Look, e: ui.Insets) { l.edges = if l.rtl() { ui.Insets { left: e.right, right: e.left, ..e } } else { e } }
 
 @derive(Copy)
 priv struct Seen { id: ui.Id, place: Place = Place {}, rect: Option<ui.Rect> = .None, moved_ns: u64 = 0 }
@@ -219,6 +241,33 @@ pub fn Look.text<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Typ
 pub fn Look.hug<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba) {
     let s = v.style(ui.Style { color: .Some(color.ui()), font: l.font(t) })
     v.text(key, words, s)
+}
+
+/// Text at the side its own first letter reads from, whatever the app's language: English at the left, Arabic at the right.
+fn Look.sided<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba) {
+    let s = v.style(ui.Style { color: .Some(color.ui()), font: l.font(t), text_align: .Some(if starts_rtl(words, l.rtl()) { .Right } else { .Left }) })
+    v.text_box(key, words, .Fill, .Hug, s)
+}
+
+/// Whether the first letter of `words` is of a right-to-left script; `other` when there is no letter.
+fn starts_rtl(words: str, other: bool) -> bool {
+    let bytes = std.bytes.of_str(words)
+    let at: u64 = 0
+    while at < bytes.len() {
+        let (c, size) = ui.utf8_scalar(bytes.view_of(), at, bytes.len())
+        let class = ui.tokens.bidi_class(c)
+        if class == ui.tokens.BIDI_L { return false }
+        if class == ui.tokens.BIDI_R || class == ui.tokens.BIDI_AL { return true }
+        at += std.num.max<u64>(size, 1)
+    }
+    other
+}
+
+/// `words` as one line of a list, which LNReader reads from the app's side: in an Arabic app an English line has its
+/// full stop at the left. Android draws ours by the first letter, so a hidden mark goes before it. Not when the words
+/// are wider than `width`: each line is drawn by itself, and the mark would turn only the first.
+fn Look.lined<Msg>(l: Look, mut v: ui.View<Msg>, words: str, t: Type, width: f32) -> str {
+    if l.rtl() && v.measure_text(words, l.font(t)) <= width { "\u{200f}$words" } else { words.clone() }
 }
 
 pub fn Look.centered<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Type, color: Rgba) {

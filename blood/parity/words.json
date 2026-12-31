@@ -18,8 +18,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-flow",
     "check": "Change device and app language and compare labels.",
-    "status": "blocked",
-    "reason": "The tabs, onboarding and settings read their own English words and ignore the app's language. Only the sample labels and dates on the test builds' Phone checks page follow the phone's language or the saved one. Before those screens came, one test screen showed the same five tab names as LNReader in six phone languages and three saved ones; `measure/parts/words.jsonl` holds what LNReader showed. To close: when the shared controls take their words from `parts/words`, change the phone's and the app's language and compare the labels again."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, the bottom bar showed the same five names in the same order with the phone in English, German, Arabic and Hebrew, and with Arabic saved on a German phone. A language saved while the app runs shows from its next start, and clearing it follows the phone again. The welcome screen, More, Settings and Appearance showed LNReader's words in Arabic and German."
   },
   {
     "id": "LOC-03",
@@ -51,8 +51,8 @@
     "needs": ["i18n", "ui"],
     "proof": "same-flow",
     "check": "Select Arabic and Hebrew and compare layouts.",
-    "status": "blocked",
-    "reason": "The tabs, onboarding and settings run from left to right in every language. Only the sample labels and dates on the test builds' Phone checks page turn around for Arabic and Hebrew. Before those screens came, one test screen turned around as LNReader does. To close: when the shared controls take their words and direction from `parts/words`, select Arabic and Hebrew and compare the layouts again."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, the bottom bar ran right to left in Arabic and Hebrew. In Arabic the welcome screen, More, Settings, Appearance, a dialog and a menu had their texts, icons, back arrow, switches and cards on LNReader's sides, and swipes, sliders and the back gesture followed the finger. Two differences are known: LNReader gives Arabic lines 4 dp more height, and puts Latin letters typed into a search bar at the left."
   },
   {
     "id": "LOC-06",

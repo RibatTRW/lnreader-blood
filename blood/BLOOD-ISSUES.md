@@ -94,3 +94,17 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **What happened:** `View.scroll` scrolls up and down only, so a sideways row is a clipped box whose content we shift ourselves. Blood leaves whatever lies outside the clip out of the tree TalkBack reads, and we found no way to offer TalkBack a scroll action for such a box. Swiping through the row ends at the last item in sight.
 - **Reproduce:** put a shifted row wider than the screen in a box with `clip_children`, turn TalkBack on and swipe right past the last item in sight.
 - **What we do:** with a screen reader on, `kit.across` puts a button at each end that moves the row.
+
+## Right-to-left layout does not reach the native text field
+
+- **Blood:** 0.0.28, `BloodEditor`
+- **What happened:** in a box with `direction: .RightToLeft`, the text field itself stands in the right place, but what is typed starts by the phone's language and the script typed: Latin letters at the left on an English phone. The field's gravity is `START`, and nothing gives it the box's direction. Read from the code and not seen on a phone: when the `BloodView` itself is turned around, as it is on a phone in Arabic when the manifest has `supportsRtl`, Android places the field from the right edge while `setX` counts from the left, so a field that changes its width lands beside its box until the next frame.
+- **Reproduce:** put an `Editor` in a right-to-left box on an English phone and type a word.
+- **What we do:** `look.direction` keeps the `BloodView` left to right on every phone, and gives the field inside it the app's direction and a text alignment to its start.
+
+## A drawn line reads by its first letter, not by the box's direction
+
+- **Blood:** 0.0.28, the Android host
+- **What happened:** each line of a text is drawn by itself, and Android takes its direction from its first strong letter. In a right-to-left box an English line stands at the right, but its full stop is at its right end, where Android's own texts in a right-to-left view have it at the left. A paragraph can mix both when only some lines start with a Latin word.
+- **Reproduce:** draw "Hide the covers." in a box with `direction: .RightToLeft`.
+- **What we do:** `kit.list_row` puts a hidden right-to-left mark (U+200F) before a line that fits its width. Longer texts stay as they are drawn.

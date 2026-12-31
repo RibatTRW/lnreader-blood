@@ -9,6 +9,8 @@ pub enum Tab { Library, Updates, History, Browse, More }
 
 pub fn Tab.page(t: Tab) -> view str { match t { .Library => "library", .Updates => "updates", .History => "history", .Browse => "browse", .More => "more" } }
 
+fn Tab.name(t: Tab) -> words.Text { match t { .Library => .Library, .Updates => .Updates, .History => .History, .Browse => .Browse, .More => .More } }
+
 fn Tab.icon(t: Tab) -> str {
     let glyph: view str = match t {
         .Library => kit.icons.BOOKMARK_BOX_MULTIPLE
@@ -223,7 +225,7 @@ fn Shell.draw_tabs(s: Shell, mut v: ui.View<Go>) {
     for i in 0..tabs.len() {
         if tabs[i] == s.tab { on = i }
         let badge = if tabs[i] is .Browse && s.plugin_updates > 0 { "${s.plugin_updates}" } else { "" }
-        stops.push(Stop { name: tr(tabs[i].page()), icon: tabs[i].icon(), badge })
+        stops.push(Stop { name: s.look.tr(tabs[i].name()), icon: tabs[i].icon(), badge })
     }
     // A settings object saved before this choice existed reads as off here, as in LNReader.
     bottom_bar(s.look, mut v, "tabs", stops.view_of(), on, s.prefs.on(APP, "showLabelsInNav", false), s.home, |i| .Tab(tabs[i]))
@@ -286,9 +288,15 @@ fn Shell.slid<Msg>(s: Shell, mut v: ui.View<Msg>) -> f32 {
     t
 }
 
-/// Everything on the screen, inside a box with the id "root". `page` draws a page if it is
-/// one of `main`'s own, and tells whether it did.
+/// Everything on the screen, in a box with the id "root" that turns it around for a right-to-left language.
+/// `page` draws a page if it is one of `main`'s own, and tells whether it did.
 pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool) {
+    let l = s.look
+    let all = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), direction: l.side() })
+    v.stack("root", ui.Box { h: .Fill, style: all }) { mut v => s.draw_all(mut v, send, page) }
+}
+
+fn Shell.draw_all<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool) {
     if s.starting() { return }
     if s.goes_back() { v.key(.Escape, ui.Mods {}, send(.Back)) }
     let top = s.top()
@@ -321,11 +329,13 @@ pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, 
     v.scope("over", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_over(mut v) }
 }
 
-/// The page `p` at its place `at` in the pile, `x` to the side and `seen` of 1 through. It keeps that place
+/// The page `p` at its place `at` in the pile, `x` to the right and `seen` of 1 through. It keeps that place
 /// whether anything moves or not, so a list in it stays where it was.
 fn Shell.sheet<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool, at: u64, p: Page, x: f32, seen: f32) {
     let l = s.look
-    let row = v.open_row("page$at", ui.Box { w: .Fixed(l.w + at_least(x, 0.0)), h: .Fill, justify: if x < 0.0 { .End } else { .Start }, pad: ui.Insets { left: at_least(x, 0.0), right: at_least(-x, 0.0), specified: true } })
+    // Android moves its pages the same way in every language, so this undoes the turn of the box they are in.
+    let on = if l.rtl() { -x } else { x }
+    let row = v.open_row("page$at", ui.Box { w: .Fixed(l.w + at_least(on, 0.0)), h: .Fill, justify: if on < 0.0 { .End } else { .Start }, pad: ui.Insets { left: at_least(on, 0.0), right: at_least(-on, 0.0), specified: true } })
     let face = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: seen, group_opacity: seen < 1.0 })
     v.stack("in", ui.Box { w: .Fixed(l.w), h: .Fill, style: face }) { mut v =>
         if !page(mut v, p) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, p.name) } }
@@ -351,11 +361,17 @@ fn Shell.draw_page(s: Shell, mut v: ui.View<Go>, name: str) {
         _ => {
             let l = s.look
             v.col("missing", ui.Box { h: .Fill }) { mut v =>
-                app_bar(l, mut v, tr(name), if s.pages.len() > 0 { .Some(.Back) } else { .None }, .Small) { mut _v => }
-                empty_view(l, mut v, "empty", "(˘･_･˘)", tr("missing"), [])
+                app_bar(l, mut v, s.title(name), if s.pages.len() > 0 { .Some(.Back) } else { .None }, .Small) { mut _v => }
+                empty_view(l, mut v, "empty", "(˘･_･˘)", "This page is not in the app yet.", [])
             }
         }
     }
+}
+
+/// A tab's page by its name on the bar; any other page of a part that is not there yet by its own.
+fn Shell.title(s: Shell, page: str) -> str {
+    for t in [Tab.Library, .Updates, .History, .Browse, .More] { if t.page() == page { return s.look.tr(t.name()) } }
+    page.clone()
 }
 
 /// The dialogs of the look's own pages, over everything else at `over`.
@@ -363,9 +379,9 @@ fn Shell.draw_over(s: Shell, mut v: ui.View<Go>) {
     let l = s.look
     match s.ask {
         .None => {}
-        .EPaper => alert(l, mut v, "e-paper", tr("appearanceScreen.ePaperApplyTitle"), tr("appearanceScreen.ePaperApplyDescription"), [(tr("appearanceScreen.ePaperThemeOnly"), .Answer(false)), (tr("appearanceScreen.ePaperApply"), .Answer(true))])
-        .LeaveEPaper(_) => alert(l, mut v, "e-paper", tr("appearanceScreen.ePaperLeaveTitle"), tr("appearanceScreen.ePaperLeaveDescription"), [(tr("appearanceScreen.ePaperKeep"), .Answer(false)), (tr("appearanceScreen.ePaperRestore"), .Answer(true))])
-        .Accent => color_picker(l, mut v, "accent", tr("appearanceScreen.customThemeColor"), s.accent_field(), true, s.wrong, |p| .Picked(p))
+        .EPaper => alert(l, mut v, "e-paper", l.tr(.AppearanceScreen_EPaperApplyTitle), l.tr(.AppearanceScreen_EPaperApplyDescription), [(l.tr(.AppearanceScreen_EPaperThemeOnly), .Answer(false)), (l.tr(.AppearanceScreen_EPaperApply), .Answer(true))])
+        .LeaveEPaper(_) => alert(l, mut v, "e-paper", l.tr(.AppearanceScreen_EPaperLeaveTitle), l.tr(.AppearanceScreen_EPaperLeaveDescription), [(l.tr(.AppearanceScreen_EPaperKeep), .Answer(false)), (l.tr(.AppearanceScreen_EPaperRestore), .Answer(true))])
+        .Accent => color_picker(l, mut v, "accent", l.tr(.AppearanceScreen_CustomThemeColor), s.accent_field(), true, s.wrong, |p| .Picked(p))
     }
 }
 
@@ -383,7 +399,7 @@ fn Shell.more(s: Shell, mut v: ui.View<Go>) {
         v.col("head", ui.Box { align: .Center, pad: ui.Insets { top: 4.0, bottom: 24.0, specified: true }, style: surface }) { mut v => s.draw_logo(mut v) }
         v.spacer("under", .Fill, .Fixed(4.0))
         divider(l, mut v, "line")
-        list_row(l, mut v, "settings", tr("common.settings"), "", .Some(.Open(Page { name: "settings" })), kit.icons.COG_OUTLINE)
+        list_row(l, mut v, "settings", l.tr(.Common_Settings), "", .Some(.Open(Page { name: "settings" })), kit.icons.COG_OUTLINE)
         for i in 0..s.extras.len() {
             let p = s.extras[i]
             list_row(l, mut v, "extra$i", p.arg, "", .Some(.Open(Page { name: p.name.clone() })), kit.icons.TUNE)
@@ -395,9 +411,9 @@ fn Shell.more(s: Shell, mut v: ui.View<Go>) {
 fn Shell.settings(s: Shell, mut v: ui.View<Go>) {
     let l = s.look
     v.col("settings", ui.Box { h: .Fill }) { mut v =>
-        app_bar(l, mut v, tr("common.settings"), .Some(.Back), .Small) { mut _v => }
+        app_bar(l, mut v, l.tr(.Common_Settings), .Some(.Back), .Small) { mut _v => }
         v.scroll("list", ui.Box { h: .Fill }) { mut v =>
-            list_row(l, mut v, "appearance", tr("appearance"), "", .Some(.Open(Page { name: "appearance" })), kit.icons.PALETTE_OUTLINE)
+            list_row(l, mut v, "appearance", l.tr(.Appearance), "", .Some(.Open(Page { name: "appearance" })), kit.icons.PALETTE_OUTLINE)
         }
     }
 }
@@ -406,10 +422,10 @@ fn Shell.appearance(s: Shell, mut v: ui.View<Go>) {
     let l = s.look
     let wide = l.w - l.edges.left - l.edges.right
     v.col("appearance", ui.Box { h: .Fill }) { mut v =>
-        app_bar(l, mut v, tr("appearance"), .Some(.Back), .Small) { mut _v => }
+        app_bar(l, mut v, l.tr(.Appearance), .Some(.Back), .Small) { mut _v => }
         v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: 40.0 + l.foot, specified: true } }) { mut v =>
-            subheader(l, mut v, "theme", tr("appearanceScreen.appTheme"))
-            v.col("mode", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, specified: true } }) { mut v => s.modes(mut v, "appearanceScreen.themeModeSystem", "appearanceScreen.themeModeLight", "appearanceScreen.themeModeDark") }
+            subheader(l, mut v, "theme", l.tr(.AppearanceScreen_AppTheme))
+            v.col("mode", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, specified: true } }) { mut v => s.modes(mut v, .AppearanceScreen_ThemeModeSystem, .AppearanceScreen_ThemeModeLight, .AppearanceScreen_ThemeModeDark) }
             let all = themes(l.t.dark, s.phone)
             let total = 12.0 * (all.len() - 1).to_f32()
             for t in all { total += card_width(l, mut v, t) }
@@ -418,23 +434,25 @@ fn Shell.appearance(s: Shell, mut v: ui.View<Go>) {
                     v.row("in", ui.Box { w: .Hug, gap: 12.0 }) { mut v => for t in all { theme_card(l, mut v, "theme${t.id}", t, .Theme(t.id)) } }
                 }
             }
-            if l.t.dark { list_row(l, mut v, "black", tr("appearanceScreen.pureBlackDarkMode"), "", .Some(.Black), "", .Switch(s.prefs.flag("AMOLED_BLACK"))) }
+            if l.t.dark { list_row(l, mut v, "black", l.tr(.AppearanceScreen_PureBlackDarkMode), "", .Some(.Black), "", .Switch(s.prefs.flag("AMOLED_BLACK"))) }
             if takes_accent(l.t.id) {
                 let now = accent(s.prefs.text("CUSTOM_ACCENT_COLOR") ?? "") ?? l.t.p.primary
-                list_row(l, mut v, "accent", tr("appearanceScreen.customThemeColor"), s.accent_words().upper(), .Some(.Accent), "", .Swatch(now))
+                list_row(l, mut v, "accent", l.tr(.AppearanceScreen_CustomThemeColor), s.accent_words().upper(), .Some(.Accent), "", .Swatch(now))
             }
-            subheader(l, mut v, "bar", tr("appearanceScreen.navbar"))
-            for (key, words) in [("showUpdatesTab", "appearanceScreen.showUpdatesInTheNav"), ("showHistoryTab", "appearanceScreen.showHistoryInTheNav"), ("showLabelsInNav", "appearanceScreen.alwaysShowNavLabels")] {
-                list_row(l, mut v, key, tr(words), "", .Some(.Flip(key.clone(), true)), "", .Switch(s.prefs.on(APP, key, true)))
+            subheader(l, mut v, "bar", l.tr(.AppearanceScreen_Navbar))
+            let rows: [(str, words.Text); 3] = [("showUpdatesTab", .AppearanceScreen_ShowUpdatesInTheNav), ("showHistoryTab", .AppearanceScreen_ShowHistoryInTheNav), ("showLabelsInNav", .AppearanceScreen_AlwaysShowNavLabels)]
+            for (key, title) in rows {
+                list_row(l, mut v, key, l.tr(title), "", .Some(.Flip(key.clone(), true)), "", .Switch(s.prefs.on(APP, key, true)))
             }
         }
     }
 }
 
 /// System, light or dark, in the words of the page it stands on.
-fn Shell.modes(s: Shell, mut v: ui.View<Go>, system: str, light: str, dark: str) {
+fn Shell.modes(s: Shell, mut v: ui.View<Go>, system: words.Text, light: words.Text, dark: words.Text) {
+    let l = s.look
     let at: u64 = match s.prefs.choice().mode { .System => 0, .Light => 1, .Dark => 2 }
-    segments(s.look, mut v, "modes", [tr(system), tr(light), tr(dark)], at, |i| .Mode(i))
+    segments(l, mut v, "modes", [l.tr(system), l.tr(light), l.tr(dark)], at, |i| .Mode(i))
 }
 
 /// The first launch, until Complete is pressed.
@@ -444,13 +462,13 @@ fn Shell.onboarding(s: Shell, mut v: ui.View<Go>) {
     v.col("welcome", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 40.0 + l.edges.top, bottom: 16.0 + l.edges.bottom } }) { mut v =>
         s.draw_logo(mut v)
         v.col("title", ui.Box { pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v =>
-            l.text(mut v, "words", tr("onboardingScreen.welcome"), HEADLINE, p.on_background)
+            l.text(mut v, "words", l.tr(.OnboardingScreen_Welcome), HEADLINE, p.on_background)
             v.describe_heading()
         }
-        v.col("help", ui.Box { pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v => l.text(mut v, "words", tr("onboardingScreen.pickATheme"), SUBHEAD, p.on_background) }
+        v.col("help", ui.Box { pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v => l.text(mut v, "words", l.tr(.OnboardingScreen_PickATheme), SUBHEAD, p.on_background) }
         let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.surface_variant.ui()), clip_children: true, pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 0.0 } })
         v.col("step", ui.Box { h: .Fill, style: skin }) { mut v =>
-            s.modes(mut v, "onboardingScreen.system", "onboardingScreen.light", "onboardingScreen.dark")
+            s.modes(mut v, .OnboardingScreen_System, .OnboardingScreen_Light, .OnboardingScreen_Dark)
             v.spacer("gap", .Fill, .Fixed(24.0))
             let all = themes(l.t.dark, s.phone)
             v.scroll("cards", ui.Box { h: .Fill }) { mut v =>
@@ -464,11 +482,11 @@ fn Shell.onboarding(s: Shell, mut v: ui.View<Go>) {
                     i += 3
                 }
             }
-            if l.t.id == E_PAPER { s.choice_row(mut v, "e-paper", tr("appearanceScreen.ePaperApply"), tr("onboardingScreen.ePaperOptimizationsDescription"), s.prefs.e_paper(), .EPaper) }
-            if l.t.dark { s.choice_row(mut v, "black", tr("appearanceScreen.pureBlackDarkMode"), "", s.prefs.flag("AMOLED_BLACK"), .Black) }
+            if l.t.id == E_PAPER { s.choice_row(mut v, "e-paper", l.tr(.AppearanceScreen_EPaperApply), l.tr(.OnboardingScreen_EPaperOptimizationsDescription), s.prefs.e_paper(), .EPaper) }
+            if l.t.dark { s.choice_row(mut v, "black", l.tr(.AppearanceScreen_PureBlackDarkMode), "", s.prefs.flag("AMOLED_BLACK"), .Black) }
         }
         v.spacer("above", .Fill, .Fixed(16.0))
-        button(l, mut v, "done", tr("onboardingScreen.complete"), .Onboarded, .Contained, "", .None, .Fill)
+        button(l, mut v, "done", l.tr(.OnboardingScreen_Complete), .Onboarded, .Contained, "", .None, .Fill)
     }
 }
 
@@ -494,19 +512,19 @@ fn Shell.broken(s: Shell, mut v: ui.View<Go>, f: Fault) {
     let p = l.t.p
     v.col("broken", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: l.edges.top, bottom: l.edges.bottom, specified: true } }) { mut v =>
         v.col("info", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0, right: 16.0, top: 32.0, bottom: 32.0 } }) { mut v =>
-            l.centered(mut v, "title", tr("errorBoundary.title"), Type { size: 20.0 }, p.on_surface)
+            l.centered(mut v, "title", l.tr(.ErrorBoundary_Title), Type { size: 20.0 }, p.on_surface)
             v.spacer("a", .Fill, .Fixed(16.0))
-            l.text(mut v, "detail", tr("errorBoundary.description"), SUPPORT, p.on_surface)
+            l.text(mut v, "detail", l.tr(.ErrorBoundary_Description), SUPPORT, p.on_surface)
             v.spacer("b", .Fill, .Fixed(16.0))
-            l.centered(mut v, "version", "${tr("aboutScreen.version")}: ${s.version}", Type { size: 14.0, line: 24.0 }, p.on_surface_variant)
+            l.centered(mut v, "version", "${l.tr(.AboutScreen_Version)}: ${s.version}", Type { size: 14.0, line: 24.0 }, p.on_surface_variant)
             v.spacer("c", .Fill, .Fixed(16.0))
             let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.surface_variant.ui()), clip_children: true })
             v.scroll("trace", ui.Box { h: .Fill, pad: pad(8.0, 16.0), style: skin }) { mut v => l.text(mut v, "words", "${f.why}\n\n${f.trace}", SUPPORT, p.on_surface_variant) }
         }
         divider(l, mut v, "line")
         v.col("actions", ui.Box { gap: 16.0, pad: pad(16.0, 20.0) }) { mut v =>
-            button(l, mut v, "share", tr("errorBoundary.shareCrashLogs"), .Share, .Outlined, "", .None, .Fill, !s.sharing)
-            button(l, mut v, "restart", tr("errorBoundary.restart"), .Restart, .Contained, "", .None, .Fill)
+            button(l, mut v, "share", l.tr(.ErrorBoundary_ShareCrashLogs), .Share, .Outlined, "", .None, .Fill, !s.sharing)
+            button(l, mut v, "restart", l.tr(.ErrorBoundary_Restart), .Restart, .Contained, "", .None, .Fill)
         }
     }
 }

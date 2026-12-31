@@ -4,19 +4,17 @@ struct Flow { s: Shell, w: ui.Scene<Go>, sh: ui.FakeShell, t: u64 = 1_000_000_00
 
 impl ui.App<Go> for Shell {
     fn draw(s: Shell, mut v: ui.View<Go>) {
-        v.stack("root", ui.Box { h: .Fill }) { mut v =>
-            s.draw(mut v, |m| m.clone(), |mut v, p| {
-                if p.name != "novel" { return false }
-                v.spacer("novel ${p.arg}", .Fill, .Fill)
-                true
-            })
-        }
+        s.draw(mut v, |m| m.clone(), |mut v, p| {
+            if p.name != "novel" { return false }
+            v.spacer("novel ${p.arg}", .Fill, .Fill)
+            true
+        })
     }
     fn on(mut s: Shell, msg: Go, mut _cmds: ui.Cmds<Go>) { s.on(msg) }
 }
 
-fn flow(onboarded: bool, tall: f32 = 800.0) -> Flow {
-    let s = Shell { startup: Startup { step: .Ready }, look: Look { t: theme(Choice {}, false, .None), w: 400.0, h: tall } }
+fn flow(onboarded: bool, tall: f32 = 800.0, saved: str = "") -> Flow {
+    let s = Shell { startup: Startup { step: .Ready }, look: Look { t: theme(Choice {}, false, .None), words: words.Words.open(saved, ""), w: 400.0, h: tall } }
     if onboarded { s.prefs.set("IS_ONBOARDED", .Flag(true)) }
     s.settle()
     let r = Flow { s, w: ui.Scene.open<Go>(2048, 400.0, tall), sh: ui.FakeShell {} }
@@ -75,6 +73,46 @@ fn tab(i: u64) -> ui.Id { ROOT.child("shell").child("frame").child("tabs").child
 fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("shell").child("frame").child("tab $tab").child(name) }
 fn page(name: str, depth: u64 = 1) -> ui.Id { ROOT.child("page$depth").child("in").child("shell").child(name) }
 
+/// What a screen reader is told of `id`: a tab's name on the bar, a card's theme.
+fn Flow.name(r: Flow, id: ui.Id) -> str {
+    let .Some(n) = r.w.a11y.node(id) else { return "nothing" }
+    let from = n.label_at.to_u64()
+    r.w.a11y.curr.name_bytes()[from..from + n.label_len.to_u64()].to_vec().to_str() ?? ""
+}
+
+/// The five tabs, as they stand from the left edge of the screen.
+fn Flow.bar(r: Flow) -> Vec<str> {
+    let at: Vec<(f32, str)> = []
+    for i in 0..5 { if r.w.rect_of(tab(i)) is .Some(b) { at.push((b.x, r.name(tab(i)))) } }
+    at.sort_by(|a, b| a.0.cmp(b.0))
+    let out: Vec<str> = []
+    for t in at { out.push(t.1.clone()) }
+    out
+}
+
+/// "in the app's language and with right-to-left layout": what LNReader showed for the same saved languages,
+/// recorded in `measure/parts/words.jsonl` as LOC-02.
+test "the tabs have the app language's names and stand where its lines start" {
+    assert flow(true).bar() == ["Library", "Updates", "History", "Browse", "More"]
+    assert flow(true, 800.0, "de").bar() == ["Bibliothek", "Neu", "Verlauf", "Durchsuchen", "Mehr"]
+    assert flow(true, 800.0, "ar").bar() == ["المزيد", "تصفح", "السجل", "التحديثات", "المكتبة"]
+    assert flow(true, 800.0, "he").bar() == ["More", "Browse", "History", "Updates", "Library"]
+}
+
+/// "The bottom bar, onboarding, Appearance": the theme cards, which LNReader names too and starts at the right in Arabic.
+test "theme cards are named and lined up in the app's language" {
+    for (saved, name, first_left) in [("de", "Standard", true), ("ar", "تلقائي", false)] {
+        let r = flow(true, 800.0, saved)
+        r.go(.Open(Page { name: "appearance" }), 75)
+        r.wait(30)
+        let cards = page("appearance").child("list").child("cards").child("row").child("row").child("in").child("in")
+        let card = cards.child("theme100")
+        assert r.name(card) == name
+        let at = r.w.rect_of(card) ?? ui.Rect { x: -1.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert if first_left { at.x == 16.0 } else { at.x + at.w == 384.0 }
+    }
+}
+
 /// Checklist APP-05 and ONB-05: the welcome page comes once, and e-paper brings its settings there unasked.
 test "onboarding picks a theme, applies e-paper at once, asks before it goes and ends with Complete" {
     let r = flow(false)
@@ -129,6 +167,15 @@ test "a page over another slides in and out, unless animations are off or it ope
     r.s.settle()
     r.go(.Open(Page { name: "appearance" }), 75)
     assert r.left("appearance", 2, 0.0) && r.w.rect_of(page("settings")) is .None
+}
+
+/// Android slides its pages by the screen's own sides, so LNReader's come from the right in Arabic too.
+test "a page comes from the same side in a right-to-left language" {
+    let r = flow(true, 800.0, "ar")
+    r.go(.Open(Page { name: "settings" }), 75)
+    r.wait(30)
+    r.go(.Open(Page { name: "appearance" }), 75)
+    assert r.left("appearance", 2, 24.0) && r.left("settings", 1, -16.0)
 }
 
 /// While one page slides over another of the same name, each still shows its own novel.

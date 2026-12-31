@@ -2,21 +2,20 @@
 namespace kit
 
 /// The name LNReader gives a theme; some are named apart in light and dark.
-pub fn Theme.name(t: Theme) -> str {
-    if t.id == DYNAMIC { return tr("appearanceScreen.dynamicColors") }
-    let key: view str = match t.id {
-        101 => if t.dark { "midnightDusk" } else { "daybreakBloom" }
-        102 => if t.dark { "turquoise" } else { "teal" }
-        103 => "yotsuba"
-        104 => "lavender"
-        105 => "strawberry"
-        106 => "tako"
-        107 => "catppuccin"
-        108 => "yinyang"
-        109 => "ePaperDisplay"
-        _ => "default"
-    }
-    tr("appearanceScreen.theme.$key")
+pub fn Look.theme_name(l: Look, t: Theme) -> str {
+    if t.id == DYNAMIC { return l.tr(.AppearanceScreen_DynamicColors) }
+    l.tr(match t.id {
+        101 => if t.dark { .AppearanceScreen_Theme_MidnightDusk } else { .AppearanceScreen_Theme_DaybreakBloom }
+        102 => if t.dark { .AppearanceScreen_Theme_Turquoise } else { .AppearanceScreen_Theme_Teal }
+        103 => .AppearanceScreen_Theme_Yotsuba
+        104 => .AppearanceScreen_Theme_Lavender
+        105 => .AppearanceScreen_Theme_Strawberry
+        106 => .AppearanceScreen_Theme_Tako
+        107 => .AppearanceScreen_Theme_Catppuccin
+        108 => .AppearanceScreen_Theme_Yinyang
+        109 => .AppearanceScreen_Theme_EPaperDisplay
+        _ => .AppearanceScreen_Theme_Default
+    })
 }
 
 const CARD_W: f32 = 95.0
@@ -28,7 +27,7 @@ const CARD_NAME: Type = Type { size: 12.0 }
 pub fn card_height(l: Look) -> f32 { CARD_H + 8.0 + l.font(CARD_NAME).line_height }
 
 /// How wide a theme card is: a long name makes it wider than its drawing.
-pub fn card_width<Msg>(l: Look, mut v: ui.View<Msg>, t: Theme) -> f32 { std.num.max<f32>(CARD_W, std.f32.ceil(v.measure_text(t.name(), l.font(CARD_NAME)))) }
+pub fn card_width<Msg>(l: Look, mut v: ui.View<Msg>, t: Theme) -> f32 { std.num.max<f32>(CARD_W, std.f32.ceil(v.measure_text(l.theme_name(t), l.font(CARD_NAME)))) }
 
 /// A small drawing of `t`, over its name.
 pub fn theme_card<Msg>(l: Look, mut v: ui.View<Msg>, key: str, t: Theme, move msg: Msg) {
@@ -36,7 +35,7 @@ pub fn theme_card<Msg>(l: Look, mut v: ui.View<Msg>, key: str, t: Theme, move ms
     let on = l.t.id == t.id
     v.col(key, ui.Box { w: .Fixed(card_width(l, mut v, t)), align: .Center }) { mut v =>
         v.on_click(move msg)
-        v.describe_label(t.name())
+        v.describe_label(l.theme_name(t))
         l.picked(mut v, on)
         let edge = v.style(ui.Style { radius: 16.0, border_w: 3.6, border: .Some(if on { p.primary.ui() } else { now.background.ui() }), bg: .Some(p.background.ui()), clip_children: true, pad: ui.Insets.all(3.6) })
         v.stack("card", ui.Box { w: .Fixed(CARD_W), h: .Fixed(CARD_H), style: edge }) { mut v =>
@@ -66,7 +65,7 @@ pub fn theme_card<Msg>(l: Look, mut v: ui.View<Msg>, key: str, t: Theme, move ms
             }
         }
         v.spacer("gap", .Fill, .Fixed(4.0))
-        l.hug(mut v, "name", t.name(), CARD_NAME, now.on_surface)
+        l.hug(mut v, "name", l.theme_name(t), CARD_NAME, now.on_surface)
         v.decorative()
         v.spacer("under", .Fill, .Fixed(4.0))
     }
@@ -83,6 +82,10 @@ const ACCENTS: [u32; 20] = [
 
 @derive(Copy, Eq, Show)
 pub enum Picked { Color(Rgba), Save, Reset, Close }
+
+/// LNReader writes these two in English in every language.
+const COLOR_HINT: str = "Hex Color Code (E.g. #3399FF)"
+const COLOR_WRONG: str = "Enter a valid hex color code"
 
 /// The field of a colour picker drawn with the id `at`, for `Look.edit`.
 pub fn color_id(at: ui.Id) -> ui.Id { at.child("viewport").child("face").child("body").child("edge").child("color box").child("color") }
@@ -110,10 +113,10 @@ pub fn color_picker<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>,
                 }
             }
         }
-        edge(mut v) { mut v => outlined_field(l, mut v, id, "color", tr("colorPicker.hint"), if wrong { tr("colorPicker.wrong") } else { "" }) }
+        edge(mut v) { mut v => outlined_field(l, mut v, id, "color", COLOR_HINT, if wrong { COLOR_WRONG } else { "" }) }
     }) { mut v =>
-        button(l, mut v, "reset", tr("common.reset"), reset.clone())
-        button(l, mut v, "save", tr("common.save"), save.clone())
+        button(l, mut v, "reset", l.tr(.Common_Reset), reset.clone())
+        button(l, mut v, "save", l.tr(.Common_Save), save.clone())
     }
 }
 

@@ -91,9 +91,9 @@ pub fn across<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32,
     // Less than a whole window, so that what one step cut in half is whole after the next.
     let far = room * 0.6
     v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center }) { mut v =>
-        icon_button(l, mut v, "back", kit.icons.CHEVRON_LEFT, tr("across.back"), send(within(at - far, 0.0, most)), .None, 24.0, at > 0.0)
+        icon_button(l, mut v, "back", if l.rtl() { kit.icons.CHEVRON_RIGHT } else { kit.icons.CHEVRON_LEFT }, "Show previous", send(within(at - far, 0.0, most)), .None, 24.0, at > 0.0)
         strip(l, mut v, "strip", x, content, room, h, send, body)
-        icon_button(l, mut v, "on", kit.icons.CHEVRON_RIGHT, tr("across.on"), send(within(at + far, 0.0, most)), .None, 24.0, at < most)
+        icon_button(l, mut v, "on", if l.rtl() { kit.icons.CHEVRON_LEFT } else { kit.icons.CHEVRON_RIGHT }, "Show next", send(within(at + far, 0.0, most)), .None, 24.0, at < most)
     }
 }
 
@@ -169,7 +169,7 @@ fn circle<Msg>(l: Look, mut v: ui.View<Msg>, down: f32, busy: bool) {
     v.row("over", ui.Box { justify: .Center, pad: ui.Insets { top: at_least(down - 20.0, 0.0) } }) { mut v =>
         let disc = v.style(ui.Style { corners: .Capsule, bg: .Some(c.primary.ui()), shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: 0.25, rotation: turn, opacity: within(down / 40.0, 0.0, 1.0), pad: ui.Insets.all(9.0) })
         v.stack("disc", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), style: disc }) { mut v => l.icon(mut v, "arrow", kit.icons.REFRESH, 22.0, c.on_primary) }
-        if busy { v.describe_label(tr("common.loading")) } else { v.decorative() }
+        if busy { v.describe_label(l.tr(.Common_Loading)) } else { v.decorative() }
     }
 }
 
@@ -258,8 +258,8 @@ pub fn reorder<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, r: Reo
 pub fn handle<Msg>(l: Look, mut v: ui.View<Msg>, ix: u64, count: u64, name: str, glyph: str, send: |Carry| -> Msg) {
     if l.reader {
         v.row("steps", ui.Box { w: .Hug }) { mut v =>
-            icon_button(l, mut v, "up", kit.icons.ARROW_UP, "$name, ${tr("reorder.up")}", send(.Step { from: ix, to: if ix == 0 { count } else { ix - 1 } }), .None, 24.0, ix > 0)
-            icon_button(l, mut v, "down", kit.icons.ARROW_DOWN, "$name, ${tr("reorder.down")}", send(.Step { from: ix, to: ix + 1 }), .None, 24.0, ix + 1 < count)
+            icon_button(l, mut v, "up", kit.icons.ARROW_UP, "$name, Move up", send(.Step { from: ix, to: if ix == 0 { count } else { ix - 1 } }), .None, 24.0, ix > 0)
+            icon_button(l, mut v, "down", kit.icons.ARROW_DOWN, "$name, Move down", send(.Step { from: ix, to: ix + 1 }), .None, 24.0, ix + 1 < count)
         }
         return
     }

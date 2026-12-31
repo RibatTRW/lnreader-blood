@@ -197,7 +197,7 @@ pub fn search_bar<Msg>(l: Look, mut v: ui.View<Msg>, key: str, id: ui.Id, hint: 
         v.row("bar", ui.Box { min_h: 56.0, align: .Center, style: s }) { mut v =>
             icon_button(l, mut v, "lead", lead, lead_name, move on_lead)
             field(l, mut v, id, "words", hint, hint, 8.0)
-            if l.typed(id) != "" { icon_button(l, mut v, "clear", kit.icons.CLOSE, tr("common.clear"), move on_clear) }
+            if l.typed(id) != "" { icon_button(l, mut v, "clear", kit.icons.CLOSE, l.tr(.Common_Clear), move on_clear) }
             ends(mut v)
         }
     }
@@ -218,6 +218,15 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
     }
 }
 
+/// Where on the screen the slider with the rectangle `r` stands at `part` of 1, for a touch there.
+pub fn slider_x(l: Look, r: ui.Rect, part: f32) -> f32 { r.x + 2.0 + (r.w - 4.0) * (if l.rtl() { 1.0 - part } else { part }) }
+
+/// The other way around: the part of 1 that a touch at `x` asks for.
+fn slider_part(l: Look, r: ui.Rect, x: f32) -> f32 {
+    let from_left = within((x - r.x - 2.0) / (r.w - 4.0), 0.0, 1.0)
+    if l.rtl() { 1.0 - from_left } else { from_left }
+}
+
 /// What to press for a screen reader's step on the slider `id`.
 pub fn step_id(id: ui.Id, up: bool) -> ui.Id { id.child(if up { "more" } else { "less" }) }
 
@@ -232,7 +241,7 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(TOUCH) }) { mut v =>
         if enabled {
             v.on_drag(|e| {
-                let to = within((e.x - e.rect.x - 2.0) / room, 0.0, 1.0) * span
+                let to = slider_part(l, e.rect, e.x) * span
                 let snapped = if step > 0.0 { std.f32.round(to / step) * step } else { to }
                 .Some(send(within(low + snapped, low, high), e.kind is .End))
             })
@@ -249,10 +258,12 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         let after = at_least(room * (1.0 - at) - 8.0, 0.0)
         v.row("track", line) { mut v =>
             v.spacer("edge", .Fixed(2.0), .Fixed(1.0))
-            let a = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(8.0, 2.0, 2.0, 8.0)), bg: .Some(ink.ui()) })
+            // Corners are the screen's own; the bars themselves change places with the row.
+            let (left, right) = (ui.CornerRadii.new(8.0, 2.0, 2.0, 8.0), ui.CornerRadii.new(2.0, 8.0, 8.0, 2.0))
+            let a = v.style(ui.Style { radii: .Some(if l.rtl() { right } else { left }), bg: .Some(ink.ui()) })
             v.rect("done", ui.Box { w: .Fixed(before), h: .Fixed(16.0), style: a })
             v.spacer("gap", .Fixed(room - before - after), .Fixed(1.0))
-            let b = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(2.0, 8.0, 8.0, 2.0)), bg: .Some(rest.ui()) })
+            let b = v.style(ui.Style { radii: .Some(if l.rtl() { left } else { right }), bg: .Some(rest.ui()) })
             v.rect("left", ui.Box { w: .Fixed(after), h: .Fixed(16.0), style: b })
         }
         v.row("stops", line) { mut v =>
@@ -317,9 +328,11 @@ pub fn skeleton<Msg>(l: Look, mut v: ui.View<Msg>, key: str, w: f32, h: f32, rad
         let _ = v.spring("pass", t, motion.SETTLE)
         let x = (t * 3.0 - 1.0) * w
         if x >= w { return }
+        // LNReader's light passes from left to right in every language.
+        let on = if l.rtl() { -x } else { x }
         let light = base.mix(l.t.p.on_surface, 0.08)
         let band = v.style(ui.Style { gradient: .Some(ui.Gradient { from: light.alpha(0.0).ui(), to: light.ui() }) })
-        let (row, col) = open_shifted(mut v, "band", x, 0.0, w, h)
+        let (row, col) = open_shifted(mut v, "band", on, 0.0, w, h)
         v.rect("light", ui.Box { h: .Fill, style: band })
         v.end(move col)
         v.end(move row)

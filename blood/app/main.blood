@@ -54,20 +54,17 @@ fn App.go(mut s: App, msg: kit.Go) {
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.shell.look
-    let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
-    v.stack("root", ui.Box { h: .Fill, style: bg }) { mut v =>
-        s.shell.draw(mut v, |m| .Go(m.clone()), |mut v, page| {
-            match page.name {
-                "gallery" => {
-                    v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
-                    v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }
-                }
-                "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
-                _ => return false
+    s.shell.draw(mut v, |m| .Go(m.clone()), |mut v, page| {
+        match page.name {
+            "gallery" => {
+                v.scope("play", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw(l, s.covers, mut v) }
+                v.scope("play over", |move m: kit.Play| -> Msg { .Play(move m) }) { mut v => s.gallery.draw_over(l, mut v) }
             }
-            true
-        })
-    }
+            "checks" => v.scope("test", |move m: Test| -> Msg { .Test(move m) }) { mut v => s.tests.draw(l, mut v) }
+            _ => return false
+        }
+        true
+    })
 }
 
 /// Codes for `BloodView.postEvent`, matched by `Shell.java`.
@@ -119,7 +116,9 @@ pub fn open(_snapshot: [u8]) -> u64 {
             system_dark
             version: bridge.ask("look.version", "") ?? ""
         }
+        shell.look.words = words.open(saved_language())
         shell.look.says = look.states()
+        let _ = bridge.call("look.direction", std.bytes.of_str(if shell.look.rtl() { "rtl" } else { "ltr" })) ?? []
         let files = bridge.ask("app.files_dir", "") ?? ""
         let settings = look.settings_version()
         match try look.saved(files) {
@@ -133,8 +132,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         let _ = bridge.call("look.covers", []) ?? []
         let app = App { shell: move shell }
         app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
-        app.tests.words = words.open(saved_language())
-        app.tests.days = days(app.tests.words, std.sys.Clock.wall().ns / 1_000_000)
+        app.tests.days = days(app.shell.look.words, std.sys.Clock.wall().ns / 1_000_000)
         let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
             .Ok(id) => id
@@ -229,7 +227,7 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         ui.android.EV_EDGES => {
             if ui.android.Edges.decode(text) is .Some(e) {
                 let all = e.combined()
-                h.app.shell.look.edges = ui.Insets { left: all.left, right: all.right, top: all.top, bottom: all.bottom, specified: true }
+                h.app.shell.look.fit(ui.Insets { left: all.left, right: all.right, top: all.top, bottom: all.bottom, specified: true })
                 h.app.shell.home = e.navigation.bottom
                 h.changed()
             }
@@ -263,7 +261,7 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
     }
 }
 
-/// Follows a finger's pan and takes the other axis out of the event.
+/// Follows a finger's pan and gives the event the step that `Look.pan_step` makes of it.
 fn Host.pan(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) -> ui.engine.HostEvent {
     let touch = ui.engine.wheel_phase(ev.mods)
     let after = ui.engine.wheel_momentum_phase(ev.mods)
@@ -277,11 +275,11 @@ fn Host.pan(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) -> ui.engine.HostE
     }
     let was = h.app.shell.look.pan
     let (vx, vy) = ui.android.scroll_velocity(text)
-    let (x, y) = h.app.shell.look.pan.step(phase, 0.0 - ev.a.to_f32(), 0.0 - ev.b.to_f32(), vx / h.scale, vy / h.scale)
+    let (x, y) = h.app.shell.look.pan_step(phase, 0.0 - ev.a.to_f32(), 0.0 - ev.b.to_f32(), vx / h.scale, vy / h.scale)
     let now = h.app.shell.look.pan
     // The handlers in the scene hold the pan they were drawn with.
     if was.axis != now.axis || was.phase != now.phase || phase is .Let || phase is .Stop { h.surface.inner.window.invalidate() }
-    ui.engine.HostEvent { a: if x == 0.0 { 0 } else { ev.a }, b: if y == 0.0 { 0 } else { ev.b }, ..ev }
+    ui.engine.HostEvent { a: 0 - x.to_i32(), b: 0 - y.to_i32(), ..ev }
 }
 
 /// What TalkBack does beyond a press.
@@ -303,7 +301,7 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
             if !std.f64.is_finite(percent) || percent < 0.0 || percent > 100.0 { return }
             let r = h.surface.inner.window.rect_of(id) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
             if r.w <= 0.0 { return }
-            let x = r.x + 2.0 + (r.w - 4.0) * (percent / 100.0).to_f32()
+            let x = kit.slider_x(h.app.shell.look, r, (percent / 100.0).to_f32())
             for kind in [ui.engine.EV_DOWN, ui.engine.EV_UP] {
                 let touch = ui.engine.HostEvent { kind, mods: 0, a: (x * 16.0).to_i32(), b: ((r.y + r.h / 2.0) * 16.0).to_i32(), t_ns: ev.t_ns }
                 ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, touch)
@@ -361,7 +359,7 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
             .ShareCrash(report) => {
                 if (try bridge.call("look.share", std.bytes.of_str(report))) is .Err(_) {
                     let copied = (try bridge.call("look.copy", std.bytes.of_str(report))) is .Ok(_)
-                    h.toast(kit.tr(if copied { "errorBoundary.shareCrashLogsFailed" } else { "errorBoundary.shareCrashLogsFailedWithoutCopy" }))
+                    h.toast(h.app.shell.look.tr(if copied { .ErrorBoundary_ShareCrashLogsFailed } else { .ErrorBoundary_ShareCrashLogsFailedWithoutCopy }))
                 }
                 h.app.shell.sharing = false
                 h.surface.inner.window.invalidate()

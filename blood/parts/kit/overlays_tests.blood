@@ -10,7 +10,8 @@ const SNAPS: [f32; 2] = [200.0, 400.0]
 impl ui.App<Did> for Stage {
     fn draw(s: Stage, mut v: ui.View<Did>) {
         let l = s.look
-        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        let side = v.style(ui.Style { direction: l.side() })
+        v.stack("root", ui.Box { h: .Fill, style: side }) { mut v =>
             v.col("under", ui.Box { h: .Fill }) { mut v => v.on_click(.Under) }
             if !s.open { return }
             if s.scene == 0 { dialog(l, mut v, "ask", "Delete it?", .Some(.Close), |mut v, _room| l.text(mut v, "why", "Gone for good", SUPPORT, l.t.p.on_surface)) { mut v => button(l, mut v, "ok", "Ok", .Yes) } }
@@ -31,8 +32,8 @@ impl ui.App<Did> for Stage {
 
 struct Set { s: Stage, w: ui.Scene<Did>, sh: ui.FakeShell, t: u64 = 1_000_000_000 }
 
-fn stage(scene: u64) -> Set {
-    let look = Look { t: theme(Choice {}, false, .None), w: 400.0, h: 600.0 }
+fn stage(scene: u64, saved: str = "") -> Set {
+    let look = Look { t: theme(Choice {}, false, .None), words: words.Words.open(saved, ""), w: 400.0, h: 600.0 }
     let r = Set { s: Stage { look, scene }, w: ui.Scene.open<Did>(256, 400.0, 600.0), sh: ui.FakeShell {} }
     r.wait(60)
     r
@@ -110,6 +111,54 @@ test "a menu near the edge stays on the screen and answers one touch" {
     r.wait(60)
     r.tap(200.0, 500.0)
     assert r.s.did == [.Item(1), .Under]
+}
+
+/// Seen in LNReader's Arabic library: the menu of the button at one side opens at the other.
+test "in Arabic a menu opens across the screen from its button" {
+    let r = stage(2, "ar")
+    let face = r.w.rect_of(ui.key("root").child("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert face.x == 16.0
+    assert face.y == 64.0
+}
+
+/// A shell that notes the side each text of a frame is drawn at.
+struct Sides { texts: Vec<(ui.Id, ui.TextAlign)> = [] }
+
+impl ui.engine.Backend for Sides {
+    fn present(mut sh: Sides, decl: ui.engine.Decl, shown: ui.engine.Shown, _out: ui.engine.Projected, _kind: ui.engine.FrameKind) {
+        sh.texts.clear()
+        for i in 0..shown.id.len() { if decl.text_len[i] > 0 { sh.texts.push((shown.id[i], shown.style[i].text_align ?? decl.font[i].align)) } }
+    }
+    fn access(mut _sh: Sides, _a: ui.engine.Access) {}
+    fn fullscreen(mut _sh: Sides) {}
+    fn projects_paint() -> bool { true }
+}
+
+/// Seen in LNReader's Arabic: Android's alert puts its message at the side the message's first letter reads from,
+/// and its title at the app's.
+test "an alert draws its message at the side of its first letter" {
+    let cases: [(str, str, ui.TextAlign, ui.TextAlign); 6] = [
+        ("ar", "1. «Keep» احتفظ", .Right, .Left)
+        ("ar", "1. «احتفظ» Keep", .Right, .Right)
+        ("ar", "123", .Right, .Right)
+        ("", "123", .Left, .Left)
+        ("", "Keep احتفظ", .Left, .Left)
+        ("", "שמור", .Left, .Right)
+    ]
+    for (saved, detail, title_at, detail_at) in cases {
+        let r = stage(1, saved)
+        r.s.detail = detail.clone()
+        r.w.invalidate()
+        r.t += 16_000_000
+        r.w.input(mut r.s, .Tick { now_ns: r.t })
+        let seen = Sides {}
+        let _ = r.w.step(r.s, mut seen, ui.OutlineText {})
+        let face = ui.key("root").child("ask").child("viewport").child("face")
+        let (title, message) = (face.child("head").child("title"), face.child("body").child("edge").child("detail"))
+        let sides = [t.1 for t in seen.texts if t.0 == title || t.0 == message]
+        assert sides == [title_at, detail_at]
+        assert (r.w.rect_of(message) ?? ui.Rect.zero()).w == (r.w.rect_of(title) ?? ui.Rect.zero()).w
+    }
 }
 
 /// Android names the place of the first touch for the whole pan, though the sheet slides from under it.

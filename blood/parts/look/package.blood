@@ -4,7 +4,7 @@ Package {
     test_caps: [.Env]
     deps: [
         Dep { name: "bridge", allow_ffi: true },
-        Dep { name: "kit", allow_ffi: true },
+        Dep { name: "kit", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "data", caps: [.Clock, .Fs, .Random], allow_ffi: true },
     ]
 }
