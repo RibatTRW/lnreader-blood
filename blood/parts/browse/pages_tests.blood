@@ -54,7 +54,7 @@ fn sql(files: str, words: str) -> str needs { data.Sqlite, std.sys.Fs, std.sys.C
 
 /// Opens `page` over the library above. `saved` are settings as LNReader keeps them.
 fn flow(files: str, page: kit.Page, saved: [(str, str)] = [], w: f32 = 400.0, h: f32 = 800.0) -> Flow
-    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { data.SqlError, std.sys.IoError } {
+    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { data.SqlError, std.sys.IoError } {
     let _ = sql(files, NOVELS)?
     let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
     look.w = w
@@ -66,7 +66,7 @@ fn flow(files: str, page: kit.Page, saved: [(str, str)] = [], w: f32 = 400.0, h:
     r
 }
 
-fn Flow.wait(mut r: Flow, frames: u64) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+fn Flow.wait(mut r: Flow, frames: u64) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     for _ in 0..frames {
         r.t += 16_000_000
         r.d.look.now_ns = r.t
@@ -92,7 +92,7 @@ fn Flow.wait(mut r: Flow, frames: u64) needs { plugins.Js, bridge.Java, data.Sql
 }
 
 /// Answers the oldest question of this kind to this source.
-fn Flow.answer(mut r: Flow, act: Do, plugin: str, novels: [plugins.NovelItem], why: Option<str> = .None) -> Job needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+fn Flow.answer(mut r: Flow, act: Do, plugin: str, novels: [plugins.NovelItem], why: Option<str> = .None) -> Job needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, std.test.Asserts } {
     for i in 0..r.asked.len() {
         if r.asked[i].act != act || r.asked[i].plugin != plugin { continue }
         let job = r.asked[i].clone()
@@ -142,7 +142,7 @@ fn Flow.shows(r: Flow, words: str) -> bool { r.named(words) is .Some(_) }
 /// Which of `all` are on the page, in the page's order.
 fn Flow.order(r: Flow, all: [str]) -> Vec<str> { [h.words.clone() for h in r.heard() if has(all, h.words)] }
 
-fn Flow.touch(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+fn Flow.touch(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, std.test.Asserts } {
     let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
     assert at.w > 0.0
     r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
@@ -150,14 +150,14 @@ fn Flow.touch(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqli
     r.wait(35)
 }
 
-fn Flow.press(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+fn Flow.press(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, std.test.Asserts } {
     let id = r.named(words)
     if id is .None { std.test.fail_msg("nothing is called $words") }
     if id is .Some(one) { r.touch(one) }
 }
 
 /// What `main` makes of a finger that rests on a control.
-fn Flow.hold(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+fn Flow.hold(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, std.test.Asserts } {
     let .Some(id) = r.named(words) else { std.test.fail_msg("nothing is called $words"); return }
     let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
     assert at.w > 0.0
@@ -175,19 +175,19 @@ fn Flow.hold(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqli
 
 fn Flow.top(r: Flow) -> Spot { r.d.s.spots[r.d.s.top() ?? 0].clone() }
 
-fn Flow.type(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+fn Flow.type(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     let field = r.top().search_field()
     r.d.look.retype(field, words.clone())
     r.wait(35)
 }
 
-fn Flow.send(mut r: Flow) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+fn Flow.send(mut r: Flow) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     let field = r.top().search_field()
     r.d.s.sent(mut r.d.look, field)
     r.wait(35)
 }
 
-fn Flow.scroll(mut r: Flow, dy: f32) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+fn Flow.scroll(mut r: Flow, dy: f32) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     r.w.input(mut r.d, .Wheel { x: r.d.look.w / 2.0, y: r.d.look.h / 2.0, dx: 0.0, dy, precise: true })
     r.wait(12)
 }
@@ -198,7 +198,7 @@ fn asks(r: Flow, act: Do) -> Vec<str> { [j.plugin.clone() for j in r.asked if j.
 
 /// Checklist BRW-08 to BRW-12, BRW-14, BRW-15.
 test "the sources open, are pinned and are remembered, and the trackers go with their settings" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let files = dir.path()
@@ -246,7 +246,7 @@ test "the sources open, are pinned and are remembered, and the trackers go with 
 
 /// Checklist BRW-12, BRW-13, BRW-16.
 test "the settings choose the languages, the trackers and how many sources a search asks" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), kit.Page { name: SETTINGS_PAGE }, [], 400.0, 2000.0)?
@@ -281,7 +281,7 @@ test "the settings choose the languages, the trackers and how many sources a sea
 
 /// Checklist BRW-27, BRW-29 to BRW-32, BRW-35.
 test "a source lists page after page, keeps them when one fails, and is searched" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), source("harbor"))?
@@ -349,7 +349,7 @@ const FILTERS: str = r#"{"title":{"label":"Title","type":"Text","value":"","auto
 "words":{"label":"Authors","type":"MultiText","value":[]}}"#
 
 /// A source's page with its filters open and pulled to their full height.
-fn filtering(files: str, filters: str = FILTERS) -> Flow needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } fails { data.SqlError, std.sys.IoError } {
+fn filtering(files: str, filters: str = FILTERS) -> Flow needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, std.test.Asserts } fails { data.SqlError, std.sys.IoError } {
     let r = flow(files, source("harbor"), [], 400.0, 1400.0)?
     let _ = r.answer(.Popular, "harbor", some(1, 60))
     for i in 0..r.asked.len() { if r.asked[i].act is .About { let job = r.asked[i].clone(); job.filters = .Some(filters.clone()); r.d.s.done(mut r.d.look, job) } }
@@ -365,7 +365,7 @@ fn filtering(files: str, filters: str = FILTERS) -> Flow needs { plugins.Js, bri
 
 /// Checklist BRW-11, BRW-36 to BRW-44.
 test "every kind of filter is sent as LNReader sends it, and Reset asks for the plugin's own again" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = filtering(dir.path())?
@@ -430,7 +430,7 @@ test "every kind of filter is sent as LNReader sends it, and Reset asks for the 
 
 /// Checklist BRW-45, on the page.
 test "suggestions show under their field while it has the keyboard, and one that is pressed fills it" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = filtering(dir.path())?
@@ -474,7 +474,7 @@ fn in_library(files: str) -> str needs { data.Sqlite, std.sys.Fs, std.sys.Clock 
 
 /// Checklist BRW-33, BRW-34.
 test "a held novel goes into the library and out again, and its categories are asked for when that is wanted" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), source("harbor"))?
@@ -485,6 +485,8 @@ test "a held novel goes into the library and out again, and its categories are a
         r.hold("Harbor 4")
         assert r.said == ["Added to library"] && r.shows("Harbor 4, In library")
         assert in_library(r.files)?.contains("4:1")
+        // LNReader's updateNovelSchedule expects chapters every 7 days while it has none to go by.
+        assert sql(r.files, "SELECT fetchInterval || ' ' || (nextUpdate IS NOT NULL) FROM Novel WHERE id = 4")? == "7 1"
         r.hold("Harbor 4, In library")
         assert r.said == ["Added to library", "Removed from library"] && r.shows("Harbor 4")
         assert !in_library(r.files)?.contains("4:")
@@ -512,7 +514,7 @@ fn clockwork() -> Vec<plugins.NovelItem> { [plugins.NovelItem { name: CLOCKWORK,
 
 /// Checklist SRC-01, SRC-03, SRC-05 to SRC-10, with the limit of SRC-02 and BRW-16.
 test "words are searched for in every source, a few at a time, and each source shows what came of it" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), kit.Page { name: GLOBAL_PAGE }, [(SETTINGS, r#"{"showMyAnimeList":true,"showAniList":true,"globalSearchConcurrency":2}"#)])?
@@ -560,7 +562,7 @@ test "words are searched for in every source, a few at a time, and each source s
 
 /// Checklist SRC-11 to SRC-13.
 test "an address in the search or among what was copied leads to its novel, and one of no source is told of" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), kit.Page { name: GLOBAL_PAGE, arg: "https://harbor.example/n/salt-road" })?
@@ -591,7 +593,7 @@ test "an address in the search or among what was copied leads to its novel, and 
 
 /// Checklist MIG-01 to MIG-08, up to the task that the migration waits in.
 test "a novel migrates from its source to a candidate of another, with what the review says to keep" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), kit.Page { name: MIGRATION_PAGE })?
@@ -640,7 +642,7 @@ test "a novel migrates from its source to a candidate of another, with what the 
 /// Checklist BRW-38, BRW-41. The sizes are the largest among the public plugins at the time: a menu of 6,150 and a
 /// group of 835.
 test "a filter with thousands of options opens, and its last option can be reached and chosen" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let (tags, events) = (std.text.join(["{\"label\":\"Tag $i\",\"value\":\"t$i\"}" for i in 0..6150u64], ","), std.text.join(["{\"label\":\"Event $i\",\"value\":$i}" for i in 0..835u64], ","))

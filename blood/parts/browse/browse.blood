@@ -2,7 +2,7 @@
 namespace browse
 
 /// Answers `browse.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>> needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>> needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     if name != "work" { return .None }
     let job = std.json.decode<Job>(arg.to_vec().to_str() ?? "") catch { std.json.Bad { .. } => return .None }
     match try bridge.ask("app.files_dir", "") { .Ok(files) => work(mut job, files), .Err(e) => job.why = .Some(e.why.clone()) }

@@ -50,11 +50,11 @@ pub fn Do.in_turn(d: Do) -> bool { d is .Toggle || d is .Migrate }
 /// Everything that can go wrong has words, which LNReader shows as they are.
 struct Wrong { why: str }
 
-pub fn work(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+pub fn work(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
     if (try carry_out(mut job, files)) is .Err(e) { job.why = .Some(e.why.clone()) }
 }
 
-fn carry_out(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Wrong } {
+fn carry_out(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
     match job.act {
         .Popular => job.novels = plugins.popular(job.plugin, job.page, job.latest, job.filters) catch { plugins.Failed { why } => fail Wrong { why } }
         .Search => job.novels = plugins.search(job.plugin, job.words, job.page) catch { plugins.Failed { why } => fail Wrong { why } }
@@ -82,7 +82,7 @@ fn opened(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock 
 }
 
 /// Puts a novel into the library or takes it out. One that was never opened is fetched from its source first.
-fn toggle(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+fn toggle(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
     job.added = switched(job, files)?
     if job.added is .Some(_) { return }
     let said = plugins.novel(job.plugin, job.words) catch { plugins.Failed { why } => fail Wrong { why } }
@@ -95,18 +95,25 @@ fn toggle(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite
     let db = opened(files)?
     defer db.close()
     data.novels.add(db, id, job.categories, job.preferred) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+    expect(db, id)?
     job.added = .Some(true)
 }
 
 /// Turns over a novel that is stored, and tells whether it is in the library then; none for one that is not stored.
-fn switched(job: Job, files: str) -> Option<bool> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+fn switched(job: Job, files: str) -> Option<bool> needs { data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
     let db = opened(files)?
     defer db.close()
     let n = data.novels.toggle(db, job.words, job.plugin, job.categories, job.preferred) catch {
         data.SqlError { code: _, why } => fail Wrong { why }
         data.novels.Unknown {} => return .None
     }
+    if n.in_library ?? false { expect(db, n.id)? }
     n.in_library
+}
+
+/// Works out when the chapters of a novel that joined the library are expected.
+fn expect(db: data.Db, id: i64) needs { data.Sqlite, std.sys.Clock, words.Zone } fails { Wrong } {
+    novel.schedule.update(db, id, false, false) catch { data.SqlError { code: _, why } => fail Wrong { why } }
 }
 
 /// Stores a novel with its chapters and answers its ID; none when its source's novel is stored already.
@@ -151,7 +158,7 @@ fn http_status(why: str) -> Option<str> {
 
 const MIGRATE: str = "MIGRATE_NOVEL"
 
-fn queue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Wrong } {
+fn queue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
     enqueue(job, files) catch {
         data.SqlError { code: _, why } => fail Wrong { why }
         std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" }
@@ -159,7 +166,7 @@ fn queue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, s
     }
 }
 
-fn enqueue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { data.SqlError, std.sys.IoError, std.os.Errno } {
+fn enqueue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { data.SqlError, std.sys.IoError, std.os.Errno } {
     let now = std.sys.Clock.wall().ns / 1_000_000
     let db = data.tasks.open(files, now)?
     defer db.close()

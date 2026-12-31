@@ -270,7 +270,7 @@ priv fn rows_file() -> str needs { std.sys.Env } { std.sys.Env.var("LNB_BROWSE_R
 
 /// Rows BRW-27, BRW-10 and BRW-30: what the screen shows is the source's own list, in its order, with its names.
 test "a source's list is shown whole and in order, whatever its novels are called" {
-    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {
         let (from, want) = row("BRW-27", rows_file())?
         assert from.len() > 0 && from.len() == want.len()
         for i in 0..from.len() {
