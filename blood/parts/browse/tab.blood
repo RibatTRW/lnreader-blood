@@ -112,7 +112,7 @@ fn Pages.draw_tracker(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<
         v.describe_label("$words $name")
         picture(l, mut v, covers, tracker_icon(name), 40.0)
         v.col("words", ui.Box { pad: ui.Insets { left: 16.0, specified: true } }) { mut v => l.text(mut v, "name", name, NAME, l.t.p.on_surface); v.decorative() }
-        v.row("browse", ui.Box { pad: kit.pad(12.0, 0.0) }) { mut v => l.hug(mut v, "words", words, STRONG, l.t.p.primary); v.decorative() }
+        v.row("browse", ui.Box { w: .Hug, pad: kit.pad(12.0, 0.0) }) { mut v => l.hug(mut v, "words", words, STRONG, l.t.p.primary); v.decorative() }
     }
 }
 
