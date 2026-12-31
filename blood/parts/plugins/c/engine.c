@@ -88,6 +88,13 @@ static int64_t now_ms(void) {
   return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
 }
 
+// The time this thread has computed. A clock would also count the time Android keeps the app frozen behind another.
+static int64_t worked_ms(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+  return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+
 static Bytes copy(const void *at, size_t len) {
   Bytes b = {malloc(len + 1), len};
   if (!b.at) abort();
@@ -289,7 +296,7 @@ static JSValue host_done(JSContext *c, JSValueConst self, int n, JSValueConst *v
     text = (Bytes){0};
   }
   e->spent = 0;
-  e->turn_start = now_ms();
+  e->turn_start = worked_ms();
   pthread_cond_broadcast(&e->news);
   pthread_mutex_unlock(&e->lock);
   let_go(&text);
@@ -327,7 +334,7 @@ static JSValue host_java(JSContext *c, JSValueConst self, int n, JSValueConst *v
 static int interrupted(JSContext *c, void *opaque) {
   (void)c;
   Engine *e = opaque;
-  if (!e->dead && e->spent + now_ms() - e->turn_start > e->limit) e->dead = too_long;
+  if (!e->dead && e->spent + worked_ms() - e->turn_start > e->limit) e->dead = too_long;
   return e->dead != NULL;
 }
 
@@ -404,9 +411,9 @@ static size_t stack_left(void) {
 static void turn(Engine *e) {
   JS_UpdateStackTop(e->rt);
   JS_SetMaxStackSize(e->rt, stack_left());
-  e->turn_start = now_ms();
+  e->turn_start = worked_ms();
 }
-static void turned(Engine *e) { e->spent += now_ms() - e->turn_start; }
+static void turned(Engine *e) { e->spent += worked_ms() - e->turn_start; }
 
 static JSValue compiled(JSContext *c) {
   pthread_mutex_lock(&gate);
