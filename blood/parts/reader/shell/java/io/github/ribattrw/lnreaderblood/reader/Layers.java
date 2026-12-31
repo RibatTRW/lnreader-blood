@@ -124,9 +124,9 @@ public final class Layers extends FrameLayout {
     }
 
     /**
-     * Whether the finger has gone far enough to pull the drawer; the way counts from there. While the app is busy
-     * Android gathers a finger's moves into one, so a whole pull may come as a single move: its places are gone
-     * through one by one, or the way would begin where the pull ends.
+     * Whether the finger has gone far enough to pull the drawer; the way counts from that limit, not from the place
+     * of the move that passed it. While the app is busy a whole pull may come as a single move at its very end, with
+     * or without the places before it, and the way would come to nothing.
      */
     private boolean begins(MotionEvent e) {
         if (e.getPointerCount() > 1) {
@@ -140,7 +140,7 @@ public final class Layers extends FrameLayout {
             if (Math.abs(y - downY) / density <= PULL && Math.abs(dx) <= PULL) continue;
             mayPull = false;
             if (Math.abs(y - downY) / density > PULL || dx > 0 != drawer.equals("edge")) return false;
-            downX = x;
+            downX += Math.copySign(PULL * density, dx);
             return true;
         }
         return false;
