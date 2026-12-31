@@ -1,0 +1,659 @@
+/// The library's page: a tab for each category, and its novels as covers or as a list.
+namespace library
+
+/// One category's tab. `rows` are places in `Shelves.novels`, the pinned ones first; `found` are those of
+/// them that the search finds.
+struct Shelf { id: i64, name: str, novels: Vec<i64>, pinned: Vec<i64>, rows: Vec<u64>, found: Vec<u64> = [] }
+
+struct Shelves {
+    loaded: bool = false
+    /// Why the library could not be read.
+    why: str = ""
+    novels: Vec<data.Novel> = []
+    all: Vec<Shelf> = []
+    query: str = ""
+    pager: kit.Pager = kit.Pager {}
+    pull: kit.Pull = kit.Pull {}
+    /// Where a finger left the tabs; until then they keep the open one in the middle.
+    strip: Option<f32> = .None
+    picked: Vec<i64> = []
+    /// The chapter each novel was last read at, when something on the page needs it.
+    read: Map<i64, i64> = Map.new<i64, i64>()
+    latest: Option<i64> = .None
+    sheet: kit.Sheet = kit.Sheet {}
+    side: kit.Pager = kit.Pager {}
+    genres: Vec<Genre> = []
+    genres_due: bool = false
+    /// The size of 100 sp, which the rows' heights follow.
+    size: f32 = 100.0
+    /// The names of the novels as `Pages.set_names` cut them, by the novel's id.
+    cut: Map<i64, Cut> = Map.new<i64, Cut>()
+    /// The covers, as tab and novel, drawn before the setting for the continue button last changed. LNReader draws a
+    /// cover again only when it scrolls back into reach, or when the novels, the history or the selection change.
+    old: Set<(i64, i64)> = Set.new<(i64, i64)>()
+    /// What `old` holds for, as `Pages.drawn_from` tells it.
+    old_from: str = ""
+    /// The tabs opened so far; LNReader has drawn no covers of the others.
+    visited: Set<i64> = Set.new<i64>()
+}
+
+/// A novel's name cut to the line or two it is drawn in, which holds only for this width and text size.
+struct Cut { name: str, width: f32, size: f32, one: str, two: str }
+
+/// LNReader's tabs for these novels, which are in the chosen order.
+fn arrange(novels: [data.Novel], cats: [data.categories.Filled]) -> Vec<Shelf> {
+    let place = Map.new<i64, u64>()
+    for i in 0..novels.len() { place.insert(novels[i].id, i) }
+    let out: Vec<Shelf> = []
+    for c in cats {
+        let (first, rest): (Vec<u64>, Vec<u64>) = ([], [])
+        let pinned = Set.new<i64>()
+        for id in c.pinned_novel_ids { pinned.insert(id) }
+        for id in c.novel_ids {
+            if place.lookup(id) is .Some(i) { if pinned.contains(id) { first.push(i) } else { rest.push(i) } }
+        }
+        first.sort()
+        rest.sort()
+        for i in rest { first.push(i) }
+        out.push(Shelf { id: c.id, name: c.name.clone(), novels: c.novel_ids.clone(), pinned: c.pinned_novel_ids.clone(), rows: first })
+    }
+    out
+}
+
+const DEFAULT: i64 = 1
+const LOCAL: i64 = 2
+
+/// Finds the search's words in names and authors again.
+fn Shelves.sift(mut s: Shelves) {
+    let want = std.text.lower(s.query)
+    let hit: Vec<bool> = []
+    for n in s.novels { hit.push(want == "" || std.text.lower(n.name).contains(want) || std.text.lower(n.author ?? "").contains(want)) }
+    for i in 0..s.all.len() {
+        let found: Vec<u64> = []
+        for r in s.all[i].rows { if hit[r] { found.push(r) } }
+        s.all[i].found = move found
+    }
+}
+
+/// The tab in sight.
+fn Shelves.open(s: Shelves) -> u64 { std.num.min<u64>(s.pager.at, if s.all.len() == 0 { 0 } else { s.all.len() - 1 }) }
+
+/// The selected novels that are in the open tab, and whether all of them are pinned there.
+fn Shelves.to_pin(s: Shelves) -> (Vec<i64>, bool) {
+    if s.all.len() == 0 { return ([], false) }
+    let c = s.all[s.open()]
+    let ids: Vec<i64> = []
+    let pinned = true
+    for id in s.picked { if c.novels.contains(id) { ids.push(id); if !c.pinned.contains(id) { pinned = false } } }
+    let some = ids.len() > 0
+    (move ids, some && pinned)
+}
+
+fn Pages.load_shelves(mut s: Pages, mut l: kit.Look, db: data.Db) needs { bridge.Java, data.Sqlite } fails { data.SqlError } {
+    let set = s.set
+    let novels = data.library.list(db, data.library.Shown { sort: set.sort_order.clone(), filters: set.takes(), only_downloaded: set.downloaded_only_mode })?
+    novels.retain(|n| suits(n.genres, set.included_genres, set.excluded_genres))
+    let cats = data.categories.all(db)?
+    let first = s.shelf.all.len() == 0
+    let was = if first { set.last_used_category_id ?? 0 } else { s.shelf.all[s.shelf.open()].id }
+    s.shelf.all = arrange(novels, in_sight(move cats))
+    s.shelf.novels = move novels
+    s.shelf.sift()
+    let at: u64 = 0
+    for i in 0..s.shelf.all.len() {
+        if s.shelf.all[i].id == was { at = i }
+        l.watch(s.shelf_list(i))
+    }
+    // The finger keeps the page it holds; a tab that went leaves the first one open.
+    if s.shelf.pager.at != at { s.shelf.pager = kit.Pager { at } }
+    s.shelf.read = Map.new<i64, i64>()
+    s.shelf.latest = .None
+    if set.show_continue_reading_button || s.fab || s.shelf.old.len() > 0 {
+        for e in data.history.latest(db)? {
+            if s.shelf.latest is .None { s.shelf.latest = .Some(e.chapter.id) }
+            if !s.shelf.read.contains(e.chapter.novel_id) { s.shelf.read.insert(e.chapter.novel_id, e.chapter.id) }
+        }
+    }
+    if s.shelf.genres_due {
+        s.shelf.genres_due = false
+        let stored: Vec<Option<str>> = []
+        for d in data.stats.described(db)? { stored.push(d.genres.clone()) }
+        s.shelf.genres = in_order(all_genres(stored))
+    }
+    if s.wants_sets {
+        s.wants_sets = false
+        s.ticks.clear()
+        for c in data.categories.counting(db, s.shelf.picked)? { s.ticks.push((c.id, c.name.clone(), if c.novels_count > 0 { .On } else { .Off })) }
+        s.over = .Sets
+    }
+}
+
+/// Genres as the phone's language sorts them, or without a phone by their small letters.
+fn in_order(move all: Vec<Genre>) -> Vec<Genre> needs { bridge.Java } {
+    if (try bridge.ask("library.sort", std.json.encode(all))) is .Ok(text) && (try std.json.decode<Vec<Genre>>(text)) is .Ok(sorted) { return sorted.clone() }
+    all.sort_by(|a, b| std.text.lower(a.label).cmp(std.text.lower(b.label)))
+    all
+}
+
+/// The menu at the end of the search bar.
+const EXTRAS: [words.Text; 4] = [.LibraryScreen_ExtraMenu_UpdateLibrary, .LibraryScreen_ExtraMenu_UpdateCategory, .LibraryScreen_ExtraMenu_ImportEpub, .LibraryScreen_ExtraMenu_OpenRandom]
+
+fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
+    let at = s.shelf.open()
+    match msg {
+        .Lead => s.shelf.picked.clear()
+        .Filter => s.open_sheet(mut l)
+        .All => if at < s.shelf.all.len() {
+            s.shelf.picked.clear()
+            for r in s.shelf.all[at].rows { s.shelf.picked.push(s.shelf.novels[r].id) }
+        }
+        .More => { l.watch(s.at.child("search").child("bar").child("more")); s.over = .Menu }
+        .Extra(i) => {
+            s.shut(mut l)
+            match i {
+                0 => s.jobs.push(update_job(s.w, .None))
+                1 => s.update_shelf(at)
+                2 => s.says.push(NOT_YET.clone())
+                _ => if at < s.shelf.all.len() && s.shelf.all[at].rows.len() > 0 {
+                    let rows = s.shelf.all[at].rows
+                    // Frames come at even steps, so the time is mixed well before it picks.
+                    s.open_novel(s.shelf.novels[rows[(l.now_ns.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) % rows.len()]].id)
+                }
+            }
+        }
+        .Turn(m) => {
+            s.shelf.pager.on(m, s.shelf.all.len(), l.w)
+            s.turned(mut p, at)
+        }
+        .Shelf(i) => {
+            s.shelf.pager.on(.Go(i), s.shelf.all.len(), l.w)
+            s.turned(mut p, at)
+        }
+        .Strip(x) => s.shelf.strip = .Some(x)
+        .Tug(t) => if s.shelf.pull.on(t) { s.update_shelf(at) }
+        .Tap(id) => if s.shelf.picked.len() > 0 { s.toggle(id) } else { s.open_novel(id) }
+        .Hold(id) => s.toggle(id)
+        .Continue(novel) => if s.shelf.read.lookup(novel) is .Some(c) { s.open_chapter(c) }
+        .Everywhere => s.goes.push(.Open(kit.Page { name: "globalSearch", arg: s.shelf.query.clone() }))
+        .Browse => s.goes.push(.Tab(.Browse))
+        .Import => s.says.push(NOT_YET.clone())
+        .Resume => if s.shelf.latest is .Some(c) { s.open_chapter(c) }
+        .Sets => s.wants_sets = true
+        .Pin => {
+            let (ids, pinned) = s.shelf.to_pin()
+            if ids.len() > 0 { s.jobs.push(Job { act: .Pin, ids: move ids, id: s.shelf.all[at].id, on: !pinned, name: s.shelf.all[at].name.clone() }) }
+        }
+        .Mark(read) => s.jobs.push(Job { act: .Read, ids: s.shelf.picked.clone(), on: read })
+        .Remove => s.over = .Remove
+        _ => {}
+    }
+}
+
+/// Updates the category of the tab `at`; nothing is to be fetched for Local.
+fn Pages.update_shelf(mut s: Pages, at: u64) {
+    if at < s.shelf.all.len() && s.shelf.all[at].id != LOCAL { s.jobs.push(update_job(s.w, .Some((s.shelf.all[at].id, s.shelf.all[at].name.clone())))) }
+}
+
+/// Keeps the open tab for the next start.
+fn Pages.turned(mut s: Pages, mut p: kit.Prefs, was: u64) {
+    let at = s.shelf.open()
+    if at == was || at >= s.shelf.all.len() { return }
+    s.shelf.strip = .None
+    s.put(mut p, "lastUsedCategoryId", "${s.shelf.all[at].id}")
+}
+
+fn Pages.toggle(mut s: Pages, id: i64) {
+    let had = s.shelf.picked.len()
+    s.shelf.picked.retain(|p| p != id)
+    if s.shelf.picked.len() == had { s.shelf.picked.push(id) }
+}
+
+/// The sizes the novels are drawn in, `wide` for each of `cols`.
+@derive(Copy)
+struct Grid { cols: u64, wide: f32, cover_w: f32, cover_h: f32, row: f32 }
+
+/// PT Sans Narrow is less tall for its size than the phone's own font.
+const TITLE: kit.Type = kit.Type { size: 14.0, line: 18.1, face: kit.NARROW }
+const ROW_TITLE: kit.Type = kit.Type { size: 15.0 }
+const BADGE: kit.Type = kit.Type { size: 12.0 }
+
+fn Pages.grid(s: Pages, l: kit.Look) -> Grid {
+    let mode = s.set.display_mode
+    if mode == LIST {
+        let row = std.num.max<f32>(40.0, l.font(ROW_TITLE).line_height) + 16.0
+        return Grid { cols: 1, wide: l.w - l.edges.left - l.edges.right, cover_w: 40.0, cover_h: 40.0, row }
+    }
+    let cols = if l.w > l.h { 6 } else { std.num.max<i64>(s.set.novels_per_row, 1).to_u64() }
+    let wide = (l.w - l.edges.left - l.edges.right - 8.0) / cols.to_f32()
+    let cover_h = l.w / cols.to_f32() * 4.0 / 3.0
+    // LNReader's title takes one line or two; here every row has room for two.
+    let title = if mode == COMFORTABLE { 2.0 * l.font(TITLE).line_height + 8.0 } else { 0.0 }
+    Grid { cols, wide, cover_w: wide - 13.6, cover_h, row: cover_h + 13.6 + title }
+}
+
+fn Pages.shelf_pages(s: Pages) -> ui.Id { s.at.child("area").child("pages") }
+fn Pages.shelf_list(s: Pages, i: u64) -> ui.Id { s.shelf_pages().child("page$i").child("in").child("pull").child("list") }
+
+/// The rows of the tab `i` to draw.
+fn Pages.rows(s: Pages, l: kit.Look, i: u64) -> (u64, u64) {
+    let g = s.grid(l)
+    let count = (s.shelf.all[i].found.len() + g.cols - 1) / g.cols
+    let at = l.place(s.shelf_list(i))
+    kit.rows_near(if at.view > 0.0 { at } else { kit.Place { view: l.h } }, 0.0, g.row, count, 1)
+}
+
+/// The box of a novel, `k`-th in the open tab.
+fn Pages.cell_id(s: Pages, g: Grid, k: u64) -> ui.Id { s.shelf_list(s.shelf.open()).child("row").index(k / g.cols).child("cell").index(k % g.cols).child("face") }
+
+fn Pages.shelf_covers(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let out: Vec<kit.Shown> = []
+    if s.shelf.all.len() == 0 { return out }
+    let g = s.grid(l)
+    let i = s.shelf.open()
+    let (from, to) = s.rows(l, i)
+    let found = s.shelf.all[i].found
+    for k in from * g.cols..std.num.min<u64>(to * g.cols, found.len()) { out.push(shown(s.shelf.novels[found[k]].cover ?? "", g.cover_w, g.cover_h, scale)) }
+    out
+}
+
+/// What a long press does, for a screen reader, which has a gesture of its own for it.
+pub fn Pages.reader_actions(s: Pages, l: kit.Look) -> Vec<ui.android.ReaderAction> {
+    let out: Vec<ui.android.ReaderAction> = []
+    if s.page != "library" || s.shelf.all.len() == 0 || !(s.over is .None) || s.shelf.sheet.open { return out }
+    let g = s.grid(l)
+    let (from, to) = s.rows(l, s.shelf.open())
+    for k in from * g.cols..std.num.min<u64>(to * g.cols, s.shelf.all[s.shelf.open()].found.len()) { out.push(ui.android.ReaderAction { id: s.cell_id(g, k), label: s.w.get(.BrowseScreen_SelectNovel), kind: .LongClick }) }
+    out
+}
+
+/// The message for a screen reader's long press on `id`.
+pub fn Pages.held(s: Pages, l: kit.Look, id: ui.Id) -> Option<Msg> {
+    let all = s.reader_actions(l)
+    let g = s.grid(l)
+    for n in 0..all.len() {
+        if all[n].id == id { return .Some(.Hold(s.shelf.novels[s.shelf.all[s.shelf.open()].found[s.rows(l, s.shelf.open()).0 * g.cols + n]].id)) }
+    }
+    .None
+}
+
+fn Pages.draw_shelves(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) { v.col("page", ui.Box { h: .Fill }) { mut v => s.draw_library(l, covers, mut v) } }
+
+fn Pages.draw_library(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    let w = s.w
+    let p = l.t.p
+    let some = s.shelf.picked.len()
+    let picking = some > 0
+    let hint = if picking { "$some selected" } else { w.get(.LibraryScreen_Searchbar) }
+    kit.search_bar(l, mut v, "search", s.search(), hint, if picking { kit.icons.CLOSE } else { kit.icons.MAGNIFY }, w.get(if picking { .Common_Clear } else { .Common_Search }), .Lead, .Clear) { mut v =>
+        if picking { kit.icon_button(l, mut v, "all", kit.icons.SELECT_ALL, w.get(.BackupScreen_Options_SelectAll), .All) } else { kit.icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), .Filter) }
+        kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, w.get(.Common_MoreOptions), .More)
+    }
+    if s.set.downloaded_only_mode { banner(l, mut v, "downloaded only", kit.icons.CLOUD_OFF_OUTLINE, w.get(.MoreScreen_DownloadOnly), p.primary, p.on_primary) }
+    if s.set.incognito_mode { banner(l, mut v, "incognito", kit.icons.INCOGNITO, w.get(.MoreScreen_IncognitoMode), p.tertiary, p.on_tertiary) }
+    if s.shelf.why != "" { kit.error_view(l, mut v, "error", s.shelf.why, [(w.get(.Common_Retry), kit.icons.REFRESH, .Retry)]); return }
+    if !s.shelf.loaded { s.draw_wait(l, mut v); return }
+    if s.shelf.all.len() == 0 { kit.empty_view(l, mut v, "empty", FACE, w.get(.LibraryScreen_EmptyCategory), [(w.get(.Browse), kit.icons.COMPASS_OUTLINE, .Browse)]); return }
+    s.draw_strip(l, mut v)
+    let high = l.rect(s.at.child("area")) ?? ui.Rect { x: 0.0, y: 0.0, w: l.w, h: l.h }
+    v.stack("area", ui.Box { h: .Fill }) { mut v =>
+        kit.pager(l, mut v, "pages", s.shelf.pager, s.shelf.all.len(), l.w, high.h, |m| .Turn(m)) { mut v, i =>
+            // Nothing is to be fetched for Local, so it has no pull. The box keeps the list's id the same.
+            if s.shelf.all[i].id == LOCAL { v.stack("pull", ui.Box { h: .Fill }) { mut v => s.draw_shelf(l, covers, mut v, i, high.h) }; return }
+            kit.pull(l, mut v, "pull", if i == s.shelf.open() { s.shelf.pull } else { kit.Pull {} }, s.shelf_list(i), false, |t| .Tug(t)) { mut v => s.draw_shelf(l, covers, mut v, i, high.h) }
+        }
+        if s.fab && s.shelf.latest.is_some() {
+            v.col("over", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: 16.0 + l.edges.right, bottom: 16.0 + l.foot, specified: true } }) { mut v => kit.fab(l, mut v, "resume", kit.icons.PLAY, w.get(.Common_Resume), "", .Resume) }
+        }
+    }
+}
+
+const NOT_YET: str = "This page is not in the app yet."
+const FACE: str = "Σ(ಠ_ಠ)"
+
+fn banner(l: kit.Look, mut v: ui.View<Msg>, key: str, icon: str, words: str, bg: kit.Rgba, ink: kit.Rgba) {
+    let s = v.style(ui.Style { bg: .Some(bg.ui()), pad: kit.pad(0.0, 4.0) })
+    v.row(key, ui.Box { justify: .Center, align: .Center, gap: 8.0, style: s }) { mut v =>
+        l.icon(mut v, "icon", icon, 18.0, ink)
+        l.hug(mut v, "words", words, kit.Type { size: 12.0, face: kit.MEDIUM }, ink)
+    }
+}
+
+/// What stands in for the library until it is read.
+fn Pages.draw_wait(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let g = s.grid(l)
+    v.col("wait", ui.Box { h: .Fill, pad: kit.pad(4.0, 0.0) }) { mut v =>
+        v.describe_label(s.w.get(.Common_Loading))
+        for r in 0..std.f32.ceil(l.h / g.row).to_u64() {
+            v.row_at("row", r, ui.Box { h: .Fixed(g.row), align: .Start }) { mut v =>
+                for c in 0..g.cols {
+                    v.col_at("cell", c, ui.Box { w: .Fixed(g.wide), pad: ui.Insets.all(6.8), gap: 8.0 }) { mut v =>
+                        if s.set.display_mode == LIST { kit.skeleton(l, mut v, "line", g.wide - 13.6, g.row - 13.6, 4.0) } else { kit.skeleton(l, mut v, "cover", g.cover_w, g.cover_h, 4.0) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+const TAB: kit.Type = kit.Type { size: 14.0, face: kit.MEDIUM }
+
+/// The tabs' widths: LNReader gives each its words, its count and 20 more, but at least 100.
+fn Pages.strip_widths(s: Pages, l: kit.Look, mut v: ui.View<Msg>) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for c in s.shelf.all {
+        let count = if s.set.show_number_of_novels { 16.0 + v.measure_text("${c.novels.len()}", l.font(BADGE)) } else { 0.0 }
+        out.push(std.num.max<f32>(100.0, v.measure_text(c.name, l.font(TAB)) + count + 20.0))
+    }
+    out
+}
+
+const TAB_GAP: f32 = 8.0
+
+fn Pages.draw_strip(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let p = l.t.p
+    let widths = s.strip_widths(l, mut v)
+    let starts: Vec<f32> = []
+    let total: f32 = 0.0
+    for one in widths { starts.push(total); total += one + TAB_GAP }
+    total -= TAB_GAP
+    // The pager moves by a spring of the same name in its own box, so the two stay together.
+    let at = kit.pager_at(l, mut v, "pages", s.shelf.pager, l.w)
+    let on = s.shelf.open()
+    let most = std.num.max<f32>(total - l.w, 0.0)
+    let middle = std.num.max<f32>(0.0, std.num.min<f32>(most, starts[on] + widths[on] / 2.0 - l.w / 2.0))
+    let x = v.spring("strip x", s.shelf.strip ?? middle, if s.shelf.strip.is_some() { kit.AT_ONCE } else { l.pace(motion.SETTLE) })
+    let bg = v.style(ui.Style { bg: .Some(p.surface.ui()) })
+    v.col("strip", ui.Box { style: bg }) { mut v =>
+        kit.across(l, mut v, "tabs", x, total, l.w, 48.0, |x| .Strip(x)) { mut v =>
+            v.stack("in", ui.Box { h: .Fill }) { mut v =>
+                v.row("names", ui.Box { h: .Fill, gap: TAB_GAP }) { mut v =>
+                    for i in 0..widths.len() {
+                        let c = s.shelf.all[i]
+                        let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+                        v.row_at("tab", i, ui.Box { w: .Fixed(widths[i]), h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
+                            v.on_click(.Shelf(i))
+                            v.describe_label(if s.set.show_number_of_novels { "${c.name}, ${c.novels.len()}" } else { c.name })
+                            l.selected(mut v, i == on)
+                            l.hug(mut v, "words", c.name, TAB, if i == on { p.primary } else { p.secondary })
+                            v.decorative()
+                            if s.set.show_number_of_novels {
+                                v.spacer("gap", .Fixed(4.0), .Fixed(1.0))
+                                let round = v.style(ui.Style { corners: .Capsule, bg: .Some(p.surface_variant.ui()), pad: kit.pad(6.0, 2.0) })
+                                v.row("count", ui.Box { w: .Hug, style: round }) { mut v =>
+                                    l.hug(mut v, "n", "${c.novels.len()}", BADGE, p.on_surface_variant)
+                                    v.decorative()
+                                }
+                            }
+                        }
+                    }
+                }
+                let low = std.num.min<u64>(std.f32.floor(at).to_u64(), widths.len() - 1)
+                let part = at - low.to_f32()
+                let up = std.num.min<u64>(low + 1, widths.len() - 1)
+                let wide = widths[low] + (widths[up] - widths[low]) * part
+                v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: std.num.max<f32>(starts[low] + (starts[up] - starts[low]) * part + wide * 0.2, 0.0), specified: true } }) { mut v =>
+                    let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
+                    v.rect("mark", ui.Box { w: .Fixed(wide * 0.6), h: .Fixed(3.0), style: mark })
+                    v.decorative()
+                }
+            }
+        }
+        kit.divider(l, mut v, "under")
+    }
+}
+
+/// One tab's novels, or why there are none.
+fn Pages.draw_shelf(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64, high: f32) {
+    let c = s.shelf.all[i]
+    let w = s.w
+    let g = s.grid(l)
+    let (from, to) = s.rows(l, i)
+    let rows = (c.found.len() + g.cols - 1) / g.cols
+    v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+        if s.shelf.query != "" {
+            v.row("everywhere", ui.Box { justify: .Center, pad: ui.Insets.all(16.0) }) { mut v => kit.button(l, mut v, "go", "${w.get(.Common_SearchFor)} \"${s.shelf.query}\" ${w.get(.Common_Globally)}", .Everywhere) }
+        }
+        if c.found.len() == 0 {
+            v.col("none", ui.Box { h: .Fixed(std.num.max<f32>(high - 56.0 - if s.shelf.query != "" { 72.0 } else { 0.0 }, 200.0)) }) { mut v =>
+                kit.empty_view(l, mut v, "empty", FACE, w.get(.LibraryScreen_EmptyCategory), [if c.id == LOCAL { (w.get(.AdvancedSettingsScreen_ImportEpub), kit.icons.BOOK_ARROW_UP_OUTLINE, .Import) } else { (w.get(.Browse), kit.icons.COMPASS_OUTLINE, .Browse) }])
+            }
+            return
+        }
+        v.spacer("before", .Fill, .Fixed(from.to_f32() * g.row))
+        let side = if g.cols == 1 && s.set.display_mode == LIST { 0.0 } else { 4.0 }
+        for r in from..to {
+            v.row_at("row", r, ui.Box { h: .Fixed(g.row), pad: ui.Insets { left: l.edges.left + side, right: l.edges.right + side, specified: true } }) { mut v =>
+                for k in r * g.cols..std.num.min<u64>((r + 1) * g.cols, c.found.len()) {
+                    let n = s.shelf.novels[c.found[k]]
+                    if s.set.display_mode == LIST { s.draw_row(l, covers, mut v, c.id, n, c.pinned.contains(n.id), g) } else { s.draw_cell(l, covers, mut v, c.id, k % g.cols, n, c.pinned.contains(n.id), g) }
+                }
+            }
+        }
+        v.spacer("after", .Fill, .Fixed((rows - to).to_f32() * g.row + 56.0 + l.foot + if s.shelf.picked.len() > 0 { 80.0 } else { 0.0 }))
+    }
+}
+
+/// The marks a novel has: pinned, chapters downloaded, chapters unread.
+fn Pages.badges(s: Pages, l: kit.Look, mut v: ui.View<Msg>, n: data.Novel, pinned: bool) {
+    let p = l.t.p
+    let (kept, unread) = (n.chapters_downloaded ?? 0, n.chapters_unread ?? 0)
+    let some_kept = s.set.show_download_badges && kept > 0
+    let some_unread = s.set.show_unread_badges && unread > 0
+    if pinned {
+        let t = v.style(ui.Style { radius: 4.0, bg: .Some(p.primary.ui()), pad: ui.Insets.all(3.0) })
+        v.stack("pin", ui.Box { w: .Fixed(18.0), h: .Fixed(18.0), style: t }) { mut v => l.icon(mut v, "icon", kit.icons.PIN, 12.0, p.on_primary) }
+        v.spacer("pin gap", .Fixed(4.0), .Fixed(1.0))
+    }
+    if some_kept {
+        let r: f32 = if some_unread { 0.0 } else { 4.0 }
+        badge(l, mut v, "kept", kept, p.tertiary, p.on_tertiary, 5.0, 4.0, r)
+    }
+    if some_unread {
+        let r: f32 = if some_kept { 0.0 } else { 4.0 }
+        badge(l, mut v, "unread", unread, p.primary, p.on_primary, 4.0, r, 4.0)
+    }
+}
+
+fn badge(l: kit.Look, mut v: ui.View<Msg>, key: str, n: i64, bg: kit.Rgba, ink: kit.Rgba, side: f32, first: f32, last: f32) {
+    // Corners are the screen's own; the badges themselves change places with the row.
+    let (a, b) = if l.rtl() { (last, first) } else { (first, last) }
+    let radii = ui.CornerRadii { tl: a, bl: a, tr: b, br: b }
+    let s = v.style(ui.Style { radii: .Some(radii), bg: .Some(bg.ui()), pad: ui.Insets { left: side, right: side, top: 2.0, bottom: 0.0, specified: true } })
+    v.row(key, ui.Box { w: .Hug, style: s }) { mut v => l.hug(mut v, "n", "$n", BADGE, ink) }
+}
+
+/// What a screen reader says of a novel, whose marks are pictures.
+fn Pages.told(s: Pages, n: data.Novel, pinned: bool) -> str {
+    let out = n.name.clone()
+    let w = s.w
+    if pinned { out = "$out, ${w.get(.BrowseScreen_PinnedPlugins)}" }
+    if s.set.show_download_badges && (n.chapters_downloaded ?? 0) > 0 { out = "$out, ${w.get(.LibraryScreen_BottomSheet_Filters_Downloaded)}: ${n.chapters_downloaded ?? 0}" }
+    if s.set.show_unread_badges && (n.chapters_unread ?? 0) > 0 { out = "$out, ${w.get(.LibraryScreen_BottomSheet_Filters_Unread)}: ${n.chapters_unread ?? 0}" }
+    out
+}
+
+/// What a novel answers to: a press, a long press, and a word for a screen reader.
+fn Pages.answers(s: Pages, l: kit.Look, mut v: ui.View<Msg>, n: data.Novel, pinned: bool) {
+    v.on_click(.Tap(n.id))
+    v.on_right_click(.Hold(n.id))
+    v.describe_label(s.told(n, pinned))
+    if s.shelf.picked.len() > 0 { l.selected(mut v, s.shelf.picked.contains(n.id)) }
+}
+
+fn Pages.continues(s: Pages, l: kit.Look, mut v: ui.View<Msg>, n: data.Novel) {
+    let p = l.t.p
+    let t = v.style(ui.Style { radius: 8.0, bg: .Some(p.primary.alpha(0.9).ui()), pressed_bg: .Some(l.pressed(.Some(p.primary))), pad: ui.Insets.all(8.0) })
+    v.stack("continue", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), style: t }) { mut v =>
+        v.on_click(.Continue(n.id))
+        v.describe_label("${s.w.get(.NovelScreen_ContinueReading)}, ${n.name}")
+        l.icon(mut v, "icon", kit.icons.PLAY, 20.0, p.on_primary)
+    }
+}
+
+fn Pages.can_continue(s: Pages, tab: i64, n: data.Novel) -> bool { s.set.show_continue_reading_button != s.shelf.old.contains((tab, n.id)) && s.shelf.picked.len() == 0 && s.shelf.read.contains(n.id) }
+
+/// What makes LNReader draw every cover again when it changes.
+fn Pages.drawn_from(s: Pages) -> str needs { data.Sqlite } {
+    let set = s.set
+    "${data.version(["Novel", "Category", "NovelCategory", "Chapter"])} ${set.sort_order} ${std.json.encode(set.takes())} ${set.included_genres} ${set.excluded_genres} ${set.downloaded_only_mode} ${set.display_mode == LIST} ${set.novels_per_row} ${s.shelf.query} ${s.shelf.picked}"
+}
+
+/// The covers drawn, as tab and novel, in every tab opened so far.
+fn Pages.drawn(s: Pages, l: kit.Look) -> Set<(i64, i64)> {
+    let out = Set.new<(i64, i64)>()
+    let cols = s.grid(l).cols
+    for i in 0..s.shelf.all.len() {
+        if !s.shelf.visited.contains(s.shelf.all[i].id) { continue }
+        let found = s.shelf.all[i].found
+        let (from, to) = s.rows(l, i)
+        for k in from * cols..std.num.min<u64>(to * cols, found.len()) { out.insert((s.shelf.all[i].id, s.shelf.novels[found[k]].id)) }
+    }
+    out
+}
+
+/// The setting for the continue button changed: the covers drawn stay as they are.
+fn Pages.keep_covers(mut s: Pages, l: kit.Look) needs { data.Sqlite } {
+    for at in s.drawn(l).items_view() { if !s.shelf.old.remove(at) { s.shelf.old.insert(at) } }
+    s.shelf.old_from = s.drawn_from()
+}
+
+/// Lets go of the covers LNReader would have drawn again.
+fn Pages.renew_covers(mut s: Pages, l: kit.Look) needs { data.Sqlite } {
+    if s.shelf.all.len() > 0 { s.shelf.visited.insert(s.shelf.all[s.shelf.open()].id) }
+    if s.shelf.old.len() == 0 { return }
+    if s.drawn_from() != s.shelf.old_from { s.shelf.old.clear(); return }
+    let drawn = s.drawn(l)
+    s.shelf.old.retain(|at| drawn.contains(at))
+}
+
+fn Pages.draw_cell(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, tab: i64, col: u64, n: data.Novel, pinned: bool, g: Grid) {
+    let p = l.t.p
+    let mode = s.set.display_mode
+    v.col_at("cell", col, ui.Box { w: .Fixed(g.wide), h: .Fixed(g.row), pad: ui.Insets.all(2.0) }) { mut v =>
+        let on = s.shelf.picked.contains(n.id)
+        let face = v.style(ui.Style { radius: 6.0, clip_children: true, bg: if on { .Some(p.primary.ui()) } else { .None }, opacity: if on { 0.8 } else { 1.0 }, pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets.all(4.8) })
+        v.col("face", ui.Box { style: face }) { mut v =>
+            s.answers(l, mut v, n, pinned)
+            v.stack("top", ui.Box { w: .Fixed(g.cover_w), h: .Fixed(g.cover_h) }) { mut v =>
+                kit.cover(l, mut v, "cover", covers, n.cover ?? "", g.cover_w, g.cover_h)
+                v.row("badges", ui.Box { pad: ui.Insets { left: 5.2, top: 5.2, specified: true } }) { mut v =>
+                    s.badges(l, mut v, n, pinned)
+                    v.decorative()
+                }
+                if mode == COMPACT {
+                    v.col("low", ui.Box { h: .Fill, justify: .End }) { mut v =>
+                        let shade = v.style(ui.Style { radius: 4.0, gradient: .Some(ui.Gradient { from: ui.Color.srgb(0, 0, 0, 0.0), to: ui.Color.srgb(0, 0, 0, 0.7), vertical: true }), pad: ui.Insets.all(8.0) })
+                        v.col("shade", ui.Box { style: shade }) { mut v => s.title(l, mut v, tab, n, kit.Rgba { r: 255, g: 255, b: 255, a: 255 }, g) }
+                    }
+                }
+                if s.can_continue(tab, n) {
+                    v.row("press", ui.Box { justify: .End, pad: ui.Insets { top: g.cover_h - 45.0, right: 7.2, specified: true } }) { mut v => s.continues(l, mut v, n) }
+                }
+            }
+            if mode == COMFORTABLE { v.col("name", ui.Box { pad: ui.Insets.all(4.0) }) { mut v => s.title(l, mut v, tab, n, p.on_surface, g) } }
+        }
+    }
+}
+
+/// The room for a novel's name; `digit` is how wide one digit of a badge is.
+fn Pages.name_room(s: Pages, g: Grid, tab: i64, n: data.Novel, pinned: bool, digit: f32) -> f32 {
+    match s.set.display_mode {
+        COMFORTABLE => g.cover_w - 8.0
+        LIST => {
+            // The marks take what they need and the name the rest, so their widths are added up here.
+            let used = 24.0 + 40.0 + 24.0 + if s.can_continue(tab, n) { 44.0 } else { 0.0 } + if pinned { 22.0 } else { 0.0 }
+            if s.set.show_download_badges && (n.chapters_downloaded ?? 0) > 0 { used += 10.0 + digits(n.chapters_downloaded ?? 0) * digit }
+            if s.set.show_unread_badges && (n.chapters_unread ?? 0) > 0 { used += 8.0 + digits(n.chapters_unread ?? 0) * digit }
+            g.wide - used
+        }
+        _ => g.cover_w - 16.0
+    }
+}
+
+fn digits(n: i64) -> f32 { "$n".len().to_f32() }
+
+/// Cuts the names of the novels about to be drawn. Call it before every frame, with a ruler that answers at once:
+/// a width asked for while drawing has the whole page drawn again, and a fling brings new names with every frame.
+pub fn Pages.set_names(mut s: Pages, l: kit.Look, measure: |str, ui.Font| -> f32) {
+    if s.page != "library" || s.shelf.all.len() == 0 { return }
+    let g = s.grid(l)
+    let list = s.set.display_mode == LIST
+    if s.set.display_mode == COVER_ONLY { return }
+    let font = l.font(if list { ROW_TITLE } else { TITLE })
+    let digit = measure("0", l.font(BADGE))
+    if digit <= 0.0 { return }
+    let open = s.shelf.open()
+    for i in (if open > 0 { open - 1 } else { 0 })..std.num.min<u64>(open + 2, s.shelf.all.len()) {
+        let (from, to) = s.rows(l, i)
+        for k in from * g.cols..std.num.min<u64>(to * g.cols, s.shelf.all[i].found.len()) {
+            let n = s.shelf.novels[s.shelf.all[i].found[k]]
+            let width = s.name_room(g, s.shelf.all[i].id, n, s.shelf.all[i].pinned.contains(n.id), digit)
+            if s.cut_of(n, width, font) is .Some(_) { continue }
+            let (one, two) = if list { (kit.cut_by(n.name, width, |part| measure(part, font)), "") } else { kit.two_lines(n.name, TITLE.size, width, |part| measure(part, font)) }
+            let id = n.id
+            let name = n.name.clone()
+            s.shelf.cut.insert(id, Cut { name: move name, width, size: font.size_pt, one: move one, two: move two })
+        }
+    }
+}
+
+/// The lines `set_names` cut for this novel, when they still hold.
+fn Pages.cut_of(s: Pages, n: data.Novel, width: f32, font: ui.Font) -> Option<(str, str)> {
+    let .Some(c) = s.shelf.cut.get_view(n.id) else { return .None }
+    if c.width == width && c.size == font.size_pt && c.name == n.name { .Some((c.one.clone(), c.two.clone())) } else { .None }
+}
+
+/// A novel's name in one line or two.
+fn Pages.title(s: Pages, l: kit.Look, mut v: ui.View<Msg>, tab: i64, n: data.Novel, ink: kit.Rgba, g: Grid) {
+    let width = s.name_room(g, tab, n, false, 0.0)
+    let (one, two) = s.cut_of(n, width, l.font(TITLE)) ?? two_lines(l, mut v, n.name, TITLE, width)
+    l.hug(mut v, "one", one, TITLE, ink)
+    v.decorative()
+    if two != "" { l.hug(mut v, "two", two, TITLE, ink); v.decorative() }
+}
+
+fn Pages.draw_row(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, tab: i64, n: data.Novel, pinned: bool, g: Grid) {
+    let p = l.t.p
+    v.col_at("cell", 0, ui.Box { h: .Fill }) { mut v =>
+        let on = s.shelf.picked.contains(n.id)
+        let face = v.style(ui.Style { bg: if on { .Some(p.primary.alpha(0.12).ui()) } else { .None }, pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 8.0) })
+        v.row("face", ui.Box { h: .Fill, align: .Center, style: face }) { mut v =>
+            s.answers(l, mut v, n, pinned)
+            kit.cover(l, mut v, "cover", covers, n.cover ?? "", 40.0, 40.0, 4.0, 20.0)
+            let room = s.name_room(g, tab, n, pinned, v.measure_text("0", l.font(BADGE)))
+            v.col("name", ui.Box { pad: ui.Insets { left: 16.0, right: 8.0, specified: true } }) { mut v =>
+                let fits = if s.cut_of(n, room, l.font(ROW_TITLE)) is .Some((one, _)) { one } else { l.cut(mut v, n.name, ROW_TITLE, room) }
+                l.hug(mut v, "words", fits, ROW_TITLE, p.on_surface)
+                v.decorative()
+            }
+            v.row("badges", ui.Box { w: .Hug, align: .Center }) { mut v =>
+                s.badges(l, mut v, n, pinned)
+                v.decorative()
+            }
+            if s.can_continue(tab, n) { v.spacer("gap", .Fixed(8.0), .Fixed(1.0)); s.continues(l, mut v, n) }
+        }
+    }
+}
+
+/// The buttons for the selected novels, which slide up over the app's own bar.
+fn Pages.draw_bar(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let on = s.shelf.picked.len() > 0
+    let high = 80.0 + l.edges.bottom
+    let up = v.spring("selection", if on { high } else { 0.0 }, l.pace(motion.SWIFT))
+    if up < 1.0 { return }
+    let w = s.w
+    v.col("selection", ui.Box { h: .Fill, pad: ui.Insets { top: std.num.max<f32>(l.h - up, 0.0), specified: true } }) { mut v =>
+        let face = v.style(ui.Style { bg: .Some(l.t.surface2.ui()), blocks_input: true, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: l.edges.bottom, specified: true } })
+        v.row("bar", ui.Box { h: .Fixed(high), align: .Center, style: face }) { mut v =>
+            let pinned = s.shelf.to_pin().1
+            let all: [(str, str, Msg); 5] = [
+                (kit.icons.LABEL_OUTLINE, w.get(.Categories_SetCategories), .Sets)
+                (if pinned { kit.icons.PIN_OFF_OUTLINE } else { kit.icons.PIN_OUTLINE }, w.with(if pinned { .BrowseScreen_UnpinSource } else { .BrowseScreen_PinSource }, [("name", if s.shelf.all.len() > 0 { s.shelf.all[s.shelf.open()].name.clone() } else { "" })]), .Pin)
+                (kit.icons.CHECK, w.get(.StatsScreen_ReadLabel), .Mark(true))
+                (kit.icons.CHECK_OUTLINE, w.get(.LibraryScreen_BottomSheet_Filters_Unread), .Mark(false))
+                (kit.icons.DELETE_OUTLINE, w.get(.Common_Remove), .Remove)
+            ]
+            for i in 0..all.len() { v.row_at("place", i, ui.Box { justify: .Center }) { mut v => kit.icon_button(l, mut v, "press", all[i].0, all[i].1, all[i].2.clone()) } }
+        }
+    }
+}

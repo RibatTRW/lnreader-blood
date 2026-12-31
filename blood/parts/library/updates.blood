@@ -1,0 +1,263 @@
+/// The updates page: what an update of the library found, day by day.
+namespace library
+
+@derive(Copy, Eq, Show)
+enum NewsRow { Day(u64), Group(u64), One { group: u64, at: u64 } }
+
+struct News {
+    loaded: bool = false
+    why: str = ""
+    query: str = ""
+    days: Vec<data.chapters.UpdateDay> = []
+    /// The day of each of `days` in words, and its chapters if they are to be seen.
+    names: Vec<str> = []
+    chapters: Vec<Vec<data.chapters.Updated>> = []
+    /// The groups that were opened, by novel and day.
+    open: Vec<(i64, str)> = []
+    /// Chapters whose download waits or runs.
+    busy: Vec<i64> = []
+    /// "Library last updated: …", unless the person hides it.
+    note: str = ""
+    pull: kit.Pull = kit.Pull {}
+    rows: Vec<NewsRow> = []
+}
+
+const DAY_ROW: f32 = 32.0
+const NEWS_ROW: f32 = 64.0
+
+fn News.lay_out(mut s: News) {
+    let want = std.text.lower(s.query)
+    s.rows.clear()
+    let day: Option<str> = .None
+    for i in 0..s.days.len() {
+        let d = s.days[i]
+        if want != "" && !std.text.lower(d.novel_name).contains(want) { continue }
+        if s.rows.len() == 0 || day != d.update_date { s.rows.push(.Day(i)); day = d.update_date.clone() }
+        if d.updates_per_day > 1 { s.rows.push(.Group(i)) }
+        // A folded group's chapters were not read.
+        for at in 0..s.chapters[i].len() { s.rows.push(.One { group: i, at }) }
+    }
+}
+
+fn News.is_open(s: News, i: u64) -> bool {
+    let d = s.days[i]
+    for o in s.open { if o.0 == d.novel_id && o.1 == (d.update_date ?? "") { return true } }
+    false
+}
+
+fn Pages.load_news(mut s: Pages, mut p: kit.Prefs, db: data.Db, now: i64) needs { data.Sqlite, words.Zone, words.ShortDates } fails { data.SqlError } {
+    let days = data.chapters.update_days(db)?
+    let asked: Vec<data.chapters.NovelDay> = []
+    let place = Map.new<str, u64>()
+    s.news.days = move days
+    s.news.names.clear()
+    s.news.chapters.clear()
+    for i in 0..s.news.days.len() {
+        let d = s.news.days[i]
+        let day = d.update_date ?? ""
+        // The days come sorted, so a day's words are worked out once.
+        let same = i > 0 && s.news.days[i - 1].update_date == d.update_date
+        s.news.names.push(if same { s.news.names[i - 1].clone() } else { s.w.date(day, s.format, s.relative, now) })
+        s.news.chapters.push([])
+        if d.updates_per_day == 1 || s.news.is_open(i) {
+            asked.push(data.chapters.NovelDay { novel: d.novel_id, day: day.clone() })
+            place.insert("${d.novel_id} $day", i)
+        }
+    }
+    if asked.len() > 0 {
+        for u in data.chapters.updates_of(db, asked)? {
+            if place.lookup("${u.chapter.chapter.novel_id} ${u.update_date ?? ""}") is .Some(i) { s.news.chapters[i].push(u.clone()) }
+        }
+    }
+    s.news.lay_out()
+    let last = p.text("LAST_UPDATE_TIME") ?? ""
+    if s.news.days.len() > 0 {
+        let newest = s.news.days[0].update_date ?? ""
+        let (had, has) = (words.parse_time(last), words.parse_time(newest))
+        if has.is_some() && (had is .None || (had ?? 0) < (has ?? 0)) { p.set("LAST_UPDATE_TIME", .Text(newest.clone())); last = newest.clone() }
+    }
+    // Without a stored answer the line is shown.
+    let shown = if p.get("SHOW_LAST_UPDATE_TIME") is .None { true } else { p.flag("SHOW_LAST_UPDATE_TIME") }
+    s.news.note = if !shown || last == "" { "" } else if words.parse_time(last) is .Some(ms) { "${s.w.get(.UpdatesScreen_LastUpdatedAt)} ${s.w.from_now(ms, now)}" } else { "" }
+}
+
+/// LNReader writes a chapter's number as JavaScript does: no ".0".
+fn number(n: f64) -> str { if n == n.trunc() && std.f64.abs(n) < 1e15 { "${n.to_i64()}" } else { "$n" } }
+
+/// A number the source gave, unless it is none or 0; then the one in the chapter's name.
+fn number_of(novel: str, name: str, given: Option<f64>) -> f64 {
+    let n = given ?? 0.0
+    if n != 0.0 { n } else { data.chapter_number(novel, name, .None) }
+}
+
+fn Pages.file_button(s: Pages, row: u64) -> ui.Id { s.list().child("row").index(row).child("file").child("button") }
+
+fn Pages.on_news(mut s: Pages, mut l: kit.Look, msg: Msg) {
+    match msg {
+        .Upcoming => s.goes.push(.Open(kit.Page { name: "upcoming" }))
+        .Update => s.jobs.push(update_job(s.w, .None))
+        .Tug(t) => if s.news.pull.on(t) { s.jobs.push(update_job(s.w, .None)) }
+        .Fold(i) => {
+            if i >= s.news.days.len() { return }
+            let novel = s.news.days[i].novel_id
+            let day = s.news.days[i].update_date.clone() ?? ""
+            if s.news.is_open(i) { s.news.open.retain(|o| o.0 != novel || o.1 != day) } else { s.news.open.push((novel, day)) }
+            s.had = ""
+        }
+        .Download(id) => if s.news.of(id) is .Some(u) {
+            let c = u.chapter.chapter
+            s.jobs.push(download_job(s.w, c.novel_id, u.chapter.plugin_id, u.chapter.novel_name, c.id, c.name))
+            // The button turns at once, before the queue is read again.
+            s.news.busy.push(c.id)
+        }
+        .Jump(y) => l.jump(s.list(), y)
+        .Downloaded(id) => if s.news.row_of(id) is .Some(row) { l.watch(s.file_button(row)); s.over = .File(id) }
+        _ => {}
+    }
+}
+
+/// The row of a chapter by its ID.
+fn News.row_of(s: News, id: i64) -> Option<u64> {
+    for i in 0..s.rows.len() { if s.rows[i] is .One { group, at } && s.chapters[group][at].chapter.chapter.id == id { return .Some(i) } }
+    .None
+}
+
+fn News.of(s: News, id: i64) -> Option<data.chapters.Updated> {
+    if s.row_of(id) is .Some(row) && s.rows[row] is .One { group, at } { .Some(s.chapters[group][at].clone()) } else { .None }
+}
+
+fn Pages.delete_file(mut s: Pages, id: i64) {
+    if s.news.of(id) is .Some(u) { s.jobs.push(Job { act: .DeleteDownload, id: u.chapter.chapter.id, novel: u.chapter.chapter.novel_id, plugin: u.chapter.plugin_id.clone(), name: u.chapter.chapter.name.clone() }) }
+}
+
+/// Where the rows begin in the column, under the note.
+fn Pages.news_tops(s: Pages, l: kit.Look) -> Vec<f32> {
+    let row = std.num.max<f32>(NEWS_ROW, l.font(kit.PLAIN).line_height + l.font(BADGE).line_height + 16.0)
+    let out: Vec<f32> = [if s.news.note == "" { 0.0 } else { l.font(BADGE).line_height + 16.0 }]
+    for r in s.news.rows { out.push(out[out.len() - 1] + if r is .Day(_) { std.num.max<f32>(DAY_ROW, l.font(kit.PLAIN).line_height + 8.0) } else { row }) }
+    out
+}
+
+fn Pages.news_covers(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let at = s.news_tops(l)
+    let (from, to) = span(l, s.list())
+    let (first, end) = between(at, from, to)
+    let out: Vec<kit.Shown> = []
+    for i in first..end { match s.news.rows[i] { .Group(g) => out.push(shown(s.news.days[g].novel_cover ?? "", 40.0, 40.0, scale)), .One { group, .. } => out.push(shown(s.news.days[group].novel_cover ?? "", 40.0, 40.0, scale)), _ => {} } }
+    out
+}
+
+fn Pages.draw_news(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    let w = s.w
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        kit.search_bar(l, mut v, "search", s.search(), w.get(.UpdatesScreen_Searchbar), kit.icons.MAGNIFY, w.get(.Common_Search), .Lead, .Clear) { mut v =>
+            kit.icon_button(l, mut v, "upcoming", kit.icons.CALENDAR_MONTH, w.get(.UpdatesScreen_ViewUpcoming), .Upcoming)
+            kit.icon_button(l, mut v, "update", kit.icons.RELOAD, w.get(.LibraryScreen_ExtraMenu_UpdateLibrary), .Update)
+        }
+        if s.news.why != "" { kit.error_view(l, mut v, "error", s.news.why, []); return }
+        v.stack("area", ui.Box { h: .Fill }) { mut v =>
+            kit.pull(l, mut v, "pull", s.news.pull, s.list(), false, |t| .Tug(t)) { mut v =>
+                let at = s.news_tops(l)
+                let (from, to) = span(l, s.list())
+                let (first, end) = between(at, from, to)
+                v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+                    if s.news.note != "" {
+                        v.col("note", ui.Box { h: .Fixed(at[0]), pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, bottom: 8.0, specified: true } }) { mut v => l.line(mut v, "words", s.news.note, BADGE, l.t.p.on_surface, l.w - 32.0) }
+                    }
+                    v.spacer("before", .Fill, .Fixed(at[first] - at[0]))
+                    for i in first..end {
+                        v.row_at("row", i, ui.Box { h: .Fixed(at[i + 1] - at[i]) }) { mut v =>
+                            match s.news.rows[i] {
+                                .Day(d) => v.row("day", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } }) { mut v =>
+                                    l.line(mut v, "words", s.news.names[d], kit.PLAIN, l.t.p.on_surface, l.w - 32.0)
+                                    v.describe_heading()
+                                }
+                                .Group(g) => s.draw_group(l, covers, mut v, g)
+                                .One { group, at } => s.draw_update(l, covers, mut v, group, at)
+                            }
+                        }
+                    }
+                    v.spacer("after", .Fill, .Fixed(at[at.len() - 1] - at[end] + l.foot))
+                }
+                if s.news.loaded && s.news.rows.len() == 0 { kit.empty_view(l, mut v, "empty", SAD, w.get(.UpdatesScreen_EmptyView), []) }
+            }
+            kit.fast_scroll(l, mut v, "fast", s.list(), (l.rect(s.list()) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }).y, l.place(s.list()).view - l.foot, |y| .Jump(y))
+        }
+    }
+}
+
+const SAD: str = "(˘･_･˘)"
+
+/// A novel's small cover, which opens the novel.
+fn face(l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, novel: i64, name: str, cover: str) {
+    v.stack("novel", ui.Box { w: .Fixed(56.0), h: .Fixed(40.0) }) { mut v =>
+        v.on_click(.Novel(novel))
+        v.describe_label(name)
+        kit.cover(l, mut v, "cover", covers, cover, 40.0, 40.0, 4.0, 20.0)
+    }
+}
+
+fn Pages.draw_group(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let p = l.t.p
+    let d = s.news.days[i]
+    let open = s.news.is_open(i)
+    let count = "${d.updates_per_day} ${s.w.get(.UpdatesScreen_UpdatesLower)}"
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } })
+    v.row("press", ui.Box { h: .Fill, align: .Center, style: press }) { mut v =>
+        v.on_click(.Fold(i))
+        v.describe_label("${d.novel_name}, $count")
+        if open { v.describe(ui.EXPANDED, "") }
+        face(l, covers, mut v, d.novel_id, d.novel_name, d.novel_cover ?? "")
+        v.col("words", ui.Box {}) { mut v =>
+            let wide = l.w - l.edges.left - l.edges.right - 32.0 - 56.0 - 40.0
+            l.line(mut v, "name", d.novel_name, kit.PLAIN, p.on_surface, wide)
+            v.spacer("gap", .Fill, .Fixed(4.0))
+            l.line(mut v, "count", count, BADGE, p.on_surface_variant, wide)
+            v.decorative()
+        }
+        v.stack("turn", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(7.5) }) { mut v => l.icon(mut v, "icon", if open { kit.icons.CHEVRON_UP } else { kit.icons.CHEVRON_DOWN }, 25.0, p.on_surface_variant) }
+    }
+}
+
+fn Pages.draw_update(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, group: u64, at: u64) {
+    let p = l.t.p
+    let w = s.w
+    let u = s.news.chapters[group][at].chapter
+    let c = u.chapter
+    let (unread, marked) = (c.unread ?? false, c.bookmark ?? false)
+    let title = w.with(.NovelScreen_ChapterChapnum, [("num", number(number_of(u.novel_name, c.name, c.chapter_number)))])
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 16.0 + l.edges.left, specified: true } })
+    v.row("press", ui.Box { h: .Fill, align: .Center, style: press }) { mut v =>
+        v.on_click(.Chapter(c.id))
+        v.describe_label("${u.novel_name}, $title${if unread { ", ${w.get(.LibraryScreen_BottomSheet_Filters_Unread)}" } else { "" }}")
+        face(l, covers, mut v, c.novel_id, u.novel_name, u.novel_cover ?? "")
+        if marked { v.row("marked", ui.Box { w: .Fixed(36.0), pad: ui.Insets { left: 10.0, right: 8.0, specified: true } }) { mut v => l.icon(mut v, "mark", kit.icons.BOOKMARK, 18.0, p.primary) } }
+        v.col("words", ui.Box {}) { mut v =>
+            let wide = l.w - l.edges.left - l.edges.right - 32.0 - 56.0 - 40.0 - if marked { 36.0 } else { 0.0 }
+            l.line(mut v, "name", u.novel_name, kit.PLAIN, if unread { p.on_surface } else { p.outline }, wide)
+            v.row("chapter", ui.Box { align: .Center, gap: 4.0 }) { mut v =>
+                if unread { l.icon(mut v, "dot", kit.icons.CIRCLE, 8.0, p.primary) }
+                l.line(mut v, "number", title, BADGE, if !unread { p.outline } else if marked { p.primary } else { p.on_surface }, wide - (if unread { 12.0 } else { 0.0 }))
+            }
+            v.decorative()
+        }
+    }
+    v.col("file", ui.Box { w: .Fixed(56.0 + l.edges.right), h: .Fill, justify: .Center }) { mut v => s.draw_file(l, mut v, u) }
+}
+
+/// The button for a chapter's file, which stands over the row's end so that a press on it opens nothing.
+fn Pages.draw_file(s: Pages, l: kit.Look, mut v: ui.View<Msg>, u: data.Listed) {
+    let p = l.t.p
+    let w = s.w
+    let c = u.chapter
+    if s.news.busy.contains(c.id) {
+        v.stack("button", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(8.0) }) { mut v =>
+            v.describe_label(w.get(.NovelScreen_ChapterDownloadingA11y))
+            // The wheel turns once a second; the spring only keeps the frames coming.
+            let t = if l.calm { 0.0 } else { (l.now_ns / 1_000_000 % 1000).to_f32() / 1000.0 }
+            if !l.calm { let _ = v.spring("wheel", t, motion.SETTLE) }
+            let turn = v.style(ui.Style { rotation: t * 360.0 })
+            v.stack("wheel", ui.Box { w: .Fixed(24.0), h: .Fixed(24.0), style: turn }) { mut v => l.icon(mut v, "icon", kit.icons.REFRESH, 24.0, p.outline) }
+        }
+    } else if c.is_downloaded ?? false { kit.icon_button(l, mut v, "button", kit.icons.CHECK_CIRCLE, w.get(.NovelScreen_ChapterDeleteA11y), .Downloaded(c.id), .Some(p.on_surface), 25.0) } else { kit.icon_button(l, mut v, "button", kit.icons.ARROW_DOWN_CIRCLE_OUTLINE, w.get(.NovelScreen_ChapterDownloadA11y), .Download(c.id), .Some(p.outline), 25.0) }
+}

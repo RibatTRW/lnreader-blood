@@ -30,9 +30,10 @@ pub struct Page { pub name: str, pub arg: str = "" }
 @derive(Copy, Eq, Show)
 pub enum Ask { None, EPaper, LeaveEPaper(i64), Accent }
 
-/// What `main` must do for the shell, since a message may not call out.
+/// What `main` must do for the shell, since a message may not call out. `Again` is a tab pressed while
+/// it is open, and `Left` is Back for a page that said `inner_back`.
 @derive(Eq, Show)
-pub enum Want { Toast(str), ShareCrash(str), Restart, Start(str) }
+pub enum Want { Toast(str), ShareCrash(str), Restart, Start(str), Again(Tab), Left }
 
 @derive(Eq, Show)
 pub enum Go {
@@ -87,6 +88,8 @@ pub struct Shell {
     pub wants: Vec<Want> = []
     /// The library still loads its first page, so the splash stays.
     pub loading: bool = false
+    /// The page on top has something of its own that Back leaves first, such as a selection.
+    pub inner_back: bool = false
     pub startup: Startup = Startup {}
 }
 
@@ -95,8 +98,14 @@ pub fn Shell.onboarded(s: Shell) -> bool { s.prefs.flag("IS_ONBOARDED") }
 /// The page on top: a tab's own when nothing is open over it.
 pub fn Shell.top(s: Shell) -> Page { if s.pages.len() > 0 { s.pages[s.pages.len() - 1].clone() } else { Page { name: s.tab.page().to_owned() } } }
 
+/// The id of what holds the page on top, for the ids of what it draws.
+pub fn Shell.top_id(s: Shell) -> ui.Id {
+    let root = ui.key("root")
+    if s.pages.len() > 0 { root.child("page${s.pages.len()}").child("in") } else { root.child("frame").child("tab ${s.tab.page()}") }
+}
+
 /// Whether Back does something here. Android closes the app when not.
-pub fn Shell.goes_back(s: Shell) -> bool { !(s.ask is .None) || s.fault is .None && s.onboarded() && (s.pages.len() > 0 || !(s.tab is .Library)) }
+pub fn Shell.goes_back(s: Shell) -> bool { !(s.ask is .None) || s.fault is .None && s.onboarded() && (s.inner_back || s.pages.len() > 0 || !(s.tab is .Library)) }
 
 /// The tabs that are not hidden in the settings.
 pub fn Shell.tabs(s: Shell) -> Vec<Tab> {
@@ -111,6 +120,7 @@ pub fn Shell.tabs(s: Shell) -> Vec<Tab> {
 /// Works out the look again from what is saved and what Android says. Call it after either changed.
 pub fn Shell.settle(mut s: Shell) {
     s.look.t = theme(s.prefs.choice(), s.system_dark, s.phone)
+    s.look.night = s.system_dark
     s.look.calm = s.system_calm || s.prefs.on(APP, "reduceAppAnimations", false)
     s.look.still = s.prefs.on(APP, "disableLoadingAnimations", false)
     let covered = if s.pages.len() == 0 && s.fault is .None && s.onboarded() { bottom_height(s.look) + s.home } else { 0.0 }
@@ -126,12 +136,14 @@ pub fn Shell.on(mut s: Shell, msg: Go) {
         .Tab(t) => {
             // LNReader's More opens the settings when it is pressed again.
             if t is .More && s.tab is .More { s.open(Page { name: "settings" }) }
+            if t == s.tab && s.pages.len() == 0 { s.wants.push(.Again(t)) }
             s.tab = t
         }
         .Open(p) => s.open(p.clone())
         .Back => {
             // Only an answer closes an alert.
             if !(s.ask is .None) { return }
+            if s.inner_back { s.wants.push(.Left); return }
             if (try s.pages.pop()) is .Ok(p) { s.slide(.Out(p.clone())) } else { s.tab = .Library }
         }
         .Mode(i) => s.prefs.set("THEME_MODE", .Text((if i == 0 { Mode.System } else if i == 1 { Mode.Light } else { Mode.Dark }).name().to_owned()))
@@ -289,14 +301,15 @@ fn Shell.slid<Msg>(s: Shell, mut v: ui.View<Msg>) -> f32 {
 }
 
 /// Everything on the screen, in a box with the id "root" that turns it around for a right-to-left language.
-/// `page` draws a page if it is one of `main`'s own, and tells whether it did.
-pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool) {
+/// `page` draws a page if it is one of `main`'s own, and tells whether it did. `over` draws the parts' dialogs and
+/// sheets above the page and the bar, in the same box.
+pub fn Shell.draw<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool, over: |mut ui.View<Msg>|) {
     let l = s.look
     let all = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), direction: l.side() })
-    v.stack("root", ui.Box { h: .Fill, style: all }) { mut v => s.draw_all(mut v, send, page) }
+    v.stack("root", ui.Box { h: .Fill, style: all }) { mut v => s.draw_all(mut v, send, page, over) }
 }
 
-fn Shell.draw_all<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool) {
+fn Shell.draw_all<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, send: |Go| -> Msg, page: |mut ui.View<Msg>, Page| -> bool, over: |mut ui.View<Msg>|) {
     if s.starting() { return }
     if s.goes_back() { v.key(.Escape, ui.Mods {}, send(.Back)) }
     let top = s.top()
@@ -334,6 +347,7 @@ fn Shell.draw_all<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, 
         }
     }
     v.scope("over", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_over(mut v) }
+    if s.onboarded() { over(mut v) }
 }
 
 /// The page `p` at its place `at` in the pile, `x` to the right and `seen` of 1 through. It keeps that place

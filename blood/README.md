@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs and the appearance settings. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history and the appearance settings. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 

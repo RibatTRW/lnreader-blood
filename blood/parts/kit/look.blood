@@ -1,12 +1,14 @@
 /// What every screen draws with: the colours, the phone's text size and edges, and the finger's gesture.
 namespace kit
 
-/// Font slots. The first four are the phone's own font by weight; `main` binds the icon font to `ICONS`.
+/// Font slots. The first four are the phone's own font by weight; `main` binds the icon font to `ICONS` and
+/// PT Sans Narrow Bold, LNReader's font for the name on a cover, to `NARROW`.
 pub const REGULAR: u8 = 0
 pub const MEDIUM: u8 = 1
 pub const SEMIBOLD: u8 = 2
 pub const BOLD: u8 = 3
 pub const ICONS: u8 = 16
+pub const NARROW: u8 = 17
 
 /// A text style: size and line height in sp, and letter spacing in dp. A line height of 0 is
 /// what React Native gives a text without one.
@@ -85,6 +87,8 @@ pub struct Look {
     pub still: bool = false
     /// TalkBack or another screen reader is on.
     pub reader: bool = false
+    /// The phone itself is in its dark mode, whatever the app is set to.
+    pub night: bool = false
     /// Android's own words for `Said`, in the phone's language; none below Android 11.
     pub says: Vec<str> = []
     pub pan: Pan = Pan {}
@@ -165,7 +169,7 @@ fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
 
 /// For one of several pages, the one in sight being `here`. TalkBack reads a selected flag beside the words,
 /// "selected, selected", so the flag stands in only where there are none.
-fn Look.selected<Msg>(l: Look, mut v: ui.View<Msg>, here: bool) {
+pub fn Look.selected<Msg>(l: Look, mut v: ui.View<Msg>, here: bool) {
     v.describe(ui.SELECTABLE | (if here && l.says.len() == 0 { ui.SELECTED } else { 0u8 }), "")
     if here { l.say(mut v, .Selected) }
 }
@@ -284,18 +288,126 @@ pub fn Look.line<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, t: Typ
 /// `words`, or as many of them as fit `width` with "…" after them.
 pub fn Look.cut<Msg>(l: Look, mut v: ui.View<Msg>, words: str, t: Type, width: f32) -> str {
     let font = l.font(t)
-    if v.measure_text(words, font) <= width { return words.clone() }
-    let ends: Vec<u64> = [0]
-    let bytes = std.bytes.of_str(words)
-    for i in 1..bytes.len() { if bytes[i] & 0xC0 != 0x80 { ends.push(i) } }
-    let lo: u64 = 0
-    let hi = ends.len() - 1
-    while lo < hi {
-        let mid = (lo + hi + 1) / 2
-        if v.measure_text("${words[0..ends[mid]]}…", font) <= width { lo = mid } else { hi = mid - 1 }
-    }
-    "${words[0..ends[lo]].trim_end()}…"
+    cut_by(words, width, |part| v.measure_text(part, font))
 }
+
+/// `Look.cut` with a ruler of its own, for words that are measured before they are drawn.
+pub fn cut_by(words: str, width: f32, measure: |str| -> f32) -> str {
+    let full = measure(words)
+    if full <= width { return words.clone() }
+    let ends = letters(words)
+    "${words[0..ends[most(words, ends, "…", width, full, measure)]].trim_end()}…"
+}
+
+/// Where each letter of `words` starts, and their end.
+fn letters(words: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let bytes = std.bytes.of_str(words)
+    for i in 0..bytes.len() { if bytes[i] & 0xC0 != 0x80 { out.push(i) } }
+    out.push(bytes.len())
+    out
+}
+
+/// The last of `ends` up to which `words`, with `tail` after them, are no wider than `width`; all of them are `full`
+/// wide, which is too wide. It guesses from the widths it knows, because every width that a view has not measured
+/// yet has the whole page drawn again.
+fn most(words: str, ends: Vec<u64>, tail: str, width: f32, full: f32, measure: |str| -> f32) -> u64 {
+    let (lo, hi): (u64, u64) = (0, ends.len() - 1)
+    let (from, to): (f32, f32) = (0.0, full)
+    let tries: u64 = 0
+    while lo + 1 < hi {
+        let share = if to > from { (width - from) / (to - from) } else { 0.5 }
+        let guess = lo + (within(share, 0.0, 1.0) * (hi - lo).to_f32()).to_u64()
+        // A name whose letters differ much in width would be walked through one by one.
+        if tries >= 4 { guess = (lo + hi) / 2 }
+        let mid = std.num.min<u64>(std.num.max<u64>(guess, lo + 1), hi - 1)
+        let wide = measure("${words[0..ends[mid]]}$tail")
+        if wide <= width { lo = mid; from = wide } else { hi = mid; to = wide }
+        tries += 1
+    }
+    lo
+}
+
+/// `words`, whose letters are `size` tall, in the two lines Android gives them in `width`, the second cut with "…".
+pub fn two_lines(words: str, size: f32, width: f32, measure: |str| -> f32) -> (str, str) {
+    let full = measure(words)
+    if full <= width { return (words.clone(), "") }
+    let ends = letters(words)
+    let end = balanced(words, ends, size, width, full, measure)
+    if end == 0 {
+        // A single word that is too long breaks where the line ends.
+        let k = most(words, ends, "", width, full, measure)
+        if k == 0 { return (cut_by(words, width, measure), "") }
+        end = ends[k]
+        for i in 0..k {
+            if breaks(words, ends[k - i]) { end = ends[k - i]; break }
+        }
+    }
+    (words[0..end].trim_end().clone(), cut_by(words[end..words.len()].trim_start().clone(), width, measure))
+}
+
+/// Where Android ends the first line of `words`; 0 when a word is wider than a line. React Native asks for Android's
+/// "high quality" breaking, which does not fill each line: over all the lines the text would need, even those a cover
+/// leaves out, it keeps the sum of the squared empty ends small, the last line's not counted, and each line costs
+/// `size * width` more.
+fn balanced(words: str, ends: Vec<u64>, size: f32, width: f32, full: f32, measure: |str| -> f32) -> u64 {
+    let cuts: Vec<u64> = [0]
+    for at in ends { if at == words.len() || breaks(words, at) { cuts.push(at) } }
+    let n = cuts.len() - 1
+    let wide: Vec<f32> = []
+    let gaps: f32 = 0.0
+    let rest = full
+    for i in 0..n {
+        let part = words[cuts[i]..cuts[i + 1]].trim()
+        let w = measure(part)
+        if w > width { return 0 }
+        wide.push(w)
+        rest -= w
+        if words[cuts[i + 1]..words.len()].starts_with(" ") { gaps += 1.0 }
+    }
+    let space = if gaps > 0.0 { rest / gaps } else { 0.0 }
+    // The cost of the lines from each word on, and where the first of them ends.
+    let cost: Vec<f32> = []
+    let next: Vec<u64> = []
+    for _ in 0..n + 1 { cost.push(0.0); next.push(n) }
+    for back in 0..n {
+        let from = n - 1 - back
+        let line: f32 = 0.0
+        let least: f32 = -1.0
+        for to in from + 1..n + 1 {
+            if to > from + 1 && words[cuts[to - 1]..words.len()].starts_with(" ") { line += space }
+            line += wide[to - 1]
+            if line > width { break }
+            let empty = if to == n { 0.0 } else { width - line }
+            let all = empty * empty + size * width + cost[to]
+            if least < 0.0 || all < least { least = all; next[from] = to }
+        }
+        cost[from] = least
+    }
+    cuts[next[0]]
+}
+
+/// Whether a line may end before the letter at `at`: at a space, after a hyphen inside a word, and beside a letter of
+/// Chinese, Japanese or Korean, except before a mark that belongs to the letter in front of it.
+fn breaks(words: str, at: u64) -> bool {
+    let bytes = std.bytes.of_str(words)
+    if at == 0 || at >= bytes.len() { return false }
+    if bytes[at] == ' ' { return true }
+    let hyphen: u8 = '-'
+    if bytes[at - 1] == hyphen { return at > 1 && bytes[at - 2] > ' ' && !(bytes[at] >= '0' && bytes[at] <= '9') }
+    let before = at - 1
+    while before > 0 && bytes[before] & 0xC0 == 0x80 { before -= 1 }
+    let (left, _) = ui.utf8_scalar(bytes.view_of(), before, bytes.len())
+    let (right, size) = ui.utf8_scalar(bytes.view_of(), at, bytes.len())
+    if left <= 32 || (!han(left) && !han(right)) { return false }
+    !NEVER_FIRST.contains(words[at..at + size]) && !NEVER_LAST.contains(words[before..at])
+}
+
+const NEVER_FIRST: str = "-!?,.:;)]}、。，．」』）】〉》！？：；・ーぁぃぅぇぉっゃゅょァィゥェォッャュョ"
+const NEVER_LAST: str = "([{「『（【〈《"
+
+/// A letter or mark of Chinese, Japanese or Korean.
+fn han(c: u32) -> bool { (c >= 0x2E80 && c < 0xA000) || (c >= 0xAC00 && c < 0xD7A4) || (c >= 0xF900 && c < 0xFB00) || (c >= 0xFF00 && c < 0xFF66) || (c >= 0x20000 && c < 0x32000) }
 
 /// One glyph of `kit.icons` in a square `size` dp wide. It has no words of its own for a screen reader.
 pub fn Look.icon<Msg>(_l: Look, mut v: ui.View<Msg>, key: str, glyph: str, size: f32, color: Rgba) {

@@ -1,0 +1,250 @@
+/// The upcoming page: a month with the days new chapters are expected, and the novels by day.
+namespace library
+
+/// Days are counted from the first of January 1970.
+enum SoonRow { Day { day: i64, words: str, count: u64 }, Novel(data.Brief) }
+
+struct Soon {
+    loaded: bool = false
+    /// The novels, and the version of their tables they were read at.
+    found: Vec<data.library.Upcoming> = []
+    version: u64 = 0
+    today: i64 = 0
+    /// The first day of the month in sight; `.None` until the page is read.
+    month: Option<i64> = .None
+    title: str = ""
+    weekdays: Vec<str> = []
+    /// Whole weeks; `.None` for the days of the months around it.
+    cells: Vec<Option<(i64, str)>> = []
+    rows: Vec<SoonRow> = []
+    filtered: bool = false
+    cats: Vec<(i64, str)> = []
+    /// A press on a day scrolls to it: from where, to where and since when.
+    glide: Option<(f32, f32, u64)> = .None
+}
+
+fn day_of(year: i32, month: std.time.Month, day: std.time.Day) -> i64 { std.time.days_from_civil(std.time.Date { year, month, day }) }
+
+fn first_of(day: i64) -> i64 { let d = std.time.civil_from_days(day); day_of(d.year, d.month, 1) }
+
+fn months_on(first: i64, by: i64) -> i64 {
+    let d = std.time.civil_from_days(first)
+    let n = d.year.to_i64() * 12 + d.month.to_i64() - 1 + by
+    let month = n % 12
+    day_of(((n - month) / 12).to_i32(), std.time.Month((month + 1).to_u8()), 1)
+}
+
+/// The weeks of the month that begins at `first`, for weeks that begin at `start`, 0 being Sunday.
+fn weeks(first: i64, start: u64) -> Vec<Option<i64>> {
+    // The first of January 1970 was a Thursday.
+    let lead = ((first + 4) % 7 + 7 - start.to_i64() + 7) % 7
+    let out: Vec<Option<i64>> = []
+    for _ in 0..lead { out.push(.None) }
+    for d in first..months_on(first, 1) { out.push(.Some(d)) }
+    while out.len() % 7 != 0 { out.push(.None) }
+    out
+}
+
+/// A time as JavaScript's `toISOString` writes it, which the stored dates are compared with.
+fn iso(ms: i64) -> str {
+    let day = ms.div_floor(86_400_000)
+    let d = std.time.civil_from_days(day)
+    let rest = ms - day * 86_400_000
+    "${padded(d.year.to_i64(), 4)}-${padded(d.month.to_i64(), 2)}-${padded(d.day.to_i64(), 2)}T${padded(rest / 3_600_000, 2)}:${padded(rest / 60_000 % 60, 2)}:${padded(rest / 1000 % 60, 2)}.${padded(rest % 1000, 3)}Z"
+}
+
+fn padded(n: i64, digits: u64) -> str {
+    let out = "$n"
+    while out.len() < digits { out = "0$out" }
+    out
+}
+
+fn Pages.load_soon(mut s: Pages, db: data.Db, now: i64) needs { data.Sqlite, words.Zone } fails { data.SqlError } {
+    let w = s.w
+    let set = s.set
+    let today = words.day(now)
+    let of = data.library.Categories { included_category_ids: set.upcoming_include_category_ids.clone(), excluded_category_ids: set.upcoming_exclude_category_ids.clone() }
+    // LNReader reads the novels again when their tables change, not for another filter or a new day.
+    let version = data.version(["Novel", "NovelCategory"])
+    if !s.soon.loaded || s.soon.version != version {
+        s.soon.found = data.library.upcoming(db, of, iso(words.at_hour(today, 0)))?
+        s.soon.version = version
+    }
+    let month = s.soon.month ?? first_of(today)
+    let rows: Vec<SoonRow> = []
+    let head: Option<u64> = .None
+    let last: i64 = 0
+    for u in s.soon.found {
+        let .Some(ms) = words.parse_time(u.next_update) else { continue }
+        let day = words.day(ms)
+        // They come by date, so a day's novels stand together.
+        if head is .None || last != day {
+            head = .Some(rows.len())
+            last = day
+            rows.push(.Day { day, words: if day <= today { w.get(.UpcomingScreen_Today) } else { w.count(.UpcomingScreen_RelativeTime, day - today, [("count", "${day - today}")]) }, count: 0 })
+        }
+        if head is .Some(i) && rows[i] is .Day { day, words, count } { rows[i] = .Day { day, words: words.clone(), count: count + 1 } }
+        rows.push(.Novel(u.novel.clone()))
+    }
+    let cells: Vec<Option<(i64, str)>> = []
+    for c in weeks(month, w.week_start()) { cells.push(match c { .Some(day) => .Some((day, w.format(words.at_hour(day, 12), "D"))), .None => .None }) }
+    let names: Vec<str> = []
+    // The fourth of January 1970 was a Sunday.
+    for i in 0..7u64 { names.push(w.format(words.at_hour(3 + ((w.week_start() + i) % 7).to_i64(), 12), "dd")) }
+    let cats: Vec<(i64, str)> = []
+    for c in data.categories.all(db)? { if c.id != LOCAL { cats.push((c.id, c.name.clone())) } }
+    s.soon = Soon {
+        loaded: true, found: std.mem.take(mut s.soon.found), version, today, month: .Some(month), title: w.format(words.at_hour(month, 12), "MMMM YYYY"), weekdays: move names, cells: move cells, rows: move rows
+        filtered: set.upcoming_include_category_ids.len() + set.upcoming_exclude_category_ids.len() > 0, cats: move cats
+        glide: s.soon.glide
+    }
+}
+
+fn Pages.on_soon(mut s: Pages, mut l: kit.Look, msg: Msg) {
+    match msg {
+        .Month(by) => if s.soon.month is .Some(m) { s.soon.month = .Some(months_on(m, by)); s.had = "" }
+        .Day(i) => {
+            let at = s.soon_tops(l)
+            if i >= s.soon.rows.len() { return }
+            let place = l.place(s.list())
+            let to = std.num.min<f32>(at[i], place.most)
+            if l.calm { l.jump(s.list(), to) } else { s.soon.glide = .Some((place.y, to, l.now_ns)) }
+        }
+        .Choose => {
+            s.ticks.clear()
+            for c in s.soon.cats { s.ticks.push((c.0, c.1.clone(), if s.set.upcoming_exclude_category_ids.contains(c.0) { .Excluded } else if s.set.upcoming_include_category_ids.contains(c.0) { .On } else { .Off })) }
+            s.over = .Choose
+        }
+        _ => {}
+    }
+}
+
+const GLIDE_NS: u64 = 300_000_000
+
+/// Moves the list on its way to a day. A finger on it ends that.
+fn Pages.glide(mut s: Pages, mut l: kit.Look, now_ns: u64) -> bool {
+    let .Some((from, to, since)) = s.soon.glide else { return false }
+    if s.page != "upcoming" || l.pan.phase is .Held { s.soon.glide = .None; return false }
+    let t = std.num.min<f32>((now_ns - std.num.min<u64>(since, now_ns)).to_f32() / GLIDE_NS.to_f32(), 1.0)
+    let left = 1.0 - t
+    l.jump(s.list(), from + (to - from) * (1.0 - left * left * left))
+    if t >= 1.0 { s.soon.glide = .None }
+    true
+}
+
+const WEEK: f32 = 48.0
+
+fn Pages.calendar_h(s: Pages, l: kit.Look) -> f32 { 52.0 + l.font(BADGE).line_height + 16.0 + (s.soon.cells.len() / 7).to_f32() * WEEK + 8.0 }
+
+fn Pages.soon_tops(s: Pages, l: kit.Look) -> Vec<f32> {
+    let row = std.num.max<f32>(NEWS_ROW, 2.0 * l.font(ROW_TITLE).line_height + 4.0)
+    let out: Vec<f32> = [s.calendar_h(l)]
+    for r in s.soon.rows { out.push(out[out.len() - 1] + if r is .Day { .. } { 48.0 } else { row }) }
+    out
+}
+
+fn Pages.soon_covers(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let (from, to) = span(l, s.list())
+    let (first, end) = between(s.soon_tops(l), from, to)
+    let out: Vec<kit.Shown> = []
+    for i in first..end { if s.soon.rows[i] is .Novel(n) { out.push(shown(n.cover ?? "", 40.0, 56.0, scale)) } }
+    out
+}
+
+fn Pages.draw_soon(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    let w = s.w
+    let p = l.t.p
+    let side = ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true }
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, w.get(.UpcomingScreen_Title), .Some(.Back), .Small) { mut v =>
+            v.stack("action", ui.Box { w: .Fixed(52.0), h: .Fixed(52.0), pad: ui.Insets.all(6.0) }) { mut v =>
+                kit.icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), .Choose, .Some(if s.soon.filtered { p.primary } else { p.on_surface }))
+            }
+        }
+        if !s.soon.loaded { return }
+        let at = s.soon_tops(l)
+        let (from, to) = span(l, s.list())
+        let (first, end) = between(at, from, to)
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            s.draw_month(l, mut v, at[0])
+            v.spacer("before", .Fill, .Fixed(at[first] - at[0]))
+            for i in first..end {
+                v.row_at("row", i, ui.Box { h: .Fixed(at[i + 1] - at[i]) }) { mut v =>
+                    match s.soon.rows[i] {
+                        .Day { words, count, .. } => v.row("day", ui.Box { h: .Fill, align: .Center, pad: side }) { mut v =>
+                            v.col("words", ui.Box {}) { mut v => l.hug(mut v, "in", words, kit.Type { size: 14.0, face: kit.SEMIBOLD }, p.on_surface); v.describe_heading() }
+                            let round = v.style(ui.Style { radius: 12.0, bg: .Some(p.secondary_container.ui()), pad: kit.pad(8.0, 2.0) })
+                            v.row("count", ui.Box { w: .Hug, min_w: 24.0, justify: .Center, style: round }) { mut v => l.hug(mut v, "n", "$count", kit.PLAIN, p.on_secondary_container) }
+                        }
+                        .Novel(n) => {
+                            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: side })
+                            v.row("novel", ui.Box { h: .Fill, align: .Center, gap: 16.0, style: press }) { mut v =>
+                                v.on_click(.Novel(n.id))
+                                v.describe_label(n.name)
+                                kit.cover(l, mut v, "cover", covers, n.cover ?? "", 40.0, 56.0, 4.0, 20.0)
+                                v.col("name", ui.Box {}) { mut v =>
+                                    let (one, two) = two_lines(l, mut v, n.name, ROW_TITLE, l.w - l.edges.left - l.edges.right - 88.0)
+                                    l.hug(mut v, "one", one, ROW_TITLE, p.on_surface)
+                                    if two != "" { l.hug(mut v, "two", two, ROW_TITLE, p.on_surface) }
+                                    v.decorative()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            v.spacer("after", .Fill, .Fixed(at[at.len() - 1] - at[end] + l.edges.bottom))
+            if s.soon.rows.len() == 0 { v.col("none", ui.Box { h: .Fixed(std.num.max<f32>(l.h - l.edges.top - 64.0 - at[0], 160.0)) }) { mut v => kit.empty_view(l, mut v, "empty", SAD, w.get(.UpcomingScreen_EmptyView), []) } }
+        }
+    }
+}
+
+fn Pages.draw_month(s: Pages, l: kit.Look, mut v: ui.View<Msg>, high: f32) {
+    let w = s.w
+    let p = l.t.p
+    let m = s.soon
+    v.col("month", ui.Box { h: .Fixed(high), pad: ui.Insets { left: 8.0 + l.edges.left, right: 8.0 + l.edges.right, bottom: 8.0, specified: true } }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed(52.0), align: .Center, gap: 12.0, pad: ui.Insets { left: 8.0, right: 6.0, specified: true } }) { mut v =>
+            v.col("title", ui.Box {}) { mut v => l.hug(mut v, "words", m.title, kit.Type { size: 18.0, face: kit.MEDIUM }, p.on_surface); v.describe_heading() }
+            kit.icon_button(l, mut v, "back", kit.icons.CHEVRON_LEFT, w.get(.UpcomingScreen_PreviousMonth), .Month(-1))
+            kit.icon_button(l, mut v, "on", kit.icons.CHEVRON_RIGHT, w.get(.UpcomingScreen_NextMonth), .Month(1))
+        }
+        v.row("names", ui.Box { pad: kit.pad(0.0, 8.0) }) { mut v => for i in 0..m.weekdays.len() { v.col_at("name", i, ui.Box {}) { mut v => l.centered(mut v, "words", m.weekdays[i], BADGE, p.on_surface_variant) } } }
+        for week in 0..m.cells.len() / 7 {
+            v.row_at("week", week, ui.Box { h: .Fixed(WEEK) }) { mut v =>
+                for i in 0..7u64 {
+                    v.col_at("day", i, ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        if m.cells[week * 7 + i] is .Some((day, name)) {
+                            let (row, count) = m.on(day)
+                            if count > 0 { v.on_click(.Day(row)); v.describe_label("$name, $count") }
+                            let here = day == m.today
+                            let round = v.style(ui.Style { radius: 16.0, bg: if here { .Some(p.primary.ui()) } else { .None } })
+                            v.col("number", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: round }) { mut v => l.hug(mut v, "words", name, kit.PLAIN, if here { p.on_primary } else if count > 0 { p.on_surface } else { p.on_surface_variant }) }
+                            v.row("dots", ui.Box { w: .Hug, h: .Fixed(8.0), gap: 2.0, pad: ui.Insets { top: 2.0, specified: true } }) { mut v => for d in 0..std.num.min<u64>(count, 3) { kit.block(mut v, "dot$d", .Fixed(4.0), .Fixed(4.0), p.primary, 2.0) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The heading row of a day, and how many novels are under it.
+fn Soon.on(s: Soon, want: i64) -> (u64, u64) {
+    for i in 0..s.rows.len() { if s.rows[i] is .Day { day, count, .. } && day == want { return (i, count) } }
+    (0, 0)
+}
+
+/// Which categories the page looks at: a press takes one in, another keeps it out.
+fn Pages.draw_choose(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    kit.dialog(l, mut v, "choose", w.get(.Common_Categories), .Some(.Close), |mut v, room| {
+        kit.edge(mut v, |mut v| l.text(mut v, "about", w.get(.UpcomingScreen_CategoriesDescription), kit.SUPPORT, l.t.p.on_surface_variant))
+        kit.dialog_list(l, mut v, "list", s.ticks.len().to_f32() * tick_row(l), std.num.min<f32>(room - 60.0, 420.0)) { mut v =>
+            for i in 0..s.ticks.len() { kit.checkbox_row(l, mut v, "row$i", s.ticks[i].1, s.ticks[i].2, .Tick(i)) }
+        }
+    }) { mut v =>
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", w.get(.Common_Ok), .Yes)
+    }
+}

@@ -49,6 +49,8 @@ public final class Shell {
     public static final int STARTED = 6;
     /** A job of the plugins' screens ended, and its answer can be taken. */
     public static final int PLUGINS = 7;
+    /** A change to the library was made, or failed; the text is the job with its outcome. */
+    public static final int LIBRARY = 8;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

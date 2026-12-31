@@ -8,7 +8,7 @@ impl ui.App<Go> for Shell {
             if p.name != "novel" { return false }
             v.spacer("novel ${p.arg}", .Fill, .Fill)
             true
-        })
+        }, |mut _v| {})
     }
     fn on(mut s: Shell, msg: Go, mut _cmds: ui.Cmds<Go>) { s.on(msg) }
 }
@@ -290,4 +290,20 @@ test "the accent is written as LNReader writes it" {
     assert r.s.accent_words() == "#66577E"
     r.s.prefs.set("CUSTOM_ACCENT_COLOR", .Text("#abc"))
     assert r.s.accent_words() == "#AABBCC"
+}
+
+/// Checklist LIB-01 and LIB-11: LNReader opens the library's sheet when its tab is pressed again, and Back
+/// leaves a selection before it leaves the tab.
+test "a tab pressed again is told to its page, and Back goes to the page first while it asks for it" {
+    let r = flow(true)
+    r.tap(tab(1))
+    assert r.s.wants == []
+    r.tap(tab(1))
+    assert r.s.wants == [.Again(.Updates)]
+    r.s.wants.clear()
+    r.s.inner_back = true
+    r.w.invalidate()
+    r.wait(2)
+    r.back()
+    assert r.s.wants == [.Left] && r.s.top().name == "updates"
 }

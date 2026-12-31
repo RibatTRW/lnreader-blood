@@ -3,7 +3,7 @@ namespace kit
 /// The task's words: "bottom sheets, dialogs, menus" and "back gestures".
 @derive(Copy, Eq) enum Did { Close, Yes, No, Under, Item(u64), Pulled(Pulled) }
 
-struct Stage { look: Look, detail: str = "One or the other", scene: u64, open: bool = true, sheet: Sheet = Sheet { open: true }, did: Vec<Did> = [] }
+struct Stage { look: Look, detail: str = "One or the other", scene: u64, at: ui.Rect = ui.Rect { x: 340.0, y: 20.0, w: 40.0, h: 40.0 }, open: bool = true, sheet: Sheet = Sheet { open: true }, did: Vec<Did> = [] }
 
 const SNAPS: [f32; 2] = [200.0, 400.0]
 
@@ -17,6 +17,7 @@ impl ui.App<Did> for Stage {
             if s.scene == 0 { dialog(l, mut v, "ask", "Delete it?", .Some(.Close), |mut v, _room| l.text(mut v, "why", "Gone for good", SUPPORT, l.t.p.on_surface)) { mut v => button(l, mut v, "ok", "Ok", .Yes) } }
             if s.scene == 1 { alert(l, mut v, "ask", "Keep it?", s.detail, [("No", .No), ("Yes", .Yes)]) }
             if s.scene == 2 { menu(l, mut v, "menu", ui.Rect { x: 300.0, y: 20.0, w: 40.0, h: 40.0 }, [("Sort", .Item(0)), ("Filter", .Item(1))], .Close) }
+            if s.scene == 4 { phone_menu(l, mut v, "menu", s.at, [("Delete", .Item(0))], .Close) }
             if s.scene == 3 { sheet(l, mut v, "sheet", s.sheet, SNAPS, ui.NO_KEY, "Filter", |p| .Pulled(p)) { mut v, _h => v.col("inside", ui.Box { h: .Fixed(80.0) }) { mut v => v.on_click(.Yes) } } }
         }
     }
@@ -119,6 +120,54 @@ test "in Arabic a menu opens across the screen from its button" {
     let face = r.w.rect_of(ui.key("root").child("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     assert face.x == 16.0
     assert face.y == 64.0
+}
+
+/// The numbers are read off a picture of LNReader's updates page, 2.625 pixels to a dp: the box is 515 by 126 pixels,
+/// starts where the row's button ends and ends with the screen.
+test "the menu of a row's button is Android's own: 196 dp wide, to the screen's side, against its button" {
+    let r = stage(4)
+    let face = ui.key("root").child("menu").child("at").child("face")
+    assert r.w.rect_of(face) == .Some(ui.Rect { x: 204.0, y: 60.0, w: 196.0, h: 48.0 })
+    r.s.at.y = 540.0
+    r.w.invalidate()
+    r.wait(60)
+    assert r.w.rect_of(face) == .Some(ui.Rect { x: 204.0, y: 492.0, w: 196.0, h: 48.0 })
+    r.tap(220.0, 500.0)
+    assert r.s.did == [.Item(0)]
+    let ar = stage(4, "ar")
+    ar.s.at.x = 20.0
+    ar.w.invalidate()
+    ar.wait(60)
+    assert ar.w.rect_of(face) == .Some(ui.Rect { x: 0.0, y: 60.0, w: 196.0, h: 48.0 })
+}
+
+/// A shell that notes what the face of the menu is filled with.
+struct Filled { bg: Option<ui.Color> = .None }
+
+impl ui.engine.Backend for Filled {
+    fn present(mut sh: Filled, _decl: ui.engine.Decl, shown: ui.engine.Shown, _out: ui.engine.Projected, _kind: ui.engine.FrameKind) {
+        for i in 0..shown.id.len() { if shown.id[i] == ui.key("root").child("menu").child("at").child("face") { sh.bg = shown.style[i].bg } }
+    }
+    fn access(mut _sh: Filled, _a: ui.engine.Access) {}
+    fn fullscreen(mut _sh: Filled) {}
+    fn projects_paint() -> bool { true }
+}
+
+/// Both colours are read off pictures of LNReader's updates page.
+test "the menu of a row's button is dark with the phone, not with the app" {
+    for (night, want) in [(false, 0xFAFAFAFFu32), (true, 0x303030FFu32)] {
+        let r = stage(4)
+        r.s.look.t = theme(Choice { mode: if night { .Light } else { .Dark } }, night, .None)
+        r.s.look.night = night
+        r.w.invalidate()
+        r.wait(60)
+        r.t += 16_000_000
+        r.w.input(mut r.s, .Tick { now_ns: r.t })
+        r.w.invalidate()
+        let seen = Filled {}
+        let _ = r.w.step(r.s, mut seen, ui.OutlineText {})
+        assert seen.bg == .Some(Rgba.of(want).ui())
+    }
 }
 
 /// A shell that notes the side each text of a frame is drawn at.

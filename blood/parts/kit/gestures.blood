@@ -18,6 +18,37 @@ fn open_shifted<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f
 fn at_least(x: f32, low: f32) -> f32 { std.num.max<f32>(x, low) }
 fn within(x: f32, low: f32, high: f32) -> f32 { std.num.min<f32>(std.num.max<f32>(x, low), std.num.max<f32>(low, high)) }
 
+/// A finger that rests is a long press, which Blood does not tell of. It becomes a press of the right
+/// button at the same place, so `on_right_click` is the way to answer one.
+@derive(Copy, Show)
+pub struct Rest { a: i32 = 0, b: i32 = 0, pub due_ns: u64 = 0 }
+
+/// React Native waits this long, and takes a finger that moved further than this for another gesture.
+const REST_NS: u64 = 500_000_000
+const REST_FAR: i32 = 10
+
+/// Follows the finger. Android reports places in sixteenths of a dp.
+pub fn Rest.on(mut r: Rest, ev: ui.engine.HostEvent) {
+    match ev.kind {
+        ui.engine.EV_DOWN => r = Rest { a: ev.a, b: ev.b, due_ns: ev.t_ns + REST_NS }
+        ui.engine.EV_MOVE => {
+            let x = (ev.a - r.a).to_i64()
+            let y = (ev.b - r.b).to_i64()
+            let far = REST_FAR.to_i64() * 16
+            if x * x + y * y > far * far { r.due_ns = 0 }
+        }
+        ui.engine.EV_UP | ui.engine.EV_SCROLL | ui.engine.EV_BLUR | ui.engine.EV_RESIZE | ui.engine.EV_KEY => r.due_ns = 0
+        _ => {}
+    }
+}
+
+/// The press to route once the finger has rested long enough.
+pub fn Rest.take(mut r: Rest, now_ns: u64) -> Option<ui.engine.HostEvent> {
+    if r.due_ns == 0 || now_ns < r.due_ns { return .None }
+    r.due_ns = 0
+    .Some(ui.engine.HostEvent { kind: ui.engine.EV_DOWN, mods: 1u32 << ui.engine.BUTTON_SHIFT, a: r.a, b: r.b, t_ns: now_ns })
+}
+
 /// Pages side by side, one on the screen.
 @derive(Copy, Show)
 pub struct Pager { pub at: u64 = 0, pub dx: f32 = 0.0, pub held: bool = false }

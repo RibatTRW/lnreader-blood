@@ -7,7 +7,8 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Create categories with novels, swipe between tabs and compare the listed novels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` swipes between the tabs of the fixture and compares each one's novels. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "LIB-02",
@@ -17,7 +18,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Run category mapping over fixtures with empty and non-empty Default and compare visible tabs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: the visible tabs are those recorded from LNReader, without and with a novel in Default."
   },
   {
     "id": "LIB-03",
@@ -27,7 +29,8 @@
     "needs": ["settings-store"],
     "proof": "same-flow",
     "check": "Switch tab, restart the app, confirm the same tab is selected.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` opens the page again from the stored settings and finds the tab it was left on."
   },
   {
     "id": "LIB-04",
@@ -37,7 +40,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Force a query failure and confirm the error text and that Retry reloads.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` makes the query fail, reads the reason and Retry, repairs the table and presses Retry; before the first reading the page shows its skeleton."
   },
   {
     "id": "LIB-05",
@@ -47,7 +51,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-flow",
     "check": "Open an empty normal and empty Local category and compare the action button.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Both buttons are there and Browse opens its tab, which `parts/library/library_tests.blood` checks. Import EPUB only says that this is not built yet. Cure: build `parts/epub` and start its import from `Msg.Import` in `parts/library`."
   },
   {
     "id": "LIB-06",
@@ -57,7 +62,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Present an empty category list and compare the empty view.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` gives the page no categories and presses the empty view's Browse."
   },
   {
     "id": "LIB-07",
@@ -67,7 +73,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Run identical search strings over a fixture library and compare result ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` types the recorded searches and finds the novels LNReader found. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "LIB-08",
@@ -77,7 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Type a query, tap the button, confirm global search opens prefilled.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The button asks for global search with the typed words, which `parts/library/library_tests.blood` checks, but there is no global search yet. Cure: build `parts/browse`, then repeat the check on the emulator."
   },
   {
     "id": "LIB-09",
@@ -87,7 +95,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a cover and confirm that novel page opens.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right novel, which `parts/library/library_tests.blood` checks, but there is no novel page yet. Cure: build `parts/novel`, then open the page from here on the emulator."
   },
   {
     "id": "LIB-10",
@@ -97,7 +106,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "On Library, tap its tab and confirm the sheet opens.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` opens the sheet as the pressed tab does, and `parts/kit/shell_tests.blood` presses the tab twice."
   },
   {
     "id": "LIB-11",
@@ -107,7 +117,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Open the sheet and swipe through all three tabs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` opens the sheet with the button and swipes through its three pages. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "LIB-12",
@@ -117,7 +128,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the filter through off, include and exclude, and each time finds the novels recorded from LNReader."
   },
   {
     "id": "LIB-13",
@@ -127,7 +139,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the filter through off, include and exclude, and each time finds the novels recorded from LNReader."
   },
   {
     "id": "LIB-14",
@@ -137,7 +150,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the filter through off, include and exclude, and each time finds the novels recorded from LNReader."
   },
   {
     "id": "LIB-15",
@@ -147,7 +161,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the filter through off, include and exclude, and each time finds the novels recorded from LNReader."
   },
   {
     "id": "LIB-16",
@@ -157,7 +172,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Apply include and exclude of this filter to a fixture database and compare novel ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the filter through off, include and exclude, and each time finds the novels recorded from LNReader."
   },
   {
     "id": "LIB-17",
@@ -167,7 +183,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Include and exclude genres on fixture novels and compare resulting ids and genre list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: the genre list and the novels under include and exclude are those recorded from LNReader. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "LIB-18",
@@ -177,7 +194,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Feed genre strings with varied case and spacing and compare labels and matches.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: keys, labels and matches are those recorded from LNReader."
   },
   {
     "id": "LIB-19",
@@ -187,7 +205,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select a genre, remove its novels, confirm the checkbox remains.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` takes two chosen genres from every novel, finds both still listed and lets one go."
   },
   {
     "id": "LIB-20",
@@ -197,7 +216,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Load each legacy filter string and compare resolved filters.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` reads each old filter as LNReader did in the recording."
   },
   {
     "id": "LIB-21",
@@ -207,7 +227,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader."
   },
   {
     "id": "LIB-22",
@@ -217,7 +238,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader."
   },
   {
     "id": "LIB-23",
@@ -227,7 +249,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader."
   },
   {
     "id": "LIB-24",
@@ -237,7 +260,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader."
   },
   {
     "id": "LIB-25",
@@ -247,7 +271,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader."
   },
   {
     "id": "LIB-26",
@@ -257,7 +282,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader."
   },
   {
     "id": "LIB-27",
@@ -267,7 +293,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Sort a fixture database both directions and compare id order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the order up and down and finds the orders recorded from LNReader; without a stored order the newest novel stands first."
   },
   {
     "id": "LIB-28",
@@ -277,7 +304,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select Compact and compare screenshots.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Compact was photographed beside LNReader on an Android emulator over the same library, and `parts/library/library_tests.blood` checks where the title stands."
   },
   {
     "id": "LIB-29",
@@ -287,7 +315,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select Comfortable and compare screenshots.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Comfortable was photographed beside LNReader on an Android emulator over the same library, and `parts/library/library_tests.blood` checks where the title stands. A row always has room for a title of two lines, where LNReader makes a row of one-line titles lower."
   },
   {
     "id": "LIB-30",
@@ -297,7 +326,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select cover-only and compare screenshots.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Cover only was photographed beside LNReader on an Android emulator over the same library, and `parts/library/library_tests.blood` checks where the title stands."
   },
   {
     "id": "LIB-31",
@@ -307,7 +337,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Select List and compare screenshots.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "List was photographed beside LNReader on an Android emulator over the same library, and `parts/library/library_tests.blood` checks where the title stands."
   },
   {
     "id": "LIB-32",
@@ -317,7 +348,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and confirm badge presence on downloaded novels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the setting and looks for the badge."
   },
   {
     "id": "LIB-33",
@@ -327,7 +359,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and confirm unread badges appear and disappear.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the setting and looks for the badge."
   },
   {
     "id": "LIB-34",
@@ -337,7 +370,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare tab count badges.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses the setting and reads the counts on the tabs."
   },
   {
     "id": "LIB-35",
@@ -347,7 +381,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable it and confirm the button appears only on novels with history.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` finds the button on the four novels with history and not on the fifth. A cover already drawn keeps its button, or the lack of it, until it is drawn again, as in LNReader."
   },
   {
     "id": "LIB-36",
@@ -357,7 +392,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Press play on a cover and confirm the last read chapter opens.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
   },
   {
     "id": "LIB-37",
@@ -367,7 +403,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Enable library FAB, tap Resume, confirm the latest history chapter opens.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
   },
   {
     "id": "LIB-38",
@@ -377,7 +414,8 @@
     "needs": ["network", "image-decode", "plugin-js"],
     "proof": "same-flow",
     "check": "Use missing and failing cover URLs and inspect request headers and placeholder.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Covers from files and the placeholder for a missing or broken one work, which `parts/kit/covers_tests.blood` checks. Covers from the web are not asked for yet, because the headers come from the plugin. Cure: build `parts/plugins`, then let the covers ask `parts/network` with the plugin's headers."
   },
   {
     "id": "LIB-39",
@@ -387,7 +425,8 @@
     "needs": ["network", "plugin-js"],
     "proof": "same-input",
     "check": "Serve a cover only to POST and confirm it renders.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Covers from the web are not asked for yet, because a POST and its body come from the plugin. Cure: build `parts/plugins`, then let the covers ask `parts/network` with the plugin's request."
   },
   {
     "id": "LIB-40",
@@ -397,7 +436,8 @@
     "needs": ["gestures", "network", "plugin-js", "foreground-service"],
     "proof": "same-flow",
     "check": "Pull in a category and confirm one category update task is queued.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` pulls a category down and finds one update of it, and none for Local. Running the task belongs to `parts/tasks`."
   },
   {
     "id": "LIB-41",
@@ -407,7 +447,8 @@
     "needs": ["ui", "network", "foreground-service"],
     "proof": "same-flow",
     "check": "Choose it and confirm a library update task appears in the queue.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses it twice and finds one task in the queue, with LNReader's payload. Running the task belongs to `parts/tasks`."
   },
   {
     "id": "LIB-42",
@@ -417,7 +458,8 @@
     "needs": ["ui", "network", "foreground-service"],
     "proof": "same-flow",
     "check": "Choose it on a normal and Local category and compare the queue.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses it on a category and on Local and compares what is queued. Running the task belongs to `parts/tasks`."
   },
   {
     "id": "LIB-44",
@@ -427,7 +469,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Choose it repeatedly and confirm novels come only from the current tab.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses it 24 times in a tab of two novels and gets both of them and no other."
   },
   {
     "id": "LIB-45",
@@ -437,7 +480,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Long press then tap covers and compare selection highlight and count.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` rests a finger on a cover, presses others and compares the selection. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "LIB-46",
@@ -447,7 +491,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "With a selection press back and confirm it clears without leaving.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` ends a selection with Back and with the cross, and `parts/kit/shell_tests.blood` checks that Back leaves the selection before the page."
   },
   {
     "id": "LIB-47",
@@ -457,7 +502,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap select all and compare the selected count.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses it and compares the selected novels. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "LIB-48",
@@ -467,7 +513,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Assign categories to two novels and compare NovelCategory rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` changes the categories of two novels and compares their rows."
   },
   {
     "id": "LIB-49",
@@ -477,7 +524,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Pin in one category and compare the pinned flag, toast and other categories.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` pins and lets go in one category, reads the toasts and compares the pins of the others."
   },
   {
     "id": "LIB-50",
@@ -487,7 +535,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare ordering with pinned ids over every sort.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: the order with pinned novels and what a press pins are those recorded from LNReader. The tabs are laid out by the same function for every order."
   },
   {
     "id": "LIB-51",
@@ -497,7 +546,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Run it and compare Chapter.unread and Novel.chaptersUnread.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the chapters and the novels' counts afterwards."
   },
   {
     "id": "LIB-52",
@@ -507,7 +557,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Run it and compare unread and progress columns.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the chapters, their progress and the novels' counts afterwards."
   },
   {
     "id": "LIB-53",
@@ -517,7 +568,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Remove and confirm inLibrary false, category links deleted and toast shown.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` cancels once, then agrees, and compares both tables and the toast."
   },
   {
     "id": "LIB-54",
@@ -527,7 +579,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable both modes and compare banners.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` switches both modes on and finds both banners."
   },
   {
     "id": "LIB-55",
@@ -537,7 +590,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Run the library query with the mode on and compare ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: the novels are those recorded from LNReader, and a press on the held filter changes nothing."
   },
   {
     "id": "LIB-56",
@@ -547,7 +601,8 @@
     "needs": ["sqlite"],
     "proof": "same-flow",
     "check": "Change data in the background and confirm counts update without reload.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` changes chapters and categories behind the page and finds the new counts, novels and tab."
   },
   {
     "id": "LIB-57",
@@ -557,7 +612,8 @@
     "needs": ["sqlite", "foreground-service"],
     "proof": "same-flow",
     "check": "Download chapters and restore a backup; confirm badges refresh.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The page follows every change of the library by itself, but nothing downloads or restores yet. Cure: build `parts/downloads` and `parts/backup`, then repeat the check on the emulator."
   },
   {
     "id": "LIB-58",
@@ -567,7 +623,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "With setting on and custom categories, add a novel and confirm the dialog.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A novel cannot be added yet, because it is added from its own page or from Browse. Cure: build `parts/novel` and `parts/browse` and open this part's category dialog there."
   },
   {
     "id": "LIB-59",
@@ -577,7 +634,8 @@
     "needs": ["ui", "settings-store", "brightness-or-orientation"],
     "proof": "same-flow",
     "check": "Set novels per row and rotate; compare column counts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the columns upright and on its side, with four novels per row and with a camera's edge."
   },
   {
     "id": "UPD-01",
@@ -587,7 +645,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Load fixture chapters with updatedTime and compare groups and counts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares days, groups and counts. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "UPD-02",
@@ -597,7 +656,8 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Expand and collapse a group and compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` opens and folds a group and compares the rows."
   },
   {
     "id": "UPD-03",
@@ -607,7 +667,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-input",
     "check": "Format fixture dates under each setting and compare strings.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the headings under four settings. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "UPD-04",
@@ -617,7 +678,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Search and compare visible groups.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` searches by name and compares the rows."
   },
   {
     "id": "UPD-05",
@@ -627,7 +689,8 @@
     "needs": ["ui", "settings-store", "i18n"],
     "proof": "same-flow",
     "check": "Run an update and compare the header text; disable setting and confirm hidden.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The line shows the time of the newest update and goes with its setting, which `parts/library/library_tests.blood` checks. The check asks for a real update, which does not run yet. Cure: build `parts/tasks` and repeat the check on the emulator."
   },
   {
     "id": "UPD-06",
@@ -637,7 +700,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap the calendar icon.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The button opens the page on the emulator."
   },
   {
     "id": "UPD-07",
@@ -647,7 +711,8 @@
     "needs": ["ui", "network", "foreground-service"],
     "proof": "same-flow",
     "check": "Tap it and confirm the queued task.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses it and compares the payload with LNReader's. Running the task belongs to `parts/tasks`."
   },
   {
     "id": "UPD-08",
@@ -657,7 +722,8 @@
     "needs": ["gestures", "network", "foreground-service"],
     "proof": "same-flow",
     "check": "Pull down and confirm the queued task.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` pulls the list down and compares the payload with LNReader's. Running the task belongs to `parts/tasks`."
   },
   {
     "id": "UPD-09",
@@ -667,7 +733,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Tap the active tab.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the queue's page, which `parts/library/library_tests.blood` checks, but there is no such page yet. Cure: build `parts/tasks`, then repeat the check on the emulator."
   },
   {
     "id": "UPD-10",
@@ -677,7 +744,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap a row and confirm the chapter.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
   },
   {
     "id": "UPD-11",
@@ -687,7 +755,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a cover.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right novel, which `parts/library/library_tests.blood` checks, but there is no novel page yet. Cure: build `parts/novel`, then open the page from here on the emulator."
   },
   {
     "id": "UPD-12",
@@ -697,7 +766,8 @@
     "needs": ["ui", "network", "plugin-js", "foreground-service", "files"],
     "proof": "same-flow",
     "check": "Tap download and compare task and downloaded flag.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The row queues LNReader's download task and shows that it waits, which `parts/library/library_tests.blood` checks. Nothing downloads yet. Cure: build `parts/downloads` and `parts/tasks`, then repeat the check on the emulator."
   },
   {
     "id": "UPD-13",
@@ -707,7 +777,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and confirm file removed and isDownloaded false.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` deletes a made-up downloaded chapter and compares the folder, the column and the toast."
   },
   {
     "id": "UPD-14",
@@ -717,7 +788,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare row styling for each state.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` looks for the marks of read, unread, bookmarked and downloaded chapters. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "UPD-15",
@@ -727,7 +799,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run parser over chapter names lacking numbers and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` reads stored numbers, none and 0, and names with a number."
   },
   {
     "id": "UPD-16",
@@ -737,7 +810,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open with no updates.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` opens the page without updates and with a query that fails."
   },
   {
     "id": "UPD-17",
@@ -747,7 +821,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run query with fixed date and compare ordered rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: the novels and their order are those recorded from LNReader. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "UPD-18",
@@ -757,7 +832,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-input",
     "check": "Compare month grid and dots for several locales.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` lays December 2026 out for weeks that begin on Sunday, Monday and Saturday. The English month was also compared with LNReader on an Android emulator."
   },
   {
     "id": "UPD-19",
@@ -767,7 +843,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Page months.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` turns to the next month and back over the first one."
   },
   {
     "id": "UPD-20",
@@ -777,7 +854,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a dotted day.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` presses a day and finds its heading at the top of the list."
   },
   {
     "id": "UPD-21",
@@ -787,7 +865,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Set filters and compare list after restart.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` takes a category in, opens the page again from the stored settings and then keeps the category out. The list follows a new choice when the page is opened again, as in LNReader."
   },
   {
     "id": "UPD-22",
@@ -797,7 +876,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a row.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right novel, which `parts/library/library_tests.blood` checks, but there is no novel page yet. Cure: build `parts/novel`, then open the page from here on the emulator."
   },
   {
     "id": "UPD-23",
@@ -807,7 +887,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Advance a fake clock past midnight and compare labels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` moves the clock past midnight and finds tomorrow's novel under Today, below the one due the day before, which stays until the page is opened again, as in LNReader."
   },
   {
     "id": "HIS-01",
@@ -817,7 +898,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Run history query and grouping over fixtures and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the rows of the fixture. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "HIS-02",
@@ -827,7 +909,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-flow",
     "check": "Compare entry text for chapters with and without progress.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the lines of chapters with and without progress, and of one without a number, which gets the one in its name. The lines of the fixture were also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "HIS-03",
@@ -837,7 +920,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Search and compare entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` searches by name and compares the rows."
   },
   {
     "id": "HIS-04",
@@ -847,7 +931,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap entry and confirm chapter and position.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
   },
   {
     "id": "HIS-05",
@@ -857,7 +942,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap the cover.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right novel, which `parts/library/library_tests.blood` checks, but there is no novel page yet. Cure: build `parts/novel`, then open the page from here on the emulator."
   },
   {
     "id": "HIS-06",
@@ -867,7 +953,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Remove and compare Chapter.readTime; older chapter may resurface.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` cancels once, then agrees: the chapter loses its time and the novel's earlier chapter takes its place."
   },
   {
     "id": "HIS-07",
@@ -877,7 +964,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tick the box, remove, and compare readTime and lastReadAt.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` ticks the box and compares the chapters' times and the novel's."
   },
   {
     "id": "HIS-08",
@@ -887,7 +975,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Clear all and compare database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` cancels once, then agrees, and compares both tables and the toast."
   },
   {
     "id": "HIS-09",
@@ -897,7 +986,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Tap the active tab.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The press asks for the right novel, which `parts/library/library_tests.blood` checks, but there is no novel page yet. Cure: build `parts/novel`, then open the page from here on the emulator."
   },
   {
     "id": "HIS-10",
@@ -907,7 +997,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open with empty history.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` shows the skeleton, the empty view and the reason of a query that fails."
   },
   {
     "id": "MORE-02",
@@ -917,7 +1008,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Read a chapter incognito and confirm no history or progress change.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The library shows its banner while the mode is on. The switch belongs to `parts/settings` and not recording what is read to `parts/reader`. Cure: build both, then read a chapter incognito on the emulator."
   },
   {
     "id": "CAT-01",
@@ -927,7 +1019,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Open screen and compare order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` compares the order. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "CAT-02",
@@ -937,7 +1030,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Add names with spaces and compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` adds a name of spaces, which changes nothing, and a name with spaces around it, which are dropped."
   },
   {
     "id": "CAT-03",
@@ -947,7 +1041,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Add an existing name.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` adds a name that is taken and reads the toast. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "CAT-04",
@@ -957,7 +1052,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Rename and compare the row.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` renames a category and compares its row."
   },
   {
     "id": "CAT-05",
@@ -967,7 +1063,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare Category and NovelCategory rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` cancels once, then agrees, and compares both tables."
   },
   {
     "id": "CAT-06",
@@ -977,7 +1074,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Delete a category on a fixture database and compare links.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood`: the links afterwards are those recorded from LNReader."
   },
   {
     "id": "CAT-07",
@@ -987,7 +1085,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Confirm edit and delete are disabled on ids 1 and 2.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` finds the four buttons switched off, and a press opens nothing. It was also compared with LNReader on an Android emulator over the same library."
   },
   {
     "id": "CAT-08",
@@ -997,6 +1096,7 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Drag, restart, compare sort values and tab order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` drags a category and compares the stored numbers and the library's tabs. A hidden Default keeps its number, as in LNReader."
   }
 ]

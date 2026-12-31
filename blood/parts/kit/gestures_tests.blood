@@ -219,3 +219,19 @@ test "a screen reader's buttons take a wide row to its end and back" {
     }
     assert r.s.x == 0.0
 }
+
+/// Checklist LIB-45: "Long press then tap covers". A computer has no long press, so `Rest` makes it.
+test "a finger that rests is a long press, and one that moves away or lifts is not" {
+    let still = Rest {}
+    still.on(ui.engine.HostEvent { kind: ui.engine.EV_DOWN, mods: 0, a: 160, b: 160, t_ns: 1_000_000_000 })
+    still.on(ui.engine.HostEvent { kind: ui.engine.EV_MOVE, mods: 0, a: 160 + 9 * 16, b: 160, t_ns: 1_100_000_000 })
+    let away = still
+    let lifted = still
+    away.on(ui.engine.HostEvent { kind: ui.engine.EV_MOVE, mods: 0, a: 160 + 11 * 16, b: 160, t_ns: 1_200_000_000 })
+    lifted.on(ui.engine.HostEvent { kind: ui.engine.EV_UP, mods: 0, a: 160, b: 160, t_ns: 1_400_000_000 })
+    assert still.take(1_499_000_000) is .None
+    let press = still.take(1_500_000_000)
+    assert press is .Some(ev) && ev.kind == ui.engine.EV_DOWN && ev.mods != 0 && ev.a == 160
+    assert still.take(1_600_000_000) is .None
+    assert away.take(1_600_000_000) is .None && lifted.take(1_600_000_000) is .None
+}

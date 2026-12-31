@@ -1,0 +1,142 @@
+/// The history page: the last chapter read of each novel, by day.
+namespace library
+
+/// One novel's last chapter, in the words the page shows.
+struct Read { id: i64, novel: i64, name: str, cover: str, detail: str, day: str }
+
+@derive(Copy, Eq, Show)
+enum PastRow { Day(u64), One(u64) }
+
+struct Past {
+    loaded: bool = false
+    why: str = ""
+    query: str = ""
+    all: Vec<Read> = []
+    rows: Vec<PastRow> = []
+    /// The dialog's tick: forget the whole novel.
+    reset: bool = false
+}
+
+fn Past.lay_out(mut s: Past) {
+    let want = std.text.lower(s.query)
+    s.rows.clear()
+    let last: Option<str> = .None
+    for i in 0..s.all.len() {
+        let r = s.all[i]
+        if want != "" && !std.text.lower(r.name).contains(want) { continue }
+        if last != .Some(r.day.clone()) { s.rows.push(.Day(i)); last = .Some(r.day.clone()) }
+        s.rows.push(.One(i))
+    }
+}
+
+fn Pages.load_past(mut s: Pages, db: data.Db, now: i64) needs { data.Sqlite, words.Zone, words.ShortDates } fails { data.SqlError } {
+    let w = s.w
+    let all: Vec<Read> = []
+    for e in data.history.latest(db)? {
+        // Without the time it was read a chapter has no day to stand under.
+        let read = e.chapter.read_time ?? ""
+        let .Some(ms) = words.parse_time(read) else { continue }
+        // LNReader takes the day as it is written, in whatever zone that was.
+        let day = if read.len() >= 10 { w.date(read[0..10].clone(), s.format, s.relative, now) } else { read.clone() }
+        let share = e.chapter.progress ?? 0
+        let num = number(number_of(e.novel_name, e.chapter.name, e.chapter.chapter_number))
+        let detail = "${w.get(.HistoryScreen_Chapter)} $num • ${std.text.upper(w.format(ms, "LT"))}${if share > 0 { " • $share%" } else { "" }}"
+        all.push(Read { id: e.chapter.id, novel: e.chapter.novel_id, name: e.novel_name.clone(), cover: e.novel_cover.clone() ?? "", detail, day })
+    }
+    s.past.all = move all
+    s.past.lay_out()
+}
+
+fn Pages.past_tops(s: Pages, l: kit.Look) -> Vec<f32> {
+    let line = l.font(kit.PLAIN).line_height
+    let row = std.num.max<f32>(80.0, 3.0 * line + 4.0) + 16.0
+    let out: Vec<f32> = [0.0]
+    for r in s.past.rows { out.push(out[out.len() - 1] + if r is .Day(_) { line + 16.0 } else { row }) }
+    out
+}
+
+fn Pages.past_covers(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let (from, to) = span(l, s.list())
+    let (first, end) = between(s.past_tops(l), from, to)
+    let out: Vec<kit.Shown> = []
+    for i in first..end { if s.past.rows[i] is .One(r) { out.push(shown(s.past.all[r].cover, 56.0, 80.0, scale)) } }
+    out
+}
+
+fn Pages.draw_past(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    let w = s.w
+    let p = l.t.p
+    let side = ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, bottom: 8.0, specified: true }
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        kit.search_bar(l, mut v, "search", s.search(), w.get(.HistoryScreen_Searchbar), kit.icons.MAGNIFY, w.get(.Common_Search), .Lead, .Clear) { mut v => kit.icon_button(l, mut v, "clear all", kit.icons.DELETE_SWEEP_OUTLINE, w.get(.Common_Clear), .ClearAll) }
+        if s.past.why != "" { kit.error_view(l, mut v, "error", s.past.why, []); return }
+        if !s.past.loaded {
+            v.col("wait", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, specified: true }, gap: 16.0 }) { mut v =>
+                v.describe_label(w.get(.Common_Loading))
+                for i in 0..std.f32.ceil(l.h / 96.0).to_u64() {
+                    v.row_at("row", i, ui.Box { h: .Fixed(80.0), align: .Center, gap: 16.0 }) { mut v =>
+                        kit.skeleton(l, mut v, "cover", 56.0, 80.0, 4.0)
+                        v.col("words", ui.Box { gap: 4.0 }) { mut v => for k in 0..2u64 { kit.skeleton(l, mut v, "line$k", l.w - 160.0, 14.0, 6.0) } }
+                    }
+                }
+            }
+            return
+        }
+        if s.past.rows.len() == 0 { kit.empty_view(l, mut v, "empty", SAD, w.get(.HistoryScreen_NothingReadRecently), []); return }
+        let at = s.past_tops(l)
+        let (from, to) = span(l, s.list())
+        let (first, end) = between(at, from, to)
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            v.spacer("before", .Fill, .Fixed(at[first]))
+            for i in first..end {
+                v.stack_at("row", i, ui.Box { h: .Fixed(at[i + 1] - at[i]) }) { mut v =>
+                    match s.past.rows[i] {
+                        .Day(r) => v.col("day", ui.Box { pad: side }) { mut v =>
+                            l.line(mut v, "words", s.past.all[r].day, kit.PLAIN, p.on_surface, l.w - 32.0)
+                            v.describe_heading()
+                        }
+                        .One(r) => s.draw_read(l, covers, mut v, r, side)
+                    }
+                }
+            }
+            v.spacer("after", .Fill, .Fixed(at[at.len() - 1] - at[end] + l.foot))
+        }
+    }
+}
+
+fn Pages.draw_read(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64, side: ui.Insets) {
+    let p = l.t.p
+    let r = s.past.all[i]
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: side })
+    v.row("press", ui.Box { h: .Fill, align: .Center, style: press }) { mut v =>
+        v.on_click(.Chapter(r.id))
+        v.describe_label("${r.name}, ${r.detail}")
+        v.stack("novel", ui.Box { w: .Fixed(56.0), h: .Fixed(80.0) }) { mut v =>
+            v.on_click(.Novel(r.novel))
+            v.describe_label(r.name)
+            kit.cover(l, mut v, "cover", covers, r.cover, 56.0, 80.0, 4.0, 24.0)
+        }
+        v.col("words", ui.Box { justify: .Center, pad: ui.Insets { left: 16.0, right: 40.0, specified: true } }) { mut v =>
+            let wide = l.w - side.left - side.right - 112.0
+            let (one, two) = two_lines(l, mut v, r.name, kit.PLAIN, wide)
+            l.hug(mut v, "one", one, kit.PLAIN, p.on_surface)
+            if two != "" { l.hug(mut v, "two", two, kit.PLAIN, p.on_surface) }
+            v.spacer("gap", .Fixed(1.0), .Fixed(4.0))
+            l.line(mut v, "detail", r.detail, kit.PLAIN, p.on_surface_variant, wide)
+            v.decorative()
+        }
+    }
+    // Beside the row, not in it, so that a press on it does not open the chapter.
+    v.row("end", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { right: side.right, specified: true } }) { mut v => kit.icon_button(l, mut v, "forget", kit.icons.DELETE_OUTLINE, "${s.w.get(.Common_Remove)}, ${r.name}", .Forget(r.id)) }
+}
+
+fn Pages.draw_forget(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    kit.dialog(l, mut v, "forget", w.get(.Common_Remove), .Some(.Close), |mut v, _room| {
+        kit.edge(mut v, |mut v| l.text(mut v, "about", w.get(.HistoryScreen_RemoveHistoryWarning), kit.SUPPORT, l.t.p.on_surface_variant))
+        kit.checkbox_row(l, mut v, "reset", w.get(.HistoryScreen_ResetAllChapters), if s.past.reset { .On } else { .Off }, .Tick(0))
+    }) { mut v =>
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", w.get(.Common_Remove), .Yes, .Text, "", .Some(l.t.p.error))
+    }
+}
