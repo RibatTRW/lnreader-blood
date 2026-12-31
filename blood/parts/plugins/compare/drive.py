@@ -378,10 +378,8 @@ def settings(p: Phone) -> dict:
     time.sleep(1)
     out["text"] = values()
     p.picture("settings-after")
-    p.back()
-    time.sleep(2)
-    if p.seen("Server name"):  # An open keyboard took this Back.
-        p.back()
+    p.stop()  # An open keyboard may take a Back or not, so the app starts again.
+    p.plugins()
     p.tap("Open settings for Tester")
     p.tap("Toggle Groups")
     out["reopened"] = p.words()
