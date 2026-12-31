@@ -339,7 +339,7 @@ test "the search finds names and authors in any case, and goes on in every sourc
         r.type("FIXTURE")
         assert r.novels() == [5]
         r.press("Search for \"FIXTURE\" globally")
-        assert r.went == [.Open(kit.Page { name: "global search", arg: "FIXTURE" })]
+        assert r.went == [.Open(kit.Page { name: "globalSearch", arg: "FIXTURE" })]
         r.type("no such novel")
         assert r.novels() == [] && r.shows("Browse")
     }

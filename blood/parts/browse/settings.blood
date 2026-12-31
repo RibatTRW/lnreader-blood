@@ -27,5 +27,5 @@ fn Pages.draw_limit(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
         kit.dialog_list(l, mut v, "list", 10.0 * tick_row(l), std.num.min<f32>(room, 480.0)) { mut v =>
             for n in 1..11u64 { kit.radio_row(l, mut v, "row$n", "$n", s.shown.limit == n, .Pick(n)) }
         }
-    }, |mut _v| {}, 0.0, true)
+    }, |mut _v| {}, -1.0)
 }

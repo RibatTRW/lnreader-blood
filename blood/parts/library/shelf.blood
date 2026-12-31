@@ -174,7 +174,7 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Tap(id) => if s.shelf.picked.len() > 0 { s.toggle(id) } else { s.open_novel(id) }
         .Hold(id) => s.toggle(id)
         .Continue(novel) => if s.shelf.read.lookup(novel) is .Some(c) { s.goes.push(.Open(kit.Page { name: "reader", arg: "$c" })) }
-        .Everywhere => s.goes.push(.Open(kit.Page { name: "global search", arg: s.shelf.query.clone() }))
+        .Everywhere => s.goes.push(.Open(kit.Page { name: "globalSearch", arg: s.shelf.query.clone() }))
         .Browse => s.goes.push(.Tab(.Browse))
         .Import => s.says.push(NOT_YET.clone())
         .Resume => if s.shelf.latest is .Some(c) { s.goes.push(.Open(kit.shortcut(c))) }
