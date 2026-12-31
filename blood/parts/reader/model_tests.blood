@@ -320,6 +320,29 @@ test "in a right-to-left language the drawer and the menu are at the right" {
     }
 }
 
+/// What a finger may do to the drawer now, as Java is told.
+fn Desk.way(d: Desk) -> str { (member(parsed(d.r.covered(d.s.look)), "drawer").as_str() ?? "none").clone() }
+
+/// Source: LNReader's drawer lies around the whole reader, so its chapters can be pulled out while one loads. A
+/// finger's way there and back is Java's to tell; here a pull and its end arrive as Java sends them.
+test "the drawer can be pulled out while a chapter loads, and pushed back" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.r.loading = true
+        assert d.way() == "edge"
+        d.r.heard(mut d.s, "{\"on\":\"pull\",\"x\":70}")
+        d.r.heard(mut d.s, "{\"on\":\"drop\",\"x\":70,\"speed\":20}")
+        assert d.r.drawer && d.way() == "open"
+        d.r.heard(mut d.s, "{\"on\":\"pull\",\"x\":-30}")
+        d.r.heard(mut d.s, "{\"on\":\"drop\",\"x\":-30,\"speed\":-90}")
+        assert d.r.drawer
+        d.r.heard(mut d.s, "{\"on\":\"drop\",\"x\":-30,\"speed\":-900}")
+        assert !d.r.drawer
+        d.r.on(mut d.s, .Menu(true))
+        assert d.way() == ""
+    }
+}
+
 /// Source: LNReader's ReaderFooter and ChapterDrawer, seen on Android 15: the lower bar stands above
 /// Android's navigation bar, and the drawer, open while that bar is hidden, keeps 8 to the edge.
 test "the lower bar and the drawer leave room for a navigation bar that is in sight" {

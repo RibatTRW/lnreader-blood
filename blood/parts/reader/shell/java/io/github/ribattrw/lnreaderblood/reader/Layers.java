@@ -6,6 +6,7 @@ import android.os.Build;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.widget.FrameLayout;
 import java.lang.ref.WeakReference;
@@ -35,8 +36,8 @@ public final class Layers extends FrameLayout {
     private float[] rects = {};
     private View target;
     private boolean mayPull, pulling;
-    private float downX, downY, lastX, speed;
-    private long lastAt;
+    private float downX, downY;
+    private VelocityTracker pace;
 
     public Layers(Activity activity, BloodView blood) {
         super(activity);
@@ -98,14 +99,14 @@ public final class Layers extends FrameLayout {
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             target = under(e);
-            downX = lastX = across(e);
+            downX = across(e);
             downY = e.getY();
-            lastAt = e.getEventTime();
-            speed = 0;
             pulling = false;
-            mayPull = drawer.equals("open") || drawer.equals("edge") && target == page && downX <= EDGE * density;
+            if (pace == null) pace = VelocityTracker.obtain(); else pace.clear();
+            mayPull = drawer.equals("open") || drawer.equals("edge") && downX <= EDGE * density;
             if (target == page) Page.tell("touch");
         }
+        if (mayPull || pulling) pace.addMovement(e);
         if (pulling) {
             pull(e, action);
             return true;
@@ -117,6 +118,7 @@ public final class Layers extends FrameLayout {
                 mayPull = false;
                 if (dx > 0 == drawer.equals("edge")) {
                     pulling = true;
+                    downX = across(e);
                     MotionEvent end = MotionEvent.obtain(e);
                     end.setAction(MotionEvent.ACTION_CANCEL);
                     if (target != null) target.dispatchTouchEvent(end);
@@ -130,17 +132,17 @@ public final class Layers extends FrameLayout {
     }
 
     private void pull(MotionEvent e, int action) {
-        float x = across(e);
-        long at = e.getEventTime();
-        if (at > lastAt) {
-            speed = (x - lastX) / density * 1000 / (at - lastAt);
-            lastX = x;
-            lastAt = at;
-        }
         boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
         if (!end && action != MotionEvent.ACTION_MOVE) return;
-        if (end) pulling = false;
-        Page.tell(end ? "drop" : "pull", "x", (x - downX) / density, "speed", speed);
+        float speed = 0;
+        if (end) {
+            pulling = false;
+            // Over the whole pull: Android guesses a move's place ahead of the finger, so the last step alone can
+            // point backwards.
+            pace.computeCurrentVelocity(1000);
+            speed = pace.getXVelocity() / density * (turned ? -1 : 1);
+        }
+        Page.tell(end ? "drop" : "pull", "x", (across(e) - downX) / density, "speed", speed);
     }
 
     @Override public boolean dispatchHoverEvent(MotionEvent e) {

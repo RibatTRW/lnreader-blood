@@ -35,7 +35,7 @@ pub fn drawer_width(l: kit.Look) -> f32 { most(least(l.w - 56.0, 360.0), 0.0) }
 
 /// Where fingers are Blood's, as `reader.cover` takes it.
 pub fn Reader.covered(r: Reader, l: kit.Look) -> str {
-    let drawer = if r.drawer { "open" } else if r.clear() && r.ask is .None && !r.menu { "edge" } else { "" }
+    let drawer = if r.drawer { "open" } else if r.ask is .None && !r.menu { "edge" } else { "" }
     let all = !r.clear() || r.menu || r.drawer || r.pulled is .Some(_) || r.ask is .Some(_)
     let rects = if all || r.hidden { "" } else {
         let top = "0,0,${l.w},${r.top_height(l)}"
