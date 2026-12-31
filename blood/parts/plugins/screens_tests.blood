@@ -71,6 +71,18 @@ fn kind_name(k: Kind) -> str { "$k".replace("Kind.", "") }
 
 fn row(id: str) -> ui.Id { rows_at().child("plugin $id") }
 
+test "a placeholder shows until the list is read" {
+    let r = hand([], [])
+    r.d.screens = Screens { tab: 1 }
+    r.w.invalidate()
+    r.wait(4)
+    let place = tab_at().child("list").child("loading")
+    assert r.w.rect_of(place) is .Some(_)
+    r.hear(News { kind: .List, item: nobody(), lists: .Some(Lists { offered: [Row.of(one("a", "Alpha"))] }) })
+    assert r.w.rect_of(place) is .None
+    assert r.w.rect_of(row("a")) is .Some(_)
+}
+
 test "installing asks once, says how it went and lets go of the button" {
     let r = hand([], [one("a", "Alpha")])
     r.tap(row("a").child("load"))
