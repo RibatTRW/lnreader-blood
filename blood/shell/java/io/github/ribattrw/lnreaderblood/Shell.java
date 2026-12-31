@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.SSLException;
 import org.bloodlang.ui.BloodView;
 import org.json.JSONException;
@@ -54,6 +55,7 @@ public final class Shell {
     /** No phone check needs more; the network part owns real downloads. */
     private static final int BODY_LIMIT = 8 << 20;
     private static final AtomicBoolean checking = new AtomicBoolean();
+    private static final AtomicReference<String> startLanguage = new AtomicReference<>("");
 
     private static Context app;
     private static volatile WeakReference<BloodView> screen = new WeakReference<>(null);
@@ -192,6 +194,9 @@ public final class Shell {
             case "drawn": drawn(); return new byte[0];
             case "starting": starting = text.equals("1"); return new byte[0];
             case "dark": return text(isDark(app) ? "1" : "0");
+            case "start_language":
+                if (!text.isEmpty()) startLanguage.compareAndSet("", text);
+                return text(startLanguage.get());
             case "log": Log.i(TAG, text); return new byte[0];
             case "get": return get(text);
             case "checking": return text(checking.get() ? "1" : "0");

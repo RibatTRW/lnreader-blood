@@ -69,6 +69,7 @@ final class Look {
         float pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, c.getResources().getDisplayMetrics());
         v.setTextSize(TypedValue.COMPLEX_UNIT_PX, (float) Math.ceil(pixels));
         v.setLetterSpacing(0);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         v.setTextColor(colour);
         return v;
     }

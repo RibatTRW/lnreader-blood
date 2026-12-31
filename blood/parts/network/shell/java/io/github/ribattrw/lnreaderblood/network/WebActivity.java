@@ -239,7 +239,6 @@ public final class WebActivity extends PageActivity {
     private void menuItem(LinearLayout list, String label, String event) {
         TextView v = Look.text(this, 14, look.onSurface);
         v.setText(label);
-        v.setGravity(Gravity.START);
         int space = Look.dp(this, 15);
         v.setPadding(space, space, space, space);
         v.setOnClickListener(x -> heard(event));

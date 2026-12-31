@@ -32,7 +32,7 @@ test "system back closes the menu, then goes back, then leaves with the sign-in"
     std.test.assert_eq("leaving", v.acts, "keep, close")
 }
 
-test "clearing WebView data asks the screen to confirm in the chosen language" {
+test "clearing WebView data asks the screen to confirm after reloading" {
     let v = Visit { state: "", acts: "" }
     send_event(mut v, ScreenEvent { event: "menu" })?
     send_event(mut v, ScreenEvent { event: "clear" })?
