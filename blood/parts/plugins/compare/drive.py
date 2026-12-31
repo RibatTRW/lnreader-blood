@@ -371,7 +371,7 @@ def settings(p: Phone) -> dict:
     p.tap("Group B")
     p.tap("Group A")
     out["groups"] = values()
-    p.tap("Server name")
+    p.tap("main")  # LNReader's label "Server name" is a node above the field's edge.
     p.sh("input keyevent 123 && input text -2")
     time.sleep(1)
     p.sh("input keyevent 66")
@@ -396,7 +396,7 @@ def modules(p: Phone) -> dict:
     for r in s.asked[before:]:
         if r["path"].startswith(("/echo", "/moved", "/gbk", "/sjis", "/broken", "/proto", "/told")):
             sent = [f"{k}: {v}" for k, v in r["headers"] if k.lower() not in ("content-length",)]
-            asked[f"{r['method']} {r['path']}"] = {"headers": sorted(sent, key=str.lower), "body": r["body"] if "told" not in r["path"] else ""}
+            asked.setdefault(f"{r['method']} {r['path']}", {"headers": sorted(sent, key=str.lower), "body": r["body"] if "told" not in r["path"] else ""})  # LNReader loads its next page too, with what the first one left.
     told = json.loads(json.dumps(s.told[-1]).replace(s.site, "SITE"))
     asked = json.loads(json.dumps(asked).replace(s.site.split("//")[1], "HOST").replace(s.site, "SITE"))
     if p.app == "lnreader":
@@ -534,6 +534,18 @@ def removed_while_updating(p: Phone) -> dict:
     return out | {"installed after the download": p.installed(), "code": p.code(), "screen": p.words()}
 
 
+def thumb(p: Phone) -> int:
+    """How far the scrollbar's thumb stands below the top of the list, in pixels."""
+    said = p.raw("screencap")
+    wide, at = int.from_bytes(said[:4], "little"), p.edge - 25
+    top = p.find("Plugins")["box"][3]
+    for y in range(top + 10, len(said) // 4 // wide):
+        r, g, b, _ = said[16 + (y * wide + at) * 4:][:4]
+        if r < 60 and b > 150:
+            return y - top
+    raise RuntimeError("no thumb on the screen")
+
+
 @step
 def skeleton_and_thumb(p: Phone) -> dict:
     p.shop.long = 400
@@ -558,7 +570,7 @@ def skeleton_and_thumb(p: Phone) -> dict:
         p.sh(f"input swipe 500 1500 500 1300 200; input swipe {p.edge} {p.top} {p.edge} {to} 1200")
         time.sleep(1)
         p.picture(f"thumb-{to}")
-        out[f"dragged to {to}"] = names()[:3]
+        out[f"dragged to {to}"] = {"rows": names()[:3], "thumb": thumb(p)}
         p.stop()
         p.plugins()
     return out

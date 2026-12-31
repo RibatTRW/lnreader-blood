@@ -8,7 +8,7 @@ The reference is LNReader `40443a6c`. Run `pnpm install` in the repository's roo
 
 ```bash
 cd blood/parts/plugins/compare
-node reference.mjs <plugins> <recordings> /tmp/node          # LNReader's modules in Node
+TZ=UTC node reference.mjs <plugins> <recordings> /tmp/node   # LNReader's modules in Node
 python3 replay.py <plugins> <recordings> /tmp/here           # the app's engine on this computer
 python3 replay_android.py <plugins> <recordings> /tmp/phone --serial emulator-5554
 python3 compare.py /tmp/node /tmp/phone
@@ -23,7 +23,7 @@ python3 rows_android.py /tmp/rows.jsonl --serial emulator-5554
 python3 ../../../measure/run_parity.py --part plugins --target-rows /tmp/rows.jsonl
 ```
 
-Set the emulator to UTC first (`adb shell cmd alarm set-timezone UTC`): one of the answers is a local date.
+Set the emulator to UTC first (`adb shell cmd alarm set-timezone UTC`), for the replay too: some of the answers are local dates.
 
 ## The Plugins page
 

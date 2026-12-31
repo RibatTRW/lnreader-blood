@@ -39,9 +39,31 @@ ROWS = {
     "PLG-52": [("skeleton_and_thumb",)],
 }
 
+# LNReader's buttons on a plugin's settings give the words drawn in them a second time, beside their own name; a screen
+# reader stops at the button only. Blood gives the name alone. The stored values and the pictures show the choice itself.
+IN_BUTTONS = {"Chapter order", "Newest first", "Oldest first", "Groups"}
+
+
+def settled(settings: dict) -> None:
+    for screen in ("screen", "reopened"):
+        words = [w for w in settings[screen] if w not in IN_BUTTONS]
+        settings[screen] = words[:-2] + sorted(words[-2:])  # A text field's name and its value, which the two give in either order.
+
+
+def per_thumb(scrolled: dict) -> None:
+    """How many pixels of the list one pixel of the thumb moves, for each drag: a row is 168 pixels high. The rows alone
+    say little, as both apps lose the finger's first jump, which is as long as the emulator is slow."""
+    for to, said in scrolled.items():
+        if to.startswith("dragged"):
+            scrolled[to] = round(int(said["rows"][0].split()[-1]) * 168 / said["thumb"])
+
 
 def main() -> int:
     steps = json.load(open(sys.argv[1]))
+    if "failed" not in steps["settings"]:
+        settled(steps["settings"])
+    if "failed" not in steps["skeleton_and_thumb"]:
+        per_thumb(steps["skeleton_and_thumb"])
     for row, places in ROWS.items():
         out = {}
         for place in places:
