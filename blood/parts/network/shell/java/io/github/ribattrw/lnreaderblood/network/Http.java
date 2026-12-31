@@ -40,18 +40,21 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Sends what Blood has shaped, over the library LNReader uses. What it means is decided in Blood. */
-final class Http {
+public final class Http {
     private static final long CACHE = 10L << 20;
     /** LNReader names a local file so; its answers show it. */
     private static final String FILES = "http://filesystem.local";
     /** What LNReader says when a request is given up before its answer began. */
     private static final String CANCELED = "Fetch request has been canceled";
     private static final String ASSETS = "/android_asset/";
+    /** How long a cover waits for its site or for the DNS provider. LNReader has no limit, but here few load at once. */
+    private static final int PATIENCE = 15;
 
     /** Read once: a new choice waits for the next start, as in LNReader. */
     private static volatile int provider;
     private static OkHttpClient pages;
     private static OkHttpClient files;
+    private static OkHttpClient pictures;
 
     private Http() {}
 
@@ -72,25 +75,34 @@ final class Http {
         return files;
     }
 
+    private static synchronized OkHttpClient pictures() throws IOException {
+        if (pictures == null) prepare();
+        return pictures;
+    }
+
     private static void prepare() throws IOException {
         OkHttpClient.Builder b = plain().cookieJar(new Cookies())
                 .cache(new Cache(new File(Shell.context().getCacheDir(), "http-cache"), CACHE));
         String servers = Native.ask("network.dns_servers", Integer.toString(provider));
-        if (!servers.isEmpty()) b.dns(resolver(servers));
+        if (!servers.isEmpty()) b.dns(resolver(servers, plain().build()));
         OkHttpClient first = b.build();
         // Each has its own line of at most five requests per site, so downloads never hold up a page.
         files = first.newBuilder().dispatcher(new okhttp3.Dispatcher()).build();
+        OkHttpClient.Builder p = first.newBuilder().connectTimeout(PATIENCE, TimeUnit.SECONDS).readTimeout(PATIENCE, TimeUnit.SECONDS);
+        // No limit of the client itself reaches into its search for the site's address.
+        if (!servers.isEmpty()) p.dns(resolver(servers, plain().callTimeout(PATIENCE, TimeUnit.SECONDS).build()));
+        pictures = p.build();
         pages = first;
     }
 
-    /** Asks the provider at its own addresses, with a client that has no cookies and no cache. */
-    private static DnsOverHttps resolver(String servers) throws UnknownHostException {
+    /** Asks the provider at its own addresses through {@code client}, which has no cookies and no cache. */
+    private static DnsOverHttps resolver(String servers, OkHttpClient client) throws UnknownHostException {
         try {
             JSONObject told = new JSONObject(servers);
             JSONArray given = told.getJSONArray("addresses");
             List<InetAddress> addresses = new ArrayList<>();
             for (int i = 0; i < given.length(); i++) addresses.add(InetAddress.getByName(given.getString(i)));
-            return new DnsOverHttps.Builder().client(plain().build())
+            return new DnsOverHttps.Builder().client(client)
                     .url(HttpUrl.get(told.getString("url"))).bootstrapDnsHosts(addresses).build();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -149,6 +161,16 @@ final class Http {
             return refused(e.toString());
         }
         return Frame.of(told, body);
+    }
+
+    /** A cover's bytes as they arrive, asked for as LNReader's picture library asks. The caller closes them. */
+    public static InputStream picture(String url) throws IOException {
+        // A phone's name may hold letters that no header can carry.
+        String agent = System.getProperty("http.agent", "").replaceAll("[^\\t\\x20-\\x7e]", "?");
+        Response r = pictures().newCall(new Request.Builder().url(url).header("User-Agent", agent).build()).execute();
+        if (r.isSuccessful()) return r.body().byteStream();
+        r.close();
+        throw new IOException("status " + r.code());
     }
 
     /** In the words LNReader's plugins get to see, which some of them show or match. */

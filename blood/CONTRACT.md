@@ -36,6 +36,7 @@
 - `Init.timeout_ms` is the time limit LNReader sets with an `AbortController`: 15 s for a plugin's code, 5 s for a self-hosted backup's list, 2 s for its address check. Without it a request may wait for ever.
 - An answer is held in memory whole, as in LNReader, and has no size limit. Save large files with `download_file`, which writes them as they arrive.
 - A body that breaks off, or that `timeout_ms` cuts short, is handed over as far as it came, as in LNReader. A brotli body is the exception: it is empty here, where LNReader hands over the part of a large one that filled its decoder's window.
+- Java that needs a picture from the web, as `Covers` does, asks `network.Http.picture`. A connection opened with Android's own classes ignores the chosen DNS provider and asks for the site's name in the open.
 - `set_dns_provider` fails when the choice could not be saved. Do not start the app again then.
 - `Failed.why` is LNReader's own message, because plugins show it and some compare it.
 - These settings live in the Android preferences `lnreader_network` (`doh_provider`, `user_agent`, `site_check_prompt`), and kept page storage in `plugin_db` as `<plugin>_LocalStorage` and `<plugin>_SessionStorage`. Backup and settings go through the calls above.

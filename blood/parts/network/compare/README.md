@@ -38,7 +38,7 @@ More paths for this app alone:
 | `/named`  | one request to a host that needs DNS       |
 | `/choose` | sets a DNS provider and asks for that host |
 
-`packets.py` reads what the emulator's `-tcpdump` option captured, and names the plain DNS questions and the addresses called. Turn the emulator's Wi-Fi off first, because the capture holds only its other connection.
+`packets.py` reads what the emulator's `-tcpdump` option captured, and names the plain DNS questions and the addresses called. Turn the emulator's Wi-Fi off first, because the capture holds only its other connection. Covers do not come from these paths: add a repository whose plugins have an `iconUrl` on a site nothing else asks for, start the app again after `/choose`, and open its Plugins page.
 
 Two differences stay:
 
