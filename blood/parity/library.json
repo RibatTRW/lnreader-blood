@@ -865,8 +865,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Set filters and compare list after restart.",
-    "status": "passed",
-    "evidence": "`parts/library/library_tests.blood` takes a category in, opens the page again from the stored settings and then keeps the category out."
+    "status": "differs",
+    "reason": "The chosen categories are kept over a restart, as in LNReader, and `parts/library/library_tests.blood` checks that. The list is filtered at once; LNReader colours its filter button but keeps the old list until the page is opened again."
   },
   {
     "id": "UPD-22",
@@ -887,8 +887,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Advance a fake clock past midnight and compare labels.",
-    "status": "passed",
-    "evidence": "`parts/library/library_tests.blood` moves the clock past midnight and finds tomorrow's novel under Today."
+    "status": "differs",
+    "reason": "The days get their new names at midnight while the page is open, as in LNReader, and `parts/library/library_tests.blood` checks that. What was due yesterday leaves the list then; LNReader keeps it under a second Today until the page is opened again."
   },
   {
     "id": "HIS-01",
