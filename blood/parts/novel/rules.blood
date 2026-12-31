@@ -1,0 +1,215 @@
+/// What the novel's page works out without asking the library or Android.
+namespace novel
+
+/// The genres of a stored list, whose parts commas separate.
+pub fn genres(stored: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in stored.split(",") { if part.trim() != "" { out.push(part.trim().clone()) } }
+    out
+}
+
+/// How one novel's chapters are arranged. LNReader keeps it under `NOVEL_SETTINGS_<plugin>_<path>`.
+@derive(Eq, Show)
+pub struct Arranged {
+    pub filter: Vec<data.chapters.Filter> = []
+    /// The source's titles, not "Chapter 5".
+    pub titles: bool = true
+    /// `.None` follows the app's setting.
+    pub sort: Option<data.chapters.Order> = .None
+    pub excluded: Vec<str> = []
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct StoredArranged {
+    filter: Vec<data.chapters.Filter>
+    show_chapter_titles: Option<bool> = .None
+    sort: Option<data.chapters.Order> = .None
+    excluded_scanlators: Option<Vec<str>> = .None
+}
+
+/// Something else than LNReader's object stands for the defaults, as there.
+pub fn Arranged.of(json: str) -> Arranged {
+    match try std.json.decode<StoredArranged>(json) {
+        .Ok(s) => Arranged { filter: s.filter.clone(), titles: s.show_chapter_titles ?? false, sort: s.sort, excluded: s.excluded_scanlators ?? [] }
+        .Err(_) => Arranged {}
+    }
+}
+
+pub fn Arranged.json(a: Arranged) -> str {
+    let out = "{\"filter\":${std.json.encode(a.filter)},\"showChapterTitles\":${a.titles}"
+    if a.sort is .Some(s) { out.push(",\"sort\":${std.json.encode(s)}") }
+    if !a.excluded.is_empty() { out.push(",\"excludedScanlators\":${std.json.encode(a.excluded)}") }
+    "$out}"
+}
+
+fn opposite(f: data.chapters.Filter) -> data.chapters.Filter {
+    match f { .Downloaded => .NotDownloaded, .Read => .NotRead, .Bookmarked => .NotBookmarked, .NotDownloaded => .Downloaded, .NotRead => .Read, .NotBookmarked => .Bookmarked }
+}
+
+/// What the tick box of a filter shows: on, the opposite of it, or off.
+pub fn Arranged.tick(a: Arranged, f: data.chapters.Filter) -> kit.Tick {
+    if a.filter.contains(f) { .On } else if a.filter.contains(opposite(f)) { .Some } else { .Off }
+}
+
+/// A press on the tick box of a filter: off, on, the opposite, off again.
+pub fn Arranged.press(mut a: Arranged, f: data.chapters.Filter) {
+    let was = a.tick(f)
+    let other = opposite(f)
+    a.filter.retain(|g| g != f && g != other)
+    match was { .Off => a.filter.push(f), .On => a.filter.push(other), _ => {} }
+}
+
+/// The page bar's buttons, `.None` for the dots between far pages. `at` is the open page.
+pub fn page_bar(count: u64, at: u64) -> Vec<Option<u64>> {
+    let out: Vec<Option<u64>> = []
+    if count <= 3 {
+        for i in 0..count { out.push(.Some(i)) }
+        return out
+    }
+    if at != 0 { out.push(.Some(0)) }
+    if at > 2 { out.push(.None) }
+    out.push(.Some(at))
+    if at + 2 < count { out.push(.None) }
+    if at + 1 != count { out.push(.Some(count - 1)) }
+    out
+}
+
+/// The selection after a long press on `on`. The first one starts it, and a further one adds every chapter
+/// whose ID lies between the last selected one's and `on`.
+pub fn reach(selected: [i64], on: i64, all: [i64]) -> Vec<i64> {
+    let out = selected.to_vec()
+    if out.len() == 0 { out.push(on); return out }
+    let last = out[out.len() - 1]
+    if out.len() == all.len() || last == on { return out }
+    let (low, high) = (std.num.min<i64>(last, on), std.num.max<i64>(last, on))
+    let have = Marks.of(selected)
+    for id in all { if id >= low && id <= high && !have.has(id) { out.push(id) } }
+    out
+}
+
+/// A set of IDs that answers fast, because every row asks it in every frame.
+pub struct Marks { sorted: Vec<i64> = [] }
+
+pub fn Marks.of(ids: [i64]) -> Marks {
+    let all = ids.to_vec()
+    all.sort()
+    Marks { sorted: all }
+}
+
+pub fn Marks.has(m: Marks, id: i64) -> bool {
+    let (low, high): (u64, u64) = (0, m.sorted.len())
+    while low < high {
+        let mid = (low + high) / 2
+        if m.sorted[mid] == id { return true }
+        if m.sorted[mid] < id { low = mid + 1 } else { high = mid }
+    }
+    false
+}
+
+pub fn Marks.count(m: Marks) -> u64 { m.sorted.len() }
+
+/// A chapter's number as JavaScript writes it: 5, 5.5.
+fn number(n: f64) -> str {
+    if n == std.f64.trunc(n) && std.f64.abs(n) < 1e15 { "${n.to_i64()}" } else { "$n" }
+}
+
+pub fn title(w: words.Words, c: data.chapters.Line, titles: bool) -> str {
+    if titles { return c.name.clone() }
+    let n = match c.number { .Some(n) => number(n), .None => "" }
+    w.with(.NovelScreen_ChapterChapnum, [("num", n)])
+}
+
+/// The line under a chapter's title: its date, who translated it and how far the person got.
+pub fn subtitle(w: words.Words, c: data.chapters.Line, date: str) -> str {
+    let out = date.clone()
+    if c.scanlator is .Some(by) && by != "" { join(mut out, by) }
+    if c.unread && c.progress > 0 { join(mut out, w.with(.NovelScreen_Progress, [("progress", "${c.progress}")])) }
+    out
+}
+
+fn join(mut out: str, more: str) { if out != "" { out.push(" •  ") }; out.push(more) }
+
+/// A name in which every letter but A to Z and every sign is "_", one for each UTF-16 unit as in JavaScript.
+pub fn file_name(name: str) -> str {
+    let out = ""
+    for c in name.chars() {
+        let n: u32 = c
+        let plain = (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+        if plain { std.text.push_char(mut out, c) } else { out.push(if n > 0xFFFF { "__" } else { "_" }) }
+    }
+    out
+}
+
+const IMAGES: [str; 8] = ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "svg"]
+
+fn is_image(ending: str) -> bool {
+    for one in IMAGES { if one == ending { return true } }
+    false
+}
+
+/// The ending an address gives a picture; "png" when it gives none.
+pub fn ending_of(uri: str) -> str {
+    let end = uri.len
+    let bytes = std.bytes.of_str(uri)
+    for i in 0..bytes.len() { if bytes[i] == 63 || bytes[i] == 35 { end = i; break } }
+    let dot: Option<u64> = .None
+    for i in 0..end { if bytes[i] == 46 { dot = .Some(i) } }
+    let raw = match dot { .Some(i) => std.text.lower(uri[i + 1..end]), .None => "" }
+    if is_image(raw) { raw } else { "png" }
+}
+
+/// The ending for a picture whose MIME type a data address names.
+pub fn ending_for(subtype: str) -> str {
+    let low = std.text.lower(subtype)
+    if low == "jpeg" { "jpg" } else if low == "svg+xml" { "svg" } else if is_image(low) { low } else { "png" }
+}
+
+pub fn mime_of(ending: str) -> str { match ending { "jpg" => "image/jpeg", "svg" => "image/svg+xml", _ => "image/$ending" } }
+
+fn starts(b: [u8], at: u64, with: str) -> bool {
+    let w = std.bytes.of_str(with)
+    if b.len() < at + w.len() { return false }
+    for i in 0..w.len() { if b[at + i] != w[i] { return false } }
+    true
+}
+
+/// The kind of picture its first 256 bytes tell of.
+pub fn picture_kind(b: [u8]) -> Option<str> {
+    if b.len() >= 4 && b[0] == 0x89 && starts(b, 1, "PNG") { return .Some("png") }
+    if b.len() >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff { return .Some("jpg") }
+    if starts(b, 0, "GIF8") { return .Some("gif") }
+    if starts(b, 0, "RIFF") && starts(b, 8, "WEBP") { return .Some("webp") }
+    if starts(b, 4, "ftypavif") || starts(b, 4, "ftypavis") { return .Some("avif") }
+    if starts(b, 0, "BM") { return .Some("bmp") }
+    if is_svg(b) { return .Some("svg") }
+    .None
+}
+
+fn after(b: [u8], from: u64, what: str) -> Option<u64> {
+    for i in from..b.len() { if starts(b, i, what) { return .Some(i + what.len) } }
+    .None
+}
+
+/// An SVG's root element, after a declaration and comments.
+fn is_svg(b: [u8]) -> bool {
+    let at: u64 = 0
+    while true {
+        while at < b.len() && (b[at] == 32 || (b[at] >= 9 && b[at] <= 13)) { at += 1 }
+        let rest = std.text.lower(std.text.from_utf8_lossy(b[at..std.num.min<u64>(at + 5, b.len())]))
+        let end = if rest == "<?xml" { after(b, at, "?>") } else if starts(b, at, "<!--") { after(b, at, "-->") } else {
+            let next: u8 = if at + 4 < b.len() { b[at + 4] } else { 0 }
+            return rest.starts_with("<svg") && (next == 62 || next == 32 || (next >= 9 && next <= 13))
+        }
+        match end { .Some(e) => at = e, .None => return false }
+    }
+    false
+}
+
+/// The words of the next-update button.
+pub fn due_words(w: words.Words, days: Option<i64>) -> str {
+    match days {
+        .None => w.get(.NovelScreen_NextUpdate_NotApplicable)
+        .Some(n) => if n <= 0 { w.get(.NovelScreen_NextUpdate_Soon) } else { w.count(.Time_Days, n, []) }
+    }
+}

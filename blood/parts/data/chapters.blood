@@ -2,11 +2,11 @@
 namespace data.chapters
 
 /// How a screen sorts chapters. The JSON names are the ones LNReader keeps in its settings.
-@derive(std.Json, Copy, Eq)
+@derive(std.Json, Copy, Eq, Show)
 @std.Json(rename_all: "camelCase")
 pub enum Order { ReadTimeAsc, ReadTimeDesc, PositionAsc, PositionDesc, NameAsc, NameDesc }
 
-@derive(std.Json, Copy, Eq)
+@derive(std.Json, Copy, Eq, Show)
 @std.Json(rename_all: "kebab-case")
 pub enum Filter { Downloaded, Read, Bookmarked, NotDownloaded, NotRead, NotBookmarked }
 
@@ -281,6 +281,33 @@ pub fn list(db: data.Db, novel: i64, which: Which) -> Vec<data.Chapter> needs { 
     args.push(.Int(which.limit))
     args.push(.Int(which.offset))
     db.query("$SELECT WHERE $sql ORDER BY ${order_sql(which.order)} LIMIT ? OFFSET ?", args, data.chapter)?
+}
+
+/// What one row of a novel's page shows.
+@derive(Eq, Show)
+pub struct Line {
+    pub id: i64
+    pub name: str
+    pub release_time: Option<str> = .None
+    pub number: Option<f64> = .None
+    pub scanlator: Option<str> = .None
+    pub bookmark: bool = false
+    pub unread: bool = true
+    pub downloaded: bool = false
+    pub progress: i64 = 0
+}
+
+/// `list` without what a row does not show, for novels of thousands of chapters.
+pub fn lines(db: data.Db, novel: i64, which: Which) -> Vec<Line> needs { data.Sqlite } fails { data.SqlError } {
+    let (sql, args) = which.sql(novel)
+    args.push(.Int(which.limit))
+    args.push(.Int(which.offset))
+    db.query("SELECT c.id, c.name, c.releaseTime, c.chapterNumber, c.scanlator, c.bookmark, c.unread, c.isDownloaded, c.progress FROM Chapter c WHERE $sql ORDER BY ${order_sql(which.order)} LIMIT ? OFFSET ?", args) { r =>
+        Line {
+            id: r.int(0), name: r.text(1), release_time: r.maybe(2), number: r.maybe_real(3), scanlator: r.maybe(4)
+            bookmark: r.maybe_flag(5) ?? false, unread: r.maybe_flag(6) ?? false, downloaded: r.maybe_flag(7) ?? false, progress: r.maybe_int(8) ?? 0
+        }
+    }?
 }
 
 /// `which`'s order, limit and offset do not count here.
