@@ -30,6 +30,8 @@ public final class Layers extends FrameLayout {
     private boolean open, all = true, keys;
     /** "edge" when a pull from the edge opens the drawer, "open" when a pull closes it, or "". */
     private String drawer = "";
+    /** The app reads from right to left, so the drawer comes from the right edge. */
+    private boolean turned;
     private float[] rects = {};
     private View target;
     private boolean mayPull, pulling;
@@ -70,13 +72,17 @@ public final class Layers extends FrameLayout {
     }
 
     /** {@code rects} are left, top, right and bottom in dp. */
-    void cover(boolean all, float[] rects, String drawer) {
+    void cover(boolean all, float[] rects, String drawer, boolean turned) {
         this.all = all;
         this.rects = rects;
         this.drawer = drawer;
+        this.turned = turned;
     }
 
     void keys(boolean on) { keys = on; }
+
+    /** How far a finger is from the edge that the drawer comes from. */
+    private float across(MotionEvent e) { return turned ? getWidth() - e.getX() : e.getX(); }
 
     private View under(MotionEvent e) {
         if (all || page == null) return blood;
@@ -92,7 +98,7 @@ public final class Layers extends FrameLayout {
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             target = under(e);
-            downX = lastX = e.getX();
+            downX = lastX = across(e);
             downY = e.getY();
             lastAt = e.getEventTime();
             speed = 0;
@@ -105,7 +111,7 @@ public final class Layers extends FrameLayout {
             return true;
         }
         if (mayPull && action == MotionEvent.ACTION_MOVE) {
-            float dx = (e.getX() - downX) / density, dy = Math.abs(e.getY() - downY) / density;
+            float dx = (across(e) - downX) / density, dy = Math.abs(e.getY() - downY) / density;
             if (dy > PULL || e.getPointerCount() > 1) mayPull = false;
             else if (Math.abs(dx) > PULL) {
                 mayPull = false;
@@ -124,7 +130,7 @@ public final class Layers extends FrameLayout {
     }
 
     private void pull(MotionEvent e, int action) {
-        float x = e.getX();
+        float x = across(e);
         long at = e.getEventTime();
         if (at > lastAt) {
             speed = (x - lastX) / density * 1000 / (at - lastAt);

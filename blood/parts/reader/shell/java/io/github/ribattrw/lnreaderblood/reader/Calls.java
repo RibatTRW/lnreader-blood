@@ -96,7 +96,7 @@ public final class Calls {
                 JSONArray given4 = o.getJSONArray("rects");
                 float[] rects = new float[given4.length()];
                 for (int i = 0; i < rects.length; i++) rects[i] = (float) given4.getDouble(i);
-                layers.cover(o.getBoolean("all"), rects, o.getString("drawer"));
+                layers.cover(o.getBoolean("all"), rects, o.getString("drawer"), o.getBoolean("turned"));
                 break;
             }
             case "keys": layers.keys(o.getBoolean("on")); break;

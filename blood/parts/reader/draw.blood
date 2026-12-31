@@ -41,7 +41,7 @@ pub fn Reader.covered(r: Reader, l: kit.Look) -> str {
         let top = "0,0,${l.w},${r.top_height(l)}"
         if r.searching { top } else { "$top,0,${l.h - r.foot_height()},${l.w},${l.h}" }
     }
-    "{\"all\":$all,\"rects\":[$rects],\"drawer\":\"$drawer\"}"
+    "{\"all\":$all,\"rects\":[$rects],\"drawer\":\"$drawer\",\"turned\":${l.rtl()}}"
 }
 
 /// Draws the reader inside the page's box, which is as large as the window.
@@ -210,7 +210,7 @@ fn foot_button(l: kit.Look, mut v: ui.View<Act>, key: str, glyph: str, name: str
 fn Reader.draw_menu(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
     if !r.menu { return }
     let w = r.words
-    let at = ui.Rect { x: l.w - l.edges.right - 52.0, y: r.bar + (names_height(l) - kit.TOUCH) / 2.0, w: kit.TOUCH, h: kit.TOUCH }
+    let at = ui.Rect { x: if l.rtl() { l.edges.right + 4.0 } else { l.w - l.edges.right - 52.0 }, y: r.bar + (names_height(l) - kit.TOUCH) / 2.0, w: kit.TOUCH, h: kit.TOUCH }
     kit.menu(l, mut v, "menu", at, [
         (w.get(.Webview_Refresh), .Refresh), (w.get(.Webview_OpenInWebView), .Visit(.Web))
         (w.get(.Webview_OpenInBrowser), .Visit(.Browser)), (w.get(.Webview_Share), .Visit(.Share))

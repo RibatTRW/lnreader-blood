@@ -237,10 +237,13 @@ fn library_picks(db: data.Db) -> Vec<str> needs { data.Sqlite, std.sys.Fs, std.s
 /// The reader as the app draws it, inside the names its page has there.
 impl ui.App<Act> for Desk {
     fn draw(d: Desk, mut v: ui.View<Act>) {
-        v.stack("root", ui.Box { h: .Fill }) { mut v => v.stack("page1", ui.Box { h: .Fill }) { mut v => v.stack("in", ui.Box { h: .Fill }) { mut v => v.stack("reader", ui.Box { h: .Fill }) { mut v => d.r.draw(d.s.look, mut v) } } } }
+        let way = v.style(ui.Style { direction: if d.s.look.rtl() { .RightToLeft } else { .LeftToRight } })
+        v.stack("root", ui.Box { h: .Fill, style: way }) { mut v => v.stack("page1", ui.Box { h: .Fill }) { mut v => v.stack("in", ui.Box { h: .Fill }) { mut v => v.stack("reader", ui.Box { h: .Fill }) { mut v => d.r.draw(d.s.look, mut v) } } } }
     }
     fn on(mut d: Desk, act: Act, mut _cmds: ui.Cmds<Act>) { d.r.on(mut d.s, act) }
 }
+
+fn placed(part: str) -> ui.Id { ui.key("root").child("page1").child("in").child("reader").child(part) }
 
 /// The drawer's rows that are whole on the screen, as `main` keeps the frames going.
 fn Desk.in_sight(mut d: Desk, mut w: ui.Scene<Act>, now: u64) -> Vec<i64> {
@@ -253,7 +256,7 @@ fn Desk.in_sight(mut d: Desk, mut w: ui.Scene<Act>, now: u64) -> Vec<i64> {
         w.input(mut d, .Tick { now_ns: t })
         let _ = w.step(d, mut sh, ui.OutlineText {})
     }
-    let list = ui.key("root").child("page1").child("in").child("reader").child("drawer").child("at").child("in").child("face").child("list")
+    let list = placed("drawer").child("at").child("in").child("face").child("list")
     let .Some(seen) = w.rect_of(list) else { return [] }
     let out: Vec<i64> = []
     for id in 1..d.count + 1 {
@@ -273,5 +276,30 @@ test "the drawer of a long novel opens at the chapter being read" {
         let rows = d.in_sight(mut ui.Scene.open<Act>(256, 360.0, 800.0), 1_000_000_000)
         assert rows.len() > 7
         assert rows[0] == 398
+    }
+}
+
+/// Source: React Native Drawer Layout puts the drawer at the right when the app reads from right to left, and pulls
+/// it out from there; `Layers.java` turns a finger's way only when told. The menu's button is at the left then, and
+/// LNReader opens a menu at the side across from its button.
+test "in a right-to-left language the drawer and the menu are at the right" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        assert member(parsed(d.r.covered(d.s.look)), "turned").as_bool() == .Some(false)
+        d.s.look.words = words.Words.open("ar", "ar")
+        assert member(parsed(d.r.covered(d.s.look)), "turned").as_bool() == .Some(true)
+        d.shows()
+        d.r.on(mut d.s, .Drawer(true))
+        d.work()
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let _ = d.in_sight(mut w, 1_000_000_000)
+        let face = w.rect_of(placed("drawer").child("at").child("in").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert (face.x, face.w) == (56.0, 304.0)
+        let _ = d.r.back(mut d.s.look)
+        let _ = d.in_sight(mut w, 3_000_000_000)
+        d.r.on(mut d.s, .Menu(true))
+        let _ = d.in_sight(mut w, 5_000_000_000)
+        let menu = w.rect_of(placed("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert menu.x + menu.w == 344.0
     }
 }
