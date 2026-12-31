@@ -77,6 +77,8 @@ pub struct Look {
     pub curve: Vec<u8> = []
     /// Status bar, cut-out, navigation bar and keyboard together, as paddings: `left` is where a line starts.
     pub edges: ui.Insets = ui.Insets.zero()
+    /// The navigation bar alone, for what must not move with the keyboard.
+    pub home: f32 = 0.0
     /// What a page leaves free at its bottom: `edges.bottom`, or less over the bottom bar.
     pub foot: f32 = 0.0
     pub w: f32 = 360.0

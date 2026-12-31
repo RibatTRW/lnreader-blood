@@ -615,10 +615,14 @@ test "a jump shows the chapter in the middle, lists several of a name and says w
             assert r.shows("Enter a valid chapter number (1–5000)")
         }
         r.type(jump_id(), "500")
+        // The keyboard is still open, over a navigation bar of 24.
+        r.d.look.edges.bottom = 300.0
+        r.d.look.home = 24.0
         r.press("Search")
         let at = r.w.rect_of(r.row(499)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
-        // LNReader measures the middle above the 100 of empty space the list ends with.
-        assert std.f32.abs(at.y + at.h / 2.0 - 350.0) < 1.0
+        // LNReader measures the middle above the navigation bar and the 100 of empty space the list ends with.
+        assert std.f32.abs(at.y + at.h / 2.0 - 338.0) < 1.0
+        r.d.look.edges.bottom = 0.0
         r.press("Jump to Chapter")
         r.press("Search by Chapter Name, Turn off to search by chapter number.")
         r.type(jump_id(), "Chapter 499")
