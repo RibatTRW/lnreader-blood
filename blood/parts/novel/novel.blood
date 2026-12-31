@@ -261,7 +261,13 @@ fn Pages.shut(mut s: Pages, mut l: kit.Look) {
 }
 
 /// Words were typed into a field.
-pub fn Pages.typed(mut s: Pages, id: ui.Id) {
+pub fn Pages.typed(mut s: Pages, mut l: kit.Look, id: ui.Id) {
+    if s.over is .Amount && id == amount_id() {
+        // LNReader's field always shows a number: 0 when it is cleared, and none of the zeros before another digit.
+        let was = l.typed(id)
+        let now = as_amount(was)
+        if now != was { l.retype(id, now) }
+    }
     if s.over is .Jump && id == jump_id() { s.jump.wrong = ""; s.jump.found.clear() }
 }
 

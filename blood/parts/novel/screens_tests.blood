@@ -165,7 +165,7 @@ fn Flow.hold(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqlit
 
 fn Flow.type(mut r: Flow, id: ui.Id, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, words.ShortDates } {
     r.d.look.retype(id, words.clone())
-    r.d.s.typed(id)
+    r.d.s.typed(mut r.d.look, id)
     r.wait(5)
 }
 
@@ -554,7 +554,11 @@ test "downloads go to the queue once, and a file is deleted from its row or for 
         step_to(files, "NULL")?
         r.press("Download")
         r.press("Custom")
-        r.type(amount_id(), "2")
+        // As LNReader's field: cleared it shows 0, and a digit typed after that stands alone.
+        r.type(amount_id(), "")
+        assert r.d.look.typed(amount_id()) == "0"
+        r.type(amount_id(), "02")
+        assert r.d.look.typed(amount_id()) == "2"
         r.press("Download")
         assert downloading(files)? == [3, 4, 5, 6, 8, 4, 5]
         assert r.said == ["Downloading Chapter queued"]

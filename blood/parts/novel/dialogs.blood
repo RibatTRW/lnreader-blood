@@ -163,6 +163,16 @@ pub fn middle_of(top: f32, r: u64, view: f32, most: f32) -> f32 {
     std.num.max<f32>(std.num.min<f32>(top + r.to_f32() * ROW - (view - ROW) / 2.0, most), 0.0)
 }
 
+fn as_amount(typed: str) -> str {
+    let out = ""
+    for k in 0..typed.len {
+        if typed.byte(k) < '0' || typed.byte(k) > '9' { continue }
+        if out == "0" { out = "" }
+        out = "$out${typed[k..k + 1]}"
+    }
+    if out == "" { "0" } else { out }
+}
+
 fn Pages.amount(l: kit.Look) -> i64 {
     let n: Option<i64> = try std.num.parse_i64(l.typed(amount_id()).trim())
     std.num.max<i64>(n ?? 0, 0)
