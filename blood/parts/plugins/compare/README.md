@@ -23,6 +23,8 @@ python3 rows_android.py /tmp/rows.jsonl --serial emulator-5554
 python3 ../../../measure/run_parity.py --part plugins --target-rows /tmp/rows.jsonl
 ```
 
+Set the emulator to UTC first (`adb shell cmd alarm set-timezone UTC`): one of the answers is a local date.
+
 ## The Plugins page
 
 `drive.py` does the same steps in both apps: installing, updating, a repository that is away, settings, the site's storage, uninstalling, missing code and more. `shop.py` is the repository and the site, with made-up plugins. Use an emulator that allows `adb root`; the app's data is wiped.

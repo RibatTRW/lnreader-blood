@@ -20,7 +20,7 @@ import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from replay_android import through_app
+from replay_android import make_plugins_folder, through_app
 from shop import Shop
 
 PACKAGES = {"lnreader": "com.rajarsheechatterjee.LNReader.preRelease", "blood": "io.github.ribattrw.lnreaderblood.debug"}
@@ -130,9 +130,10 @@ class Phone:
         return [json.loads(l) for l in self.sh(f"sqlite3 {self.files}/SQLite/{file}", query).splitlines() if l.startswith("{")]
 
     def mmkv(self, name: str) -> dict:
-        """Reads LNReader's settings file: a size, then each key with its value; a later one replaces an earlier."""
+        """Reads LNReader's settings file: each key with its value; a later one replaces an earlier. MMKV brings the size at
+        the file's start up to date only now and then, and keeps the true one at byte 28 of the file beside it."""
         d, at, out = self.raw(f"cat {self.files}/mmkv/{name}"), 0, {}
-        end = 4 + int.from_bytes(d[:4], "little")
+        end = 4 + int.from_bytes(self.raw(f"cat {self.files}/mmkv/{name}.crc")[28:32], "little")
 
         def number():
             nonlocal at
@@ -219,6 +220,8 @@ def hashed(text: str) -> str:
 def empty(p: Phone) -> dict:
     p.stop()
     p.sh(f"pm clear {p.package}")
+    if p.app == "blood":
+        make_plugins_folder(p.serial)
     p.open()
     p.tap("Complete")
     time.sleep(3)
@@ -369,9 +372,9 @@ def settings(p: Phone) -> dict:
     time.sleep(1)
     out["text"] = values()
     p.picture("settings-after")
-    p.back()
-    if not p.seen("Open settings for Tester"):
+    if "mInputShown=true" in p.sh("dumpsys input_method"):  # An open keyboard takes the first Back.
         p.back()
+    p.back()
     p.tap("Open settings for Tester")
     p.tap("Toggle Groups")
     out["reopened"] = p.words()

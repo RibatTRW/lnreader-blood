@@ -45,7 +45,7 @@ class Board:
         for j in jobs:
             pages = collections.defaultdict(list)
             for r in j["reqs"]:
-                pages[(r["method"], r["url"], r["body"])].append(r)
+                pages[(r["method"].upper(), r["url"], r["body"])].append(r)
             self.left.append(pages)
 
     def take(self):
@@ -86,11 +86,15 @@ class Handler(BaseHTTPRequestHandler):
             if len(b.done) == len(b.jobs):
                 b.all_done.set()
             return self.answer(200)
+        if at.path != "/ask":
+            return self.answer(404)  # The WebView's own wish for the site's icon.
         ask = dict(urllib.parse.parse_qsl(at.query, keep_blank_values=True, errors="surrogatepass"))
         n = int(ask["number"])
         key = (self.command, ask["url"], body_text(raw, self.headers.get("Content-Type", "")))
+        plain = (*key[:2], ",".join(map(str, raw)))  # A body of bytes stands as their numbers in the recordings.
         with b.lock:
-            r = b.left[n][key].pop(0) if b.left[n][key] else None
+            left = b.left[n][key] or b.left[n][plain]
+            r = left.pop(0) if left else None
         if r is None:
             if "page" not in ask:
                 b.unseen[n].append(json.dumps(key, ensure_ascii=False, separators=(",", ":")))
@@ -104,16 +108,26 @@ def adb(serial: str, *args: str) -> str:
     return subprocess.run(["adb", *(["-s", serial] if serial else []), *args], check=True, capture_output=True, text=True).stdout
 
 
+def make_plugins_folder(serial: str) -> None:
+    """Makes the folder the app keeps plugins in. An x86_64 emulator's ARM translation lets Blood make one folder but
+    not two at once, see BLOOD-ISSUES.md. The app still makes each plugin's own folder."""
+    adb(serial, "root"), adb(serial, "wait-for-device")
+    adb(serial, "shell", f"cd /data/data/{APP} && su $(stat -c %u .) mkdir -p files/Plugins")
+
+
 def through_app(serial: str, jobs: list, workers: int = 1) -> Board:
     """Runs `jobs` in the installed debug app, each in its own thread there, and waits for the answers."""
     board = Handler.board = Board(jobs)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
+    make_plugins_folder(serial)
     adb(serial, "reverse", f"tcp:{port}", f"tcp:{port}")
     try:
         adb(serial, "shell", "am", "broadcast", "-n", f"{APP}/io.github.ribattrw.lnreaderblood.plugins.ProbeReceiver",
             "--es", "url", f"http://127.0.0.1:{port}", "--ei", "workers", str(workers))
+        # Android stops an app that works out of sight after some seconds. Before Android 14 there is no such command.
+        subprocess.run(["adb", "-s", serial, "shell", f"am unfreeze --sticky {APP}"], capture_output=True)
         while not board.all_done.wait(5):
             if time.time() - board.last > 180:
                 print("the app stopped asking", file=sys.stderr)
