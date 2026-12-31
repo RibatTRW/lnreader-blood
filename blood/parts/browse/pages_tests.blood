@@ -228,6 +228,19 @@ test "the sources open, are pinned and are remembered, and the trackers go with 
         defer other.close_quiet()
         let less = flow(other.path(), kit.Page { name: SOURCES }, [(SETTINGS, r#"{"showMyAnimeList":false,"showAniList":true,"globalSearchConcurrency":3}"#), (plugins.LANGUAGES_FILTER, r#"["日本語"]"#)])?
         assert less.order(all) == ["Discover", "Browse AniList", "Browse 時計店"]
+
+        // LNReader keeps the sources where they were left while another tab is open.
+        let low = std.r#test.TempDir.new()?
+        defer low.close_quiet()
+        let tabs = flow(low.path(), kit.Page { name: SOURCES }, [], 400.0, 360.0)?
+        tabs.scroll(90.0)
+        let left = tabs.d.look.place(tabs.top().rows_id()).y
+        assert left > 0.0
+        tabs.d.open = []
+        tabs.wait(4)
+        tabs.d.open = [kit.Page { name: SOURCES }]
+        tabs.wait(4)
+        assert tabs.d.look.place(tabs.top().rows_id()).y == left
     }
 }
 

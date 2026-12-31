@@ -138,9 +138,9 @@ fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
 fn Spot.box(s: Spot) -> ui.Id { s.at.child("page") }
 fn Spot.search_field(s: Spot) -> ui.Id { kit.search_id(s.box().child("search")) }
 fn Spot.rows_id(s: Spot) -> ui.Id { s.box().child("area").child(s.list_key()) }
-/// Its own for each time a page opens or its list starts over: a list drawn under the key of one that is gone stands
-/// where that one was left.
-fn Spot.list_key(s: Spot) -> str { "list${s.no} ${s.list.starts + s.found.starts}" }
+/// A list drawn under the key of one that is gone stands where that one was left. The sources want that, as LNReader
+/// keeps their tab while others are open; each other page starts at its top when it opens or its list starts over.
+fn Spot.list_key(s: Spot) -> str { if s.page == SOURCES { "sources" } else { "list${s.no} ${s.list.starts + s.found.starts}" } }
 fn Spot.has_search(s: Spot) -> bool { s.page == SOURCE_PAGE || s.page == GLOBAL_PAGE }
 
 /// Tells which pages are open, from the lowest, each with the id of the box that `main` draws it in.

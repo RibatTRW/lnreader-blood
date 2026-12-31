@@ -223,7 +223,6 @@ test "a sheet dragged down past where the finger took it still follows and close
     assert !beside.s.sheet.held
 }
 
-/// The ask's 1:1 parity: with the keyboard up, LNReader's filter sheet stood right under the status bar.
 /// The sheet's height once the phone's keyboard stands `keys` high over a gesture bar of 20.
 fn Set.high_over(mut r: Set, keys: f32) -> f32 {
     r.s.look.edges = ui.Insets { top: 24.0, bottom: 20.0 + keys, specified: true }
