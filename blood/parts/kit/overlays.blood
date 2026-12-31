@@ -122,7 +122,7 @@ pub fn phone_menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, k
     let starts = if l.rtl() { l.w - anchor.x - anchor.w } else { anchor.x }
     let under = anchor.y + anchor.h
     let y = if under + h > l.h - l.edges.bottom { at_least(anchor.y - h, l.edges.top) } else { under }
-    let (bg, ink) = if l.night { (0x424242FFu32, 0xFFFFFFFFu32) } else { (0xFAFAFAFFu32, 0x202020FFu32) }
+    let (bg, ink) = if l.night { (0x303030FFu32, 0xFFFFFFFFu32) } else { (0xFAFAFAFFu32, 0x202020FFu32) }
     let skin = v.style(ui.Style { shadow_blur: 14.0, shadow_dy: 6.0, shadow_alpha: 0.25, ..face(l, Rgba.of(bg), 2.0) })
     menu_box(l, mut v, key, ui.Rect { x: at_least(std.num.min<f32>(starts, l.w - w), 0.0), y, w, h }, skin, 0.0, 16.0, BODY, Rgba.of(ink), items, move close)
 }
