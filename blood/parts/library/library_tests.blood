@@ -1330,3 +1330,43 @@ test "a scrolled library draws each name as it was cut before the frame and cuts
         }
     }
 }
+
+/// A shell that notes the colour each text of a frame is drawn in.
+struct Inks { texts: Vec<(str, Option<ui.Color>)> = [] }
+
+impl ui.engine.Backend for Inks {
+    fn present(mut sh: Inks, decl: ui.engine.Decl, shown: ui.engine.Shown, _out: ui.engine.Projected, _kind: ui.engine.FrameKind) {
+        sh.texts.clear()
+        for i in 0..shown.id.len() {
+            let (at, len) = (decl.text_at[i].to_u64(), decl.text_len[i].to_u64())
+            if len > 0 { sh.texts.push((str.from_utf8_lossy(decl.bytes[at..at + len]), shown.style[i].color)) }
+        }
+    }
+    fn access(mut _sh: Inks, _a: ui.engine.Access) {}
+    fn fullscreen(mut _sh: Inks) {}
+    fn projects_paint() -> bool { true }
+}
+
+/// Seen in LNReader beside the Blood app: only the answer that removes something is red.
+test "the questions before something is removed write that answer in red" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files, "")?
+        let r = flow(files, "categories")
+        for (over, answer) in [(Over.Remove, "Remove"), (Over.Clear, "Clear"), (Over.Drop(3), "Delete"), (Over.Forget { id: 4, novel: 1 }, "Remove")] {
+            r.d.s.over = over
+            r.w.invalidate()
+            r.t += 16_000_000
+            r.w.input(mut r.d, .Tick { now_ns: r.t })
+            let seen = Inks {}
+            let _ = r.w.step(r.d, mut seen, ui.OutlineText {})
+            let p = r.d.look.t.p
+            // The title can be the same word, so the answer is the last one drawn.
+            let answers = [t.1 for t in seen.texts if t.0 == answer]
+            assert answers[answers.len() - 1] == .Some(p.error.ui())
+            assert [t.1 for t in seen.texts if t.0 == "Cancel"] == [.Some(p.primary.ui())]
+        }
+    }
+}
