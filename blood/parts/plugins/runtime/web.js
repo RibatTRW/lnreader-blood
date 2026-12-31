@@ -1,7 +1,15 @@
 // The browser objects LNReader's engine offers a plugin, over the calls in ./host.js.
 import { host } from './host.js';
 import { URL, URLSearchParams } from 'whatwg-url-without-unicode';
-import { EventTarget, Event, defineEventAttribute } from 'event-target-shim';
+// What React Native's and Expo's own set-up makes global.
+import Event from 'react-native/src/private/webapis/dom/events/Event';
+import CustomEvent from 'react-native/src/private/webapis/dom/events/CustomEvent';
+import EventTarget from 'react-native/src/private/webapis/dom/events/EventTarget';
+import { AbortController } from 'react-native/src/private/webapis/dom/abort-api/AbortController';
+import { AbortSignal_public as AbortSignal } from 'react-native/src/private/webapis/dom/abort-api/AbortSignal';
+import FileReader from 'react-native/Libraries/Blob/FileReader';
+import { DOMException } from 'expo/src/winter/DOMException';
+import { dataBytes } from './stand_ins/file_reader.js';
 import structuredClone from '@ungap/structured-clone';
 
 const g = globalThis;
@@ -101,65 +109,9 @@ define('URL', URL);
 define('URLSearchParams', URLSearchParams);
 define('structuredClone', structuredClone);
 define('Event', Event);
+define('CustomEvent', CustomEvent);
 define('EventTarget', EventTarget);
-
-const FROM_CONTROLLER = Symbol();
-
-class AbortSignal extends EventTarget {
-  aborted = false;
-  reason = undefined;
-  constructor(key) {
-    super();
-    if (key !== FROM_CONTROLLER) throw new TypeError('Illegal constructor');
-  }
-  throwIfAborted() {
-    if (this.aborted) throw this.reason;
-  }
-  static abort(reason) {
-    const controller = new AbortController();
-    controller.abort(reason);
-    return controller.signal;
-  }
-  static timeout(ms) {
-    if (!(ms >= 0)) {
-      throw new TypeError(
-        "Failed to execute 'timeout' on 'AbortSignal': The provided value has to be a non-negative number.",
-      );
-    }
-    const controller = new AbortController();
-    setTimeout(
-      () =>
-        controller.abort(new DOMException('signal timed out', 'TimeoutError')),
-      ms,
-    );
-    return controller.signal;
-  }
-  static any(signals) {
-    if (!Array.isArray(signals)) {
-      throw new TypeError('The signals value must be an instance of Array');
-    }
-    const done = signals.find(s => s.aborted);
-    if (done) return AbortSignal.abort(done.reason);
-    const controller = new AbortController();
-    for (const s of signals) {
-      s.addEventListener('abort', () => controller.abort(s.reason));
-    }
-    return controller.signal;
-  }
-}
-defineEventAttribute(AbortSignal.prototype, 'abort');
-
-class AbortController {
-  signal = new AbortSignal(FROM_CONTROLLER);
-  abort(
-    reason = new DOMException('signal is aborted without reason', 'AbortError'),
-  ) {
-    if (this.signal.aborted) return;
-    this.signal.aborted = true;
-    this.signal.reason = reason;
-    this.signal.dispatchEvent(new Event('abort'));
-  }
-}
+define('DOMException', DOMException);
 define('AbortSignal', AbortSignal);
 define('AbortController', AbortController);
 
@@ -273,17 +225,16 @@ class Blob {
       out.set(b, at);
       at += b.length;
     }
-    this.#bytes = out;
-    this.data = {
-      size: out.length,
-      offset: 0,
-      type: options ? options.type : '',
-    };
+    this.#hold(out, options ? options.type : '');
+  }
+  #hold(bytes, type) {
+    this.#bytes = bytes;
+    this.data = { size: bytes.length, offset: 0, type };
+    dataBytes.set(this.data, bytes);
   }
   static of(bytes, type) {
     const blob = new Blob();
-    blob.#bytes = bytes;
-    blob.data = { size: bytes.length, offset: 0, type };
+    blob.#hold(bytes, type);
     return blob;
   }
   static bytes(blob) {
@@ -304,7 +255,7 @@ class Blob {
     return Blob.of(this.#bytes.subarray(from, Math.max(from, to)), type);
   }
   close() {
-    this.#bytes = new Uint8Array(0);
+    this.#hold(new Uint8Array(0), this.type);
   }
 }
 const blobOf = Blob.of;
@@ -324,95 +275,6 @@ class File extends Blob {
   get lastModified() {
     return this.data.lastModified;
   }
-}
-
-class FileReader extends EventTarget {
-  static EMPTY = 0;
-  static LOADING = 1;
-  static DONE = 2;
-  EMPTY = 0;
-  LOADING = 1;
-  DONE = 2;
-  readyState = 0;
-  result = null;
-  error = null;
-  #read = 0;
-  #tell(name) {
-    this.dispatchEvent(new Event(name));
-  }
-  #start(method, blob, work) {
-    if (blob == null) {
-      throw new TypeError(
-        `Failed to execute '${method}' on 'FileReader': parameter 1 is not of type 'Blob'`,
-      );
-    }
-    if (this.readyState === 1) {
-      throw new DOMException(
-        `Failed to execute '${method}' on 'FileReader': The object is already busy reading Blobs.`,
-        'InvalidStateError',
-      );
-    }
-    const id = ++this.#read;
-    this.error = null;
-    this.result = null;
-    this.readyState = 1;
-    this.#tell('readystatechange');
-    this.#tell('loadstart');
-    // The bytes are read on native threads in LNReader, so an answer never comes before the caller goes on.
-    setTimeout(() => {
-      if (id !== this.#read) return;
-      let end = 'load';
-      try {
-        this.result = work(blobBytes(blob));
-      } catch (e) {
-        this.error = new DOMException(e.message, 'NotReadableError');
-        end = 'error';
-      }
-      this.#finish(end);
-    }, 0);
-  }
-  #finish(end) {
-    this.readyState = 2;
-    this.#tell('readystatechange');
-    this.#tell(end);
-    if (this.readyState !== 1) this.#tell('loadend');
-  }
-  readAsText(blob, encoding = 'UTF-8') {
-    this.#start('readAsText', blob, b => {
-      if (UTF8.includes(String(encoding).toLowerCase())) return host.decode(b);
-      const text = inCharset(encoding, b);
-      if (text === null) throw new Error(String(encoding));
-      return text;
-    });
-  }
-  readAsDataURL(blob) {
-    this.#start(
-      'readAsDataURL',
-      blob,
-      b =>
-        `data:${blob.type || 'application/octet-stream'};base64,${host.base64(b)}`,
-    );
-  }
-  readAsArrayBuffer(blob) {
-    this.#start('readAsArrayBuffer', blob, b => b.slice().buffer);
-  }
-  abort() {
-    this.result = null;
-    if (this.readyState !== 1) return;
-    this.#read++;
-    this.#finish('abort');
-  }
-}
-for (const name of [
-  'readystatechange',
-  'loadstart',
-  'progress',
-  'load',
-  'abort',
-  'error',
-  'loadend',
-]) {
-  defineEventAttribute(FileReader.prototype, name);
 }
 
 /** React Native's form with the calls Expo adds to it. */
@@ -481,4 +343,4 @@ define('File', File);
 define('FileReader', FileReader);
 define('FormData', FormData);
 
-export { blobBytes, blobOf, bytesOf };
+export { blobBytes, blobOf, bytesOf, inCharset, UTF8 };

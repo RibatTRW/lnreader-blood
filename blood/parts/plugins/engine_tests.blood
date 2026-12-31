@@ -48,6 +48,18 @@ test "a call that nothing can answer any more fails, and the plugin goes on" {
     }
 }
 
+/// The order is that of React Native's own FileReader.
+test "a plugin hears that a wait was given up and that a blob was read" {
+    provide { Js, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live } {
+        modules()?
+        let code = std.sys.Fs.read_text("parts/plugins/fixtures/events.js")?
+        let h = Js.open(raw("events"), 3_000)
+        defer Js.close(h)
+        let said = asked(h, "events", code, "chapter", "[\"a\"]") catch { Failed { why } => why }
+        assert said == "onabort true true AbortError readystatechange loadstart goes on readystatechange load loadend data:text/plain;base64,56ys5LiA56ug"
+    }
+}
+
 /// The thread of one call turns the engine for another's too, and stores what the plugin wrote only after that.
 test "no call hears its answer before what the plugin stored is stored" {
     provide { Js, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {

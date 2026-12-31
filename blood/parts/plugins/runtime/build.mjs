@@ -2,6 +2,7 @@
 // The packages are those of LNReader's own node_modules, so run `pnpm install` first. The result is kept in the
 // repository, with the packages' licences beside it, because building the app needs neither Node nor pnpm;
 // --check fails when either is out of date.
+import { transformSync } from '@babel/core';
 import { build } from 'esbuild';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,9 +20,11 @@ const ours = {
   '@hooks/persisted/useUserAgent': 'stand_ins/unused.js',
   '@modules/native-file': 'stand_ins/unused.js',
   './challengeVerification': 'stand_ins/unused.js',
+  './NativeFileReaderModule': 'stand_ins/file_reader.js',
+  '../../../featureflags/ReactNativeFeatureFlags': 'stand_ins/feature_flags.js',
 };
 
-const { outputFiles, metafile } = await build({
+const { outputFiles, metafile, warnings } = await build({
   metafile: true,
   entryPoints: [join(here, 'main.js')],
   bundle: true,
@@ -40,10 +43,27 @@ const { outputFiles, metafile } = await build({
     {
       name: 'lnreader',
       setup(b) {
+        // React Native's files are written in Flow.
+        b.onLoad({ filter: /node_modules\/react-native\/.*\.js$/ }, a => {
+          const { code } = transformSync(readFileSync(a.path, 'utf8'), {
+            filename: a.path,
+            configFile: false,
+            babelrc: false,
+            plugins: [
+              'babel-plugin-syntax-hermes-parser',
+              '@babel/plugin-transform-flow-strip-types',
+            ],
+          });
+          return { contents: code, loader: 'js' };
+        });
         b.onResolve({ filter: /.*/ }, a => {
           // Expo's package says this file does nothing by itself, but it sets the global ReadableStream.
           if (a.path === 'expo/virtual/streams') {
             return { path: require.resolve(a.path), sideEffects: true };
+          }
+          // The package keeps these to itself, but its set-up makes them global.
+          if (a.path.startsWith('react-native/src/private/')) {
+            return { path: join(root, 'node_modules', `${a.path}.js`) };
           }
           if (ours[a.path]) return { path: join(here, ours[a.path]) };
           const own = a.path.match(/^@plugins\/(.*)$/);
@@ -62,6 +82,9 @@ const { outputFiles, metafile } = await build({
     },
   ],
 });
+
+// A name a package does not have is only a warning to the bundler, but breaks the plugin that meets it.
+if (warnings.length) process.exit(1);
 
 const made = outputFiles[0].text;
 

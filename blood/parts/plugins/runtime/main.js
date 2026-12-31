@@ -150,12 +150,13 @@ const novel = n =>
       };
 const headersOf = h => {
   const pairs = [];
-  if (h instanceof Headers)
-    {h.forEach((value, name) => pairs.push({ name, value: text(value) }));}
-  else
-    {for (const name of Object.keys(h ?? {})) {
+  if (h instanceof Headers) {
+    h.forEach((value, name) => pairs.push({ name, value: text(value) }));
+  } else {
+    for (const name of Object.keys(h ?? {})) {
       pairs.push({ name, value: text(h[name]) });
-    }}
+    }
+  }
   return pairs;
 };
 
