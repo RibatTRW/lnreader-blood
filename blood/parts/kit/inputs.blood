@@ -225,12 +225,13 @@ pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, 
 }
 
 /// The code field `id`, `high` dp high and without a frame. Its own words show only for `bare`: otherwise the page draws them in colours under it.
+/// `Editor.declare` cannot say that: it gives the words the editor's ink, which is never see-through.
 pub fn code_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, high: f32, bare: bool) {
     for f in l.fields {
         if f.id != id { continue }
         let ink = if bare { f.code ?? l.t.p.on_surface } else { CLEAR }
-        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, keyboard: f.editor.keyboard, action: f.editor.action, rgb: ink.rgb(), size: CODE.size, line_height: CODE.line, face: CODE_FACE, height: high, max_height: high, revision: f.editor.revision }
-        e.declare(mut v, key, name, ui.Style { color: .Some(ink.ui()), pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 0.0, specified: true }, bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
+        let style = v.style(ui.Style { color: .Some(ink.ui()), pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 0.0, specified: true }, bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
+        v.platform_field_with_hint(key, name, name, f.editor.value.clone(), f.editor.selection, f.editor.revision, true, ui.FieldSpec { h: .Fixed(high), font: .Some(ui.Font.sized(CODE.size, CODE_FACE)), style })
     }
 }
 
@@ -260,10 +261,12 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
     }
 }
 
-/// `box_field` under Paper's label, which stands in the frame's upper line. `behind` is the colour the field stands on.
+/// `box_field` with Paper's label. The label stands in the frame's upper line once the field holds words or is written in;
+/// before that the field's own hint shows the name. `behind` is the colour the field stands on.
 pub fn labelled_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, behind: Rgba, wrong: bool = false) {
     v.stack("$key all", ui.Box {}) { mut v =>
         v.col("$key at", ui.Box { pad: ui.Insets { top: 8.0, specified: true } }) { mut v => box_field(l, mut v, id, key, name, wrong) }
+        if l.typed(id).is_empty() && l.writes != id { return }
         v.row("$key over", ui.Box { pad: ui.Insets { left: 12.0, specified: true } }) { mut v =>
             v.decorative()
             let s = v.style(ui.Style { bg: .Some(behind.ui()), pad: pad(4.0, 0.0) })

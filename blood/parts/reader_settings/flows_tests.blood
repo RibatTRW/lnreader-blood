@@ -227,3 +227,71 @@ test "the list of snippets and the code each come back to where they stood" {
     rest(mut s, mut w, mut t)
     assert s.d.sh.look.place(s.d.s.code_id()).y == 300.0
 }
+
+/// Keeps the words a person sees. Blood takes away those of the field that Android's editor covers.
+struct Eye { writes: ui.Id, words: Vec<str> = [] }
+
+impl ui.engine.Backend for Eye {
+    fn present(mut e: Eye, decl: ui.engine.Decl, shown: ui.engine.Shown, _out: ui.engine.Projected, _kind: ui.engine.FrameKind) {
+        e.words.clear()
+        for i in 0..shown.id.len() {
+            if i >= decl.text_len.len() || decl.text_len[i] == 0 || shown.id[i] == e.writes { continue }
+            if shown.style[i].color is .Some(ink) { if ink.a == 0.0 { continue } }
+            let from = decl.text_at[i].to_u64()
+            e.words.push(str.from_utf8_lossy(decl.bytes[from..from + decl.text_len[i].to_u64()]))
+        }
+    }
+    fn access(mut _e: Eye, _a: ui.engine.Access) {}
+    fn fullscreen(mut _e: Eye) {}
+    fn projects_paint() -> bool { true }
+}
+
+/// How often `words` stand in sight.
+fn sights(mut s: Seen, words: str) -> u64 {
+    let w = ui.Scene.open<Act>(4096, 750.0, 1334.0)
+    let eye = Eye { writes: s.d.sh.look.writes }
+    for i in 0..40 {
+        w.invalidate()
+        w.input(mut s, .Tick { now_ns: 1_000_000_000 + i * 16_000_000 })
+        let _ = w.step(s, mut eye, ui.OutlineText {})
+    }
+    let n: u64 = 0
+    for x in eye.words { if x == words { n += 1 } }
+    n
+}
+
+/// Source: LNReader shows each line of the code, and the name of a field, once.
+test "the code and the name of an empty field each show once" {
+    let s = Seen { d: desk() }
+    s.d.visit(SNIPPET, "js")
+    s.d.type(s.d.s.code_field(), "a()")
+    assert sights(mut s, "a()") == 1
+    let name = s.d.sh.look.tr(.CustomCodeSettings_RemoveText)
+    s.d.visit("custom code")
+    s.d.put(.Rule(false, .None))
+    let id = rule_field(s.d.s.at, false)
+    assert sights(mut s, name) == 1
+    s.d.sh.look.writes = id
+    assert sights(mut s, name) == 1
+    s.d.sh.look.writes = ui.Id.none()
+    s.d.type(id, "word")
+    assert sights(mut s, name) == 1
+}
+
+/// Source: LNReader's code field has corrections off, and Android's field turns them on with every text it is given.
+test "corrections are turned off again after Beautify's answer" {
+    let d = desk()
+    d.visit(SNIPPET, "js")
+    d.type(d.s.code_field(), "a( )")
+    d.sh.look.writes = d.s.code_field()
+    let _ = d.s.editor_drawn(d.sh.look)
+    d.s.beautify(d.sh.look)
+    d.s.ops.clear()
+    assert !d.s.editor_drawn(d.sh.look)
+    d.answer("a();")
+    d.s.ops.clear()
+    assert d.s.editor_drawn(d.sh.look)
+    assert d.s.ops.len() == 1 && d.s.ops[0].0 == "reader_settings.plain"
+    d.s.ops.clear()
+    assert !d.s.editor_drawn(d.sh.look)
+}

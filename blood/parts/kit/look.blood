@@ -110,6 +110,8 @@ pub struct Look {
     pub wake_ns: u64 = 0
     /// The screen asked for frames at the last look, so `wake_ns` is there to draw it once more after they end.
     again: bool = false
+    /// The field that Android's own editor covers. Blood's words and hint of that field are out of sight.
+    pub writes: ui.Id = ui.Id.none()
     priv places: Vec<Seen> = []
     priv jumps: Vec<Jump> = []
     /// The field that has the keyboard, and the height of the column around it and of the bottom edge as last seen.

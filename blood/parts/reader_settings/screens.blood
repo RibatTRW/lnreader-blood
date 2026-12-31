@@ -268,12 +268,15 @@ pub fn Screens.back(mut s: Screens, mut l: kit.Look) -> bool {
     false
 }
 
-/// Takes note of the field in which Android's own editor is drawn, and tells whether that changed the code editor.
-pub fn Screens.editor_drawn(mut s: Screens, id: ui.Id) -> bool {
+/// Takes note of whether Android's own editor covers the code, and tells whether that asks for another frame.
+/// Android's field asks for corrections again whenever it takes new words from here, so each revision has them turned off.
+pub fn Screens.editor_drawn(mut s: Screens, l: kit.Look) -> bool {
     let .Some(e) = std.mem.take(mut s.editor) else { return false }
-    let changed = e.native != (id == s.code_field())
-    if changed { e.native = !e.native }
-    if changed && e.native { s.ops.push(("reader_settings.plain", "")) }
+    let now: Option<u64> = .None
+    if l.writes == s.code_field() { for f in l.fields { if f.id == l.writes { now = .Some(f.editor.revision) } } }
+    let changed = e.native != now
+    e.native = now
+    if changed && now is .Some(_) { s.ops.push(("reader_settings.plain", "")) }
     s.editor = .Some(e)
     changed
 }

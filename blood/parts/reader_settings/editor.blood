@@ -70,8 +70,8 @@ pub struct Editor {
     dark: bool
     ink: kit.Rgba
     width: f32
-    /// Android's own editor is in sight and draws the words.
-    pub native: bool = false
+    /// The revision of the field's words that Android's own editor shows, while it is in sight.
+    pub native: Option<u64> = .None
 }
 
 fn next_mode(now: str) -> view str { match now { "off" => "combined", "combined" => "on", _ => "off" } }
@@ -479,7 +479,7 @@ fn Screens.draw_editor(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
                 let to = from + view_high * 2.0
                 v.col("head", ui.Box { h: .Fixed(head) }) { mut v => e.draw_lines(l, mut v, e.head, 0, true, true, 0.0, head) }
                 v.stack("own", ui.Box { h: .Fixed(e.high()) }) { mut v =>
-                    let bare = e.native
+                    let bare = e.native is .Some(_)
                     v.col("lines", ui.Box { h: .Fill }) { mut v => e.draw_lines(l, mut v, e.lines, e.head.len(), false, !bare, from - head, to - head) }
                     v.row("over", ui.Box { h: .Fill }) { mut v =>
                         v.spacer("gutter", .Fixed(GUTTER), .Fill)
