@@ -107,7 +107,7 @@
     "proof": "same-flow",
     "check": "Toggle and compare tab and screen transitions.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The emulator drew too few pictures of a page opening to tell the two settings apart. To close: record a page opening with slowed animations, with the switch off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The emulator drew too few pictures of a page opening to tell the two settings apart, also with slowed animations. To close: record a page opening on a phone, with the switch off and on."
   },
   {
     "id": "SET-11",
@@ -118,7 +118,7 @@
     "proof": "same-flow",
     "check": "Toggle and compare loading placeholders.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. To close: compare the placeholder of the Plugins page with the switch off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. In LNReader the placeholder of the Plugins page is gone after one picture, so it cannot show the difference. To close: when the pages of a source and of a novel are built, compare their placeholders with the switch off and on."
   },
   {
     "id": "SET-12",
@@ -128,8 +128,8 @@
     "needs": ["ui", "settings-store", "i18n"],
     "proof": "same-flow",
     "check": "Pick a language, restart, compare strings.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the picker offers the same 36 choices in the same order. The last recording did not reach this step in the Blood app. To close: choose German, restart, go back to Default, then choose Arabic, and compare the words in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same 36 choices in the same order; German is saved by the same tag, and after a restart the bottom bar, More, the settings menu and Appearance read the same German words. Default brings English back."
   },
   {
     "id": "SET-13",
@@ -491,8 +491,8 @@
     "needs": ["ui", "cookies"],
     "proof": "same-flow",
     "check": "Log into a site, clear, confirm logged out.",
-    "status": "blocked",
-    "reason": "The row clears the cookies of the web views and the plugins' saved site data and shows LNReader's toast. To close: let a site set a cookie, clear, and see in both apps that the next request comes without it."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a made-up site's cookie comes with the second visit and is gone after Clear cookies; the same toast."
   },
   {
     "id": "SET-46",
@@ -524,8 +524,8 @@
     "needs": ["ui", "settings-store", "network"],
     "proof": "same-flow",
     "check": "Set a value and inspect request headers.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same dialog; a new user agent is saved and shown, and Reset brings the phone's own back. To close: compare the headers a server reads from both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same dialog; the site reads the typed user agent from both apps, and after Reset the phone's own, which both save."
   },
   {
     "id": "SET-49",
@@ -546,8 +546,8 @@
     "needs": ["ui", "sqlite", "network"],
     "proof": "same-flow",
     "check": "Enter invalid, duplicate and valid URLs; compare toasts and rows.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an address without plugins.min.json is refused with the same toast. The last recording did not reach this step in the Blood app. To close: add a new address, add it again, and edit one, and compare the toasts and the saved rows."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an address without plugins.min.json and a known one are refused with the same toasts; a new one and an edited one are saved as the same rows, and their plugins are listed."
   },
   {
     "id": "SET-52",
@@ -557,8 +557,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Disable a repo with installed plugins and compare plugin list.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same warning before a repository is turned off and none before it is turned on, and the same rows are saved. To close: compare the list of plugins before and after."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same warning before a repository is turned off and none before it is turned on; its plugins leave the list and come back."
   },
   {
     "id": "SET-53",
@@ -590,8 +590,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare repository table and plugin list.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question; Cancel keeps the repository and Delete removes the same row. To close: compare the list of plugins before and after."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question; Cancel keeps the repository, Delete removes the same row and its plugins from the list."
   },
   {
     "id": "SET-56",
@@ -645,8 +645,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Add both ways and compare group contents.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a typed genre and one picked from those found in the library are saved in the same order, and the picked one leaves the list. To close: compare the whole list of the statistics afterwards."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a typed genre and one picked from those found in the library are saved in the same order, the picked one leaves the list, and the statistics then list the same genres with the same counts."
   },
   {
     "id": "SET-61",
@@ -854,7 +854,7 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Disable tracking and open the tab.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: without any reading time the same words show. The last recording did not reach this step in the Blood app. To close: turn time tracking off and compare the words of the empty tab."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: without any reading time the same words show, and others with time tracking off."
   }
 ]
