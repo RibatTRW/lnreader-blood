@@ -140,7 +140,7 @@ pub fn Screens.draw_plugin(s: Screens, l: kit.Look, covers: kit.Covers, mut v: u
             v.col("hero", ui.Box { align: .Center, pad: ui.Insets { top: 8.0, bottom: 20.0, specified: true } }) { mut v =>
                 v.col("picture", ui.Box { w: .Hug }) { mut v =>
                     icon(l, mut v, covers, p.icon, HERO, 12.0)
-                    v.describe_label("${p.name} ${s.say(.BrowseScreen_PluginIcon)}")
+                    v.describe_image("${p.name} ${s.say(.BrowseScreen_PluginIcon)}")
                 }
                 v.spacer("a", .Fill, .Fixed(16.0))
                 l.centered(mut v, "name", p.name, TITLE, c.on_surface)
