@@ -296,7 +296,7 @@ test "a source lists page after page, keeps them when one fails, and is searched
         assert r.answer(.Search, "harbor", []).page == 2
         assert asks(r, .Search).len() == 0
         r.press("Clockwork Bay")
-        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
+        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"pluginId":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
         r.type("")
         assert r.top().novels().len() == 60 && asks(r, .Popular).len() == 0
         r.press(r.d.s.w.with(.BrowseScreen_OpenWebsite, [("name", "Harbor Tales")]))
@@ -515,7 +515,7 @@ test "words are searched for in every source, a few at a time, and each source s
         r.hold("The Clockmaker, In library")
         assert r.said == ["Removed from library"] && r.shows("The Clockmaker")
         r.press(CLOCKWORK)
-        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
+        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"pluginId":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
 
         // Other words start over, and wait while a source's page lies over the search.
         r.type("orchard")
@@ -537,7 +537,7 @@ test "an address in the search or among what was copied leads to its novel, and 
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), kit.Page { name: GLOBAL_PAGE, arg: "https://harbor.example/n/salt-road" })?
-        let novel = kit.Go.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/salt-road","name":"","cover":""}"# })
+        let novel = kit.Go.Open(kit.Page { name: "novel", arg: r#"{"pluginId":"harbor","path":"n/salt-road","name":"","cover":""}"# })
         assert r.shows("Open novel")
         r.press("Open novel")
         assert r.went == [novel.clone()]
@@ -584,7 +584,7 @@ test "a novel migrates from its source to a candidate of another, with what the 
         r.press("Salt Road, In library")
         assert r.said == ["Novel already in library"] && !r.shows("Review migration")
         r.hold("Clockmaker, The")
-        assert r.went[2] == .Open(kit.Page { name: "novel", arg: r#"{"plugin":"cedar","path":"clockmaker","name":"Clockmaker, The","cover":""}"# })
+        assert r.went[2] == .Open(kit.Page { name: "novel", arg: r#"{"pluginId":"cedar","path":"clockmaker","name":"Clockmaker, The","cover":""}"# })
 
         r.press("Clockmaker, The")
         assert r.shows("Choose what to keep when migrating to Clockmaker, The.")

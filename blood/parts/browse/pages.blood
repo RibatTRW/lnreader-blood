@@ -43,7 +43,8 @@ struct SourceArg { plugin: str, latest: bool = false }
 
 /// What the novel's page is given for a novel that may not be stored. `cover` is empty for one without a picture.
 @derive(std.Json)
-struct Wanted { plugin: str, path: str, name: str, cover: str }
+@std.Json(rename_all: "camelCase")
+struct Wanted { plugin_id: str, path: str, name: str, cover: str }
 
 /// One open page. It is kept while others lie over it, and once more after it was left, since it is still seen
 /// going away.
@@ -292,7 +293,7 @@ fn Pages.put(mut s: Pages, mut p: kit.Prefs, field: str, json: str) {
 }
 
 fn Pages.open_novel(mut s: Pages, plugin: str, n: plugins.NovelItem) {
-    s.goes.push(.Open(kit.Page { name: "novel", arg: std.json.encode(Wanted { plugin: plugin.clone(), path: n.path.clone(), name: n.name.clone(), cover: given(n.cover) }) }))
+    s.goes.push(.Open(kit.Page { name: "novel", arg: std.json.encode(Wanted { plugin_id: plugin.clone(), path: n.path.clone(), name: n.name.clone(), cover: given(n.cover) }) }))
 }
 
 fn Pages.open_address(mut s: Pages, a: Address) { if a is .Novel { plugin, path } { s.open_novel(plugin, plugins.NovelItem { name: "", path: path.clone() }) } }
