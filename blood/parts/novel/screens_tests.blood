@@ -333,7 +333,7 @@ test "the menu leaves out what a novel of the phone's own files cannot do" {
         assert !r.shows("Refresh") && !r.shows("Share") && r.shows("Edit info")
         let source = flow(files, "3")
         source.press("More")
-        assert source.shows("Refresh") && source.shows("Share") && !source.shows("Categories")
+        assert source.shows("Refresh") && source.shows("Share") && !source.shows("Edit categories")
     }
 }
 
@@ -483,13 +483,19 @@ test "downloads go to the queue once, and a file is deleted from its row or for 
         assert r.said == ["Downloading Chapter queued"]
         r.scroll(400.0)
         assert r.w.rect_of(r.row(2).child("file").child("busy")) is .Some(_)
+        // In the order they were picked, without the second one, which is on the phone already.
+        r.hold(r.row(9))
+        r.touch(r.row(8))
+        r.touch(r.row(1))
+        r.press("Download")
+        assert downloading(files)? == [3, 4, 5, 6, 8, 4, 5, 10, 9]
         r.touch(r.file(6))
         r.press("Delete")
-        assert r.said[1] == "Deleted The 7. Lamp"
+        assert r.said[2] == "Deleted The 7. Lamp"
         r.hold(r.row(0))
         r.touch(r.row(1))
         r.press("Delete")
-        assert r.said[2] == "Deleted 2 chapters"
+        assert r.said[3] == "Deleted 2 chapters"
         assert run(files, "SELECT count(*) FROM Chapter WHERE isDownloaded = 1 AND novelId = 1")? == "0"
     }
 }

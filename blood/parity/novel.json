@@ -117,7 +117,8 @@
     "needs": ["files", "image-decode"],
     "proof": "same-input",
     "check": "Save PNG, JPEG, WebP, GIF, SVG covers and compare extensions.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/novel/rules_tests.blood gives the recorded bytes of eight kinds of picture, and the port names the same endings; a cover written out in its address too (work_tests.blood)."
   },
   {
     "id": "NOV-13",
@@ -167,7 +168,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Feed comma strings with blanks and compare chip list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/novel/rules_tests.blood splits the recorded comma strings, blanks among them, into the same list."
   },
   {
     "id": "NOV-18",
@@ -237,7 +239,8 @@
     "needs": ["ui", "i18n", "sqlite"],
     "proof": "same-input",
     "check": "Same release history gives same label.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader's own answers, recorded by measure/record_novel_rows.sh into measure/parts/novel.jsonl, equal the port's in parts/novel/recorded_tests.blood: the interval and the button's words for 13 release histories."
   },
   {
     "id": "NOV-25",
@@ -407,7 +410,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-input",
     "check": "Render same rows in both and compare strings.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader's own answers, recorded by measure/record_novel_rows.sh into measure/parts/novel.jsonl, equal the port's in parts/novel/recorded_tests.blood: the title and the line under it for seven chapters, each with source titles and with numbers."
   },
   {
     "id": "NOV-47",
@@ -417,7 +421,8 @@
     "needs": ["i18n", "settings-store"],
     "proof": "same-input",
     "check": "Feed fixed clock and dates; compare labels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader's own answers, recorded by measure/record_novel_rows.sh into measure/parts/novel.jsonl, equal the port's in parts/novel/recorded_tests.blood: 23 times in all six formats, with and without words for near days. The phone's own short dates are compared for the languages in parity/words.json."
   },
   {
     "id": "NOV-48",
@@ -497,7 +502,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Compare button layout for each current page of 1..N.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader's own answers, recorded by measure/record_novel_rows.sh into measure/parts/novel.jsonl, equal the port's in parts/novel/recorded_tests.blood: the buttons for every open page of 1 to 6 and of 9 pages."
   },
   {
     "id": "NOV-56",
@@ -627,7 +633,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-input",
     "check": "Enter 0 and max+1; compare message.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader's own answers, recorded by measure/record_novel_rows.sh into measure/parts/novel.jsonl, equal the port's in parts/novel/recorded_tests.blood: which of eleven texts a jump takes, and its words for the others."
   },
   {
     "id": "NOV-69",

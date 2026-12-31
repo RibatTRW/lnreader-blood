@@ -85,6 +85,26 @@
 - People's scripts and styles depend on the page's HTML, names and order. `page_tests.blood` compares the page with LNReader's to the byte.
 - A chapter is somebody else's page: it may only save pictures from the web and from downloaded chapters.
 
+## Pages of several parts
+
+A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it. Until that part is built the app says that the page is missing.
+
+| `name`         | `arg`                                                                      | Drawn by        |
+| -------------- | -------------------------------------------------------------------------- | --------------- |
+| `novel`        | the novel's ID, or `novel.Wanted` as JSON for one the library may not have | `parts/novel`   |
+| `reader`       | the chapter's ID                                                           | `parts/reader`  |
+| `globalSearch` | what to search for                                                         | `parts/browse`  |
+| `migration`    | the novel's ID                                                             | `parts/browse`  |
+| `categories`   |                                                                            | `parts/library` |
+
+## The novel page
+
+- `novel.Pages` holds every open novel page. What it wants done is in `goes`, `says`, `calls` and `jobs`; `main` empties these after each message and each reading.
+- A `Job` changes the library, a file or a source. `novel.start` in Java runs them one after another on one thread beside the screen, except those `Do.is_slow` names, which wait for a site and run each on a thread of its own. The answer is the same `Job`, and comes back as the news `NOVEL`.
+- `schedule.update(db, id, found, manual)` works out when a novel's next chapters are expected. Call it after every check of a source, as `services/updates` does in LNReader; `schedule.is_due` says whether an update of the library looks at a novel.
+- `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `parts/tasks` runs them.
+- `Covers` takes two prefixes before an address: `whole:` for a picture that is not cropped, and `back:` for one in the shape of the space behind the novel's details.
+
 ## Storage
 
 - `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.
