@@ -1009,7 +1009,7 @@
     "proof": "same-flow",
     "check": "Read a chapter incognito and confirm no history or progress change.",
     "status": "blocked",
-    "reason": "The library shows its banner while the mode is on. The switch belongs to `parts/settings` and not recording what is read to `parts/reader`. Cure: build both, then read a chapter incognito on the emulator."
+    "reason": "The library shows its banner while the mode is on. With it on, the reader saves no history, progress, read mark or reading time, as seen on an emulator. The switch belongs to `parts/settings`. Cure: build it, then turn it on and read a chapter on the emulator."
   },
   {
     "id": "CAT-01",
