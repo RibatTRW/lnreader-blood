@@ -32,7 +32,7 @@ ROWS = {
     "PLG-35": [("modules",)],
     "PLG-36": [("modules",)],
     "PLG-42": [("web_storage",)],
-    "PLG-43": [("modules", "asked", "cover"), ("posted_picture",)],
+    "PLG-43": [("cover",), ("posted_picture",)],
     "PLG-46": [("missing_code",)],
     "PLG-47": [("old_folder",)],
     "PLG-48": [("restored",)],
@@ -50,6 +50,14 @@ def settled(settings: dict) -> None:
         settings[screen] = words[:-2] + sorted(words[-2:])  # A text field's name and its value, which the two give in either order.
 
 
+def only_beta(removed: dict) -> None:
+    """What became of Beta alone: the step before ends with Gamma gone on the phone in this app, but in Node for LNReader."""
+    for when in ("installed at once", "installed after the download"):
+        removed[when] = [p for p in removed[when] if not p.startswith("gamma ")]
+    removed["code"] = {f: h for f, h in removed["code"].items() if not f.startswith("gamma/")}
+    removed["screen"] = [w for w in removed["screen"] if "Beta" in w]
+
+
 def per_thumb(scrolled: dict) -> None:
     """How many pixels of the list one pixel of the thumb moves, for each drag: a row is 168 pixels high. The rows alone
     say little, as both apps lose the finger's first jump, which is as long as the emulator is slow."""
@@ -62,6 +70,10 @@ def main() -> int:
     steps = json.load(open(sys.argv[1]))
     if "failed" not in steps["settings"]:
         settled(steps["settings"])
+    if "failed" not in steps["modules"]:
+        steps["cover"] = steps["modules"]["asked"].pop("cover")  # A plugin's own requests are other rows than its pictures.
+    if "failed" not in steps["removed_while_updating"]:
+        only_beta(steps["removed_while_updating"])
     if "failed" not in steps["skeleton_and_thumb"]:
         per_thumb(steps["skeleton_and_thumb"])
     for row, places in ROWS.items():

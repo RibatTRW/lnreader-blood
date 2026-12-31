@@ -6,6 +6,7 @@ QuickJS's own words, which no plugin reads. Every such pair is listed at the end
 """
 
 import collections
+import hashlib
 import json
 import re
 import sys
@@ -17,6 +18,12 @@ ENGINE = [
     (r"Unexpected token '(.)', .* is not valid JSON", r"unexpected token: '\1'"),
 ]
 accepted = collections.Counter()
+
+
+def whole(loads: dict) -> dict:
+    """The checklist's row for the plugins' own words, which are too long to keep in the repository."""
+    said = json.dumps(loads, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return {"plugins": len(loads), "sha256": hashlib.sha256(said.encode()).hexdigest()}
 
 
 def same(a: dict, b: dict) -> bool:
@@ -38,14 +45,12 @@ def main() -> int:
     wrong = 0
     a, b = (json.loads((x / "loads.json").read_text()) for x in (ref, got))
     for url in sorted(a.keys() | b.keys()):
-        # The engine adds the user agent that LNReader adds; reference.mjs reads the plugin before that.
         left, right = a.get(url), b.get(url)
-        if left and "values" in left:
-            left["values"].pop("imageRequestInit", None)
         if left != right:
             wrong += 1
             print("load", url.split("/")[-1], str(left)[:200], "\n   ", str(right)[:200])
     print(f"{len(a)} plugins loaded, {wrong} different")
+    print(json.dumps({"id": "PLG-22", "expected": whole(a), "actual": whole(b)}))
     calls = bad = failures = 0
     names = {f.name for x in (ref, got) for f in (x / folder).glob("*.json")}
     for name in sorted(names):

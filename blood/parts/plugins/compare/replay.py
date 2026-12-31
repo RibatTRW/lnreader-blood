@@ -89,7 +89,7 @@ def call(code: str, flow: str, args: list, reqs: list, recorded: bool, limit: in
         what = lib.lnb_js_wait(h, id_, C.byref(took))
         t = time.time()
         if what == LOAD:
-            ok = lib.lnb_js_begin(h, b"UA", 2, b"Asia/Singapore", 14, b"en-US", 5)
+            ok = lib.lnb_js_begin(h, b"UA", 2, b"UTC", 3, b"en-US", 5)
             lib.lnb_js_store(h, 0, b"[]", 2)
             src = (FROZEN + code).encode("utf8", "surrogatepass")
             lib.lnb_js_load(h, name, len(name), src, len(src))
@@ -129,7 +129,7 @@ def call(code: str, flow: str, args: list, reqs: list, recorded: bool, limit: in
 
 
 # Makes a plugin tell its fields and which calls it has.
-DESCRIBE = ";const __p=exports.default;" + "exports.default={parseNovel:async()=>{const p=__p,v={};for(const k of Object.keys(p).sort())if(typeof p[k]!=='function'&&k!=='imageRequestInit')v[k]=p[k];return{values:v,calls:['popularNovels','parseNovel','parseChapter','searchNovels','parsePage','resolveUrl','getFilterSuggestions'].map(k=>typeof p[k])}}}"
+DESCRIBE = ";const __p=exports.default;" + "exports.default={parseNovel:async()=>{const p=__p,v={};for(const k of Object.keys(p).sort())if(typeof p[k]!=='function')v[k]=p[k];return{values:v,calls:['popularNovels','parseNovel','parseChapter','searchNovels','parsePage','resolveUrl','getFilterSuggestions'].map(k=>typeof p[k])}}}"
 
 
 def code_of(plugins: str, url: str) -> str:
