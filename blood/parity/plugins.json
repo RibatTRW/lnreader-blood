@@ -74,7 +74,7 @@
     "proof": "same-flow",
     "check": "Fresh install with no repository.",
     "status": "blocked",
-    "reason": "The empty page and its two buttons are the same as LNReader's on an Android 15 emulator, and each button opens its page's place. The pages Repositories and Browse Settings themselves are not in the app yet. To close: when they are, tap both buttons again; LNReader's answers are in measure/parts/plugins.jsonl."
+    "reason": "The empty page and its two buttons are the same as LNReader's on an Android 15 emulator, and each button opens its page's place. The page Repositories is not in the app yet; Browse Settings is. To close: when both are, tap both buttons again; LNReader's answers are in measure/parts/plugins.jsonl."
   },
   {
     "id": "PLG-08",
@@ -184,7 +184,7 @@
     "proof": "same-flow",
     "check": "Uninstall; inspect storage and Browse.",
     "status": "differs",
-    "reason": "The question, the words, the code, the stored values, the pin and the last used place go as in LNReader, also while an update downloads. LNReader also deletes the stored values of every plugin whose id only begins the same, such as linovelib with linovel; this app keeps them. The last used place is checked by a test, as the Sources page that sets it is not in the app yet. For screen readers, LNReader goes on naming a details button on the removed plugin's row until the list is drawn anew; this app does not."
+    "reason": "The question, the words, the code, the stored values, the pin and the last used place go as in LNReader, also while an update downloads. LNReader also deletes the stored values of every plugin whose id only begins the same, such as linovelib with linovel; this app keeps them. The last used place is checked by a test. For screen readers, LNReader goes on naming a details button on the removed plugin's row until the list is drawn anew; this app does not."
   },
   {
     "id": "PLG-18",
