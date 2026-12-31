@@ -84,6 +84,12 @@ fn Pages.carry_out(mut s: Pages, files: str, mut sh: kit.Shell, w: words.Words, 
             network.set_user_agent(agent) catch { e => fail from_network(e) }
             s.agent = network.user_agent() catch { e => fail from_network(e) }
         }
+        .OwnAgent => {
+            network.set_user_agent("") catch { e => fail from_network(e) }
+            s.agent = network.user_agent() catch { e => fail from_network(e) }
+            network.set_user_agent(s.agent) catch { e => fail from_network(e) }
+            sh.prefs.set("USER_AGENT", .Text(s.agent.clone()))
+        }
         .SiteChecks(on) => network.set_site_checks(on) catch { e => fail from_network(e) }
         .AddRepository(url) => s.put_repository(files, w, .None, url)?
         .EditRepository(id, url) => s.put_repository(files, w, .Some(id), url)?

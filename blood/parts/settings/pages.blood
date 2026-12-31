@@ -68,6 +68,8 @@ pub enum Want {
     CopyTold(str)
     Dns(u64)
     Agent(str)
+    /// The phone's own, which LNReader's Reset saves like a typed one.
+    OwnAgent
     SiteChecks(bool)
     AddRepository(str)
     EditRepository(i64, str)
@@ -236,7 +238,7 @@ pub fn Pages.on(mut s: Pages, mut sh: kit.Shell, move m: Msg) {
         .Save => s.save(mut sh)
         .Reset => match s.ask {
             .Cooldown => { sh.prefs.put(kit.APP, [("chapterDownloadCooldownMs", "1000")]); s.shut(mut sh) }
-            .Agent => { sh.prefs.remove("USER_AGENT"); s.wants.push(.Agent("")); s.shut(mut sh) }
+            .Agent => { s.wants.push(.OwnAgent); s.shut(mut sh) }
             _ => {}
         }
         .Lock => s.wants.push(.Lock(!sh.prefs.on(kit.APP, "appLockEnabled", false)))
