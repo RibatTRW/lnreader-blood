@@ -1,0 +1,179 @@
+/// The reader's two objects of settings, as `kit.Prefs` holds them.
+namespace reader
+
+/// What LNReader's page and reader take from "CHAPTER_GENERAL_SETTINGS".
+@derive(Eq, Show)
+pub struct Ways {
+    /// The whole object for the page, LNReader's first values under what is saved.
+    pub json: str
+    pub paged: bool
+    pub calm: bool
+    pub awake: bool
+    pub full: bool
+    pub volume_keys: bool
+    pub volume_turned: bool
+    /// CSS pixels, or `.None` for three quarters of the window.
+    pub volume_step: Option<f64>
+    pub rolls: bool
+    /// Seconds.
+    pub roll_every: f64
+    /// CSS pixels, or `.None` for a whole window.
+    pub roll_step: Option<f64>
+}
+
+/// What the reader takes from "CHAPTER_READER_SETTINGS".
+@derive(Eq, Show)
+pub struct Face {
+    pub json: str
+    pub theme: str
+    pub ink: str
+    pub size: f64
+    pub line: f64
+    pub removed: Vec<str>
+    pub replaced: Vec<(str, str)>
+    /// The active snippets, joined as LNReader joins them.
+    pub css: str
+    pub js: str
+    /// The person's fonts and spacing as CSS writes them.
+    pub padding: str
+    pub text_size: str
+    pub align: str
+    pub line_height: str
+    pub font: str
+}
+
+fn parsed(json: str) -> std.json.Value { std.json.Value.parse(json) ?? .Null }
+
+fn member(v: std.json.Value, key: str) -> std.json.Value { match v.get_view(key) { .Some(x) => x.to_owned(), .None => .Null } }
+
+fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    let i: u64 = 0
+    while v.at_view(i) is .Some(x) {
+        out.push(x.to_owned())
+        i += 1
+    }
+    out
+}
+
+/// The object `over` laid on `under`: `under`'s members keep their places, as `{...under, ...over}` in JavaScript.
+fn laid(under: std.json.Value, over: std.json.Value) -> std.json.Value {
+    let keys: Vec<str> = []
+    let values: Vec<std.json.Value> = []
+    for v in [under.clone(), over.clone()] {
+        if v is .Object { keys: names, values: held } {
+            for i in 0..names.len() {
+                let at = keys.len()
+                for k in 0..keys.len() { if keys[k] == names[i] { at = k } }
+                if at < keys.len() { values[at] = held[i].clone() } else { keys.push(names[i].clone()); values.push(held[i].clone()) }
+            }
+        }
+    }
+    object(keys, values)
+}
+
+fn object(keys: [str], values: [std.json.Value]) -> std.json.Value {
+    let out = "{"
+    for i in 0..keys.len() {
+        if i > 0 { out.push(",") }
+        out.push("${std.json.encode(keys[i])}:${values[i].encode()}")
+    }
+    parsed("$out}")
+}
+
+/// A value as JavaScript puts it into a text.
+fn spelled_out(v: std.json.Value) -> str { v.as_str() ?? v.encode() }
+
+fn yes(v: std.json.Value, key: str) -> bool { member(v, key).as_bool() ?? false }
+
+/// `stored` is the saved object or "". The page gets first values for what it lacks, but the switches the reader
+/// itself reads count as off when a saved object lacks them, as in LNReader.
+pub fn Ways.read(stored: str) -> Ways {
+    let first = parsed(kit.first(kit.READER_WAYS))
+    let own = parsed(stored)
+    let all = if own.is_object() { own } else { first.clone() }
+    Ways {
+        json: laid(first, all).encode()
+        paged: yes(all, "pageReader")
+        calm: yes(laid(first, all), "pageReaderDisableAnimation")
+        awake: yes(all, "keepScreenOn")
+        full: yes(all, "fullScreenMode")
+        volume_keys: yes(all, "useVolumeButtons")
+        volume_turned: yes(all, "invertVolumeButtons")
+        volume_step: member(all, "volumeButtonsOffset").as_f64()
+        rolls: yes(all, "autoScroll")
+        roll_every: member(all, "autoScrollInterval").as_f64() ?? 0.0
+        roll_step: member(all, "autoScrollOffset").as_f64()
+    }
+}
+
+pub fn Face.read(stored: str) -> Face {
+    let first = parsed(kit.first(kit.READER_LOOK))
+    let own = parsed(stored)
+    let all = laid(first, own)
+    let given = laid(member(first, "tts"), member(own, "tts"))
+    let put: Vec<(str, std.json.Value)> = []
+    for key in ["removeText", "replaceText"] { if member(all, key).is_null() { put.push((key.clone(), member(first, key))) } }
+    let voice: Vec<(str, std.json.Value)> = []
+    for key in ["autoPageAdvance", "scrollToTop", "rate", "pitch"] { if member(given, key).is_null() { voice.push((key.clone(), member(member(first, "tts"), key))) } }
+    put.push(("tts", with(given, voice)))
+    all = with(all, put)
+    let replaced: Vec<(str, str)> = []
+    if member(all, "replaceText") is .Object { keys, values } { for i in 0..keys.len() { replaced.push((keys[i].clone(), spelled_out(values[i]))) } }
+    let removed: Vec<str> = []
+    for x in items(member(all, "removeText")) { removed.push(spelled_out(x)) }
+    Face {
+        theme: spelled_out(member(all, "theme"))
+        ink: spelled_out(member(all, "textColor"))
+        size: member(all, "textSize").as_f64() ?? 16.0
+        line: member(all, "lineHeight").as_f64() ?? 1.5
+        removed, replaced
+        css: styles(member(all, "codeSnippetsCSS"))
+        js: scripts(member(all, "codeSnippetsJS"))
+        padding: spelled_out(member(all, "padding"))
+        text_size: spelled_out(member(all, "textSize"))
+        align: spelled_out(member(all, "textAlign"))
+        line_height: spelled_out(member(all, "lineHeight"))
+        font: spelled_out(member(all, "fontFamily"))
+        json: all.encode()
+    }
+}
+
+fn with(v: std.json.Value, put: [(str, std.json.Value)]) -> std.json.Value {
+    let (keys, values): (Vec<str>, Vec<std.json.Value>) = ([], [])
+    for (k, x) in put { keys.push(k.clone()); values.push(x.clone()) }
+    laid(v, object(keys, values))
+}
+
+fn active(snippets: std.json.Value) -> Vec<(std.json.Value, str)> {
+    let out: Vec<(std.json.Value, str)> = []
+    for s in items(snippets) { if yes(s, "active") { out.push((member(s, "name"), spelled_out(member(s, "code")))) } }
+    out
+}
+
+fn styles(snippets: std.json.Value) -> str { std.text.join([code.clone() for (_, code) in active(snippets)], "\n") }
+
+/// Each snippet runs on its own, so that one with a fault does not stop the others.
+fn scripts(snippets: std.json.Value) -> str {
+    let all: Vec<str> = []
+    for (name, code) in active(snippets) {
+        all.push("\n        try {\n          $code\n        } catch (error) {\n          alert(`Error executing ${name.encode()}:\n` + error);\n        }\n        ")
+    }
+    std.text.join(all, "\n")
+}
+
+/// The one-field CSS and JS of old versions, moved into the lists of snippets as LNReader does when the reader
+/// opens. `.None` when there is nothing to move.
+pub fn moved_snippets(stored: str) -> Option<Vec<(str, str)>> {
+    let v = parsed(stored)
+    let (css, js) = ((member(v, "customCSS").as_str() ?? "").trim(), (member(v, "customJS").as_str() ?? "").trim())
+    if css.is_empty() && js.is_empty() { return .None }
+    let put: Vec<(str, str)> = [("customCSS", "\"\""), ("customJS", "\"\"")]
+    for (field, code, name, lang, on) in [("codeSnippetsCSS", css, "Legacy CSS", "css", "epubUseCustomCSS"), ("codeSnippetsJS", js, "Legacy JS", "js", "epubUseCustomJS")] {
+        let all: Vec<str> = []
+        if !code.is_empty() { all.push("{\"name\":\"$name\",\"code\":${std.json.encode(code)},\"lang\":\"$lang\",\"active\":${yes(v, on)}}") }
+        for x in items(member(v, field)) { all.push(x.encode()) }
+        put.push((field.clone(), "[${std.text.join(all, ",")}]"))
+    }
+    .Some(put)
+}

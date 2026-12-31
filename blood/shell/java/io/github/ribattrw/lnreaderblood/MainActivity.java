@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import io.github.ribattrw.lnreaderblood.reader.Layers;
 import org.bloodlang.ui.BloodView;
 
 public final class MainActivity extends Activity {
@@ -36,10 +37,10 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
-        view = new BloodView(this, BloodView.Blending.SRGB);
+        view = new BloodView(this, BloodView.Blending.SRGB, BloodView.SurfaceMode.TRANSLUCENT);
         view.setDarkStatusBarIcons(!Shell.isDark(this));
         drawBehindBars();
-        setContentView(view);
+        setContentView(new Layers(this, view));
         Shell.show(this, view);
     }
 

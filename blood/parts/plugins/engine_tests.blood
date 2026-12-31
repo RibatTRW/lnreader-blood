@@ -132,12 +132,14 @@ test "every call of the app reaches the plugin with its arguments and comes back
             name: "Flows"
             site: "https://flows.example.com/"
             version: "1.2.0"
+            lang: "Arabic"
             filters: .Some("{\"sort\":{\"type\":\"Picker\",\"value\":\"old\"}}")
             settings: .Some("{\"hide\":{\"type\":\"Switch\",\"value\":false}}")
             web_storage: true
             pages: true
             suggestions: true
             image: ImageRequest { method: "POST", headers: [network.Header { name: "Referer", value: "r" }, network.Header { name: "User-Agent", value: "" }], body: .Some("b") }
+            request: "{\"method\":\"POST\",\"headers\":{\"Referer\":\"r\",\"User-Agent\":\"\"},\"body\":\"b\"}"
         }
     }
 }

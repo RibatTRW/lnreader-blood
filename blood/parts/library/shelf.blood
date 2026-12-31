@@ -173,11 +173,11 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Tug(t) => if s.shelf.pull.on(t) { s.update_shelf(at) }
         .Tap(id) => if s.shelf.picked.len() > 0 { s.toggle(id) } else { s.open_novel(id) }
         .Hold(id) => s.toggle(id)
-        .Continue(novel) => if s.shelf.read.lookup(novel) is .Some(c) { s.open_chapter(c) }
+        .Continue(novel) => if s.shelf.read.lookup(novel) is .Some(c) { s.goes.push(.Open(kit.Page { name: "reader", arg: "$c" })) }
         .Everywhere => s.goes.push(.Open(kit.Page { name: "globalSearch", arg: s.shelf.query.clone() }))
         .Browse => s.goes.push(.Tab(.Browse))
         .Import => s.says.push(NOT_YET.clone())
-        .Resume => if s.shelf.latest is .Some(c) { s.open_chapter(c) }
+        .Resume => if s.shelf.latest is .Some(c) { s.goes.push(.Open(kit.shortcut(c))) }
         .Sets => s.wants_sets = true
         .Pin => {
             let (ids, pinned) = s.shelf.to_pin()

@@ -1,0 +1,39 @@
+{"html":"<h1>Chapter 1 &#8212; The Gate</h1>\n<p>He said &ldquo;no&rdquo; &amp; left&hellip;</p><p>&nbsp;</p>","kept":"<h1>Chapter 1 — The Gate</h1>\n<p>He said “no” &amp; left…</p><p> </p>"}
+{"html":"<div class=\"text-left\"><p style=\"text-align:center\">***</p><p>One<br>Two<br/>Three<hr></div>","kept":"<div class=\"text-left\"><p>***</p><p>One<br />Two<br />Three</p><hr /></div>"}
+{"html":"<p>No end tags<p>second<ul><li>one<li>two</ul>tail","kept":"<p>No end tags</p><p>second</p><ul><li>one</li><li>two</li></ul>tail"}
+{"html":"<p dir=\"rtl\" lang=\"ar\">مرحبا بالعالم &quot;اقتباس&quot;</p><p dir=\"rtl\">שלום &#x5e2;&#1493;&#1500;&#1501;</p>","kept":"<p dir=\"rtl\" lang=\"ar\">مرحبا بالعالم \"اقتباس\"</p><p dir=\"rtl\">שלום עולם</p>"}
+{"html":"<p>第一章 “开始” 😀 &#x1F600; &#128512;</p>","kept":"<p>第一章 “开始” 😀 😀 😀</p>"}
+{"html":"<ruby>漢<rp>(</rp><rt>kan<rt>ji<rp>)</rp></ruby>","kept":"<ruby>漢<rp>(</rp><rt>kan</rt><rt>ji</rt><rp>)</rp></ruby>"}
+{"html":"<img src=\"https://example.org/a.jpg\" alt=\"\" onerror=\"alert(1)\" width=300 loading=lazy><img src=\"javascript:alert(1)\" alt=\"x\">","kept":"<img src=\"https://example.org/a.jpg\" alt=\"\" width=\"300\" loading=\"lazy\" /><img alt=\"x\" />"}
+{"html":"<img src=\"data:image/png;base64,iVBORw0KGgo=\" title=\"a &quot;b&quot; <c>\">","kept":"<img src=\"data:image/png;base64,iVBORw0KGgo=\" title=\"a &quot;b&quot; &lt;c&gt;\" />"}
+{"html":"<img srcset=\"a.jpg 1x, b.jpg 2x, javascript:x 3x, c.jpg 100w 50h, d.jpg 1.50x, e.jpg -1x, f.jpg 0w\">","kept":"<img srcset=\"a.jpg 1x, b.jpg 2x, c.jpg 100w 50h, d.jpg 1.5x\" />"}
+{"html":"<img srcset=\", ,\"><img srcset=\"one.jpg, two.jpg 1e3x\"><img srcset=\"x.jpg (a b, c) 2x, y.jpg\">","kept":"<img /><img srcset=\"one.jpg, two.jpg 1000x\" /><img srcset=\"y.jpg\" />"}
+{"html":"<a href=\"HTTP://example.org/?a=1&b=2&copy=3&copy;\" target=_blank rel=nofollow name>link</a>","kept":"<a href=\"HTTP://example.org/?a=1&amp;b=2&amp;copy=3©\" target=\"_blank\">link</a>"}
+{"html":"<a href=\" java\nscript:alert(1)\">a</a><a href=\"java<!-- x -->script:alert(1)\">b</a><a href=\"//cdn.example.org/x\">c</a><a href=\"mailto:a@example.org\">d</a><a href=\"file:///sdcard/x\">e</a>","kept":"<a>a</a><a>b</a><a href=\"//cdn.example.org/x\">c</a><a>d</a><a href=\"file:///sdcard/x\">e</a>"}
+{"html":"<script>if (a < b && c) { document.write(\"<p>x</p>\"); }</script>after","kept":"after"}
+{"html":"<style>p > b { color: red } a::before { content: \"</p>\" }</style><p>x</p>","kept":"<style>p > b { color: red } a::before { content: \"</p>\" }</style><p>x</p>"}
+{"html":"<svg viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" xmlns=\"http://www.w3.org/2000/svg\"><style>a<b</style><path d=\"M0 0\"/><title>t &lt; u</title><foreignObject><p>in</p></foreignObject></svg>","kept":"<svg width=\"10\" height=\"10\" xmlns=\"http://www.w3.org/2000/svg\"><style>a<title>t &lt; u</title><p>in</p></style></svg>"}
+{"html":"<math><mi>x</mi><mo>&lt;</mo><annotation-xml><style><img src=x></style></annotation-xml></math>","kept":"<math>x&lt;<style>\\3c img src=x></style></math>"}
+{"html":"<table border=1><tr><td colspan=2 bgcolor=red>a<td>b<tr><th scope=col>c</table>","kept":"<table border=\"1\"><tr><td colspan=\"2\">a</td><td>b</td></tr><tr><th scope=\"col\">c</th></tr></table>"}
+{"html":"<iframe src=\"https://example.org\"><p>inner <b>markup</b></p><iframe>deeper</iframe></iframe>after","kept":"<p>inner <b>markup</b></p>deeperafter"}
+{"html":"<textarea><b>gone</b></textarea><select><option>gone too</option></select><xmp><b>x</b></xmp><noscript><img src=n.jpg></noscript>","kept":"<img src=\"n.jpg\" />"}
+{"html":"<!-- comment --><!DOCTYPE html><html lang=en><head><meta charset=utf-8><link rel=stylesheet href=\"a.css\"><title>A &amp; <b></title></head><body class=\"x\" onload=\"y()\">b</body></html>","kept":"<html lang=\"en\"><head><meta charset=\"utf-8\" /><link rel=\"stylesheet\" href=\"a.css\" /><title>A &amp; &lt;b&gt;</title></head><body class=\"x\">b</body></html>"}
+{"html":"<meta http-equiv=refresh content=\"0;url=javascript:alert(1)\"><meta http-equiv=\"Refresh\" content=\"5; URL='https://example.org'\"><meta name=a content=\"b\">","kept":"<meta http-equiv=\"refresh\" /><meta http-equiv=\"Refresh\" content=\"5; URL='https://example.org'\" /><meta name=\"a\" content=\"b\" />"}
+{"html":"<![CDATA[ <p>x</p> ]]><!--> visible --><!---> also --><!-- a --!> b <!-- unfinished <p>","kept":"x<p></p> ]]&gt; visible --&gt; also --&gt; b "}
+{"html":"<audio controls src=\"a.mp3\"></audio><video src=\"b.mp4\" poster=\"c.jpg\" autoplay><source src=\"d.webm\" type=\"video/webm\"></video>","kept":"<audio controls src=\"a.mp3\"></audio><video src=\"b.mp4\"><source src=\"d.webm\" type=\"video/webm\"></source></video>"}
+{"html":"<details open><summary>s</summary>d</details><ol reversed start=3 type=a><li value=5>x</ol>","kept":"<details><summary>s</summary>d</details><ol reversed start=\"3\" type=\"a\"><li value=\"5\">x</li></ol>"}
+{"html":"<div data-x=\"1\" data-=2 DATA-Y=3 epub:type=\"z\" role aria-label=\"\" style=\"x\" id=\"\" class=\"\">x</div>","kept":"<div data-x=\"1\" data-=\"2\" data-y=\"3\" epub:type=\"z\" role aria-label>x</div>"}
+{"html":"<object data=\"x\"><embed src=y></object><button onclick=z>press</button><form><form><input value=v></form>t</form>","kept":"<object></object>presst"}
+{"html":"&notit; &notin; &not; &ampamp &AMP &lt &gt; &bogus; &#0; &#128; &#xD800; &#x110000; &#; &#x; & &;","kept":"¬it; ∉ ¬ &amp;amp &amp; &lt; &gt; &amp;bogus; � € � � &amp;#; &amp;#x; &amp; &amp;;"}
+{"html":"<a href=\"?a&not=1&notx&lt;&amp&para\">x</a><a title=&quot;q&quot;>y</a>","kept":"<a href=\"?a&amp;not=1&amp;notx&lt;&amp;¶\">x</a><a title=\"&quot;q&quot;\">y</a>"}
+{"html":"</p></br></div>text</b><b><i>x</b>y</i>z","kept":"<p></p><br />text<b><i>x</i></b>yz"}
+{"html":"a < b <3 <- </ x> </> <?xml ?> <1> < <b","kept":"a &lt; b &lt;3 &lt;-    &lt;1&gt; &lt; "}
+{"html":"end <b class=\"x","kept":"end "}
+{"html":"end </b x","kept":"end x"}
+{"html":"end <br /","kept":"end /"}
+{"html":"<ref href=\"note1\">1</ref><q cite=\"javascript:x\">q</q><del cite=\"http://a\" datetime=2020>d</del>","kept":"<ref href=\"note1\">1</ref><q>q</q><del cite=\"http://a\" datetime=\"2020\">d</del>"}
+{"html":"<image src=x.jpg><plaintext><b>all text","kept":"<img src=\"x.jpg\" />&lt;b&gt;all text"}
+{"html":"<p data-a<b=1 data-=x =y=z>x</p><img data-a<b>","kept":"<p data-=\"x\">x</p><img />"}
+{"html":"<p>a\u0000b c</p><p data- x=1>d</p>","kept":"<p>a\u0000b c</p><p>d</p>"}
+{"html":"","kept":""}
+{"html":"   ","kept":"   "}

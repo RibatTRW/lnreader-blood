@@ -1,0 +1,24 @@
+namespace reader
+
+@derive(std.Json)
+struct Sanitized { html: str, kept: str }
+
+/// Source: chapters must read the same as in LNReader, and custom code finds the same HTML. `fixtures/sanitized.jsonl`
+/// is what LNReader's sanitizer left; `LNB_SANITIZED` names another recording, such as one of made up chapters.
+test "chapters keep the HTML that LNReader keeps" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let file = std.sys.Env.var("LNB_SANITIZED") ?? "parts/reader/fixtures/sanitized.jsonl"
+        let seen = 0u64
+        let wrong = 0u64
+        for line in std.sys.Fs.read_text(file)?.lines() {
+            if line.is_empty() { continue }
+            let want = std.json.decode<Sanitized>(line)?
+            let got = sanitize(want.html)
+            seen += 1
+            if got == want.kept { continue }
+            wrong += 1
+            if wrong <= 5 { std.sys.Stdio.eprintln("html: ${std.json.encode(want.html)}\nwant: ${std.json.encode(want.kept)}\ngot:  ${std.json.encode(got)}\n") }
+        }
+        assert seen > 0 && wrong == 0
+    }
+}

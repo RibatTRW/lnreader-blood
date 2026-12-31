@@ -102,12 +102,14 @@ for dir in shell/res parts/*/shell/res "../assets/android-icons/$kind/res" "$wor
 done
 for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
 cp ../assets/reader/fonts/pt-sans-bold.ttf "$work/assets/"
+# The reader's page is LNReader's own, with the addresses it has there.
+cp -r ../assets/reader/{js,css,fonts} "$work/assets/"
 # These licences ask for their text in every copy handed out, and the APK is one.
 notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")
 mkdir -p "$notices"
 cp ../LICENSE "$notices/LNReader-LICENSE.txt"
-cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt LICENSE-APACHE-2.0.txt "$notices/"
+cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt LICENSE-APACHE-2.0.txt SIL-OPEN-FONT-LICENSE-1.1.txt "$notices/"
 cp parts/plugins/runtime/LICENCES.txt "$notices/plugin-packages-LICENCES.txt"
 cp "$home/LICENSE" "$notices/Blood-LICENSE.txt"
 cp "$home/THIRD-PARTY-NOTICES.md" "$notices/Blood-THIRD-PARTY-NOTICES.md"

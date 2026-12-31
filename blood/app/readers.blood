@@ -1,0 +1,112 @@
+/// Keeps a reader for each "reader" page in the pile. They share one web page, which belongs to the one on top.
+namespace app
+
+/// The reader the person sees, by its place in `readers`.
+fn App.front(s: App) -> Option<u64> {
+    if s.shell.top().name != "reader" { return .None }
+    for i in 0..s.readers.len() { if s.readers[i].depth == s.shell.pages.len() { return .Some(i) } }
+    .None
+}
+
+/// Whether the web page is in sight, so that Blood's root has to leave its place clear.
+fn App.sees_page(s: App) -> bool { match s.front() { .Some(i) => s.readers[i].clear(), .None => false } }
+
+/// Opens, covers, uncovers and closes readers after the pile of pages changed.
+fn App.pile(mut s: App) {
+    let shell = s.shell.pages.len()
+    for i in 0..s.readers.len() {
+        let here = s.readers[i].depth
+        let stays = here <= shell && s.shell.pages[here - 1].name == "reader"
+        if stays && here < shell { s.readers[i].shown(false, false, s.shell) }
+        if !stays {
+            s.readers[i].leave(mut s.shell.look)
+            s.page_lost = true
+        }
+    }
+    s.gather()
+    s.readers.retain(|r| r.depth <= shell && s.shell.pages[r.depth - 1].name == "reader")
+    let top = s.shell.top()
+    let on = top.name == "reader"
+    if on && s.front() is .None {
+        s.made += 1
+        let r = reader.Reader.open(s.made, shell, top.arg, s.now, mut s.shell, words.Words.open(s.shell.look.words.tag, ""))
+        r.measure(s.shell)
+        s.page_lost = s.readers.len() > 0
+        s.readers.push(r)
+    } else if s.front() is .Some(i) {
+        s.readers[i].shown(true, s.page_lost, s.shell)
+        s.page_lost = false
+    }
+    s.gather()
+    if s.shell.look.above && !on { s.outbox.push((if s.readers.len() == 0 { "reader.close" } else { "reader.aside" }, "")) }
+    s.shell.look.above = on
+    s.shell.clear = s.sees_page()
+}
+
+/// Takes over what the readers want of Java, and the pages they open.
+fn App.gather(mut s: App) {
+    let opens: Option<kit.Page> = .None
+    for i in 0..s.readers.len() {
+        for op in std.mem.take(mut s.readers[i].ops) { s.outbox.push(op.clone()) }
+        if std.mem.take(mut s.readers[i].opens) is .Some(p) { opens = .Some(p) }
+    }
+    s.shell.clear = s.sees_page()
+    if opens is .Some(p) { s.go(.Open(p.clone())) }
+}
+
+/// Gives the readers the time before anything reaches them.
+fn App.clock(mut s: App, now_ns: u64) {
+    s.now = (now_ns / 1_000_000).to_i64()
+    for i in 0..s.readers.len() { s.readers[i].now = s.now }
+}
+
+fn App.read(mut s: App, act: reader.Act) {
+    if act is .Leave { s.close_page(); return }
+    if s.front() is .Some(i) { s.readers[i].on(mut s.shell, act) }
+    s.gather()
+}
+
+/// Whether the reader on top had something of its own to close.
+fn App.reader_back(mut s: App) -> bool {
+    let shut = match s.front() { .Some(i) => s.readers[i].back(mut s.shell.look), .None => false }
+    s.gather()
+    shut
+}
+
+/// Java's news for the reader. What names no document or job is for the one on top.
+fn App.told_reader(mut s: App, text: str) {
+    let to = reader.addressed(text)
+    let front = s.front()
+    if to is .None && front is .None && text.contains("\"gone\"") { s.page_lost = true }
+    for i in 0..s.readers.len() {
+        let mine = match to { .Some(no) => s.readers[i].no == no, .None => front == .Some(i) || text.contains("\"battery\"") }
+        if mine { s.readers[i].heard(mut s.shell, text) }
+    }
+    s.gather()
+}
+
+/// The keyboard wrote into a field, or its own key was pressed there.
+fn App.typed(mut s: App, t: kit.Typed) {
+    if s.front() is .Some(i) {
+        match t {
+            .Changed(id) => s.readers[i].typed(s.shell.look, id)
+            .Sent(id) => s.readers[i].sent(mut s.shell, id)
+        }
+    }
+    s.gather()
+}
+
+/// Follows new settings, colours, sizes and edges.
+fn App.settle_reader(mut s: App) {
+    for i in 0..s.readers.len() { s.readers[i].measure(s.shell) }
+    if s.front() is .Some(i) { s.readers[i].settled(s.shell) }
+    s.gather()
+}
+
+/// Draws the page if it is the one on top. While pages slide the other one stays empty: the web page cannot slide.
+fn App.draw_reader(s: App, mut v: ui.View<Msg>, page: kit.Page) {
+    if page != s.shell.top() { return }
+    let .Some(i) = s.front() else { return }
+    let l = s.shell.look
+    v.scope("reader", |move a: reader.Act| -> Msg { .Read(move a) }) { mut v => s.readers[i].draw(l, mut v) }
+}

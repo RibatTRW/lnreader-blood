@@ -1,0 +1,433 @@
+namespace reader
+
+/// A novel of `count` chapters with the recorded chapter's rows, and Java answering as it does on a phone.
+struct Desk {
+    r: Reader, s: kit.Shell, row: data.Chapter, novel: data.Novel, count: i64 = 4
+    /// Jobs of this name stay unanswered, as on a slow connection; `held` keeps them.
+    slow: str = "", held: Vec<str> = []
+    did: Vec<str> = []
+    /// The source has nothing for this chapter.
+    blank: i64 = 0
+}
+
+fn desk(id: i64, saved: [(str, str)] = [], count: i64 = 4, by: str = "", pages: i64 = 0) -> Desk needs { std.sys.Fs } fails { std.Malformed, std.sys.IoError, std.json.Bad } {
+    let c = std.json.decode<Built>(std.sys.Fs.read_text("parts/reader/fixtures/pages.jsonl")?.lines()[0])?
+    let s = kit.Shell { look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
+    for (key, value) in saved { s.prefs.set(key, .Text(value.clone())) }
+    let r = Reader.open(1, 1, "$id$by", 1000, mut s, words.Words.open("en", "en"))
+    let d = Desk { r: move r, s: move s, row: data.Chapter { page: .Some("1"), ..c.chapter.clone() }, novel: data.Novel { total_pages: .Some(pages), ..c.novel.clone() }, count }
+    d.work()
+    d
+}
+
+fn Desk.chapter(d: Desk, id: i64) -> Option<data.Chapter> {
+    if id < 1 || id > d.count { return .None }
+    .Some(data.Chapter { id, name: "Chapter $id", path: "novel/$id", position: .Some(id - 1), progress: .Some(if id == 1 { 30 } else { 0 }), ..d.row.clone() })
+}
+
+/// Carries out what the reader asked for until it asks for nothing more.
+fn Desk.work(mut d: Desk) {
+    for _ in 0..50 {
+        let ops = std.mem.take(mut d.r.ops)
+        if ops.len() == 0 { return }
+        for (name, arg) in ops {
+            if name != "reader.job" { d.did.push("$name $arg"); continue }
+            let job = member(parsed(arg), "name").as_str() ?? ""
+            if job == "mark" || job == "history" { d.did.push("$job ${member(parsed(arg), "arg").as_str() ?? ""}") }
+            if job == d.slow { d.held.push(arg.clone()) } else { d.answer(arg) }
+        }
+    }
+}
+
+fn Desk.answer(mut d: Desk, job: str) {
+    let v = parsed(job)
+    let ask = parsed((member(v, "arg").as_str() ?? "").clone())
+    let id = whole(member(member(ask, "chapter"), "id")) ?? (whole(member(ask, "id")) ?? 0)
+    let out = match member(v, "name").as_str() ?? "" {
+        "begin" => std.json.encode(Begun {
+            novel: d.novel.clone(), chapter: d.chapter(whole(member(ask, "chapter")) ?? 0) ?? d.row.clone()
+            source: Source { id: .Some("made-up"), site: "https://books.example" }, excluded: [], plugins: "/p", novels: "/n", battery: 0.5
+        })
+        "row" => std.json.encode(One { chapter: d.chapter(id) })
+        "text" => std.json.encode(Told { html: if id == d.blank { "<p>empty</p>" } else { "<p>words of $id</p>" }, blank: id == d.blank })
+        "near" => std.json.encode(Near { next: d.chapter(id + 1), before: d.chapter(id - 1) })
+        "beyond" => {
+            // The source's next page of chapters goes on where the stored ones end.
+            let more = member(ask, "ahead").as_bool() == .Some(true) && (whole(member(ask, "pages")) ?? 0) > 1
+            if more { d.count += 1 }
+            std.json.encode(One { chapter: if more { d.chapter(id + 1) } else { .None } })
+        }
+        "after" => std.json.encode(One { chapter: d.chapter(id + 1) })
+        "list" => std.json.encode(Rows { up: true, rows: [Row { id: i, name: "Chapter $i", date: "", unread: true } for i in 1..d.count + 1] })
+        _ => ""
+    }
+    d.say("\"on\":\"done\",\"job\":${whole(member(v, "id")) ?? 0},\"out\":${std.json.encode(out)}")
+}
+
+fn Desk.say(mut d: Desk, news: str) { d.r.heard(mut d.s, "{$news}") }
+
+/// The page in the WebView says something.
+fn Desk.page(mut d: Desk, said: str) {
+    d.say("\"on\":\"page\",\"doc\":${d.r.doc},\"text\":${std.json.encode("{$said}")}")
+    d.work()
+}
+
+fn Desk.shows(mut d: Desk) { d.say("\"on\":\"loaded\",\"doc\":${d.r.doc}"); d.work() }
+
+/// What was done since the last look at it that starts with `kind` and holds `part`.
+fn Desk.count_of(d: Desk, kind: str, part: str) -> u64 {
+    let n: u64 = 0
+    for one in d.did { if one.starts_with(kind) && one.contains(part) { n += 1 } }
+    n
+}
+
+/// Source: "every message and saved position": progress lands on the chapter it names, reading to 97 marks the
+/// chapter read once, and a page may not write to a chapter that is not in it.
+test "progress is saved for the chapter the page names" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        assert d.count_of("reader.load", "words of 1") == 1 && d.count_of("history", "\"now\":true") == 1
+        d.shows()
+        d.did.clear()
+        d.page("\"type\":\"save\",\"data\":40,\"chapterId\":1")
+        d.page("\"type\":\"save\",\"data\":80,\"chapterId\":9")
+        assert d.did.len() == 1 && d.count_of("mark", "40") == 1
+        d.page("\"type\":\"save\",\"data\":98,\"chapterId\":1")
+        d.page("\"type\":\"save\",\"data\":100,\"chapterId\":1")
+        assert d.count_of("mark {\"Read\"", "1") == 1 && d.count_of("mark {\"Progress\"", "") == 3
+    }
+}
+
+/// Source: the project's rule to match LNReader where nothing is lost. Its history, updates and Resume button do not
+/// say how many pages of chapters the source has, so only a chapter opened elsewhere goes on past the stored ones.
+test "only a chapter opened from its novel or cover goes on to the source's next page of chapters" {
+    provide { std.sys.SystemFs } {
+        for (by, goes_on) in [("", true), (" shortcut", false)] {
+            let d = desk(2, [], 2, by, 2)?
+            d.shows()
+            d.did.clear()
+            d.page("\"type\":\"next\"")
+            assert d.count_of("reader.run", "words of 3") == (if goes_on { 1 } else { 0 })
+        }
+    }
+}
+
+/// Source: "Check opening, next and previous". The next chapter goes into the page that is there; a page that does
+/// not answer in time is built anew from the same chapter, and an overtaken load never shows.
+test "next puts the chapter into the page and falls back to a new page" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        d.did.clear()
+        d.page("\"type\":\"next\"")
+        assert d.count_of("reader.load", "") == 0 && d.count_of("reader.run", "words of 2") == 1
+        assert d.count_of("history", "novel/2") == 1
+        assert d.count_of("reader.timer", "\"swap\",\"ms\":5000,\"again\":false") == 1
+        d.say("\"on\":\"timer\",\"id\":\"swap\"")
+        d.work()
+        assert d.count_of("reader.load", "words of 2") == 1
+        d.shows()
+        d.did.clear()
+        d.r.forget_text(3)
+        d.slow = "text"
+        d.r.on(mut d.s, .Next)
+        d.r.on(mut d.s, .Previous)
+        d.work()
+        for job in std.mem.take(mut d.held) { d.answer(job) }
+        d.work()
+        assert d.count_of("reader.run", "words of 1") == 1 && d.count_of("reader.run", "words of 3") == 0
+        d.page("\"type\":\"chapter-shown\",\"chapterId\":1")
+        d.r.on(mut d.s, .Previous)
+        assert d.s.wants == [kit.Want.Toast("There's no previous chapter")]
+    }
+}
+
+/// Source: "infinite scroll", and a page Android ended comes back at the chapter the person had scrolled to.
+test "chapters are added below and the page comes back at the one being read" {
+    provide { std.sys.SystemFs } {
+        let d = desk(2)?
+        d.shows()
+        d.did.clear()
+        d.page("\"type\":\"continuous-next\",\"chapterId\":2")
+        assert d.count_of("reader.run", "\\\"afterChapterId\\\":2") == 1 && d.count_of("reader.run", "words of 3") == 1
+        d.page("\"type\":\"chapter-change\",\"chapterId\":3")
+        d.page("\"type\":\"save\",\"data\":25,\"chapterId\":3")
+        assert d.count_of("history", "novel/3") == 1 && d.count_of("mark {\"Progress\"", "25") == 1
+        d.page("\"type\":\"continuous-next\",\"chapterId\":3")
+        d.page("\"type\":\"continuous-next\",\"chapterId\":4")
+        assert d.count_of("reader.run", "window.continuousScroll?.end(4)") == 1
+        d.did.clear()
+        d.say("\"on\":\"gone\"")
+        d.work()
+        assert d.count_of("reader.load", "words of 3") == 1 && d.count_of("reader.load", "words of 2") == 0
+    }
+}
+
+/// Source: LNReader asks the source again for a chapter that came empty, so that a passing fault does not stay.
+test "an empty chapter is asked for again" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        d.blank = 2
+        d.r.forget_text(2)
+        d.r.on(mut d.s, .Next)
+        d.work()
+        assert d.r.text_at(2) is .None
+        d.blank = 0
+        d.did.clear()
+        d.r.on(mut d.s, .Refresh)
+        d.work()
+        assert d.count_of("reader.load", "words of 2") == 1
+    }
+}
+
+/// Source: LNReader's search wants three letters, or one that is no letter, digit or space.
+test "what the search looks for" {
+    let long = ["the", "a b", "…", "का", "日本語"]
+    let few = ["", "  ", "ab", "日本", " a "]
+    for x in long { assert searchable(x) }
+    for x in few { assert !searchable(x) }
+}
+
+/// Source: time counts while a person reads: not after five minutes without a touch, not in another app, and
+/// not in incognito mode, which stores nothing at all.
+test "reading time and incognito" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        d.did.clear()
+        d.r.now = 61_000
+        d.say("\"on\":\"timer\",\"id\":\"time\"")
+        d.r.now = 1_000_000
+        d.say("\"on\":\"timer\",\"id\":\"time\"")
+        d.work()
+        assert d.count_of("mark {\"Time\"", "\"ms\":60000") == 1 && d.count_of("mark {\"Time\"", "\"ms\":240000") == 1
+        d.page("\"type\":\"interaction\"")
+        d.say("\"on\":\"away\"")
+        d.r.now = 2_000_000
+        d.say("\"on\":\"front\"")
+        d.did.clear()
+        d.r.now = 2_010_000
+        d.say("\"on\":\"timer\",\"id\":\"time\"")
+        d.work()
+        assert d.did.len() == 1 && d.count_of("mark {\"Time\"", "\"ms\":10000") == 1
+        let e = desk(1, [("LIBRARY_SETTINGS", "{\"incognitoMode\":true}")])?
+        e.shows()
+        e.r.now = 90_000
+        e.page("\"type\":\"save\",\"data\":98,\"chapterId\":1")
+        e.r.leave(mut e.s.look)
+        e.work()
+        assert e.count_of("mark", "") == 0 && e.count_of("history", "") == 0
+    }
+}
+
+/// Source: "every bar" works, so a tap on a chapter in the drawer opens that chapter. The tap's own request goes to
+/// a real library here, since `Desk` answers any ID: a row of the drawer knows its chapter by ID alone.
+test "a chapter picked in the drawer is the one the library gives" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.open_library(dir.path(), data.BuiltIn { default: "Default", local: "Local" })?
+        defer db.close()
+        assert library_picks(db)? == ["novel/3", "novel/3", "novel/2", "none", "none"]
+    }
+}
+
+fn library_picks(db: data.Db) -> Vec<str> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.Malformed, std.sys.IoError, std.json.Bad } {
+    let all = [data.chapters.Found { path: "novel/$i", name: "Chapter $i" } for i in 1..5]
+    let novel = data.novels.insert(db, "made-up", data.novels.Found { path: "novel", name: "One" }, all)? ?? 0
+    let other = data.novels.insert(db, "made-up", data.novels.Found { path: "other", name: "Two" }, [data.chapters.Found { path: "novel/1" }])? ?? 0
+    let .Some(c) = data.chapters.by_path(db, novel, "novel/3")? else { return [] }
+    let .Some(o) = data.chapters.by_path(db, other, "novel/1")? else { return [] }
+    let (third, elsewhere) = (c.id, o.id)
+    let d = desk(1)?
+    d.slow = "row"
+    d.r.on(mut d.s, .Pick(third))
+    d.work()
+    let picked = std.json.decode<Which>(member(parsed(d.held[0]), "arg").as_str() ?? "")?
+    picked.novel = novel
+    let out: Vec<str> = []
+    for w in [picked, Which { id: third, novel, path: "novel/3" }, Which { id: elsewhere, novel, path: "novel/2" }, Which { id: elsewhere, novel, path: "" }, Which { id: 999, novel, path: "" }] {
+        out.push(match same_chapter(db, w)? { .Some(c) => c.path.clone(), .None => "none" })
+    }
+    out
+}
+
+/// The reader as the app draws it, inside the names its page has there.
+impl ui.App<Act> for Desk {
+    fn draw(d: Desk, mut v: ui.View<Act>) {
+        let way = v.style(ui.Style { direction: if d.s.look.rtl() { .RightToLeft } else { .LeftToRight } })
+        v.stack("root", ui.Box { h: .Fill, style: way }) { mut v => v.stack("page1", ui.Box { h: .Fill }) { mut v => v.stack("in", ui.Box { h: .Fill }) { mut v => v.stack("reader", ui.Box { h: .Fill }) { mut v => d.r.draw(d.s.look, mut v) } } } }
+    }
+    fn on(mut d: Desk, act: Act, mut _cmds: ui.Cmds<Act>) { d.r.on(mut d.s, act) }
+}
+
+fn placed(part: str) -> ui.Id { ui.key("root").child("page1").child("in").child("reader").child(part) }
+
+/// The drawer's rows that are whole on the screen, as `main` keeps the frames going.
+fn Desk.in_sight(mut d: Desk, mut w: ui.Scene<Act>, now: u64) -> Vec<i64> {
+    let sh = ui.FakeShell {}
+    for i in 0..60 {
+        let t = now + i * 16_000_000
+        d.r.tick(mut d.s.look, t)
+        w.invalidate()
+        d.s.look.follow(mut w, t)
+        w.input(mut d, .Tick { now_ns: t })
+        let _ = w.step(d, mut sh, ui.OutlineText {})
+    }
+    let list = placed("drawer").child("at").child("in").child("face").child("rows").child("list")
+    let .Some(seen) = w.rect_of(list) else { return [] }
+    let out: Vec<i64> = []
+    for id in 1..d.count + 1 {
+        if w.rect_of(list.child("row").index(id.to_u64())) is .Some(row) && row.y >= seen.y && row.y + row.h <= seen.y + seen.h { out.push(id) }
+    }
+    out
+}
+
+/// Source: LNReader opens the drawer two rows above the chapter being read, and fills it. Both need the list's place,
+/// so this fails when `list_id` names something other than the list that is drawn.
+test "the drawer of a long novel opens at the chapter being read" {
+    provide { std.sys.SystemFs } {
+        let d = desk(400, [], 1000)?
+        d.shows()
+        d.r.on(mut d.s, .Drawer(true))
+        d.work()
+        let rows = d.in_sight(mut ui.Scene.open<Act>(256, 360.0, 800.0), 1_000_000_000)
+        assert rows.len() > 7
+        assert rows[0] == 398
+    }
+}
+
+/// Source: LNReader's drawer keeps its two buttons under the list while the list's thumb shows, and lays the thumb over it.
+test "the drawer's buttons stay in sight while a long list moves" {
+    provide { std.sys.SystemFs } {
+        let d = desk(400, [], 1000)?
+        d.shows()
+        d.r.on(mut d.s, .Drawer(true))
+        d.work()
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let _ = d.in_sight(mut w, 1_000_000_000)
+        let face = placed("drawer").child("at").child("in").child("face")
+        assert w.rect_of(face.child("rows").child("over").child("fast")) is .Some(_)
+        let low = w.rect_of(face.child("jumps")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert low.h > 0.0 && low.y + low.h == 800.0
+    }
+}
+
+/// Source: React Native Drawer Layout puts the drawer at the right when the app reads from right to left, and pulls
+/// it out from there; `Layers.java` turns a finger's way only when told. The menu's button is at the left then, and
+/// LNReader opens a menu at the side across from its button.
+test "in a right-to-left language the drawer and the menu are at the right" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        assert member(parsed(d.r.covered(d.s.look)), "turned").as_bool() == .Some(false)
+        d.s.look.words = words.Words.open("ar", "ar")
+        assert member(parsed(d.r.covered(d.s.look)), "turned").as_bool() == .Some(true)
+        d.shows()
+        d.r.on(mut d.s, .Drawer(true))
+        d.work()
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let _ = d.in_sight(mut w, 1_000_000_000)
+        let face = w.rect_of(placed("drawer").child("at").child("in").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert (face.x, face.w) == (56.0, 304.0)
+        let _ = d.r.back(mut d.s.look)
+        let _ = d.in_sight(mut w, 3_000_000_000)
+        d.r.on(mut d.s, .Menu(true))
+        let _ = d.in_sight(mut w, 5_000_000_000)
+        let menu = w.rect_of(placed("menu").child("at").child("face")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert menu.x + menu.w == 344.0
+    }
+}
+
+/// What a finger may do to the drawer now, as Java is told.
+fn Desk.way(d: Desk) -> str { (member(parsed(d.r.covered(d.s.look)), "drawer").as_str() ?? "none").clone() }
+
+/// Source: LNReader's drawer lies around the whole reader, so its chapters can be pulled out while one loads. A
+/// finger's way there and back is Java's to tell; here a pull and its end arrive as Java sends them.
+test "the drawer can be pulled out while a chapter loads, and pushed back" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.r.loading = true
+        assert d.way() == "edge"
+        d.r.heard(mut d.s, "{\"on\":\"pull\",\"x\":70}")
+        d.r.heard(mut d.s, "{\"on\":\"drop\",\"x\":70,\"speed\":20}")
+        assert d.r.drawer && d.way() == "open"
+        d.r.heard(mut d.s, "{\"on\":\"pull\",\"x\":-30}")
+        d.r.heard(mut d.s, "{\"on\":\"drop\",\"x\":-30,\"speed\":-90}")
+        assert d.r.drawer
+        d.r.heard(mut d.s, "{\"on\":\"drop\",\"x\":-30,\"speed\":-900}")
+        assert !d.r.drawer
+        d.r.on(mut d.s, .Menu(true))
+        assert d.way() == ""
+    }
+}
+
+/// Source: LNReader's ReaderFooter and ChapterDrawer, seen on Android 15: the lower bar stands above
+/// Android's navigation bar, and the drawer, open while that bar is hidden, keeps 8 to the edge.
+test "the lower bar and the drawer leave room for a navigation bar that is in sight" {
+    provide { std.sys.SystemFs } {
+        for (full, edge) in [(true, 12.0f32), (false, 28.0f32)] {
+            let d = desk(1, [(kit.READER_WAYS, "{\"fullScreenMode\":$full}")])?
+            d.shows()
+            d.s.home = 24.0
+            if d.r.hidden { d.page("\"type\":\"hide\"") }
+            d.r.measure(d.s)
+            let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+            let _ = d.in_sight(mut w, 1_000_000_000)
+            let foot = w.rect_of(placed("low").child("foot")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            assert (foot.y, foot.h) == (710.0, 90.0)
+            d.r.on(mut d.s, .Drawer(true))
+            d.s.home = if full { 0.0 } else { 24.0 }
+            d.r.measure(d.s)
+            d.work()
+            let _ = d.in_sight(mut w, 3_000_000_000)
+            let last = w.rect_of(placed("drawer").child("at").child("in").child("face").child("jumps").child("down")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            assert last.y + last.h == 800.0 - edge
+        }
+    }
+}
+
+/// Source: LNReader's ErrorScreenV2, each button a third of the row with 4 around it, side by side in the middle.
+test "a chapter that cannot be fetched offers another try and the web view, as LNReader does" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.r.error = "The source is down"
+        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+        let _ = d.in_sight(mut w, 1_000_000_000)
+        for (i, left) in [(0u64, 61.3f32), (1, 184.0f32)] {
+            let at = w.rect_of(placed("failed").child("doings").child("doing").index(i)) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+            assert (std.f32.abs(at.x - left) < 0.1, std.f32.abs(at.w - 114.7) < 0.1) == (true, true)
+        }
+    }
+}
+
+/// Source: LNReader's loading light passes over the whole line, from left to right in every language, its brightening
+/// half first. Nothing else moves here, and the screen is drawn only when it asks, as on a phone.
+test "the loading light keeps crossing the lines from left to right in every language" {
+    provide { std.sys.SystemFs } {
+        for tag in ["en", "ar"] {
+            let d = desk(1)?
+            d.s.look.words = words.Words.open(tag, tag)
+            d.r.loading = true
+            let line = placed("loading").child("line").index(0)
+            let light = line.child("band").child("in").child("light")
+            let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+            let sh = ui.FakeShell {}
+            let (passes, was): (i64, f32) = (0, -1000.0)
+            // Two passes of 1.8 seconds, begun in the middle of one.
+            for i in 0..225 {
+                let t = 900_000_000 + i * 16_000_000
+                if i > 0 && !w.wants_frame_now() && (d.s.look.wake_ns == 0 || t < d.s.look.wake_ns) { continue }
+                d.s.look.follow(mut w, t)
+                w.input(mut d, .Tick { now_ns: t })
+                let _ = w.step(d, mut sh, ui.OutlineText {})
+                let (.Some(at), .Some(up), .Some(down)) = (w.rect_of(line), w.rect_of(light.child("up")), w.rect_of(light.child("down"))) else { assert false; return }
+                assert up.x < down.x
+                if was < at.x + at.w && down.x >= at.x + at.w { passes += 1 }
+                if down.x < was { assert was > at.x + at.w }
+                was = down.x
+            }
+            assert passes == 2
+        }
+    }
+}

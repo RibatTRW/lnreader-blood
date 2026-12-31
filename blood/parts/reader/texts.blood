@@ -1,0 +1,80 @@
+/// A chapter's text on its way to the page: cleaned, or replaced by LNReader's message when nothing is left, and
+/// with the person's words removed and replaced. Also the two links that message carries.
+namespace reader
+
+const REPORT: str = "https://github.com/lnreader/lnreader-plugins/issues/new"
+const REFRESH: str = "lnreader://refresh-chapter"
+
+pub fn is_report(url: str) -> bool { url == REPORT || url.starts_with("$REPORT?") }
+pub fn is_refresh(url: str) -> bool { url == REFRESH }
+
+fn quoted(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
+}
+
+/// JavaScript's `encodeURIComponent`.
+fn percent(s: str) -> str {
+    let out = ""
+    let digits = "0123456789ABCDEF"
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let plain = b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || "-_.!~*'()".contains(if b < 128 { s[i..i + 1] } else { " " })
+        if plain { out.push(s[i..i + 1]); continue }
+        let (hi, lo) = ((b >> 4).to_u64(), (b & 15).to_u64())
+        out.push("%${digits[hi..hi + 1]}${digits[lo..lo + 1]}")
+    }
+    out
+}
+
+/// What the page shows of `html`, as LNReader's `sanitizeChapterText` answers it.
+pub fn chapter_text(w: words.Words, plugin: str, novel: str, chapter: str, html: str) -> str {
+    let kept = sanitize(html)
+    if !kept.is_empty() { return kept }
+    let title = percent("[$plugin] Empty chapter: $novel — $chapter")
+    w.with(.ReaderScreen_EmptyChapterMessage, [
+        ("pluginId", quoted(plugin)), ("novelName", quoted(novel)), ("chapterName", quoted(chapter))
+        ("reportUrl", quoted("$REPORT?template=report_issue.yml&title=$title")), ("refreshUrl", REFRESH.clone())
+    ])
+}
+
+/// Whether the person wrote `text` as a pattern, "/words/gi", which only JavaScript can read as LNReader does.
+fn is_pattern(text: str) -> bool {
+    if !text.starts_with("/") { return false }
+    let last: u64 = 0
+    for i in 1..text.len() { if text.byte(i) == 47 { last = i } }
+    if last == 0 { return false }
+    for i in last + 1..text.len() { if !any(["g", "m", "i", "y", "u", "v", "s", "d"], text[i..i + 1]) { return false } }
+    for line in ["\n", "\r", "\u{2028}", "\u{2029}"] { if text[0..last].contains(line) { return false } }
+    true
+}
+
+/// Whether `rewritten` can do the work, or JavaScript has to with `rewriting`.
+pub fn Face.plain(f: Face) -> bool {
+    for x in f.removed { if is_pattern(x) { return false } }
+    for (x, _) in f.replaced { if is_pattern(x) { return false } }
+    true
+}
+
+/// The chapter without the words the person removed and with those they replaced.
+pub fn Face.rewritten(f: Face, move html: str) -> str {
+    for x in f.removed { if !x.is_empty() { html = html.replace(x, "") } }
+    for (x, by) in f.replaced { if !x.is_empty() { html = html.replace(x, by) } }
+    html
+}
+
+/// The same work as an expression for a WebView, which also takes patterns. A pattern that is not one changes
+/// nothing. It answers the text, and expects the chapter in `html`.
+pub fn Face.rewriting(f: Face) -> str {
+    let removed: Vec<str> = [std.json.encode(x) for x in f.removed]
+    let replaced: Vec<str> = ["[${std.json.encode(x)},${std.json.encode(by)}]" for (x, by) in f.replaced]
+    r##"(html => {
+  const put = (text, by) => {
+    const m = text.match(/^\/(.*)\/([gmiyuvsd]*)$/);
+    if (!m) { html = html.split(text).join(by); return; }
+    try { html = html.replace(new RegExp(m[1], m[2]), by); } catch {}
+  };
+  for (const text of [{{removed}}]) put(text, '');
+  for (const [text, by] of [{{replaced}}]) if (text) put(text, by);
+  return html;
+})"##.replace("{{removed}}", std.text.join(removed, ",")).replace("{{replaced}}", std.text.join(replaced, ","))
+}

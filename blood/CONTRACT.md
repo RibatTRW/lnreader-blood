@@ -75,6 +75,16 @@
 - A long press is a press of the right button: answer it with `on_right_click`. `kit.Rest` makes it from the resting finger, and the page says so in `App.held`, so that the lift is no press.
 - `MainActivity` is `singleTop`, so the app's icon brings back the screen the person left, such as a site check. `singleTask` would close every screen above the main one. An intent that must reach `MainActivity` needs `FLAG_ACTIVITY_CLEAR_TOP`, and closes those screens.
 
+## The reader
+
+- Open a chapter with `kit.Page { name: "reader", arg: "<chapter id>" }`. The chapter and its novel must be in the library's tables. History, updates and the round Resume button use `kit.shortcut(id)` instead: LNReader leaves out there how many pages of chapters the source has, and the reader then stops at the end of the page it is in.
+- A link in a chapter to a novel opens `kit.Page { name: "novel" }` with `{"pluginId","path"}` as JSON in `arg`. The button for settings opens the page `reader_settings`.
+- The page is LNReader's own, with its scripts and styles unchanged, in one WebView that `Layers.java` puts under Blood's view. Blood leaves the place clear where the page shows, and tells Java with `reader.cover` which touches are Blood's.
+- `parts/reader/model.blood` decides, `draw.blood` draws, and `work.blood` does what takes time as `reader.*` jobs beside the screen. The page's messages reach `Reader.told_by_page`. Those of reading aloud are ignored until `parts/speech` takes them.
+- Changed settings under `CHAPTER_READER_SETTINGS` and `CHAPTER_GENERAL_SETTINGS` reach an open page by themselves. A person's changed script or styles wait for the next chapter, as in LNReader.
+- People's scripts and styles depend on the page's HTML, names and order. `page_tests.blood` compares the page with LNReader's to the byte.
+- A chapter is somebody else's page: it may only save pictures from the web and from downloaded chapters.
+
 ## Storage
 
 - `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.

@@ -50,6 +50,8 @@ pub struct About {
     pub name: str
     pub site: str
     pub version: str
+    /// The language its code names, as few do; the list of plugins names one for each.
+    pub lang: str = ""
     /// The plugin's own objects as JSON text, their keys in the plugin's order.
     pub filters: Option<str> = .None
     pub settings: Option<str> = .None
@@ -60,6 +62,8 @@ pub struct About {
     /// It answers `suggestions`.
     pub suggestions: bool = false
     pub image: ImageRequest = ImageRequest {}
+    /// The same as the plugin wrote it, as JSON for the reader's page.
+    pub request: str = "null"
 }
 
 priv fn read<T: std.Json>(said: str) -> T fails { Failed } {

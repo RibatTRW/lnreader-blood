@@ -1,0 +1,385 @@
+/// What the reader draws around and over the page: the bars, the search, the chapters' drawer and the questions.
+/// Where it draws nothing the page is seen, and `covered` says where a finger is Blood's.
+namespace reader
+
+const BAR_NAME: kit.Type = kit.Type { size: 20.0, line: 24.0 }
+const BAR_CHAPTER: kit.Type = kit.Type { size: 16.0, line: 20.0 }
+const FOUND: kit.Type = kit.Type { size: 12.0, line: 16.0 }
+const HELP: kit.Type = kit.Type { size: 12.0 }
+const ROW_NAME: kit.Type = kit.Type { size: 14.0, line: 20.0 }
+const ROW_DATE: kit.Type = kit.Type { size: 12.0, line: 16.0 }
+const DRAWER_NAME: kit.Type = kit.Type { size: 20.0, line: 28.0 }
+
+const BAR: motion.Spring = motion.Spring { duration: 0.25, bounce: 0.0 }
+const BAR_FADE: motion.Spring = motion.Spring { duration: 0.15, bounce: 0.0 }
+/// What react-native-drawer-layout's own spring comes to.
+const DRAWER: motion.Spring = motion.Spring { duration: 0.34, bounce: 0.0 }
+
+fn most(a: f32, b: f32) -> f32 { std.num.max<f32>(a, b) }
+fn least(a: f32, b: f32) -> f32 { std.num.min<f32>(a, b) }
+fn even(s: motion.Spring) -> motion.Token { motion.Token { enter: s, exit: s } }
+
+fn names_height(l: kit.Look) -> f32 { most(64.0, l.sp(BAR_NAME.line) + l.sp(BAR_CHAPTER.line)) }
+fn help_height(l: kit.Look) -> f32 { l.font(HELP).line_height + 4.0 }
+/// Whether the words typed are too few to search for.
+fn Reader.few(r: Reader) -> bool { !r.query.trim().is_empty() && !searchable(r.query) }
+
+fn Reader.top_height(r: Reader, l: kit.Look) -> f32 {
+    r.bar + names_height(l) + 8.0 + (if r.searching { 56.0 + (if r.few() { help_height(l) } else { 0.0 }) } else { 0.0 })
+}
+
+/// LNReader's buttons stand 6 dp apart from the 42 dp of their own.
+fn Reader.foot_height(r: Reader) -> f32 { 66.0 + r.home }
+
+pub fn drawer_width(l: kit.Look) -> f32 { most(least(l.w - 56.0, 360.0), 0.0) }
+
+/// Where fingers are Blood's, as `reader.cover` takes it.
+pub fn Reader.covered(r: Reader, l: kit.Look) -> str {
+    let drawer = if r.drawer { "open" } else if r.ask is .None && !r.menu { "edge" } else { "" }
+    let all = !r.clear() || r.menu || r.drawer || r.pulled is .Some(_) || r.ask is .Some(_)
+    let rects = if all || r.hidden { "" } else {
+        let top = "0,0,${l.w},${r.top_height(l)}"
+        if r.searching { top } else { "$top,0,${l.h - r.foot_height()},${l.w},${l.h}" }
+    }
+    "{\"all\":$all,\"rects\":[$rects],\"drawer\":\"$drawer\",\"turned\":${l.rtl()}}"
+}
+
+/// Draws the reader inside the page's box, which is as large as the window.
+pub fn Reader.draw(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    if !r.error.is_empty() { r.draw_error(l, mut v); r.draw_drawer(l, mut v); return }
+    if r.loading { r.draw_loading(l, mut v); r.draw_drawer(l, mut v); return }
+    r.draw_top(l, mut v)
+    r.draw_foot(l, mut v)
+    r.draw_drawer(l, mut v)
+    r.draw_menu(l, mut v)
+    if r.ask is .Some((replace, text)) { if replace { r.draw_replace(l, mut v, text) } else { r.draw_remove(l, mut v, text) } }
+}
+
+/// LNReader's ErrorScreenV2, over the reader's own background.
+fn Reader.draw_error(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let bg = v.style(ui.Style { bg: .Some(r.paper_of(l).ui()) })
+    let press = v.style(ui.Style { radius: 50.0, pressed_bg: .Some(l.pressed(.None)) })
+    let ink = l.t.p.outline
+    let doings: [(str, str, Act)] = [(r.words.get(.Common_Retry), kit.icons.REFRESH, .Refresh), ("WebView", kit.icons.EARTH, .Visit(.Web))]
+    v.col("failed", ui.Box { h: .Fill, align: .Center, justify: .Center, style: bg }) { mut v =>
+        // As high as Android makes a line with these letters.
+        v.col("face", ui.Box { h: .Fixed(l.sp(71.0)), justify: .Center }) { mut v =>
+            l.centered(mut v, "words", "ಥ_ಥ", kit.Type { size: 44.0 }, ink)
+            v.decorative()
+        }
+        v.col("why", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 20.0, specified: true } }) { mut v => l.centered(mut v, "words", r.error, kit.PLAIN, ink) }
+        v.row("doings", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+            for i in 0..doings.len() {
+                v.col_at("doing", i, ui.Box { w: .Fixed((l.w - 16.0) / 3.0), align: .Center, pad: ui.Insets { left: 0.0, right: 0.0, top: 8.0, bottom: 8.0, specified: true }, style: press }) { mut v =>
+                    v.on_click(doings[i].2)
+                    v.describe_label(doings[i].0)
+                    l.icon(mut v, "glyph", doings[i].1, 24.0, ink)
+                    l.hug(mut v, "words", doings[i].0, kit.PLAIN, ink)
+                    v.decorative()
+                }
+            }
+        }
+    }
+}
+
+/// `c` with its lightness times `by`, as LNReader's colour library darkens and lightens.
+fn shade(c: kit.Rgba, by: f64) -> kit.Rgba {
+    let (r, g, b) = (c.r.to_f64() / 255.0, c.g.to_f64() / 255.0, c.b.to_f64() / 255.0)
+    let high = std.num.max<f64>(r, std.num.max<f64>(g, b))
+    let low = std.num.min<f64>(r, std.num.min<f64>(g, b))
+    let was = (high + low) / 2.0
+    let now = std.f64.clamp(was * by, 0.0, 1.0)
+    let room = 1.0 - std.f64.abs(2.0 * was - 1.0)
+    let share = if room <= 0.0 { 0.0 } else { (1.0 - std.f64.abs(2.0 * now - 1.0)) / room }
+    kit.Rgba { r: byte(now + (r - was) * share), g: byte(now + (g - was) * share), b: byte(now + (b - was) * share), a: 255 }
+}
+fn byte(x: f64) -> u8 { std.f64.clamp(std.f64.round(x * 255.0), 0.0, 255.0).to_u8() }
+
+/// Bars where the lines of the chapter will be, with a light that passes over them.
+fn Reader.draw_loading(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let paper = r.paper_of(l)
+    let white = kit.Rgba { r: 255, g: 255, b: 255, a: 255 }
+    let black = paper.r == 0 && paper.g == 0 && paper.b == 0
+    let (base, light) = if !paper.is_dark() { (shade(paper, 0.96), shade(paper, 0.92)) } else if !black { (shade(paper, 1.1), shade(paper, 1.4)) } else { (paper.mix(white, 0.08), paper.mix(white, 0.14)) }
+    let size = most(r.face.size.to_f32(), 1.0)
+    let high = most(size, size * r.face.line.to_f32())
+    let side = most((std.num.parse_f64(r.face.padding) ?? 0.0).to_f32(), 0.0)
+    let wide = most(l.w - 2.0 * side, 0.0)
+    let lines = std.num.max<u64>(std.f32.floor(most(l.h - 2.0 * side, 0.0) / high).to_u64(), 1)
+    let t = (l.now_ns / 1_000_000 % 1800).to_f32() / 1800.0
+    if !l.still && !l.calm { let _ = v.spring("sweep", t, motion.SETTLE) }
+    let bg = v.style(ui.Style { bg: .Some(paper.ui()) })
+    // LNReader's light passes from left to right in every language.
+    let line = v.style(ui.Style { radius: 8.0, bg: .Some(base.ui()), clip_children: true, direction: .LeftToRight })
+    let up = v.style(ui.Style { gradient: .Some(ui.Gradient { from: base.ui(), to: light.ui() }) })
+    let down = v.style(ui.Style { gradient: .Some(ui.Gradient { from: light.ui(), to: base.ui() }) })
+    v.col("loading", ui.Box { h: .Fill, pad: ui.Insets.all(side), style: bg }) { mut v =>
+        v.describe_label(r.words.get(.Common_Loading))
+        for i in 0..std.num.min<u64>(lines, 200) {
+            let w = wide * (if i % 5 == 4 { 0.612 } else { 0.9 })
+            v.stack_at("line", i, ui.Box { w: .Fixed(w), h: .Fixed(size), style: line }) { mut v =>
+                if !l.still && !l.calm {
+                    let (row, col) = kit.open_shifted(mut v, "band", (t * 2.0 - 0.75) * wide, 0.0, wide / 2.0, size)
+                    v.row("light", ui.Box { h: .Fill }) { mut v =>
+                        v.rect("up", ui.Box { w: .Fixed(wide / 4.0), h: .Fill, style: up })
+                        v.rect("down", ui.Box { w: .Fixed(wide / 4.0), h: .Fill, style: down })
+                    }
+                    v.end(move col)
+                    v.end(move row)
+                }
+            }
+            v.spacer("gap$i", .Fill, .Fixed(high - size))
+        }
+    }
+}
+
+/// How far a bar has come out, and how much of it is seen; 0 once it is gone.
+fn Reader.out(r: Reader, l: kit.Look, mut v: ui.View<Act>, key: str, on: bool) -> (f32, f32) {
+    let to: f32 = if on { 1.0 } else { 0.0 }
+    (v.spring("$key at", to, l.pace(even(BAR))), v.spring("$key seen", to, l.pace(even(BAR_FADE))))
+}
+
+fn Reader.draw_top(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let (at, seen) = r.out(l, mut v, "top", !r.hidden)
+    if r.hidden && seen < 0.02 { return }
+    let .Some(b) = r.book else { return }
+    let .Some(c) = r.chapter else { return }
+    let p = l.t.p
+    let high = r.top_height(l)
+    let lift = r.bar * (1.0 - at)
+    let bg = v.style(ui.Style { bg: .Some(p.surface.alpha(0.9).ui()), opacity: seen, group_opacity: seen < 1.0, clip_children: true })
+    let marked = c.bookmark ?? false
+    v.col("top", ui.Box { w: .Fixed(l.w), h: .Fixed(high - lift), pad: ui.Insets { top: r.bar - lift, left: l.edges.left, right: l.edges.right, specified: true }, style: bg }) { mut v =>
+        v.row("bar", ui.Box { h: .Fixed(names_height(l)), align: .Center, pad: kit.pad(4.0, 0.0) }) { mut v =>
+            kit.icon_button(l, mut v, "back", kit.icons.ARROW_LEFT, r.words.get(.Common_Back), .Leave, .None, 26.0)
+            let buttons: f32 = if b.novel.is_local ?? false { 96.0 } else { 144.0 }
+            let room = most(l.w - l.edges.left - l.edges.right - 8.0 - 42.0 - 16.0 - buttons, 0.0)
+            v.col("names", ui.Box { w: .Fill, pad: kit.pad(8.0, 0.0) }) { mut v =>
+                l.line(mut v, "novel", b.novel.name, BAR_NAME, p.on_surface, room)
+                l.line(mut v, "chapter", c.name, BAR_CHAPTER, p.on_surface_variant, room)
+            }
+            wide_button(l, mut v, "search", if r.searching { kit.icons.CLOSE } else { kit.icons.MAGNIFY }, r.words.get(if r.searching { .Common_Close } else { .Common_Search }), .Search(!r.searching), if r.searching { p.primary } else { p.on_surface })
+            wide_button(l, mut v, "bookmark", if marked { kit.icons.BOOKMARK } else { kit.icons.BOOKMARK_OUTLINE }, "Bookmark", .Bookmark, if marked { p.primary } else { p.on_surface })
+            if !(b.novel.is_local ?? false) { wide_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, r.words.get(.Common_MoreOptions), .Menu(true), p.on_surface) }
+        }
+        if r.searching { r.draw_find(l, mut v) }
+    }
+}
+
+/// An icon with 12 dp around it, as most in LNReader's reader have.
+fn wide_button(l: kit.Look, mut v: ui.View<Act>, key: str, glyph: str, name: str, move act: Act, color: kit.Rgba, enabled: bool = true) {
+    kit.icon_button(l, mut v, key, glyph, name, move act, .Some(color), 24.0, enabled, 12.0)
+}
+
+fn Reader.draw_find(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let p = l.t.p
+    let any = r.matches()
+    let few = r.few()
+    v.row("find", ui.Box { h: .Fixed(56.0), align: .Center, pad: kit.pad(4.0, 0.0) }) { mut v =>
+        wide_button(l, mut v, "focus", kit.icons.MAGNIFY, r.words.get(.Common_Search), .Focus, p.on_surface_variant)
+        kit.field(l, mut v, r.search_field(), "words", r.words.get(.ReaderScreen_SearchPlaceholder), r.words.get(.ReaderScreen_SearchPlaceholder), 0.0)
+        if !r.query.trim().is_empty() && !few {
+            let f = r.found
+            let said = "${f.current}/${if f.cut { f.rendered } else { f.total }}${if f.cut { "+" } else { "" }}"
+            v.row("count", ui.Box { w: .Hug, min_w: 44.0, justify: .Center }) { mut v =>
+                l.hug(mut v, "found", said, FOUND, p.on_surface_variant)
+                v.describe_live_polite()
+            }
+        }
+        wide_button(l, mut v, "up", kit.icons.CHEVRON_UP, "Previous match", .Match(false), p.on_surface, any)
+        wide_button(l, mut v, "down", kit.icons.CHEVRON_DOWN, "Next match", .Match(true), p.on_surface, any)
+        if !r.query.trim().is_empty() { wide_button(l, mut v, "clear", kit.icons.CLOSE, r.words.get(.Common_Clear), .Clear, p.on_surface) }
+    }
+    if few {
+        v.col("few", ui.Box { h: .Fixed(help_height(l)), pad: ui.Insets { left: 20.0, right: 20.0, top: 4.0, specified: true } }) { mut v =>
+            l.line(mut v, "words", r.words.with(.ReaderScreen_SearchMinLength, [("count", "$SEARCH_LEAST")]), HELP, p.on_surface_variant, l.w - 40.0)
+        }
+    }
+}
+
+fn Reader.draw_foot(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let on = !r.hidden && !r.searching
+    let (at, seen) = r.out(l, mut v, "foot", on)
+    if !on && seen < 0.02 { return }
+    let p = l.t.p
+    let high = r.foot_height()
+    let shown = most(high - (64.0 + r.home) * (1.0 - at), 0.0)
+    let bg = v.style(ui.Style { bg: .Some(p.surface.alpha(0.9).ui()), opacity: seen, group_opacity: seen < 1.0, clip_children: true })
+    v.col("low", ui.Box { h: .Fill, justify: .End }) { mut v =>
+        v.row("foot", ui.Box { h: .Fixed(shown), align: .Start, pad: ui.Insets { left: l.edges.left, right: l.edges.right, specified: true }, style: bg }) { mut v =>
+            foot_button(l, mut v, "previous", kit.icons.CHEVRON_LEFT, "Previous chapter", .Previous, r.before is .Some(_))
+            foot_button(l, mut v, "start", kit.icons.ARROW_COLLAPSE_UP, r.words.get(.ReaderScreen_Drawer_ScrollToTop), .Start, true)
+            foot_button(l, mut v, "chapters", kit.icons.FORMAT_LIST_BULLETED, r.words.get(.Common_Chapters), .Drawer(true), true)
+            foot_button(l, mut v, "settings", kit.icons.COG_OUTLINE, r.words.get(.Common_Settings), .Settings, true)
+            foot_button(l, mut v, "next", kit.icons.CHEVRON_RIGHT, "Next chapter", .Next, r.next is .Some(_))
+        }
+    }
+}
+
+/// A fifth of the footer. Without a chapter to go to it still answers, with words, as LNReader's does.
+fn foot_button(l: kit.Look, mut v: ui.View<Act>, key: str, glyph: str, name: str, move act: Act, there: bool) {
+    let s = v.style(ui.Style { radius: 27.0, pressed_bg: .Some(l.pressed(.None)) })
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(66.0), align: .Center, justify: .Center, pad: ui.Insets { top: 4.0, specified: true }, style: s }) { mut v =>
+        v.on_click(move act)
+        v.describe_label(name)
+        l.icon(mut v, "icon", glyph, 26.0, if there { l.t.p.on_surface } else { l.t.p.on_surface_disabled })
+    }
+}
+
+fn Reader.draw_menu(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    if !r.menu { return }
+    let w = r.words
+    let at = ui.Rect { x: if l.rtl() { l.edges.right + 4.0 } else { l.w - l.edges.right - 52.0 }, y: r.bar + (names_height(l) - kit.TOUCH) / 2.0, w: kit.TOUCH, h: kit.TOUCH }
+    kit.menu(l, mut v, "menu", at, [
+        (w.get(.Webview_Refresh), .Refresh), (w.get(.Webview_OpenInWebView), .Visit(.Web))
+        (w.get(.Webview_OpenInBrowser), .Visit(.Browser)), (w.get(.Webview_Share), .Visit(.Share))
+    ], .Menu(false))
+}
+
+fn Reader.draw_remove(r: Reader, l: kit.Look, mut v: ui.View<Act>, text: str) {
+    let w = r.words
+    let p = l.t.p
+    kit.dialog(l, mut v, "remove", w.get(.CustomCodeSettings_RemoveText), .Some(.Dismiss), |mut v, _room| kit.edge(mut v, |mut v| {
+        l.text(mut v, "sure", w.get(.ReaderSettings_ConfirmRemoveText), kit.SUPPORT, p.on_surface_variant)
+        v.spacer("gap", .Fill, .Fixed(16.0))
+        l.text(mut v, "text", short(text), kit.SUPPORT, p.on_surface_variant)
+    }), |mut v| {
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Dismiss)
+        kit.button(l, mut v, "yes", w.get(.Common_Remove), .Confirm, .Text, "", .Some(p.error))
+    })
+}
+
+/// The start of a long marking, to about LNReader's four lines.
+fn short(text: str) -> str {
+    let at: u64 = 0
+    for _ in 0..140 { if at >= text.len() { return text.clone() }; at = std.text.next_grapheme(text, at) }
+    "${text[0..at].trim_end()}…"
+}
+
+fn Reader.draw_replace(r: Reader, l: kit.Look, mut v: ui.View<Act>, text: str) {
+    let w = r.words
+    let p = l.t.p
+    kit.dialog(l, mut v, "replace", w.get(.Common_ReplaceText), .Some(.Dismiss), |mut v, _room| kit.edge(mut v, |mut v| {
+        let line = v.style(ui.Style { radius: 4.0, bg: .Some(p.background.ui()), border_w: 1.0, border: .Some(p.outline.ui()) })
+        let gap = v.style(ui.Style { bg: .Some(p.background.ui()) })
+        // Paper's field that cannot be typed in: its name stands in the line around it.
+        v.stack("what", ui.Box { h: .Fixed(96.0) }) { mut v =>
+            v.col("down", ui.Box { pad: ui.Insets { top: 8.0, specified: true } }) { mut v =>
+                v.col("box", ui.Box { h: .Fixed(50.0), justify: .Center, pad: ui.Insets { left: 16.0, right: 16.0, top: 0.0, bottom: 0.0, specified: true }, style: line }) { mut v =>
+                    l.line(mut v, "text", text, kit.BODY, p.on_surface, l.w - 130.0)
+                }
+            }
+            v.row("at", ui.Box { pad: ui.Insets { left: 9.0, specified: true } }) { mut v =>
+                v.col("name", ui.Box { w: .Hug, pad: ui.Insets { left: 6.0, right: 6.0, top: 0.0, bottom: 0.0, specified: true }, style: gap }) { mut v =>
+                    l.hug(mut v, "words", w.get(.Common_TextToReplace), HELP, p.on_surface_variant)
+                }
+            }
+        }
+        v.col("by box", ui.Box { style: line }) { mut v => kit.field(l, mut v, r.by_field(), "by", w.get(.Common_ReplaceWith), w.get(.Common_ReplaceWith), 16.0) }
+        v.spacer("under", .Fill, .Fixed(16.0))
+    }), |mut v| {
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Dismiss)
+        kit.button(l, mut v, "yes", w.get(.CustomCodeSettings_Replace), .Confirm)
+    })
+}
+
+/// How high the drawer's list is, between its title and its buttons.
+fn Reader.list_height(r: Reader, l: kit.Look) -> f32 { most(l.h - r.bar - 65.0 - drawer_foot(l) - r.drawer_edge(), 0.0) }
+/// `home` keeps its size while the lower bar slides away, but the drawer opens over a screen without Android's bar.
+fn Reader.drawer_edge(r: Reader) -> f32 { if r.hidden && r.ways.full { 8.0 } else { most(r.home, 8.0) } }
+
+fn drawer_foot(l: kit.Look) -> f32 { 9.0 + 2.0 * (l.sp(20.0) + 20.0 + 8.0) }
+
+fn row_height(l: kit.Look) -> f32 { 26.0 + l.sp(ROW_NAME.line) + l.sp(ROW_DATE.line) }
+
+fn Reader.draw_drawer(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let wide = drawer_width(l)
+    if wide <= 0.0 { return }
+    let pulled = r.pulled ?? 0.0
+    let to = std.f32.clamp((if r.drawer { wide } else { 0.0 }) + pulled, 0.0, wide)
+    let out = v.spring("drawer out", to, if r.pulled is .Some(_) { kit.AT_ONCE } else { l.pace(even(DRAWER)) })
+    if !r.drawer && out < 0.5 { return }
+    let p = l.t.p
+    let over = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5 * out / wide)), overlay: true, blocks_input: true })
+    let g = v.open_stack("drawer", ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over })
+    v.stack("backdrop", ui.Box { h: .Fill }) { mut v => v.on_click(.Drawer(false)); v.decorative() }
+    let (row, col) = kit.open_shifted(mut v, "at", out - wide, 0.0, wide, l.h)
+    let skin = v.style(ui.Style { bg: .Some(p.surface.ui()), overlay: true, blocks_input: true, clip_children: true })
+    v.col("face", ui.Box { w: .Fixed(wide), h: .Fill, style: skin, pad: ui.Insets { top: r.bar, specified: true } }) { mut v =>
+        if r.drawer { v.key(.Escape, ui.Mods {}, .Drawer(false)) }
+        v.describe_dialog()
+        v.describe_pane_title(r.words.get(.Common_Chapters))
+        v.row("head", ui.Box { h: .Fixed(64.0), align: .Center, pad: ui.Insets { left: 16.0, right: 4.0, specified: true } }) { mut v =>
+            v.col("title", ui.Box { w: .Fill }) { mut v =>
+                l.line(mut v, "words", r.words.get(.Common_Chapters), DRAWER_NAME, p.on_surface, wide - 68.0)
+                v.describe_heading()
+            }
+            wide_button(l, mut v, "close", kit.icons.CLOSE, r.words.get(.Common_Close), .Drawer(false), p.on_surface)
+        }
+        kit.divider(l, mut v, "line")
+        r.draw_rows(l, mut v, wide)
+        kit.divider(l, mut v, "low line")
+        r.draw_jumps(l, mut v)
+    }
+    v.end(move col)
+    v.end(move row)
+    v.end(move g)
+}
+
+fn Reader.draw_rows(r: Reader, l: kit.Look, mut v: ui.View<Act>, wide: f32) {
+    let p = l.t.p
+    let high = r.list_height(l)
+    let .Some(all) = r.rows else {
+        v.col("wait", ui.Box { h: .Fixed(high), pad: ui.Insets.all(12.0), gap: 12.0 }) { mut v => for i in 0..8 { kit.skeleton(l, mut v, "row$i", wide - 24.0, 46.0, 8.0) } }
+        return
+    }
+    let tall = row_height(l)
+    let count = all.rows.len()
+    let (first, end) = kit.rows_near(l.place(r.list_id()), 12.0, tall, count, 6)
+    v.stack("rows", ui.Box { h: .Fixed(high) }) { mut v =>
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            v.spacer("above", .Fill, .Fixed(12.0 + first.to_f32() * tall))
+            for i in first..end {
+                let c = all.rows[i]
+                let here = r.reading(c.id)
+                let ink = if here { p.on_secondary_container } else if c.unread { p.on_surface } else { p.outline }
+                let s = v.style(ui.Style { bg: if here { .Some(p.secondary_container.ui()) } else { .None }, pressed_bg: .Some(l.pressed(if here { .Some(p.secondary_container) } else { .None })) })
+                v.col_at("row", c.id.to_u64(), ui.Box { h: .Fixed(tall), pad: kit.pad(0.0, 2.0) }) { mut v =>
+                    v.col("face", ui.Box { h: .Fill, pad: kit.pad(12.0, 10.0), gap: 2.0, justify: .Center, style: s }) { mut v =>
+                        v.on_click(.Pick(c.id))
+                        v.describe_label(if c.date.is_empty() { c.name.clone() } else { "${c.name}, ${c.date}" })
+                        l.line(mut v, "name", c.name, ROW_NAME, ink, wide - 24.0)
+                        v.decorative()
+                        if !c.date.is_empty() {
+                            l.line(mut v, "date", c.date, ROW_DATE, if here || !c.unread { ink } else { p.on_surface_variant }, wide - 24.0)
+                            v.decorative()
+                        }
+                    }
+                }
+            }
+            v.spacer("below", .Fill, .Fixed(8.0 + (count - end).to_f32() * tall))
+        }
+        v.col("over", ui.Box { h: .Fill, pad: ui.Insets { top: 8.0, specified: true } }) { mut v => kit.fast_scroll(l, mut v, "fast", r.list_id(), r.bar + 73.0, high - 16.0, |y| .Jump(y)) }
+    }
+}
+
+/// The drawer's two buttons. The one towards the chapter being read leads there while it is out of sight.
+fn Reader.draw_jumps(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let place = l.place(r.list_id())
+    let tall = row_height(l)
+    let (up, down) = (r.words.get(.ReaderScreen_Drawer_ScrollToTop), r.words.get(.ReaderScreen_Drawer_ScrollToBottom))
+    let (to_up, to_down): (f32, f32) = (0.0, place.most)
+    if r.at_row() is .Some(i) && r.rows is .Some(all) && place.view > 0.0 {
+        let y = 12.0 + i.to_f32() * tall
+        let below = y >= place.y + place.view
+        if below || y + tall <= place.y {
+            let here = r.words.get(.ReaderScreen_Drawer_ScrollToCurrentChapter)
+            let to = (if i > 2 { i - 2 } else { 0 }).to_f32() * tall
+            if all.up == below { down = here; to_down = to } else { up = here; to_up = to }
+        }
+    }
+    v.col("jumps", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0 + r.drawer_edge(), specified: true }, gap: 8.0 }) { mut v =>
+        kit.button(l, mut v, "up", up, .Glide(to_up), .Contained, "", .None, .Fill)
+        kit.button(l, mut v, "down", down, .Glide(to_down), .Contained, "", .None, .Fill)
+    }
+}

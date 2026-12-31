@@ -8,6 +8,7 @@ exports.default = {
   webStorageUtilized: true,
   filters: { sort: { type: 'Picker', value: 'old' } },
   pluginSettings: { hide: { type: 'Switch', value: false } },
+  lang: 'Arabic',
   imageRequestInit: { method: 'POST', headers: { Referer: 'r' }, body: 'b' },
   popularNovels: async (page, options) => [
     { name: say(page, options), path: 'n/1', cover: 'https://c/1.png' },

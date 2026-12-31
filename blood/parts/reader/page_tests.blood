@@ -1,0 +1,72 @@
+namespace reader
+
+/// What LNReader built, and what it built it from. The tool `record_page.mjs` writes these.
+@derive(std.Json)
+struct Built {
+    general: str, reader: str, mode: str, theme: i64, black: bool, rtl: bool, turned: bool, battery: f64, bar: f64
+    novel: data.Novel, chapter: data.Chapter, plugin: Option<str>, text: str
+    cleaned: str, html: str, page: str, swap: str, last: str, middle: str
+}
+
+/// Where two texts part, for a person to read.
+fn parting(want: str, got: str) -> str {
+    let at: u64 = 0
+    while at < want.len() && at < got.len() && want.byte(at) == got.byte(at) { at += 1 }
+    let (a, b) = (want.floor_char_boundary(at), got.floor_char_boundary(at))
+    let (x, y) = (want.floor_char_boundary(std.num.min<u64>(a + 200, want.len())), got.floor_char_boundary(std.num.min<u64>(b + 200, got.len())))
+    "at byte $at\nwant: ${std.json.encode(want[a..x])}\ngot:  ${std.json.encode(got[b..y])}"
+}
+
+/// What the JavaScript expression `code` gives, or "" when it fails.
+fn ran(code: str) -> str needs { plugins.Js } {
+    let _ = plugins.Js.set_runtime(std.bytes.of_str("globalThis.__runtime = { load: (id, code) => (0, eval)(code) }"))
+    let h = plugins.Js.open(std.bytes.of_str("reader"), 10_000)
+    defer plugins.Js.close(h)
+    if plugins.Js.begin(h, [], std.bytes.of_str("UTC"), std.bytes.of_str("en-US")) == 0 { return "" }
+    plugins.Js.load(h, std.bytes.of_str("reader"), std.bytes.of_str(code))
+    let none: Vec<u8> = []
+    let out = Vec.filled<u8>(plugins.Js.said(h, mut none), 0)
+    let _ = plugins.Js.said(h, mut out)
+    std.text.from_utf8_lossy(out)
+}
+
+/// Source: "Custom CSS and JS must keep working", and the page's own JavaScript and CSS stay as they are. So the
+/// page and the scripts sent to it are the very ones LNReader makes from the same settings, theme and chapter.
+/// The person's removed and replaced words are applied by a script where a pattern is among them, so that script
+/// runs here too, in QuickJS, on every recorded chapter.
+test "the page and its scripts are the ones LNReader makes" {
+    provide { std.sys.SystemFs, std.sys.SystemStdio, plugins.Js } {
+        let w = words.Words.open("en", "en")
+        let first = data.Chapter { ..std.json.decode<Built>(std.sys.Fs.read_text("parts/reader/fixtures/pages.jsonl")?.lines()[0])?.chapter }
+        let seen: u64 = 0
+        let wrong: u64 = 0
+        for line in std.sys.Fs.read_text("parts/reader/fixtures/pages.jsonl")?.lines() {
+            if line.is_empty() { continue }
+            let c = std.json.decode<Built>(line)?
+            let (ways, face) = (Ways.read(c.general), Face.read(c.reader))
+            let cleaned = chapter_text(w, c.plugin ?? "gone", c.novel.name, c.chapter.name, c.text)
+            let scripted = ran("(${face.rewriting()})(${std.json.encode(cleaned)})")
+            let html = if face.plain() { face.rewritten(cleaned.clone()) } else { scripted.clone() }
+            let base = Base {
+                plugin: c.plugin.clone(), site: .None, rtl: c.rtl, js: face.js.clone(), css: face.css.clone()
+                theme: kit.theme(kit.Choice { mode: kit.Mode.of(c.mode), id: .Some(c.theme), black: c.black }, false, .None)
+            }
+            let shown = Shown { chapter: c.chapter.clone(), novel: c.novel.clone(), html: html.clone(), turned: c.turned }
+            let swap = shown.script(w)
+            let p = Page { base, shown, ways, face, battery: c.battery, status_bar: c.bar, plugins: "/files/Plugins" }
+            // The one place where LNReader names the next chapter it has: chapter 42 of the recorder.
+            let next = data.Chapter { id: 42, name: "Chapter 2: It's $& open", position: .Some(1), progress: .Some(12), ..first.clone() }
+            for (what, want, got) in [
+                ("cleaned", c.cleaned, cleaned), ("html", c.html.clone(), html), ("scripted", c.html, scripted), ("page", c.page, p.write(w)), ("swap", c.swap, swap)
+                ("last", c.last, neighbours(w, c.chapter.name, .None, .Some(first.clone())))
+                ("middle", c.middle, neighbours(w, c.chapter.name, .Some(next), .None))
+            ] {
+                if want == got { continue }
+                wrong += 1
+                std.sys.Stdio.eprintln("page $seen, $what ${parting(want, got)}\n")
+            }
+            seen += 1
+        }
+        assert seen == 8 && wrong == 0
+    }
+}

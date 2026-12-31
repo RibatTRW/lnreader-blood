@@ -51,6 +51,8 @@ public final class Shell {
     public static final int PLUGINS = 7;
     /** A change to the library was made, or failed; the text is the job with its outcome. */
     public static final int LIBRARY = 8;
+    /** The reader's page or Android has news for the reader. */
+    public static final int READER = 9;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

@@ -392,8 +392,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Press play on a cover and confirm the last read chapter opens.",
-    "status": "blocked",
-    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, on a chapter read to 40 percent: play on the cover opens the novel's last read chapter at its saved place, and going on fetches the source's next page of chapters."
   },
   {
     "id": "LIB-37",
@@ -403,8 +403,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Enable library FAB, tap Resume, confirm the latest history chapter opens.",
-    "status": "blocked",
-    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, on a chapter read to 40 percent: with the button switched on, Resume opens the newest chapter of the history at its saved place."
   },
   {
     "id": "LIB-38",
@@ -744,8 +744,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap a row and confirm the chapter.",
-    "status": "blocked",
-    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, on a chapter read to 40 percent: the row opens its chapter at the saved place."
   },
   {
     "id": "UPD-11",
@@ -931,8 +931,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap entry and confirm chapter and position.",
-    "status": "blocked",
-    "reason": "The press asks for the right chapter, which `parts/library/library_tests.blood` checks, but there is no reader yet. Cure: build `parts/reader`, then repeat the check on the emulator."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, on a chapter read to 40 percent: the entry opens its chapter at the saved place."
   },
   {
     "id": "HIS-05",
@@ -1009,7 +1009,7 @@
     "proof": "same-flow",
     "check": "Read a chapter incognito and confirm no history or progress change.",
     "status": "blocked",
-    "reason": "The library shows its banner while the mode is on. The switch belongs to `parts/settings` and not recording what is read to `parts/reader`. Cure: build both, then read a chapter incognito on the emulator."
+    "reason": "The library shows its banner while the mode is on. With it on, the reader saves no history, progress, read mark or reading time, as seen on an emulator. The switch belongs to `parts/settings`. Cure: build it, then turn it on and read a chapter on the emulator."
   },
   {
     "id": "CAT-01",

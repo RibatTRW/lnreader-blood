@@ -173,6 +173,7 @@ pub fn Look.receive(mut l: Look, ev: ui.engine.HostEvent, data: [u8]) -> Option<
 pub fn Look.ink(mut l: Look) {
     let p = l.t.p
     for i in 0..l.fields.len() {
+        l.fields[i].editor.hide_paint = l.above
         l.fields[i].editor.rgb = p.on_surface.rgb()
         l.fields[i].editor.hint_rgb = p.on_surface_variant.rgb()
         l.fields[i].editor.caret_rgb = .Some(p.primary.rgb())
@@ -182,7 +183,7 @@ pub fn Look.ink(mut l: Look) {
 }
 
 /// The words of the field `id`, whose key here must be the last part of that id.
-fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32) {
+pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32) {
     for f in l.fields {
         if f.id != id { continue }
         let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { l.t.p.on_surface_variant.rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(16.0), height: at_least(48.0, l.sp(24.0) + 20.0), revision: f.editor.revision }
