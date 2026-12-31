@@ -104,6 +104,8 @@ pub struct Look {
     priv begins: bool = false
     /// When `main` must draw again though nothing happens until then; 0 for never.
     pub wake_ns: u64 = 0
+    /// The screen asked for frames at the last look, so `wake_ns` is there to draw it once more after they end.
+    again: bool = false
     priv places: Vec<Seen> = []
     priv jumps: Vec<Jump> = []
 }
@@ -202,7 +204,10 @@ pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
     l.jumps.clear()
     // A curve of no length still leaves a spring that is under way running; this ends those too.
     w.prefer(if l.calm { .Instant } else { .Full })
-    let moved = l.wake_ns > 0 && now_ns >= l.wake_ns
+    // A light or wheel that turns without end runs on a spring, and a spring's first draw finds it at rest. Without a
+    // second draw it would stand still until something else on the screen moves. While frames come anyway, that draw would only cost.
+    let busy = w.wants_frame_now()
+    let moved = l.wake_ns > 0 && now_ns >= l.wake_ns && !(l.again && busy)
     l.now_ns = now_ns
     if std.mem.take(mut l.begins) { l.begun_ns = now_ns }
     l.wake_ns = 0
@@ -222,6 +227,8 @@ pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
         l.places[i].rect = rect
     }
     if moved { w.invalidate() }
+    l.again = busy
+    if busy && (l.wake_ns == 0 || now_ns + 1 < l.wake_ns) { l.wake_ns = now_ns + 1 }
 }
 
 /// The room inside a dialog, as wide as Paper lets it be.

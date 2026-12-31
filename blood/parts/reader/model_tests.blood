@@ -382,22 +382,33 @@ test "a chapter that cannot be fetched offers another try and the web view, as L
     }
 }
 
-/// Source: LNReader's loading light passes from left to right in every language, its brightening half first.
-test "the loading light goes from left to right in a right-to-left language too" {
+/// Source: LNReader's loading light passes over the whole line, from left to right in every language, its brightening
+/// half first. Nothing else moves here, and the screen is drawn only when it asks, as on a phone.
+test "the loading light keeps crossing the lines from left to right in every language" {
     provide { std.sys.SystemFs } {
-        let d = desk(1)?
-        d.s.look.words = words.Words.open("ar", "ar")
-        d.r.loading = true
-        let line = placed("loading").child("line").index(0)
-        let light = line.child("band").child("in").child("light")
-        let w = ui.Scene.open<Act>(256, 360.0, 800.0)
-        let was: f32 = 0.0
-        for i in 0..3 {
-            let _ = d.in_sight(mut w, 1_800_000_000 + i * 200_000_000)
-            let (.Some(up), .Some(down)) = (w.rect_of(light.child("up")), w.rect_of(light.child("down"))) else { assert false; return }
-            assert up.x < down.x
-            if i > 0 { assert up.x > was }
-            was = up.x
+        for tag in ["en", "ar"] {
+            let d = desk(1)?
+            d.s.look.words = words.Words.open(tag, tag)
+            d.r.loading = true
+            let line = placed("loading").child("line").index(0)
+            let light = line.child("band").child("in").child("light")
+            let w = ui.Scene.open<Act>(256, 360.0, 800.0)
+            let sh = ui.FakeShell {}
+            let (passes, was): (i64, f32) = (0, -1000.0)
+            // Two passes of 1.8 seconds, begun in the middle of one.
+            for i in 0..225 {
+                let t = 900_000_000 + i * 16_000_000
+                if i > 0 && !w.wants_frame_now() && (d.s.look.wake_ns == 0 || t < d.s.look.wake_ns) { continue }
+                d.s.look.follow(mut w, t)
+                w.input(mut d, .Tick { now_ns: t })
+                let _ = w.step(d, mut sh, ui.OutlineText {})
+                let (.Some(at), .Some(up), .Some(down)) = (w.rect_of(line), w.rect_of(light.child("up")), w.rect_of(light.child("down"))) else { assert false; return }
+                assert up.x < down.x
+                if was < at.x + at.w && down.x >= at.x + at.w { passes += 1 }
+                if down.x < was { assert was > at.x + at.w }
+                was = down.x
+            }
+            assert passes == 2
         }
     }
 }
