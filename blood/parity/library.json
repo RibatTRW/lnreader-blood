@@ -381,8 +381,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable it and confirm the button appears only on novels with history.",
-    "status": "passed",
-    "evidence": "`parts/library/library_tests.blood` presses the setting and finds the button on the four novels with history and not on the fifth."
+    "status": "differs",
+    "reason": "The button appears only on novels with history, as in LNReader, and `parts/library/library_tests.blood` checks that. Switched off, it leaves every cover at once; LNReader keeps it on the covers already drawn until they are drawn again."
   },
   {
     "id": "LIB-36",
