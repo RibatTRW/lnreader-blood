@@ -388,11 +388,15 @@ test "every kind of filter is sent as LNReader sends it, and Reset asks for the 
         assert !r.top().sheet.open
         let sent = r.answer(.Popular, "harbor", some(1, 60))
         assert sent.page == 1
+        r.scroll(900.0)
+        assert r.d.look.place(r.top().rows_id()).y > 0.0
         assert sent.filters == .Some(r#"{"title":{"value":"bay","type":"Text"},"sort":{"value":"read","type":"Picker"},"genres":{"value":[7],"type":"Checkbox"},"done":{"value":true,"type":"Switch"},"tags":{"value":{"include":["g"],"exclude":["t"]},"type":"XCheckbox"},"words":{"value":["B. Writer"],"type":"MultiText"}}"#)
         r.press("Filter")
         r.wait(60)
         r.press("Reset")
         assert r.answer(.Popular, "harbor", some(1, 60)).filters is .None
+        // LNReader's list starts over with the filters.
+        assert r.d.look.place(r.top().rows_id()).y == 0.0
         assert r.shows("Order, Newest") && !r.shows("Remove B. Writer") && r.d.look.typed(page.field_id(0)) == ""
         r.d.s.w = words.Words.open("de", "de-DE")
         r.w.invalidate()

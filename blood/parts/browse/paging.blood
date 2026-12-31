@@ -11,7 +11,7 @@ struct Run { asked: str, novels: Vec<plugins.NovelItem> = [], next: Option<u64> 
 struct Ask { asked: str, page: u64, id: u64 }
 
 @derive(Eq, Show)
-struct Paging { run: Option<Run> = .None, count: u64 = 0 }
+struct Paging { run: Option<Run> = .None, count: u64 = 0, starts: u64 = 0 }
 
 fn Paging.fetch(mut s: Paging, move r: Run) -> Option<Ask> {
     let page = r.next ?? 1
@@ -22,7 +22,7 @@ fn Paging.fetch(mut s: Paging, move r: Run) -> Option<Ask> {
 }
 
 /// Starts over; a request that is still out counts no more.
-fn Paging.start(mut s: Paging, asked: str) -> Option<Ask> { s.fetch(Run { asked: asked.clone(), made: s.count + 1 }) }
+fn Paging.start(mut s: Paging, asked: str) -> Option<Ask> { s.starts += 1; s.fetch(Run { asked: asked.clone(), made: s.count + 1 }) }
 
 fn Paging.clear(mut s: Paging) { s.run = .None }
 

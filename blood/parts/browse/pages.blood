@@ -55,6 +55,8 @@ struct Spot {
     /// The words in the page's search bar when they were last looked at.
     text: str = ""
     list: Paging = Paging {}, found: Paging = Paging {}, gate: Gate = Gate {}
+    /// The list whose place is known.
+    watched: Option<ui.Id> = .None
     /// The plugin's filters, none until it told of them or when it has none.
     filters: Option<Filters> = .None
     sheet: kit.Sheet = kit.Sheet {}
@@ -136,8 +138,9 @@ fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
 fn Spot.box(s: Spot) -> ui.Id { s.at.child("page") }
 fn Spot.search_field(s: Spot) -> ui.Id { kit.search_id(s.box().child("search")) }
 fn Spot.rows_id(s: Spot) -> ui.Id { s.box().child("area").child(s.list_key()) }
-/// Its own for each time a page opens: a list drawn under the key of one that is gone stands where that one was left.
-fn Spot.list_key(s: Spot) -> str { "list${s.no}" }
+/// Its own for each time a page opens or its list starts over: a list drawn under the key of one that is gone stands
+/// where that one was left.
+fn Spot.list_key(s: Spot) -> str { "list${s.no} ${s.list.starts + s.found.starts}" }
 fn Spot.has_search(s: Spot) -> bool { s.page == SOURCE_PAGE || s.page == GLOBAL_PAGE }
 
 /// Tells which pages are open, from the lowest, each with the id of the box that `main` draws it in.
@@ -203,9 +206,9 @@ fn Pages.enter(mut s: Pages, mut l: kit.Look, at: ui.Id, p: kit.Page) {
         n.plugin = a.plugin.clone()
         n.latest = a.latest
     }
-    l.watch(n.rows_id())
     if n.has_search() { l.edit(n.search_field(), if n.page == GLOBAL_PAGE { p.arg.clone() } else { "" }, .Text, .Done) }
     let first: Option<Ask> = if n.page == SOURCE_PAGE { n.list.start("") } else { .None }
+    n.watch_list(mut l)
     let (no, plugin, latest) = (n.no, n.plugin.clone(), n.latest)
     s.spots.push(move n)
     if first is .Some(ask) {
@@ -214,8 +217,17 @@ fn Pages.enter(mut s: Pages, mut l: kit.Look, at: ui.Id, p: kit.Page) {
     }
 }
 
+/// Follows the list to its new key when it starts over.
+fn Spot.watch_list(mut s: Spot, mut l: kit.Look) {
+    let now = s.rows_id()
+    if s.watched == .Some(now) { return }
+    if s.watched is .Some(was) { l.forget(was) }
+    l.watch(now)
+    s.watched = .Some(now)
+}
+
 fn Spot.let_go(mut s: Spot, mut l: kit.Look) {
-    l.forget(s.rows_id())
+    if s.watched is .Some(id) { l.forget(id) }
     if s.has_search() { l.unedit(s.search_field()) }
     if s.filters is .Some(f) {
         for i in 0..f.all.len() { l.unedit(s.field_id(i)); l.forget(s.filter_box(i)); l.forget(s.head_id(i)) }

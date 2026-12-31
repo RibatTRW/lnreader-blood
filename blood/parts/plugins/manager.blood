@@ -26,7 +26,8 @@ priv fn index_file(id: str) -> str needs { bridge.Java } fails { Failed } { "${f
 
 priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 
-priv fn make_folder(path: str) needs { std.sys.Fs } fails { Failed } {
+/// Makes a folder and those above it.
+pub fn make_folder(path: str) needs { std.sys.Fs } fails { Failed } {
     if there(path) { return }
     // An x86_64 emulator's ARM translation makes one folder but not two at once, see BLOOD-ISSUES.md, so a fresh app's
     // first plugin needs the folder above made on its own.

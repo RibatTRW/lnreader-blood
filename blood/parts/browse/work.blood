@@ -131,7 +131,7 @@ fn chapter(c: plugins.ChapterItem) -> data.chapters.Found {
 fn keep_cover(job: Job, files: str, novel: i64, from: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
     let all = data.storage.folders() catch { bridge.Refused { why } => fail Wrong { why } }
     let novels = all.novels()
-    std.sys.Fs.make_dir_all(data.storage.novel(novels, job.plugin, novel)) catch { e => fail Wrong { why: "$e" } }
+    plugins.make_folder(data.storage.novel(novels, job.plugin, novel)) catch { plugins.Failed { why } => fail Wrong { why } }
     let path = data.storage.cover(novels, job.plugin, novel)
     let ask = match try plugins.about(job.plugin) { .Ok(a) => a.image.clone(), .Err(_) => plugins.ImageRequest {} }
     let body: network.Body = match ask.body { .Some(b) => .Text(b.clone()), .None => .Absent }

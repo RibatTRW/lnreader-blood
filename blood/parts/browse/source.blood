@@ -46,6 +46,7 @@ fn Pages.on_source(mut s: Pages, mut l: kit.Look, i: u64, msg: Msg) {
         }
         .Reset => {
             let ask = s.spots[i].list.reset()
+            if ask is .Some(_) { s.spots[i].gate = Gate {} }
             s.fetch(i, .Popular, ask)
             if s.spots[i].filters.clone() is .Some(f) { let own = f.clone(); own.reset(); s.spots[i].filters = .Some(own); s.spots[i].open_fields(mut l) }
         }
@@ -123,6 +124,7 @@ fn Pages.sent_filter(mut s: Pages, mut l: kit.Look, i: u64, id: ui.Id) {
 /// Looks after the page on top: what was typed into its filters, and whether its list wants more.
 fn Pages.tend_source(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now_ns: u64) -> bool {
     let anew = s.tend_fields(mut l, i, focused, now_ns / 1_000_000)
+    s.spots[i].watch_list(mut l)
     let o = s.spots[i]
     let .Some(run) = o.run() else { return anew }
     if run.novels.len() == 0 { return anew }
