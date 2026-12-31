@@ -96,9 +96,11 @@ pub fn pager<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, p: Pager
     }
     let pan = l.pan
     v.on_input_masked(WHEEL, |move e| {
-        if !(pan.axis is .Across) || pan.phase is .Coast { return .Pass }
+        if !(pan.axis is .Across) { return .Pass }
         if pan.phase is .Let { return .Send(send(.Lift(pan.vx))) }
         if pan.phase is .Stop { return .Send(send(.Go(p.at))) }
+        // A fling still moves in its last step, which comes as `Rest`; the page has its place since the lift.
+        if !(pan.phase is .Held) { return .Pass }
         match e.kind { .Wheel { dx, .. } => .Send(send(.Move(dx))), _ => .Pass }
     })
 }

@@ -112,6 +112,18 @@ test "in Arabic a finger moving right brings the next page and the next chips" {
     assert r.s.pager.at == 1
 }
 
+/// The task's "swipeable pages". Android sends what is left of a fling as its last step, a large one after a slow frame.
+test "the end of a fling leaves the page in its place" {
+    let r = rig(0)
+    r.pan(.Held, 400.0, 285.0, 0.0)
+    r.pan(.Let, 400.0, 0.0, 0.0, 900.0)
+    r.pan(.Coast, 400.0, 40.0, 0.0)
+    r.pan(.Rest, 400.0, 19.0, 0.0)
+    r.wait(120)
+    let page = ui.key("root").child("pages").child("page1").child("in").child("tap")
+    assert (r.w.rect_of(page) ?? ui.Rect { x: -1.0, y: 0.0, w: 0.0, h: 0.0 }).x == 0.0
+}
+
 test "a flick turns the page from a short way, and the ends hold" {
     let r = rig(0)
     r.pan(.Held, 400.0, 30.0, 0.0)
