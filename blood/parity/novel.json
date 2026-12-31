@@ -502,8 +502,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a row; same chapter opens.",
-    "status": "blocked",
-    "reason": "A tap asks for the reader with the same chapter, but the reader is not joined to the app yet. To close: when it is, tap a row in both apps."
+    "status": "passed",
+    "evidence": "Side by side on an Android 15 emulator, as in LNReader: a tap on the row of chapter 8 asks the source for the same chapter, opens it in the reader, and Back shows the same read marks."
   },
   {
     "id": "NOV-52",
@@ -711,8 +711,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Enable and jump; reader opens.",
-    "status": "blocked",
-    "reason": "A jump with the option on asks for the reader with the same chapter, but the reader is not joined to the app yet. To close: when it is, jump with the option on in both apps."
+    "status": "passed",
+    "evidence": "Side by side on an Android 15 emulator, as in LNReader: in a novel of 3,000 chapters the option is off at first; with it on, 40 opens chapter 40 in the reader, from the Search button and from the keyboard's own key."
   },
   {
     "id": "NOV-71",
