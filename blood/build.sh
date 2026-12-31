@@ -101,6 +101,7 @@ for dir in shell/res parts/*/shell/res "../assets/android-icons/$kind/res" "$wor
   overlays+=(-R "$work/res/$n.zip")
 done
 for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
+cp ../assets/reader/fonts/pt-sans-bold.ttf "$work/assets/"
 # These licences ask for their text in every copy handed out, and the APK is one.
 notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")

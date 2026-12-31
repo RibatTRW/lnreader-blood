@@ -389,25 +389,8 @@ pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
     }
 }
 
-/// A row's two lines of `words`: as many whole words as fit the first, and the rest on the second.
+/// A name in one line or two, as wide as `width`.
 fn two_lines<Msg>(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, width: f32) -> (str, str) {
     let font = l.font(t)
-    if v.measure_text(words, font) <= width { return (words.clone(), "") }
-    let end: u64 = 0
-    let bytes = std.bytes.of_str(words)
-    for i in 1..bytes.len() {
-        if bytes[i] != ' ' { continue }
-        if v.measure_text(words[0..i], font) > width { break }
-        end = i
-    }
-    // A single word that is too long breaks where the line ends, as Android breaks it.
-    if end == 0 {
-        for i in 1..bytes.len() {
-            if bytes[i] & 0xC0 == 0x80 { continue }
-            if v.measure_text(words[0..i], font) > width { break }
-            end = i
-        }
-    }
-    if end == 0 { return (l.cut(mut v, words, t, width), "") }
-    (words[0..end].trim_end().clone(), l.cut(mut v, words[end..words.len()].trim_start().clone(), t, width))
+    kit.two_lines(words, width, |part| v.measure_text(part, font))
 }

@@ -26,7 +26,12 @@ struct Shelves {
     genres_due: bool = false
     /// The size of 100 sp, which the rows' heights follow.
     size: f32 = 100.0
+    /// The names of the novels as `Pages.set_names` cut them, by the novel's id.
+    cut: Map<i64, Cut> = Map.new<i64, Cut>()
 }
+
+/// A novel's name cut to the line or two it is drawn in, which holds only for this width and text size.
+struct Cut { name: str, width: f32, size: f32, one: str, two: str }
 
 /// LNReader's tabs for these novels, which are in the chosen order.
 fn arrange(novels: [data.Novel], cats: [data.categories.Filled]) -> Vec<Shelf> {
@@ -200,7 +205,8 @@ fn Pages.toggle(mut s: Pages, id: i64) {
 @derive(Copy)
 struct Grid { cols: u64, wide: f32, cover_w: f32, cover_h: f32, row: f32 }
 
-const TITLE: kit.Type = kit.Type { size: 14.0, face: kit.BOLD }
+/// PT Sans Narrow is less tall for its size than the phone's own font.
+const TITLE: kit.Type = kit.Type { size: 14.0, line: 18.1, face: kit.NARROW }
 const ROW_TITLE: kit.Type = kit.Type { size: 15.0 }
 const BADGE: kit.Type = kit.Type { size: 12.0 }
 
@@ -496,21 +502,70 @@ fn Pages.draw_cell(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
                 if mode == COMPACT {
                     v.col("low", ui.Box { h: .Fill, justify: .End }) { mut v =>
                         let shade = v.style(ui.Style { radius: 4.0, gradient: .Some(ui.Gradient { from: ui.Color.srgb(0, 0, 0, 0.0), to: ui.Color.srgb(0, 0, 0, 0.7), vertical: true }), pad: ui.Insets.all(8.0) })
-                        v.col("shade", ui.Box { style: shade }) { mut v => title(l, mut v, n.name, kit.Rgba { r: 255, g: 255, b: 255, a: 255 }, g.cover_w - 16.0) }
+                        v.col("shade", ui.Box { style: shade }) { mut v => s.title(l, mut v, n, kit.Rgba { r: 255, g: 255, b: 255, a: 255 }, g) }
                     }
                 }
                 if s.can_continue(n) {
                     v.row("press", ui.Box { justify: .End, pad: ui.Insets { top: g.cover_h - 45.0, right: 7.2, specified: true } }) { mut v => s.continues(l, mut v, n) }
                 }
             }
-            if mode == COMFORTABLE { v.col("name", ui.Box { pad: ui.Insets.all(4.0) }) { mut v => title(l, mut v, n.name, p.on_surface, g.cover_w - 8.0) } }
+            if mode == COMFORTABLE { v.col("name", ui.Box { pad: ui.Insets.all(4.0) }) { mut v => s.title(l, mut v, n, p.on_surface, g) } }
         }
     }
 }
 
+/// The room for a novel's name; `digit` is how wide one digit of a badge is.
+fn Pages.name_room(s: Pages, g: Grid, n: data.Novel, pinned: bool, digit: f32) -> f32 {
+    match s.set.display_mode {
+        COMFORTABLE => g.cover_w - 8.0
+        LIST => {
+            // The marks take what they need and the name the rest, so their widths are added up here.
+            let used = 24.0 + 40.0 + 24.0 + if s.can_continue(n) { 44.0 } else { 0.0 } + if pinned { 22.0 } else { 0.0 }
+            if s.set.show_download_badges && (n.chapters_downloaded ?? 0) > 0 { used += 10.0 + digits(n.chapters_downloaded ?? 0) * digit }
+            if s.set.show_unread_badges && (n.chapters_unread ?? 0) > 0 { used += 8.0 + digits(n.chapters_unread ?? 0) * digit }
+            g.wide - used
+        }
+        _ => g.cover_w - 16.0
+    }
+}
+
+fn digits(n: i64) -> f32 { "$n".len().to_f32() }
+
+/// Cuts the names of the novels about to be drawn. Call it before every frame, with a ruler that answers at once:
+/// a width asked for while drawing has the whole page drawn again, and a fling brings new names with every frame.
+pub fn Pages.set_names(mut s: Pages, l: kit.Look, measure: |str, ui.Font| -> f32) {
+    if s.page != "library" || s.shelf.all.len() == 0 { return }
+    let g = s.grid(l)
+    let list = s.set.display_mode == LIST
+    if s.set.display_mode == COVER_ONLY { return }
+    let font = l.font(if list { ROW_TITLE } else { TITLE })
+    let digit = measure("0", l.font(BADGE))
+    if digit <= 0.0 { return }
+    let open = s.shelf.open()
+    for i in (if open > 0 { open - 1 } else { 0 })..std.num.min<u64>(open + 2, s.shelf.all.len()) {
+        let (from, to) = s.rows(l, i)
+        for k in from * g.cols..std.num.min<u64>(to * g.cols, s.shelf.all[i].found.len()) {
+            let n = s.shelf.novels[s.shelf.all[i].found[k]]
+            let width = s.name_room(g, n, s.shelf.all[i].pinned.contains(n.id), digit)
+            if s.cut_of(n, width, font) is .Some(_) { continue }
+            let (one, two) = if list { (kit.cut_by(n.name, width, |part| measure(part, font)), "") } else { kit.two_lines(n.name, width, |part| measure(part, font)) }
+            let id = n.id
+            let name = n.name.clone()
+            s.shelf.cut.insert(id, Cut { name: move name, width, size: font.size_pt, one: move one, two: move two })
+        }
+    }
+}
+
+/// The lines `set_names` cut for this novel, when they still hold.
+fn Pages.cut_of(s: Pages, n: data.Novel, width: f32, font: ui.Font) -> Option<(str, str)> {
+    let .Some(c) = s.shelf.cut.get_view(n.id) else { return .None }
+    if c.width == width && c.size == font.size_pt && c.name == n.name { .Some((c.one.clone(), c.two.clone())) } else { .None }
+}
+
 /// A novel's name in one line or two.
-fn title(l: kit.Look, mut v: ui.View<Msg>, name: str, ink: kit.Rgba, width: f32) {
-    let (one, two) = two_lines(l, mut v, name, TITLE, width)
+fn Pages.title(s: Pages, l: kit.Look, mut v: ui.View<Msg>, n: data.Novel, ink: kit.Rgba, g: Grid) {
+    let width = s.name_room(g, n, false, 0.0)
+    let (one, two) = s.cut_of(n, width, l.font(TITLE)) ?? two_lines(l, mut v, n.name, TITLE, width)
     l.hug(mut v, "one", one, TITLE, ink)
     v.decorative()
     if two != "" { l.hug(mut v, "two", two, TITLE, ink); v.decorative() }
@@ -524,12 +579,10 @@ fn Pages.draw_row(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>
         v.row("face", ui.Box { h: .Fill, align: .Center, style: face }) { mut v =>
             s.answers(l, mut v, n, pinned)
             kit.cover(l, mut v, "cover", covers, n.cover ?? "", 40.0, 40.0, 4.0, 20.0)
-            // The marks take what they need and the name the rest, so their widths are added up here.
-            let used = 24.0 + 40.0 + 24.0 + if s.can_continue(n) { 44.0 } else { 0.0 } + if pinned { 22.0 } else { 0.0 }
-            if s.set.show_download_badges && (n.chapters_downloaded ?? 0) > 0 { used += 10.0 + v.measure_text("${n.chapters_downloaded ?? 0}", l.font(BADGE)) }
-            if s.set.show_unread_badges && (n.chapters_unread ?? 0) > 0 { used += 8.0 + v.measure_text("${n.chapters_unread ?? 0}", l.font(BADGE)) }
+            let room = s.name_room(g, n, pinned, v.measure_text("0", l.font(BADGE)))
             v.col("name", ui.Box { pad: ui.Insets { left: 16.0, right: 8.0, specified: true } }) { mut v =>
-                l.line(mut v, "words", n.name, ROW_TITLE, p.on_surface, g.wide - used)
+                let fits = if s.cut_of(n, room, l.font(ROW_TITLE)) is .Some((one, _)) { one } else { l.cut(mut v, n.name, ROW_TITLE, room) }
+                l.hug(mut v, "words", fits, ROW_TITLE, p.on_surface)
                 v.decorative()
             }
             v.row("badges", ui.Box { w: .Hug, align: .Center }) { mut v =>

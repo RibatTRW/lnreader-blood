@@ -238,6 +238,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
             if !h.fonts {
                 h.fonts = true
                 let _ = ui.android.font(handle, kit.ICONS, "look_icons.ttf", 0, false)
+                let _ = ui.android.font(handle, kit.NARROW, "pt-sans-bold.ttf", 0, false)
             }
             if h.app.shell.system_calm != reduce {
                 h.app.shell.system_calm = reduce
@@ -508,6 +509,7 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     for s in std.mem.take(mut h.app.covers.asks) {
         if (try look.ask_cover(s)) is .Err(_) { h.app.covers.loaded(s, ui.ImageId.none(), now_ns) }
     }
+    h.app.library.set_names(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
     h.surface.step(h.app, handle)
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader(h.app.library.reader_actions(h.app.shell.look)) }
     if h.editing() { let _ = h.surface.overlay(h.surface.inner.window.focused()) }

@@ -1,0 +1,34 @@
+namespace kit
+
+fn wide(words: str, letter: f32) -> f32 {
+    let out: f32 = 0.0
+    for _ in words.chars() { out += letter }
+    out
+}
+
+/// The names on LNReader's covers are React Native texts of at most two lines, so Android breaks them. Every letter
+/// is 10 wide here and the line 100, so ten letters fit.
+test "a name takes the two lines Android gives it and ends with dots where it is cut" {
+    let want: [(str, str, str); 9] = [
+        ("Short name", "Short name", "")
+        ("The Silent Library", "The Silent", "Library")
+        ("The Silent Library of the Witch", "The Silent", "Library o…")
+        ("Incomprehensible", "Incomprehe", "nsible")
+        ("Semi-Divine Realm", "Semi-", "Divine Re…")
+        ("Year 2020-2021", "Year", "2020-2021")
+        ("第1話 港町の小さな時計店", "第1話 港町の小さな", "時計店")
+        ("港町のとても小さな時計。店の話", "港町のとても小さな時", "計。店の話")
+        ("별빛 아래 도서관이야기", "별빛 아래 도서관이", "야기")
+    ]
+    for (name, one, two) in want {
+        let (a, b) = two_lines(name, 100.0, |s| wide(s, 10.0))
+        assert a == one && b == two
+    }
+}
+
+/// Bug: widths asked for one after another while drawing had the page drawn up to four times in a frame.
+test "a name is cut after few looks at the ruler" {
+    let asked: u64 = 0
+    let _ = two_lines("The Wandering Cartographer of the Crimson Alchemist 13", 110.0, |s| { asked += 1; wide(s, 7.0) })
+    assert asked <= 7
+}

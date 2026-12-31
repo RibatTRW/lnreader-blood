@@ -1218,3 +1218,41 @@ test "the history's dialog and a file's menu keep to their chapter when the rows
         assert sql(files, "SELECT id FROM Chapter WHERE id IN (2, 14) AND isDownloaded = 1")? == "14"
     }
 }
+
+/// The captain's port must scroll a library of 1,000 novels as smoothly as LNReader. A width that is asked for while
+/// drawing has the page drawn again, so `main` has the names cut before each frame, with Android's own ruler.
+test "a scrolled library draws each name as it was cut before the frame and cuts none twice" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files, "UPDATE Novel SET inLibrary = 0; INSERT INTO Novel (id, path, pluginId, name, inLibrary) WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 299) SELECT i, 'p' || i, 'synthetic-fixture', 'The Wandering Cartographer ' || i, 1 FROM n; $ALL")?
+        // On a ruler where every byte is 14 wide this leaves "Wand…" of a cover's second line and "The Wandering
+        // Carto…" of a list's row. The scene here draws a letter 7/13 of its size wide and has room for more.
+        for mode in [COMFORTABLE, LIST] {
+            let (size, letters): (f32, f32) = if mode == LIST { (15.0, 20.0) } else { (14.0, 5.0) }
+            let r = flow(files, "library", ON_ALL)
+            r.d.s.set.display_mode = mode
+            r.w.invalidate()
+            r.wait(2)
+            let seen: u64 = 0
+            for step in 0..12 {
+                r.d.s.set_names(r.d.look, |s, _font| s.len().to_f32() * 14.0)
+                let again: u64 = 0
+                r.d.s.set_names(r.d.look, |s, _font| { again += 1; s.len().to_f32() * 14.0 })
+                assert again == 1
+                r.w.invalidate()
+                let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+                let g = r.d.s.grid(r.d.look)
+                for k in 0..r.d.s.shelf.all[r.d.s.shelf.open()].found.len() {
+                    if r.w.rect_of(r.d.s.cell_id(g, k).child("name").child(if mode == LIST { "words" } else { "two" })) is .Some(line) {
+                        assert std.f32.round(line.w / (size * 7.0 / 13.0)) == letters
+                        seen += 1
+                    }
+                }
+                r.pan(if step == 0 { .Held } else { .Coast }, 0.0, 300.0)
+            }
+            assert seen > 100
+        }
+    }
+}
