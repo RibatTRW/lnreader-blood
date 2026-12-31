@@ -222,11 +222,12 @@ fn Pages.draw_info(s: Pages, l: kit.Look, mut v: ui.View<Act>) {
                     let g = capital(tags[k])
                     let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.secondary_container.ui()) })
                     v.row_at("tag", k, ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, pad: kit.pad(16.0, 0.0), style: skin }) { mut v =>
-                        v.on_click(.Untag(tags[k].clone()))
-                        v.describe_label("${l.tr(.Common_Remove)} $g")
                         l.hug(mut v, "words", g, t, l.t.p.on_secondary_container)
-                        v.decorative()
-                        l.icon(mut v, "gone", kit.icons.CLOSE, 18.0, l.t.p.on_secondary_container)
+                        v.row("gone", ui.Box { w: .Hug, h: .Fill, align: .Center }) { mut v =>
+                            v.on_click(.Untag(tags[k].clone()))
+                            v.describe_label("${l.tr(.Common_Remove)} $g")
+                            l.icon(mut v, "x", kit.icons.CLOSE, 18.0, l.t.p.on_secondary_container)
+                        }
                     }
                 }
             } }
