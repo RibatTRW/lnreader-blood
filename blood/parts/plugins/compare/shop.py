@@ -123,7 +123,7 @@ class Shop:
         with self.news:
             if name == "told":
                 self.told.append(json.loads(body))
-            else:
+            elif f"http://{h.headers.get('Host')}" == self.site:  # Other programs on the computer knock on open ports.
                 self.asked.append({"at": time.time(), "method": h.command, "path": h.path, "headers": [[k, v] for k, v in h.headers.items()], "body": base64.b64encode(body).decode()})
             self.news.notify_all()
         if not self.up.get(name, True):
