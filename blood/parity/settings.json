@@ -162,7 +162,7 @@
     "proof": "same-flow",
     "check": "Toggle and open a novel.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the novel page is built, open a novel with the switch off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The novel page reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, open a novel with the switch off and on in both apps."
   },
   {
     "id": "SET-16",
@@ -173,7 +173,7 @@
     "proof": "same-flow",
     "check": "Toggle and open a partly read novel.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the novel page is built, open a partly read novel with the switch off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The novel page reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, open a partly read novel with the switch off and on in both apps."
   },
   {
     "id": "SET-17",
@@ -305,7 +305,7 @@
     "proof": "same-flow",
     "check": "Choose each option, add a novel, compare its categories.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when adding novels is built, add one under each choice and compare its categories."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The novel page reads it when a novel is added, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, add a novel under each choice in both apps and compare its categories."
   },
   {
     "id": "SET-29",
@@ -338,7 +338,7 @@
     "proof": "same-flow",
     "check": "Set descending, open an unopened novel, compare order.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the novel page is built, open a novel for the first time under descending order."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The novel page reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, open a novel for the first time under descending order in both apps."
   },
   {
     "id": "SET-32",
@@ -789,7 +789,7 @@
     "proof": "same-flow",
     "check": "Use a genre with over ten novels.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an open genre shows ten of its 14 novels, then See all shows the others. A touch asks for the page of the right novel, which is still empty. To close: when the novel page is built, compare what opens."
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an open genre shows ten of its 14 novels, then See all shows the others. A touch asks for the page of the right novel, which was built apart from these pages. To close: on an emulator, compare what opens in both apps."
   },
   {
     "id": "STAT-08",
@@ -822,7 +822,7 @@
     "proof": "same-flow",
     "check": "Compare per-plugin counts and open a novel.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same sources, counts and percentages, and an open source shows the same novels. A touch asks for the page of the right novel, which is still empty. To close: when the novel page is built, compare what opens."
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same sources, counts and percentages, and an open source shows the same novels. A touch asks for the page of the right novel, which was built apart from these pages. To close: on an emulator, compare what opens in both apps."
   },
   {
     "id": "STAT-11",
