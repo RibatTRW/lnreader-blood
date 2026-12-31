@@ -1,0 +1,92 @@
+/// Intent: "1:1 parity" of the plugin lists, rows PLG-03, 06, 08, 13 to 17 and 48. The cases and what they expect are
+/// LNReader's own: pluginManager, usePluginActions, usePlugins and buildBrowseEntries under `src`.
+namespace plugins
+
+priv fn one(id: str, name: str = "", lang: str = "English", version: str = "1.0.0", updates: Option<bool> = .None) -> PluginItem {
+    PluginItem { id: id.clone(), name: name.clone(), lang: lang.clone(), version: version.clone(), site: "https://$id.example.com", url: "https://example.com/$id.js", icon: "https://example.com/$id.png", has_update: updates }
+}
+
+priv fn ids(all: [PluginItem]) -> str { std.text.join([p.id.clone() for p in all], " ") }
+
+/// The rows by LNReader's own keys.
+priv fn keys(have: [PluginItem], rest: [PluginItem], search: str = "") -> str {
+    let (a, b) = ([Row.of(p) for p in have], [Row.of(p) for p in rest])
+    let out: Vec<str> = []
+    for e in entries(a, b, search) {
+        out.push(match e {
+            .Results => "results"
+            .Updates => "updates-header"
+            .Installed => "installed-header"
+            .Language(l) => "language-$l"
+            .Plugin { at, status } => match status {
+                .Available => "available-${rest[at].id}"
+                .Installed => "installed-${have[at].id}"
+                .Update => "update-${have[at].id}"
+            }
+        })
+    }
+    std.text.join(out, " ")
+}
+
+test "updates come first, then installed plugins, then the others by language" {
+    let have = [one("installed", "Installed"), one("update", "Update", "English", "1.0.0", .Some(true))]
+    assert keys(have, [one("available", "Available")]) == "updates-header update-update installed-header installed-installed language-English available-available"
+    let rest = [one("bravo", "Bravo"), one("zulu", "Zulu"), one("spanish", "Alpha", "Spanish")]
+    assert keys([], rest) == "language-English available-bravo available-zulu language-Spanish available-spanish"
+}
+
+test "a search looks through names and ids of both lists and shows nothing without a match" {
+    let have = [one("royalroad", "Royal Road")]
+    let rest = [one("scribblehub", "Scribble Hub"), one("novelupdates", "Novel ROAD")]
+    assert keys(have, rest, " road ") == "results installed-royalroad available-novelupdates"
+    assert keys(have, rest, "HUB") == "results available-scribblehub"
+    assert keys([], [one("available", "Available")], "missing") == ""
+}
+
+test "what is offered is in a chosen language and not installed" {
+    let all = [one("english", "Zulu"), one("spanish", "Alpha", "Spanish"), one("second", "Bravo")]
+    assert ids(offered(all, [all[0].clone()], ["English"])) == "second"
+}
+
+test "the last used plugin is read as an id and as the whole plugin of older versions" {
+    assert last_used("\"english\"") == .Some("english")
+    assert last_used(std.json.encode(one("english"))) == .Some("english")
+    assert last_used("") == .None
+}
+
+test "a mark of an update goes only when every repository was heard" {
+    let have = [one("english", "", "English", "1.0.0", .Some(true))]
+    assert (reconciled(have, [], true))[0].has_update == .Some(false)
+    assert reconciled(have, [], false) == have
+}
+
+test "a newer version marks the plugin and brings its icon and address, and nothing else" {
+    let newest = PluginItem { icon: "https://enabled.example.com/icon.png", url: "https://enabled.example.com/plugin.js", name: "Renamed", ..one("english", "", "English", "2.0.0") }
+    let got = (reconciled([one("english", "Zulu")], [newest], false))[0].clone()
+    assert got == PluginItem { icon: "https://enabled.example.com/icon.png", url: "https://enabled.example.com/plugin.js", ..one("english", "Zulu", "English", "1.0.0", .Some(true)) }
+}
+
+test "versions compare as numbers, and a longer one is newer either way" {
+    assert newer("1.10.0", "1.9.9")
+    assert !newer("1.9.9", "1.10.0")
+    assert !newer("2.1.0", "2.1.0")
+    assert newer("1.0.0.1", "1.0.0") && newer("1.0.0", "1.0.0.1")
+}
+
+test "one plugin of an id stays when two repositories offer it, and the later repository's wins" {
+    let all = merged([[one("both", "First"), one("first")], [one("both", "Second"), one("second")]])
+    assert ids(all) == "second both first"
+    assert all[1].name == "Second"
+}
+
+test "the languages at first are the phone's own, or English" {
+    assert first_languages("es-MX") == ["Español"]
+    assert first_languages("sw-KE") == ["English"]
+}
+
+test "a plugin a repository describes badly is left out and the others stay" {
+    let all = read_items("[{\"id\":\"a\",\"name\":\"A\",\"iconUrl\":\"i\",\"customJS\":\"c\"},{\"name\":\"no id\"},{\"id\":\"b\",\"name\":\"B\"}]") ?? []
+    assert ids(all) == "a b"
+    assert all[0].icon == "i" && all[0].custom_js == .Some("c")
+    assert read_items("<html>") == .None
+}

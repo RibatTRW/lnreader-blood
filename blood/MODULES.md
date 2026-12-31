@@ -8,7 +8,7 @@ Each part of the port owns one Blood package in `parts/<part>/` and one checklis
 | `parts/network`         | Requests, cookies, DNS over HTTPS, hidden page loader, site checks                                                                 |                                 |
 | `parts/words`           | 35 languages, plurals, dates, right-to-left text                                                                                   |                                 |
 | `parts/look`            | Themes, controls, covers, navigation, startup, text size. `parts/kit` draws them, and calls no Java so that a computer can test it | data, words                     |
-| `parts/plugins`         | QuickJS, plugin manager, plugin storage and settings                                                                               | network, data                   |
+| `parts/plugins`         | QuickJS, plugin manager, plugin storage and settings, the Browse tab's frame with its Plugins page                                 | network, data, look, words      |
 | `parts/library`         | Library, categories, updates, upcoming, history                                                                                    | data, look, words               |
 | `parts/novel`           | Novel page and chapter list                                                                                                        | data, look, words, plugins      |
 | `parts/browse`          | Sources, filters, global search, migration                                                                                         | plugins, look, words            |

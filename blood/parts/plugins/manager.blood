@@ -1,0 +1,339 @@
+/// Installs, updates and removes plugins, and asks the repositories what there is.
+namespace plugins
+
+/// LNReader's keys, so that its backups fit.
+pub const INSTALLED: str = "INSTALL_PLUGINS"
+pub const AVAILABLE: str = "AVAILABLE_PLUGINS"
+pub const LANGUAGES_FILTER: str = "LANGUAGES_FILTER"
+pub const LAST_USED: str = "LAST_USED_PLUGIN"
+pub const PINNED: str = "PINNED_PLUGINS"
+/// How many enabled repositories could not be reached the last time.
+pub const UNREACHED: str = "FAILED_PLUGIN_REPOSITORY_COUNT"
+const CACHE: str = "PLUGIN_REPOSITORY_CACHE"
+
+const DOWNLOAD_LIMIT_MS: u64 = 15_000
+
+// ---- files ----
+
+/// The folder of the plugin `id`. An id comes from a repository, so one that names another place is refused.
+priv fn folder(id: str, legacy: bool = false) -> str needs { bridge.Java } fails { Failed } {
+    if id.is_empty() || id == "." || id == ".." || id.contains("/") || id.contains("\0") { fail Failed { why: "A plugin cannot be called \"$id\"." } }
+    let at = data.storage.folders() catch { bridge.Refused { why } => fail Failed { why } }
+    "${if legacy { at.legacy_plugins() } else { at.plugins() }}/$id"
+}
+
+priv fn index_file(id: str) -> str needs { bridge.Java } fails { Failed } { "${folder(id)?}/index.js" }
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn make_folder(path: str) needs { std.sys.Fs } fails { Failed } {
+    if there(path) { return }
+    // An x86_64 emulator's ARM translation makes one folder but not two at once, see BLOOD-ISSUES.md, so a fresh app's
+    // first plugin needs the folder above made on its own.
+    if (try std.path.parent(path)) is .Ok(above) { make_folder(above)? }
+    // Some Androids report a folder or a file as failed though it was made; what is there then decides.
+    if (try std.sys.Fs.make_dir_all(path)) is .Err(e) && !there(path) { fail Failed { why: "${e.kind} at ${e.path}" } }
+}
+
+priv fn write_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Failed } {
+    if (try std.sys.Fs.write_atomic(path, bytes)) is .Err(e) {
+        if (std.sys.Fs.read(path) ?? []) != bytes { fail Failed { why: "${e.kind} at ${e.path}" } }
+    }
+}
+
+priv fn remove_file(path: str) needs { std.sys.Fs } fails { Failed } {
+    if !there(path) { return }
+    if (try std.sys.Fs.remove(path)) is .Err(e) && there(path) { fail Failed { why: "${e.kind} at ${e.path}" } }
+}
+
+// ---- settings ----
+
+/// Reads and changes settings in one go, so that two installs at once both stay.
+priv fn revise(work: (data.Db) -> Result<Vec<(str, Option<data.settings.Setting>)>, data.SqlError> from { work }) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let db = settings()?
+    let done = try db.write() {
+        match work(db) { .Ok(all) => data.settings.put(db, all)?, .Err(e) => fail e.clone() }
+    }
+    db.close()
+    if done is .Err(e) { fail sql(e) }
+}
+
+priv fn items(db: data.Db, key: str) -> Vec<PluginItem> needs { data.Sqlite } fails { data.SqlError } {
+    read_items(data.settings.text(db, key)? ?? "") ?? []
+}
+
+priv fn strings(db: data.Db, key: str) -> Option<Vec<str>> needs { data.Sqlite } fails { data.SqlError } {
+    let said = data.settings.text(db, key)?
+    match said { .Some(s) => match try std.json.decode<Vec<str>>(s) { .Ok(all) => .Some(all.clone()), .Err(_) => .None }, .None => .None }
+}
+
+priv fn json<T: std.Json>(value: T) -> Option<data.settings.Setting> { .Some(.Text(std.json.encode(value))) }
+
+/// The installed plugins, in the order they were installed.
+pub fn installed() -> Vec<PluginItem> needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Failed } {
+    let db = settings()?
+    let all = try items(db, INSTALLED)
+    db.close()
+    match all { .Ok(list) => list, .Err(e) => fail sql(e) }
+}
+
+priv fn is_installed(id: str) -> bool needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Failed } {
+    for p in installed()? { if p.id == id { return true } }
+    false
+}
+
+// ---- trying code ----
+
+/// Tries plugins one after another in an engine of its own, away from those that answer calls.
+priv fn with_loader<T>(work: (u64) -> T from { work }) -> T needs { Js, bridge.Java, std.sys.Clock } fails { Failed } {
+    ready()?
+    let name = "loader ${std.sys.Clock.now()}"
+    let h = Js.open(raw(name), LOAD_LIMIT_MS)
+    defer { Js.forget(raw(name)); Js.close(h) }
+    if !begin(h) { fail Failed { why: "the plugins' JavaScript modules do not run" } }
+    work(h)
+}
+
+/// What the code says of itself when it runs as the plugin `id`. `.None` when it does not.
+priv fn tried(h: u64, id: str, code: [u8]) -> Option<(About, str)> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let said = load_code(h, id, code)
+    Js.unload(h, raw(id))
+    match try std.json.decode<About>(said) { .Ok(a) => .Some((a.clone(), said)), .Err(_) => .None }
+}
+
+/// Loads the plugins `ids` from the phone and answers those that are missing or do not run.
+priv fn load_all(ids: [str]) -> Vec<str> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let bad: Vec<str> = []
+    let next: u64 = 0
+    // Code that runs too long takes its engine with it, so the rest goes on in a new one.
+    while next < ids.len() {
+        with_loader() { h =>
+            while next < ids.len() {
+                let id = ids[next]
+                next += 1
+                let code = std.sys.Fs.read(index_file(id) ?? "") catch { std.sys.IoError { .. } => { bad.push(id.clone()); continue } }
+                match tried(h, id, code) {
+                    .Some((_, said)) => Js.note(raw(id), raw(said))
+                    .None => { bad.push(id.clone()); break }
+                }
+            }
+        }?
+    }
+    bad
+}
+
+// ---- install, update, uninstall ----
+
+/// Downloads `p`, tries it, and keeps it when it is newer than the one that is loaded. `.None` when the code does
+/// not run, or when `repair` finds the plugin uninstalled in the meantime.
+priv fn fetch_plugin(p: PluginItem, repair: bool) -> Option<About> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed, network.Failed } {
+    let fresh: Vec<network.Header> = [network.Header { name: "pragma", value: "no-cache" }, network.Header { name: "cache-control", value: "no-cache" }]
+    let r = network.fetch(p.url, network.Init { headers: .Plain(fresh), timeout_ms: DOWNLOAD_LIMIT_MS })?
+    // LNReader reads the code as text and writes that, so bytes that are no text are replaced here too.
+    let code = raw(std.text.from_utf8_lossy(r.body))
+    let found = with_loader() { h => tried(h, p.id, code) }?
+    let (a, said) = match found { .Some(f) => f, .None => return .None }
+    if repair && !is_installed(p.id)? { return .None }
+    if noted(a.id) is .Some(now) { if !newer(a.version, now.version) { return .Some(now) } }
+    let at = folder(a.id)?
+    make_folder(at)?
+    for (url, name) in [(p.custom_js.clone(), "custom.js"), (p.custom_css.clone(), "custom.css")] {
+        let path = "$at/$name"
+        if url is .Some(u) && !u.is_empty() { network.download_file(u, path, network.Init {})? } else { remove_file(path)? }
+    }
+    write_file("$at/index.js", code)?
+    if repair && !is_installed(p.id)? { remove_file("$at/index.js")?; return .None }
+    Js.note(raw(a.id), raw(said))
+    Js.forget(raw(a.id))
+    .Some(a)
+}
+
+priv fn fetched(p: PluginItem, repair: bool = false) -> Option<About> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    fetch_plugin(p, repair) catch {
+        Failed { why } => fail Failed { why }
+        network.Failed { why } => fail Failed { why }
+    }
+}
+
+/// Installs a plugin a repository offers. `false` when its code does not run.
+pub fn install(p: PluginItem) -> bool needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    let a = match fetched(p)? { .Some(a) => a, .None => return false }
+    revise() { db => try added(db, p, a) }?
+    true
+}
+
+priv fn added(db: data.Db, p: PluginItem, a: About) -> Vec<(str, Option<data.settings.Setting>)> needs { data.Sqlite } fails { data.SqlError } {
+    let all = items(db, INSTALLED)?
+    for one in all { if one.id == p.id { return [] } }
+    let one = p.clone()
+    one.version = a.version.clone()
+    one.has_update = .Some(false)
+    one.has_settings = .Some(a.settings.is_some())
+    all.push(one)
+    [(INSTALLED.clone(), json(all))]
+}
+
+/// Installs the newest code of an installed plugin and answers its version. `.None` when the code does not run.
+pub fn update(p: PluginItem) -> Option<str> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    let a = match fetched(p)? { .Some(a) => a, .None => return .None }
+    if a.version == p.version { fail Failed { why: "No update found!" } }
+    revise() { db => try replaced(db, p, a) }?
+    .Some(a.version.clone())
+}
+
+priv fn replaced(db: data.Db, p: PluginItem, a: About) -> Vec<(str, Option<data.settings.Setting>)> needs { data.Sqlite } fails { data.SqlError } {
+    let all = items(db, INSTALLED)?
+    for i in 0..all.len() {
+        if all[i].id != p.id { continue }
+        all[i] = PluginItem { site: a.site.clone(), name: a.name.clone(), version: a.version.clone(), has_update: .Some(false), has_settings: .Some(a.settings.is_some()), ..p.clone() }
+    }
+    [(INSTALLED.clone(), json(all))]
+}
+
+/// Removes an installed plugin's code, stored values, pin and place as the last used one. LNReader also takes the
+/// values of every plugin whose id only begins like this one, such as `linovelib` with `linovel`.
+pub fn uninstall(id: str) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    revise() { db => try without(db, id) }?
+    let gone = [(key.clone(), Option<data.settings.Setting>.None) for (key, _) in stored(id)?]
+    Js.note(raw(id), [])
+    Js.forget(raw(id))
+    change(gone, .Plugins)?
+    let _ = bridge.ask("plugins.forget_pages", id) catch { bridge.Refused { why } => fail Failed { why } }
+    remove_file(index_file(id)?)?
+}
+
+priv fn without(db: data.Db, id: str) -> Vec<(str, Option<data.settings.Setting>)> needs { data.Sqlite } fails { data.SqlError } {
+    let out: Vec<(str, Option<data.settings.Setting>)> = [(INSTALLED.clone(), json([p.clone() for p in items(db, INSTALLED)? if p.id != id]))]
+    if last_used(data.settings.text(db, LAST_USED)? ?? "") == .Some(id.clone()) { out.push((LAST_USED.clone(), .None)) }
+    let pins = strings(db, PINNED)? ?? []
+    if pins.contains(id) { out.push((PINNED.clone(), json([p.clone() for p in pins if p != id]))) }
+    out
+}
+
+// ---- repositories ----
+
+/// Hears every enabled repository and marks what has a newer version. A repository that cannot be reached counts
+/// with its last list. `clear` takes the mark from plugins no repository has a newer version of any more. Answers
+/// how many could not be reached.
+pub fn refresh(clear: bool) -> u64 needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let urls = repositories()?
+    let heard = side_by_side([Call { op: "plugins.repository", arg: u.clone() } for u in urls])?
+    revise() { db => try heard_all(db, urls, heard, clear) }?
+    let failed: u64 = 0
+    for list in heard { if list.is_empty() { failed += 1 } }
+    failed
+}
+
+priv fn heard_all(db: data.Db, urls: [str], heard: [str], clear: bool) -> Vec<(str, Option<data.settings.Setting>)> needs { data.Sqlite } fails { data.SqlError } {
+    let old = data.settings.text(db, CACHE)? ?? "{}"
+    let lists: Vec<Vec<PluginItem>> = []
+    let cache = ""
+    let complete = true
+    let failed: u64 = 0
+    for i in 0..urls.len() {
+        let list = heard[i].clone()
+        if list.is_empty() {
+            failed += 1
+            list = cached(old, urls[i])
+            if list.is_empty() { complete = false; continue }
+        }
+        lists.push(read_items(list) ?? [])
+        cache.push("${if cache.is_empty() { "" } else { "," }}${std.json.encode(urls[i])}:$list")
+    }
+    let available = merged(lists)
+    let out: Vec<(str, Option<data.settings.Setting>)> = [
+        (CACHE.clone(), .Some(.Text("{$cache}")))
+        (INSTALLED.clone(), json(reconciled(items(db, INSTALLED)?, available, clear && complete)))
+        (AVAILABLE.clone(), json(available))
+        (UNREACHED.clone(), .Some(.Number(failed.to_f64())))
+        // Lists that older versions kept.
+        ("FILTERED_AVAILABLE_PLUGINS", .None)
+        ("FILTERED_INSTALLED_PLUGINS", .None)
+    ]
+    let last = data.settings.text(db, LAST_USED)? ?? ""
+    if last_used(last) is .Some(id) && !last.starts_with("\"") { out.push((LAST_USED.clone(), json(id))) }
+    out
+}
+
+priv fn repositories() -> Vec<str> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let files = bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Failed { why } }
+    // The names matter only to the opening that creates the library, which the first step of the app's start is.
+    let db = data.open_library(files, data.BuiltIn { default: "Default", local: "Local" }) catch {
+        data.SqlError { code, why } => fail sql(data.SqlError { code, why })
+        std.sys.IoError { kind, path } => fail Failed { why: "$kind at $path" }
+    }
+    let all = try data.repositories.enabled(db)
+    db.close()
+    match all { .Ok(rows) => [r.url.clone() for r in rows], .Err(e) => fail sql(e) }
+}
+
+/// A repository's list as JSON, or "" when it does not answer with one.
+priv fn repository(url: str) -> str needs { bridge.Java, std.sys.Random } {
+    let r = network.fetch(url, network.Init {}) catch { network.Failed { .. } => return "" }
+    let said = std.text.from_utf8_lossy(r.body)
+    if !r.ok() || read_items(said) is .None { return "" }
+    said
+}
+
+/// The list last heard from `url`, as JSON, or "".
+priv fn cached(cache: str, url: str) -> str {
+    match try list_of(cache, url) { .Ok(s) => s, .Err(_) => "" }
+}
+
+priv fn list_of(cache: str, url: str) -> str fails { std.json.Bad } {
+    match std.json.Cursor.new(raw(cache)).get_field(url)? { .Some(c) => std.text.from_utf8_lossy(c.raw()?), .None => "" }
+}
+
+// ---- side by side ----
+
+@derive(std.Json)
+priv struct Call { op: str, arg: str }
+
+/// Runs operations of this app on threads of their own and waits for all of their answers.
+priv fn side_by_side(jobs: Vec<Call>) -> Vec<str> needs { bridge.Java } fails { Failed } {
+    let said = bridge.ask("plugins.side_by_side", std.json.encode(jobs)) catch { bridge.Refused { why } => fail Failed { why } }
+    read<Vec<str>>(said)?
+}
+
+// ---- the app's start, and a restored backup ----
+
+/// Moves old folders, loads every installed plugin, and fetches again those whose code is missing or broken.
+/// Answers how many have an update.
+priv fn startup() -> u64 needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let all = installed()?
+    for p in all { if (try move_legacy(p.id)) is .Err(e) { log("the old folder of ${p.id} could not be moved: ${e.why}") } }
+    let bad = load_all([p.id.clone() for p in all])?
+    let _ = side_by_side([Call { op: "plugins.repair", arg: std.json.encode(p) } for p in all if bad.contains(p.id)])?
+    waiting(all)
+}
+
+priv fn waiting(installed: [PluginItem]) -> u64 {
+    let n: u64 = 0
+    for p in installed { if p.updates() { n += 1 } }
+    n
+}
+
+/// Copies a plugin that version 2.1.0 kept on the shared storage. The old files stay, so a copy that was cut short
+/// runs again the next time.
+priv fn move_legacy(id: str) needs { bridge.Java, std.sys.Fs } fails { Failed } {
+    let (from, to) = (folder(id, true)?, folder(id)?)
+    if from == to || there("$to/index.js") || !there("$from/index.js") { return }
+    make_folder(to)?
+    for name in ["custom.js", "custom.css", "index.js"] {
+        if !there("$from/$name") { continue }
+        let bytes = std.sys.Fs.read("$from/$name") catch { std.sys.IoError { kind, path } => fail Failed { why: "$kind at $path" } }
+        write_file("$to/$name", bytes)?
+    }
+}
+
+/// Loads the plugins a restored backup names. Those without code leave the list, and their ids are the answer.
+pub fn reload() -> Vec<str> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    Js.forget_all()
+    let bad = load_all([p.id.clone() for p in installed()?])?
+    revise() { db => try kept_only(db, bad) }?
+    bad
+}
+
+priv fn kept_only(db: data.Db, bad: [str]) -> Vec<(str, Option<data.settings.Setting>)> needs { data.Sqlite } fails { data.SqlError } {
+    [(INSTALLED.clone(), json([p.clone() for p in items(db, INSTALLED)? if !has(bad, p.id)]))]
+}

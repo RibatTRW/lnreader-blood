@@ -1,0 +1,98 @@
+/// Intent: "1:1 parity" of what installing, updating, removing and refreshing store, rows PLG-03, 04, 06, 14, 17 and
+/// 48. The cases are those of LNReader's pluginManager and usePluginActions tests, run on a real settings database.
+namespace plugins
+
+priv fn put(db: data.Db, all: [(str, Option<data.settings.Setting>)]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } { data.settings.change(db, all)? }
+
+/// A list as the settings hold it.
+priv fn list(all: [PluginItem]) -> str { std.json.encode([p.clone() for p in all]) }
+
+priv fn kept(db: data.Db, key: str) -> str needs { data.Sqlite } fails { data.SqlError } { data.settings.text(db, key)? ?? "none" }
+
+priv fn said(id: str, version: str, settings: Option<str> = .None) -> About { About { id: id.clone(), name: "New $id", site: "https://new.example.com", version: version.clone(), settings: settings.clone() } }
+
+const ON: str = "https://online.example.com/plugins.min.json"
+const OFF: str = "https://offline.example.com/plugins.min.json"
+
+test "an installed plugin is listed once, with the version and settings its code declares" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        put(db, added(db, one("a", "A"), said("a", "3.0.0", .Some("{}")))?)?
+        put(db, added(db, one("a", "A"), said("a", "4.0.0"))?)?
+        let all = items(db, INSTALLED)?
+        assert all.len() == 1
+        assert all[0] == PluginItem { version: "3.0.0", has_update: .Some(false), has_settings: .Some(true), ..one("a", "A") }
+    }
+}
+
+test "an update takes the name, site and version of the new code and leaves the other plugins" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        let (a, b) = (one("a", "A", "English", "1.0.0", .Some(true)), one("b", "B"))
+        put(db, [(INSTALLED.clone(), .Some(.Text(list([a.clone(), b.clone()]))))])?
+        put(db, replaced(db, a, said("a", "2.0.0"))?)?
+        let all = items(db, INSTALLED)?
+        assert all[0] == PluginItem { name: "New a", site: "https://new.example.com", version: "2.0.0", has_update: .Some(false), has_settings: .Some(false), ..a.clone() }
+        assert all[1] == b
+    }
+}
+
+test "an uninstalled plugin leaves the list, the pins and the last used place" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        put(db, [(INSTALLED.clone(), .Some(.Text(list([one("a"), one("b")])))), (PINNED.clone(), .Some(.Text("[\"b\",\"a\"]"))), (LAST_USED.clone(), json("a"))])?
+        put(db, without(db, "a")?)?
+        assert ids(items(db, INSTALLED)?) == "b"
+        assert kept(db, PINNED)? == "[\"b\"]"
+        assert kept(db, LAST_USED)? == "none"
+        put(db, [(LAST_USED.clone(), json("b"))])?
+        put(db, without(db, "gone")?)?
+        assert kept(db, LAST_USED)? == "\"b\""
+    }
+}
+
+test "a repository that cannot be reached counts with its last list, and one without a list keeps the marks" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        let mine = one("mine", "Mine", "English", "1.0.0", .Some(true))
+        put(db, [(INSTALLED.clone(), .Some(.Text(list([mine.clone()]))))])?
+        let (here, there) = (list([one("online")]), list([one("cached")]))
+        put(db, heard_all(db, [ON, OFF], [here.clone(), ""], true)?)?
+        assert ids(items(db, AVAILABLE)?) == "online"
+        assert (items(db, INSTALLED)?)[0] == mine
+        assert data.settings.number(db, UNREACHED)? == .Some(1.0)
+        put(db, heard_all(db, [ON, OFF], [here.clone(), there.clone()], false)?)?
+        assert data.settings.number(db, UNREACHED)? == .Some(0.0)
+        put(db, heard_all(db, [ON, OFF], [here.clone(), ""], true)?)?
+        assert ids(items(db, AVAILABLE)?) == "cached online"
+        assert (items(db, INSTALLED)?)[0].has_update == .Some(false)
+        // The repository was turned off, so its plugins and its list go.
+        put(db, heard_all(db, [ON], [here.clone()], false)?)?
+        assert ids(items(db, AVAILABLE)?) == "online"
+        assert cached(kept(db, CACHE)?, OFF) == ""
+    }
+}
+
+test "a restored plugin without code leaves the list" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        put(db, [(INSTALLED.clone(), .Some(.Text(list([one("restored"), one("invalid")]))))])?
+        put(db, kept_only(db, ["invalid"])?)?
+        assert ids(items(db, INSTALLED)?) == "restored"
+    }
+}

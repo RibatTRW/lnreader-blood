@@ -307,7 +307,14 @@ fn Shell.draw_all<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, 
     if !s.onboarded() {
         v.scope("first", |move m: Go| -> Msg { send(m) }) { mut v => s.onboarding(mut v) }
     } else if s.pages.len() == 0 {
-        if !page(mut v, top) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.frame(mut v, top.name) } }
+        // A tab's page with the bar under it.
+        v.col("frame", ui.Box { h: .Fill }) { mut v =>
+            let fade = v.style(ui.Style { fade_enter: !s.look.calm, transition: if s.look.calm { .Snap } else { .Curve(TAB_FADE) } })
+            v.stack("tab ${top.name}", ui.Box { h: .Fill, style: fade }) { mut v =>
+                if !page(mut v, top) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, top.name) } }
+            }
+            v.scope("bar", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_tabs(mut v) }
+        }
     } else {
         let l = s.look
         let way = l.w * SLIDE_FAR
@@ -341,15 +348,6 @@ fn Shell.sheet<Msg: std.Storable + std.Clone>(s: Shell, mut v: ui.View<Msg>, sen
         if !page(mut v, p) { v.scope("shell", |move m: Go| -> Msg { send(m) }) { mut v => s.draw_page(mut v, p.name) } }
     }
     v.end(move row)
-}
-
-/// A tab's page with the bar under it.
-fn Shell.frame(s: Shell, mut v: ui.View<Go>, page: str) {
-    v.col("frame", ui.Box { h: .Fill }) { mut v =>
-        let fade = v.style(ui.Style { fade_enter: !s.look.calm, transition: if s.look.calm { .Snap } else { .Curve(TAB_FADE) } })
-        v.stack("tab $page", ui.Box { h: .Fill, style: fade }) { mut v => s.draw_page(mut v, page) }
-        s.draw_tabs(mut v)
-    }
 }
 
 /// Draws one of the look's own pages. A page of a part that is not in the app yet says so.

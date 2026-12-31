@@ -1,0 +1,127 @@
+/// Runs the calls that compare/replay_android.py hands out, for comparing every answer with Node's. Only the
+/// receiver in debug/ asks for this, which only a computer connected with adb reaches.
+namespace plugins
+
+/// `code` is installed as the plugin `id`, called once, and removed again; the flow `app` is `all_answers`. Without code the installed plugin is
+/// called with its own requests and storage. `image` then answers how many bytes the picture at `args` has, `reload`
+/// does what follows a restored backup and answers which plugins it dropped, `address` is `resolve_url`, and
+/// `rows`, `offered` and `reconciled` are what the Plugins tab makes of the lists in `args`.
+@derive(std.Json)
+priv struct Trial { number: u64, id: str, code: str, flow: str, args: str }
+
+@derive(std.Json)
+priv struct Tried { number: u64, ok: bool, said: str, ms: u64 }
+
+/// The inputs of the recorded rows PLG-01, 02 and 13, by their names there.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Shelves {
+    installed_plugins: Vec<PluginItem>
+    available_plugins: Vec<PluginItem>
+    languages_filter: Vec<str> = []
+    search_text: str = ""
+    clear_unavailable_updates: bool = false
+}
+
+@derive(std.Json)
+priv struct Shown { kind: str, title: str = "", status: Option<Status> = .None, plugin: Option<PluginItem> = .None }
+
+/// The server's word for a page the recording lacks, which counts as an unreachable site.
+const NOT_RECORDED: u64 = 599
+
+/// Takes calls from the server at `url` until it has no more.
+priv fn probe(url: str) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    while true {
+        let r = network.fetch("$url/next", network.Init {}) catch { network.Failed { why } => { log("probe: $why"); return } }
+        if r.status != 200 { return }
+        let t = std.json.decode_bytes<Trial>(r.body) catch { b => { log("probe: $b"); return } }
+        let from = std.sys.Clock.now()
+        let done = try trial(t, "$url/ask?number=${t.number}")
+        let told = Tried { number: t.number, ok: done is .Ok(_), said: match done { .Ok(s) => s.clone(), .Err(e) => e.why.clone() }, ms: (std.sys.Clock.now() - from) / 1_000_000 }
+        let _ = network.fetch("$url/done", network.Init { method: "POST", headers: .Plain([]), body: .Text(std.json.encode(told)) }) catch { network.Failed { why } => { log("probe: $why"); return } }
+    }
+}
+
+priv fn trial(t: Trial, server: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    if t.code.is_empty() {
+        return match t.flow {
+            "image" => "${(image("${t.id} ${t.args}") catch { Failed { why } => fail Failed { why }, network.Failed { why } => fail Failed { why } }).len()}"
+            "address" => resolve_url(t.id, t.args, true)
+            "reload" => std.json.encode(reload()?)
+            "rows" | "offered" | "reconciled" => listed(t.flow, read<Shelves>(t.args)?)?
+            _ => run(t.id, t.flow, t.args)?
+        }
+    }
+    make_folder(folder(t.id)?)?
+    write_file(index_file(t.id)?, raw(t.code))?
+    let said = if t.flow == "app" { try all_answers(t.id) } else if t.flow == "chapters" { try chapters(t.id, t.args) } else {
+        try run_asking(t.id, t.flow, t.args, |h, item| settle(h, item) { op, head, body => try recorded(server, op, head, body) })
+    }
+    uninstall(t.id)?
+    said?
+}
+
+priv fn listed(what: str, s: Shelves) -> str needs { bridge.Java } fails { Failed } {
+    if what == "offered" { return std.json.encode(offered(s.available_plugins, s.installed_plugins, s.languages_filter)) }
+    if what == "reconciled" { return std.json.encode(reconciled(s.installed_plugins, s.available_plugins, s.clear_unavailable_updates)) }
+    let all = ordered(s.installed_plugins, s.available_plugins, 0)?
+    let w = words.Words.open("en", "")
+    let out: Vec<Shown> = []
+    for e in entries(all.installed, all.offered, s.search_text) {
+        out.push(match e {
+            .Results => Shown { kind: "results", title: w.get(.BrowseScreen_SearchResults) }
+            .Updates => Shown { kind: "updates", title: w.get(.BrowseScreen_UpdatesPending) }
+            .Installed => Shown { kind: "installed", title: w.get(.BrowseScreen_Installed) }
+            .Language(l) => Shown { kind: "language", title: l.clone() }
+            .Plugin { at, status } => Shown { kind: "plugin", status: .Some(status), plugin: .Some(if status is .Available { all.offered[at].item.clone() } else { all.installed[at].item.clone() }) }
+        })
+    }
+    std.json.encode(out)
+}
+
+/// What each function of answers.blood gives for the plugin that rows_android.py installs, in their order there.
+priv fn all_answers(id: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let all: Vec<str> = [
+        std.json.encode(popular(id, 2, true, .Some("{\"sort\":{\"value\":\"new\"}}"))?)
+        std.json.encode(search(id, "a \"b\" 第", 3)?)
+        std.json.encode(novel(id, "n/1")?)
+        std.json.encode(novel_page(id, "n/1", "2")?)
+        chapter(id, "c/1")?
+        std.json.encode(suggestions(id, "tag", "ro")?)
+        resolve_url(id, "n/1", true)
+        std.json.encode(about(id)?)
+    ]
+    std.json.encode(all)
+}
+
+/// The chapters at `paths`, one after the other in the plugin's own engine, each its text or why it failed.
+priv fn chapters(id: str, paths: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let said: Vec<str> = []
+    for path in read<Vec<str>>(paths)? { said.push(chapter(id, path) catch { Failed { why } => why.clone() }) }
+    std.json.encode(said)
+}
+
+/// Sends the plugin's request as `fulfil` would, but to the server that has the recording. The answer carries no
+/// address and no headers, as in the reference.
+priv fn recorded(server: str, op: str, head: str, body: [u8]) -> Got needs { bridge.Java, std.sys.Random } fails { network.Failed } {
+    if op == "fetch_via_webview" {
+        let a = unread<AskedPage>(head)?
+        let r = network.fetch("$server&page=1&url=${part_of_url(a.url)}", network.Init {})?
+        if r.status == NOT_RECORDED { fail network.Failed { why: "fetch failed: not recorded" } }
+        return Got { head: std.json.encode(GotPage { ok: r.ok(), url: "", title: "" }), body: r.body.clone() }
+    }
+    let a = unread<Asked>(head)?
+    let at = "$server&encoding=${part_of_url(a.encoding)}&url=${part_of_url(a.url)}"
+    let init = init_of(a, body)?
+    if op == "fetch_text" { return Got { head: "", body: raw(network.fetch_text(at, init, a.encoding)) } }
+    let r = if op == "fetch_api" { network.fetch_api(at, init)? } else { network.fetch(at, init)? }
+    if r.status == NOT_RECORDED { fail network.Failed { why: "fetch failed: not recorded" } }
+    let told = GotAnswer { status: r.status, status_text: "", url: "", redirected: false, headers: [] }
+    Got { head: std.json.encode(told), body: r.body.clone() }
+}
+
+priv fn part_of_url(s: str) -> str {
+    let out = ""
+    std.url.encode_component(mut out, s)
+    out
+}

@@ -1,0 +1,142 @@
+/// What the plugins' screens ask for beside them. Java runs `work` on a thread of its own and brings its `News` back.
+namespace plugins
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Kind { List, Refresh, Install, Update, Uninstall, Website, Details, Set }
+
+@derive(std.Json, Eq, Show)
+pub struct Job { pub kind: Kind, pub item: PluginItem, pub key: str = "", pub value: str = "" }
+
+/// The answer to a `Job`. `error` holds the words to show when it failed.
+@derive(std.Json, Eq, Show)
+pub struct News {
+    pub kind: Kind
+    pub item: PluginItem
+    pub error: Option<str> = .None
+    /// The code ran.
+    pub runs: bool = true
+    pub version: str = ""
+    /// Repositories that could not be reached.
+    pub failed: u64 = 0
+    pub lists: Option<Lists> = .None
+    pub fields: Option<Vec<Field>> = .None
+}
+
+/// What the Plugins tab shows, in its order.
+@derive(std.Json, Eq, Show)
+pub struct Lists { pub installed: Vec<Row> = [], pub offered: Vec<Row> = [], pub failed: u64 = 0 }
+
+@derive(std.Json, Eq, Show)
+pub struct Choice { pub label: str = "", pub value: str = "" }
+
+/// A setting the plugin declares. `value` is JSON: a word, a yes or no, or a list of words.
+@derive(std.Json, Eq, Show)
+pub struct Field { pub key: str, pub kind: str, pub label: str, pub options: Vec<Choice> = [], pub value: str }
+
+priv fn work(arg: [u8]) -> News needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let j = std.json.decode_bytes<Job>(arg) catch { b => return News { kind: .List, item: PluginItem { id: "", name: "" }, error: .Some("$b") } }
+    done(j) catch { e => News { kind: j.kind, item: j.item.clone(), error: .Some(e.why.clone()) } }
+}
+
+priv fn done(j: Job) -> News needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Failed } {
+    let n = News { kind: j.kind, item: j.item.clone() }
+    match j.kind {
+        .List => n.lists = .Some(lists()?)
+        .Refresh => n.failed = refresh(false)?
+        .Install => n.runs = install(j.item)?
+        .Update => match update(j.item)? { .Some(v) => n.version = v.clone(), .None => n.runs = false }
+        .Uninstall => uninstall(j.item.id)?
+        .Website => website(j.item)?
+        .Details => n.fields = .Some(fields(j.item.id)?)
+        .Set => set_field(j.item.id, j.key, j.value)?
+    }
+    n
+}
+
+/// The plugin's site in the WebView screen, which keeps its page storage for a plugin that asks for it.
+pub fn website(p: PluginItem) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let keeps = match try about(p.id) { .Ok(a) => a.web_storage, .Err(_) => false }
+    network.open_web_page(p.site, p.name, if keeps { p.id } else { "" }) catch { network.Failed { why } => fail Failed { why } }
+}
+
+priv fn lists() -> Lists needs { bridge.Java, data.Sqlite, std.sys.Fs } fails { Failed } {
+    let db = settings()?
+    let kept = try stored_lists(db)
+    db.close()
+    let (have, all, chosen, failed) = match kept { .Ok(r) => r.clone(), .Err(e) => fail sql(e) }
+    let languages = chosen ?? first_languages(bridge.ask("words.device", "") ?? "")
+    ordered(have, offered(all, have, languages), failed)?
+}
+
+/// The installed plugins by name and the offered ones by language and name, in the order the phone's language gives.
+priv fn ordered(have: [PluginItem], rest: [PluginItem], failed: u64) -> Lists needs { bridge.Java } fails { Failed } {
+    let names = [p.name.clone() for p in have]
+    for p in rest { names.push(p.name.clone()) }
+    for p in rest { names.push(p.lang.clone()) }
+    let said = bridge.ask("plugins.sort_keys", std.json.encode(names)) catch { bridge.Refused { why } => fail Failed { why } }
+    let keys = read<Vec<str>>(said)?
+    let (n, m) = (have.len(), rest.len())
+    Lists {
+        installed: [Row.of(have[i]) for i in sorted([keys[i].clone() for i in 0..n])]
+        offered: [Row.of(rest[i]) for i in sorted(["${keys[n + m + i]} ${keys[n + i]}" for i in 0..m])]
+        failed
+    }
+}
+
+priv fn stored_lists(db: data.Db) -> (Vec<PluginItem>, Vec<PluginItem>, Option<Vec<str>>, u64) needs { data.Sqlite } fails { data.SqlError } {
+    let failed = match data.settings.get(db, UNREACHED)? { .Some(.Number(n)) => n.to_u64(), _ => 0 }
+    (items(db, INSTALLED)?, items(db, AVAILABLE)?, strings(db, LANGUAGES_FILTER)?, failed)
+}
+
+/// The places of `keys` in their order; equal ones stay as they are.
+priv fn sorted(keys: Vec<str>) -> Vec<u64> {
+    let at = [(keys[i].clone(), i) for i in 0..keys.len()]
+    at.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(b.1)))
+    [i for (_, i) in at]
+}
+
+// ---- the plugin's own settings ----
+
+@derive(std.Json)
+priv struct Declared { @std.Json(rename: "type") kind: str = "", label: str = "", options: Vec<Choice> = [] }
+
+/// What the plugin declares, each with what the person chose or the plugin's own value.
+priv fn fields(id: str) -> Vec<Field> needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let a = about(id)?
+    let said = match a.settings { .Some(s) => s.clone(), .None => return [] }
+    let kept = stored(id)?
+    declared(said, kept, "${id}_DB_", std.sys.Clock.wall().ns / 1_000_000) catch { std.json.Bad { .. } => fail Failed { why: "The settings of $id cannot be read." } }
+}
+
+priv fn declared(json: str, kept: [(str, str)], before: str, now_ms: i64) -> Vec<Field> fails { std.json.Bad } {
+    let out: Vec<Field> = []
+    let c = std.json.Cursor.new(raw(json))
+    while c.next_field()? is .Some(f) {
+        let key = std.json.decode<str>("\"${std.text.from_utf8_lossy(f.key_raw)}\"")?
+        let whole = f.value.raw()?.to_vec()
+        let d = std.json.decode_bytes<Declared>(whole)?
+        let value = ""
+        for (k, v) in kept { if k == "$before$key" { value = still(v, now_ms) ?? "" } }
+        if value == "" || value == "null" { value = part(whole, "value")? }
+        out.push(Field { key: key.clone(), kind: d.kind.clone(), label: d.label.clone(), options: d.options.clone(), value })
+    }
+    out
+}
+
+/// The JSON of a stored value that has not run out, or "".
+priv fn still(item: str, now_ms: i64) -> str fails { std.json.Bad } {
+    let ends = part(raw(item), "expires")?
+    if ends != "" && now_ms.to_f64() > (std.num.parse_f64(ends) ?? now_ms.to_f64()) { return "" }
+    part(raw(item), "value")?
+}
+
+/// The JSON of one field of an object, or "".
+priv fn part(object: [u8], field: str) -> str fails { std.json.Bad } {
+    match std.json.Cursor.new(object).get_field(field)? { .Some(c) => std.text.from_utf8_lossy(c.raw()?), .None => "" }
+}
+
+/// Stores a value as the plugin's own `storage.set` does.
+priv fn set_field(id: str, key: str, value: str) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let now = std.time.format_rfc3339(std.time.Timestamp { ns: std.sys.Clock.wall().ns / 1_000_000 * 1_000_000 })
+    change([("${id}_DB_$key", .Some(.Text("{\"created\":\"$now\",\"value\":$value}")))], .Plugins)?
+}

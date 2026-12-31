@@ -98,13 +98,14 @@ pub fn menu_place(l: Look, anchor: ui.Rect, w: f32, h: f32) -> (f32, f32) {
     (at_least(std.num.min<f32>(anchor.x, l.w - l.edges.right - 16.0 - w), l.edges.left + 16.0), at_least(std.num.min<f32>(y, low - h), l.edges.top + 8.0))
 }
 
-/// A menu at `anchor`, a rectangle on the screen. LNReader takes its place from the left and uses it as one from where
-/// a line starts, so in a right-to-left language the menu opens at the other side of the screen.
-pub fn menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, anchor: ui.Rect, items: [(str, Msg)], move close: Msg) {
+/// A menu at `anchor`, a rectangle on the screen, and as wide as it for `full`. LNReader takes its place from the left
+/// and uses it as one from where a line starts, so in a right-to-left language the menu opens at the other side of the
+/// screen.
+pub fn menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, anchor: ui.Rect, items: [(str, Msg)], move close: Msg, full: bool = false) {
     let over = v.style(layer(l, 0.0, 0.15))
     let widest: f32 = 0.0
     for i in items { widest = at_least(v.measure_text(i.0, l.font(LABEL)), widest) }
-    let w = within(widest + 25.0, 112.0, std.num.min<f32>(280.0, l.w - l.edges.left - l.edges.right - 32.0))
+    let w = if full { anchor.w } else { within(widest + 25.0, 112.0, std.num.min<f32>(280.0, l.w - l.edges.left - l.edges.right - 32.0)) }
     let content = items.len().to_f32() * MENU_ROW + 16.0
     let h = std.num.min<f32>(content, l.h * 0.6)
     let (x, y) = menu_place(l, anchor, w, h)

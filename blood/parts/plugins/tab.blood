@@ -1,0 +1,351 @@
+/// The Browse tab's page: its search bar, its two tabs, and the list of plugins in the second.
+namespace plugins
+
+/// The pages of other parts that this one opens.
+const GLOBAL_SEARCH: str = "global_search"
+const MIGRATION: str = "migration"
+const REPOSITORIES: str = "repositories"
+const BROWSE_SETTINGS: str = "browse_settings"
+
+@derive(Eq, Show)
+pub enum Act {
+    Tab(u64)
+    TabsX(f32)
+    Menu(bool)
+    Open(str)
+    Focus
+    Clear
+    Tug(kit.Tug)
+    Refresh
+    Fast(f32)
+    Install(PluginItem)
+    Update(PluginItem)
+    UpdateAll
+    Details(str)
+    Website(PluginItem)
+    Back
+    /// Whether the question before an uninstall shows.
+    Ask(bool)
+    Uninstall
+    /// A yes or no turned over, a list of choices opened or shut, and one of the choices pressed.
+    Flip(u64)
+    Unfold(u64)
+    Choose(u64, u64)
+}
+
+/// The Browse tab and the page of one plugin. Both only draw and decide; `main` carries `jobs`, `said` and `go` out.
+pub struct Screens {
+    lists: Lists = Lists {}
+    /// The lists were read once.
+    read: bool = false
+    /// Reading them is under way, and something changed since it began.
+    reading: bool = false
+    stale: bool = false
+    tab: u64 = 0
+    tabs_x: f32 = 0.0
+    menu: bool = false
+    pull: kit.Pull = kit.Pull {}
+    refreshing: bool = false
+    /// Plugins that are being installed or updated.
+    pending: Vec<str> = []
+    entries: Vec<Entry> = []
+    page: Details = Details {}
+    pub jobs: Vec<Job> = []
+    pub said: Vec<str> = []
+    pub go: Vec<kit.Go> = []
+    /// The search field wants the keyboard.
+    pub focus: bool = false
+}
+
+fn tab_at() -> ui.Id { ui.key("root").child("frame").child("tab browse").child("plugins").child("browse") }
+/// The search field, for `Look.edit`.
+pub fn search_at() -> ui.Id { kit.search_id(tab_at().child("search")) }
+fn dots_at() -> ui.Id { tab_at().child("search").child("bar").child("more") }
+fn rows_at() -> ui.Id { tab_at().child("list").child("pull").child("rows") }
+
+fn nobody() -> PluginItem { PluginItem { id: "", name: "" } }
+
+fn named(l: kit.Look, t: words.Text, p: PluginItem) -> str { l.words.with(t, [("name", p.name.clone())]) }
+
+/// The Browse tab came into sight.
+pub fn Screens.enter(mut s: Screens, mut l: kit.Look) {
+    l.watch(rows_at())
+    l.watch(dots_at())
+    let known = false
+    for f in l.fields { if f.id == search_at() { known = true } }
+    if !known { l.edit(search_at(), "", .Text, .Search) }
+    if !s.read { s.list() }
+}
+
+/// Another page came over the Browse tab.
+pub fn Screens.leave(mut s: Screens, mut l: kit.Look) {
+    s.menu = false
+    s.pull = kit.Pull {}
+    l.forget(rows_at())
+    l.forget(dots_at())
+}
+
+/// Reads the lists again. One reading at a time, so that an older one never comes last.
+pub fn Screens.list(mut s: Screens) {
+    if s.reading { s.stale = true; return }
+    s.reading = true
+    s.jobs.push(Job { kind: .List, item: nobody() })
+}
+
+/// Sorts the rows again; call it when the search words changed.
+pub fn Screens.searched(mut s: Screens, l: kit.Look) { s.entries = entries(s.lists.installed.view_of(), s.lists.offered.view_of(), l.typed(search_at())) }
+
+/// Installed plugins with an update, for the tab's badge; `.None` before the lists were read.
+pub fn Screens.updates(s: Screens) -> Option<u64> {
+    if !s.read { return .None }
+    let n: u64 = 0
+    for r in s.lists.installed { if r.item.updates() { n += 1 } }
+    .Some(n)
+}
+
+pub fn Screens.on(mut s: Screens, mut l: kit.Look, msg: Act) {
+    match msg {
+        .Tab(i) => s.tab = i
+        .TabsX(x) => s.tabs_x = x
+        .Menu(on) => s.menu = on
+        .Open(page) => { s.menu = false; s.go.push(.Open(kit.Page { name: page.clone() })) }
+        .Focus => s.focus = true
+        .Clear => { l.retype(search_at(), ""); s.searched(l) }
+        .Tug(t) => if s.pull.on(t) { s.refresh() }
+        .Refresh => s.refresh()
+        .Fast(y) => l.jump(rows_at(), y)
+        .Install(p) => s.start(.Install, p)
+        .Update(p) => s.start(.Update, p)
+        .UpdateAll => for r in s.lists.installed.clone() { if r.item.updates() { s.start(.Update, r.item) } }
+        .Details(id) => s.go.push(.Open(kit.Page { name: "plugin", arg: id.clone() }))
+        .Website(p) => s.jobs.push(Job { kind: .Website, item: p.clone() })
+        .Back => s.go.push(.Back)
+        _ => s.on_page(mut l, msg)
+    }
+}
+
+fn Screens.start(mut s: Screens, kind: Kind, p: PluginItem) {
+    if s.pending.contains(p.id) { return }
+    s.pending.push(p.id.clone())
+    s.jobs.push(Job { kind, item: p.clone() })
+}
+
+fn Screens.refresh(mut s: Screens) {
+    if s.refreshing { return }
+    s.refreshing = true
+    s.jobs.push(Job { kind: .Refresh, item: nobody() })
+}
+
+/// Takes the answer to one of `jobs`.
+pub fn Screens.heard(mut s: Screens, mut l: kit.Look, n: News) {
+    match n.kind {
+        .List => {
+            s.reading = false
+            if n.lists is .Some(all) { s.lists = all.clone(); s.read = true; s.searched(l) }
+            if s.stale { s.stale = false; s.list() }
+        }
+        .Refresh => {
+            s.refreshing = false
+            if n.error is .None && n.failed > 0 { s.said.push(l.tr(.BrowseScreen_RepositoriesUnreachable)) }
+        }
+        .Install => {
+            s.pending.retain(|id| id != n.item.id)
+            if n.error is .None { s.said.push(named(l, if n.runs { .BrowseScreen_InstalledPlugin } else { .BrowseScreen_InstallFailed }, n.item)) }
+        }
+        .Update => {
+            s.pending.retain(|id| id != n.item.id)
+            if n.error is .None { s.said.push(if n.runs { l.words.with(.BrowseScreen_UpdatedTo, [("version", n.version.clone())]) } else { l.tr(.BrowseScreen_UpdateFailed) }) }
+        }
+        .Website => {}
+        _ => s.heard_page(mut l, n)
+    }
+    if n.error is .Some(why) { s.said.push(why.clone()) }
+}
+
+/// The pictures in sight; `scale` turns dp into the screen's pixels.
+pub fn Screens.shown(s: Screens, l: kit.Look, page: str, scale: f32) -> Vec<kit.Shown> {
+    let out: Vec<kit.Shown> = []
+    if page == "plugin" {
+        if s.item() is .Some(p) { out.push(sized(p.icon, HERO * scale)) }
+        return out
+    }
+    if page != "browse" || s.tab != 1 { return out }
+    let (first, end, _, _) = s.near(l)
+    for i in first..end { if s.entries[i] is .Plugin { at, status } { out.push(sized(s.at(at, status).icon, ICON * scale)) } }
+    out
+}
+
+fn sized(uri: str, px: f32) -> kit.Shown { kit.Shown { uri: uri.clone(), w: px.to_u32(), h: px.to_u32() } }
+
+fn Screens.at(s: Screens, at: u64, status: Status) -> PluginItem { if status is .Available { s.lists.offered[at].item.clone() } else { s.lists.installed[at].item.clone() } }
+
+const ICON: f32 = 44.0
+const HERO: f32 = 112.0
+const NAME: kit.Type = kit.Type { size: 14.0, line: 20.0 }
+const DETAIL: kit.Type = kit.Type { size: 12.0, line: 18.0 }
+const HEAD: kit.Type = kit.Type { size: 14.0, face: 2 }
+/// Rows drawn above and below the screen, so that a fling meets no gap.
+const NEAR: f32 = 400.0
+
+fn most(a: f32, b: f32) -> f32 { std.num.max<f32>(a, b) }
+
+fn Screens.height(_s: Screens, l: kit.Look, e: Entry) -> f32 {
+    match e {
+        .Plugin { .. } => most(64.0, 20.0 + l.font(NAME).line_height + l.font(DETAIL).line_height)
+        .Updates => 64.0
+        _ => most(48.0, 20.0 + l.font(HEAD).line_height)
+    }
+}
+
+/// The rows to draw, and the space the ones before and after them take.
+fn Screens.near(s: Screens, l: kit.Look) -> (u64, u64, f32, f32) {
+    let place = l.place(rows_at())
+    let (from, to) = (place.y - NEAR, place.y + most(place.view, l.h) + NEAR)
+    let (y, before, after): (f32, f32, f32) = (0.0, 0.0, 0.0)
+    let (first, end) = (s.entries.len(), s.entries.len())
+    for i in 0..s.entries.len() {
+        let h = s.height(l, s.entries[i])
+        if y + h < from { before += h } else if y > to { after += h; if end == s.entries.len() { end = i } } else if first == s.entries.len() { first = i }
+        y += h
+    }
+    (first, end, before, after)
+}
+
+/// The Browse tab. `sources` draws the first of its tabs, which another part owns, and tells whether it did.
+pub fn Screens.draw(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>) {
+    let names = [l.tr(.BrowseScreen_Sources), l.tr(.BrowseScreen_Plugins)]
+    v.col("browse", ui.Box { h: .Fill }) { mut v =>
+        kit.search_bar(l, mut v, "search", search_at(), l.tr(.BrowseScreen_Searchbar), kit.icons.MAGNIFY, l.tr(.Common_Search), .Focus, .Clear) { mut v =>
+            kit.icon_button(l, mut v, "global", kit.icons.BOOK_SEARCH, l.tr(.BrowseScreen_GlobalSearch), .Open(GLOBAL_SEARCH.clone()))
+            kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.Common_MoreOptions), .Menu(true))
+        }
+        let at = kit.pager_at(l, mut v, "pages", kit.Pager { at: s.tab }, l.w)
+        kit.tabs(l, mut v, "tabs", names, s.tab, at, l.w, s.tabs_x, |x| .TabsX(x), |i| .Tab(i))
+        if s.tab == 0 {
+            kit.empty_view(l, mut v, "sources", "(˘･_･˘)", "This page is not in the app yet.", [])
+        } else { v.col("list", ui.Box { h: .Fill }) { mut v => s.draw_list(l, covers, mut v) } }
+    }
+    if s.menu {
+        let options = [(l.tr(.NovelScreen_Migrate), Act.Open(MIGRATION.clone())), (l.tr(.BrowseScreen_Repositories), Act.Open(REPOSITORIES.clone())), (l.tr(.BrowseSettings), Act.Open(BROWSE_SETTINGS.clone()))]
+        kit.menu(l, mut v, "options", l.rect(dots_at()) ?? ui.Rect { x: l.w - 56.0, y: 60.0, w: 40.0, h: 40.0 }, options, .Menu(false))
+    }
+}
+
+fn Screens.draw_list(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>) {
+    if !s.read { skeletons(l, mut v); return }
+    let p = l.t.p
+    if s.lists.failed > 0 {
+        let skin = v.style(ui.Style { bg: .Some(p.surface_variant.ui()), pressed_bg: .Some(l.pressed(.Some(p.surface_variant))), pad: kit.pad(16.0, 10.0) })
+        v.row("notice", ui.Box { gap: 12.0, align: .Center, style: skin }) { mut v =>
+            let words = l.tr(.BrowseScreen_RepositoriesUnreachableCached)
+            if !s.refreshing { v.on_click(.Refresh) }
+            v.describe_label(words)
+            l.icon(mut v, "cloud", kit.icons.CLOUD_OFF_OUTLINE, 18.0, p.on_surface_variant)
+            v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", words, DETAIL, p.on_surface_variant); v.decorative() }
+        }
+    }
+    kit.pull(l, mut v, "pull", s.pull, rows_at(), s.refreshing, |t| .Tug(t)) { mut v =>
+        v.scroll("rows", ui.Box { h: .Fill }) { mut v =>
+            if s.entries.len() == 0 {
+                let high = most(l.place(rows_at()).view, 240.0)
+                v.col("none", ui.Box { h: .Fixed(high) }) { mut v =>
+                    if l.typed(search_at()).trim() != "" { kit.empty_view(l, mut v, "empty", "", l.tr(.BrowseScreen_NoSearchResults), []) } else {
+                        kit.empty_view(l, mut v, "empty", "", l.tr(.BrowseScreen_NoPlugins), [(l.tr(.BrowseScreen_Repositories), kit.icons.SOURCE_REPOSITORY, Act.Open(REPOSITORIES.clone())), (l.tr(.BrowseSettings), kit.icons.TUNE, Act.Open(BROWSE_SETTINGS.clone()))])
+                    }
+                }
+                return
+            }
+            let (first, end, before, after) = s.near(l)
+            v.spacer("before", .Fill, .Fixed(before))
+            for i in first..end {
+                match s.entries[i] {
+                    .Plugin { at, status } => s.draw_row(l, covers, mut v, s.at(at, status), status)
+                    _ => s.draw_head(l, mut v, s.entries[i])
+                }
+            }
+            v.spacer("after", .Fill, .Fixed(after))
+        }
+        if l.rect(rows_at()) is .Some(r) { kit.fast_scroll(l, mut v, "fast", rows_at(), r.y, r.h, |y| .Fast(y)) }
+    }
+}
+
+fn Screens.draw_head(s: Screens, l: kit.Look, mut v: ui.View<Act>, e: Entry) {
+    let words = match e {
+        .Results => l.tr(.BrowseScreen_SearchResults)
+        .Updates => l.tr(.BrowseScreen_UpdatesPending)
+        .Installed => l.tr(.BrowseScreen_Installed)
+        .Language(lang) => language(l, lang)
+        .Plugin { .. } => ""
+    }
+    v.row("head $words", ui.Box { h: .Fixed(s.height(l, e)), align: .Center, gap: 12.0, pad: kit.pad(16.0, 0.0) }) { mut v =>
+        v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", words, HEAD, l.t.p.on_surface_variant); v.describe_heading() }
+        if e is .Updates { tonal(l, mut v, "all", l.tr(.BrowseScreen_UpdateAll), .UpdateAll) }
+    }
+}
+
+/// Paper's button between the filled and the outlined one.
+fn tonal(l: kit.Look, mut v: ui.View<Act>, key: str, words: str, move msg: Act) {
+    let p = l.t.p
+    let skin = v.style(ui.Style { radius: 24.0, bg: .Some(p.secondary_container.ui()), pressed_bg: .Some(l.pressed(.Some(p.secondary_container))), pad: kit.pad(20.0, 0.0) })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(40.0), align: .Center, justify: .Center, style: skin }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(words)
+        l.hug(mut v, "words", words, kit.LABEL, p.on_secondary_container)
+        v.decorative()
+    }
+}
+
+/// LNReader translates only "Multi"; the other names stand as the repository writes them.
+fn language(l: kit.Look, lang: str) -> str { if lang == "Multi" { l.tr(.BrowseSettingsScreen_Multi) } else { lang.clone() } }
+
+fn Screens.draw_row(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>, p: PluginItem, status: Status) {
+    let c = l.t.p
+    let have = !(status is .Available)
+    let press = v.style(ui.Style { pressed_bg: if have { .Some(l.pressed(.None)) } else { .None }, pad: kit.pad(16.0, 0.0) })
+    v.row("plugin ${p.id}", ui.Box { h: .Fixed(s.height(l, .Plugin { at: 0, status })), align: .Center, style: press }) { mut v =>
+        if have {
+            v.on_click(.Details(p.id.clone()))
+            v.describe_label(named(l, .BrowseScreen_OpenPluginDetails, p))
+        }
+        icon(l, mut v, covers, p.icon, ICON, 4.0)
+        let room = l.w - 32.0 - ICON - 16.0 - (if status is .Installed { 40.0 } else { 80.0 })
+        v.col("words", ui.Box { pad: ui.Insets { left: 16.0, specified: true } }) { mut v =>
+            l.line(mut v, "name", p.name, NAME, c.on_surface, room)
+            l.line(mut v, "detail", "${language(l, p.lang)} · ${p.version}", DETAIL, c.on_surface_variant, room)
+        }
+        if have { kit.icon_button(l, mut v, "settings", kit.icons.COG_OUTLINE, named(l, .BrowseScreen_OpenPluginSettings, p), .Details(p.id.clone()), .Some(c.on_surface_variant)) } else { kit.icon_button(l, mut v, "site", kit.icons.EARTH, named(l, .BrowseScreen_OpenWebsite, p), .Website(p.clone()), .Some(c.on_surface_variant)) }
+        if !(status is .Installed) {
+            let (label, act) = if have { (named(l, .BrowseScreen_UpdatePlugin, p), Act.Update(p.clone())) } else { (named(l, .BrowseScreen_InstallPlugin, p), Act.Install(p.clone())) }
+            kit.icon_button(l, mut v, "load", kit.icons.DOWNLOAD_OUTLINE, label, act, .None, 24.0, !s.pending.contains(p.id))
+        }
+    }
+}
+
+/// A plugin's icon, a plain tile until it is here.
+fn icon(l: kit.Look, mut v: ui.View<Act>, covers: kit.Covers, uri: str, side: f32, radius: f32) {
+    let tile = v.style(ui.Style { radius, clip_children: true, bg: .Some(l.t.surface_container_high.ui()) })
+    v.stack("icon", ui.Box { w: .Fixed(side), h: .Fixed(side), style: tile }) { mut v =>
+        v.decorative()
+        let id = covers.of(uri)
+        if id.is_none() { return }
+        v.image_styled("picture", ui.Size { w: side, h: side }, id, v.style(ui.Style { radius }))
+        v.decorative()
+    }
+}
+
+/// What stands for the list until it was read once.
+fn skeletons(l: kit.Look, mut v: ui.View<Act>) {
+    v.col("loading", ui.Box { h: .Fill, pad: kit.pad(16.0, 0.0) }) { mut v =>
+        for i in 0..10u64 {
+            if i == 0 || i == 4 { v.row("head$i", ui.Box { h: .Fixed(48.0), align: .Center }) { mut v => kit.skeleton(l, mut v, "in", if i == 0 { 96.0 } else { 72.0 }, 14.0, 4.0) } }
+            v.row("row$i", ui.Box { h: .Fixed(64.0), align: .Center, gap: 16.0 }) { mut v =>
+                kit.skeleton(l, mut v, "icon", ICON, ICON, 4.0)
+                v.col("words", ui.Box { gap: 8.0 }) { mut v =>
+                    kit.skeleton(l, mut v, "name", (l.w - 132.0) * 0.6, 14.0, 4.0)
+                    kit.skeleton(l, mut v, "detail", (l.w - 132.0) * 0.4, 12.0, 4.0)
+                }
+                kit.skeleton(l, mut v, "button", 24.0, 24.0, 12.0)
+            }
+        }
+    }
+}

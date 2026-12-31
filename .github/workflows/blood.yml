@@ -86,6 +86,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/hermes.tar.gz" -C "$RUNNER_TEMP/hermes"
           HERMES="$RUNNER_TEMP/hermes/hermes" node parts/words/tools/compare.mjs
 
+      - name: Check that the bundled plugin runtime is up to date
+        run: node parts/plugins/runtime/build.mjs --check
+
       - uses: actions/upload-artifact@v4
         with:
           name: lnreader-blood-preview

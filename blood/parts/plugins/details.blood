@@ -1,0 +1,232 @@
+/// The page of one installed plugin, with the settings the plugin declares.
+namespace plugins
+
+/// What the page of one plugin holds while it is open.
+priv struct Details {
+    id: str = ""
+    /// The page's own id, which its fields are found by.
+    at: ui.Id = ui.key("")
+    /// `.None` while the plugin is asked for them.
+    fields: Option<Vec<Field>> = .None
+    asking: bool = false
+    /// The open checkbox groups, and the one open list of choices.
+    open: Vec<u64> = []
+    picking: Option<u64> = .None
+}
+
+fn Details.entry(d: Details, i: u64) -> ui.Id { d.at.child("list").child("setting$i") }
+fn Details.field(d: Details, i: u64) -> ui.Id { d.entry(i).child("box").child("words") }
+
+/// The page of the plugin `id` came into sight as the `depth`th over the tabs.
+pub fn Screens.open(mut s: Screens, id: str, depth: u64) {
+    if s.page.id == id { return }
+    s.page = Details { id: id.clone(), at: ui.key("root").child("page$depth").child("in").child("plugins").child("plugin") }
+    if !s.read { s.list() }
+    s.jobs.push(Job { kind: .Details, item: PluginItem { id: id.clone(), name: "" } })
+}
+
+/// The page is gone, so what was typed last is stored.
+pub fn Screens.shut(mut s: Screens, mut l: kit.Look) {
+    s.settle(l, ui.key(""))
+    if s.page.fields is .Some(all) {
+        for i in 0..all.len() {
+            l.unedit(s.page.field(i))
+            l.forget(s.page.entry(i))
+        }
+    }
+    s.page = Details {}
+}
+
+/// Stores the words of every field that has not the keyboard any more, as LNReader does when editing ends.
+/// `focused` is the field that has it.
+pub fn Screens.settle(mut s: Screens, l: kit.Look, focused: ui.Id) {
+    let all = match s.page.fields { .Some(all) => all.clone(), .None => return }
+    for i in 0..all.len() {
+        if !typed(all[i]) || s.page.field(i) == focused { continue }
+        let words = l.typed(s.page.field(i))
+        if words != text(all[i].value) { s.set(i, std.json.encode(words)) }
+    }
+}
+
+/// Whether the setting is a text field: LNReader draws one for every kind it does not know.
+fn typed(f: Field) -> bool { f.kind != "Switch" && f.kind != "Select" && f.kind != "CheckboxGroup" }
+
+/// A JSON value as JavaScript's `String` gives it.
+fn text(value: str) -> str {
+    match try std.json.decode<str>(value) { .Ok(s) => s.clone(), .Err(_) => if value == "null" { "" } else { value.clone() } }
+}
+
+fn chosen(value: str) -> Vec<str> { std.json.decode<Vec<str>>(value) ?? [] }
+
+/// What JavaScript takes for a yes.
+fn yes(value: str) -> bool { !(value == "" || value == "false" || value == "null" || value == "0" || value == "\"\"") }
+
+fn Screens.set(mut s: Screens, i: u64, value: str) {
+    if s.page.fields is .Some(all) {
+        let next = all.clone()
+        next[i].value = value.clone()
+        s.jobs.push(Job { kind: .Set, item: PluginItem { id: s.page.id.clone(), name: "" }, key: next[i].key.clone(), value: value.clone() })
+        s.page.fields = .Some(next)
+    }
+}
+
+/// The plugin on the page, while it is installed.
+fn Screens.item(s: Screens) -> Option<PluginItem> {
+    for r in s.lists.installed { if r.item.id == s.page.id { return .Some(r.item.clone()) } }
+    .None
+}
+
+fn Screens.on_page(mut s: Screens, mut _l: kit.Look, msg: Act) {
+    let all = s.page.fields ?? []
+    match msg {
+        .Ask(on) => s.page.asking = on
+        .Uninstall => {
+            s.page.asking = false
+            // Not through `start`: LNReader uninstalls also while an update of the plugin downloads.
+            if s.item() is .Some(p) { s.jobs.push(Job { kind: .Uninstall, item: p.clone() }) }
+        }
+        .Flip(i) => s.set(i, if yes(all[i].value) { "false" } else { "true" })
+        .Unfold(i) => {
+            if all[i].kind == "Select" { s.page.picking = if s.page.picking == .Some(i) { .None } else { .Some(i) } } else if s.page.open.contains(i) { s.page.open.retain(|o| o != i) } else { s.page.open.push(i) }
+        }
+        .Choose(i, o) => {
+            let word = all[i].options[o].value.clone()
+            if all[i].kind == "Select" { s.page.picking = .None; s.set(i, std.json.encode(word)); return }
+            let now = chosen(all[i].value)
+            if now.contains(word) { now.retain(|w| w != word) } else { now.push(word) }
+            s.set(i, std.json.encode(now))
+        }
+        _ => {}
+    }
+}
+
+fn Screens.heard_page(mut s: Screens, mut l: kit.Look, n: News) {
+    match n.kind {
+        .Uninstall => {
+            if n.error is .Some(_) { return }
+            s.said.push(named(l, .BrowseScreen_UninstalledPlugin, n.item))
+            if s.page.id == n.item.id { s.go.push(.Back) }
+        }
+        .Details => {
+            if n.item.id != s.page.id { return }
+            // A plugin that does not load shows its page without settings.
+            let all = n.fields.clone() ?? []
+            for i in 0..all.len() {
+                l.watch(s.page.entry(i))
+                if typed(all[i]) { l.edit(s.page.field(i), text(all[i].value), .Text, .Done) }
+            }
+            s.page.fields = .Some(all)
+        }
+        _ => {}
+    }
+}
+
+const TITLE: kit.Type = kit.Type { size: 26.0, face: 2 }
+const FACT: kit.Type = kit.Type { size: 16.0 }
+const FACT_NAME: kit.Type = kit.Type { size: 13.0 }
+
+pub fn Screens.draw_plugin(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>) {
+    let c = l.t.p
+    v.col("plugin", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, l.tr(.BrowseScreen_PluginDetails), .Some(.Back), .Small) { mut _v => }
+        let p = match s.item() {
+            .Some(p) => p
+            .None => {
+                if s.read { kit.empty_view(l, mut v, "empty", "(･Д･。", l.tr(.BrowseScreen_PluginNotInstalled), []) }
+                return
+            }
+        }
+        v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 16.0, bottom: 48.0 + l.foot } }) { mut v =>
+            v.col("hero", ui.Box { align: .Center, pad: ui.Insets { top: 8.0, bottom: 20.0, specified: true } }) { mut v =>
+                v.col("picture", ui.Box { w: .Hug }) { mut v =>
+                    v.describe_image("${p.name} ${l.tr(.BrowseScreen_PluginIcon)}")
+                    icon(l, mut v, covers, p.icon, HERO, 12.0)
+                }
+                v.spacer("a", .Fill, .Fixed(16.0))
+                l.centered(mut v, "name", p.name, TITLE, c.on_surface)
+                v.spacer("b", .Fill, .Fixed(4.0))
+                l.centered(mut v, "id", p.id, kit.PLAIN, c.on_surface_variant)
+            }
+            v.row("facts", ui.Box { align: .Center }) { mut v =>
+                fact(l, mut v, "version", p.version, l.tr(.AboutScreen_Version))
+                v.rect("line", ui.Box { w: .Fixed(1.0), h: .Fixed(44.0), style: v.style(ui.Style { bg: .Some(c.outline.ui()), opacity: 0.5 }) })
+                fact(l, mut v, "language", language(l, p.lang), l.tr(.BrowseScreen_Language))
+            }
+            v.row("actions", ui.Box { gap: 12.0, pad: ui.Insets { top: 24.0, specified: true } }) { mut v =>
+                kit.button(l, mut v, "uninstall", l.tr(.BrowseScreen_Uninstall), .Ask(true), .Outlined, "", .None, .Fill)
+                kit.button(l, mut v, "site", l.tr(.AboutScreen_Website), .Website(p.clone()), .Contained, "", .None, .Fill)
+            }
+            match s.page.fields {
+                .None => { v.spacer("c", .Fill, .Fixed(28.0)); l.centered(mut v, "loading", l.tr(.Common_Loading), kit.PLAIN, c.primary) }
+                .Some(all) => if all.len() > 0 {
+                    v.spacer("c", .Fill, .Fixed(28.0))
+                    v.rect("rule", ui.Box { h: .Fixed(1.0), style: v.style(ui.Style { bg: .Some(c.outline.ui()), opacity: 0.5 }) })
+                    v.spacer("d", .Fill, .Fixed(12.0))
+                    for i in 0..all.len() { v.col("setting$i", ui.Box {}) { mut v => s.draw_field(l, mut v, i, all[i]) } }
+                }
+            }
+        }
+    }
+    s.draw_over(l, mut v)
+}
+
+fn fact(l: kit.Look, mut v: ui.View<Act>, key: str, value: str, name: str) {
+    v.col(key, ui.Box { w: .Fill, align: .Center }) { mut v =>
+        l.centered(mut v, "value", value, FACT, l.t.p.on_surface)
+        v.spacer("gap", .Fill, .Fixed(4.0))
+        l.centered(mut v, "name", name, FACT_NAME, l.t.p.on_surface_variant)
+    }
+}
+
+fn Screens.draw_field(s: Screens, l: kit.Look, mut v: ui.View<Act>, i: u64, f: Field) {
+    let c = l.t.p
+    match f.kind {
+        "Switch" => kit.list_row(l, mut v, "switch", f.label, "", .Some(.Flip(i)), "", .Switch(yes(f.value)))
+        "CheckboxGroup" => {
+            let open = s.page.open.contains(i)
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 0.0) })
+            v.row("head", ui.Box { min_h: 56.0, align: .Center, style: press }) { mut v =>
+                v.on_click(.Unfold(i))
+                v.describe_label(l.words.with(.BrowseScreen_TogglePluginSetting, [("name", f.label.clone())]))
+                v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", f.label, kit.PLAIN, c.on_surface); v.decorative() }
+                l.icon(mut v, "way", if open { kit.icons.CHEVRON_UP } else { kit.icons.CHEVRON_DOWN }, 24.0, c.on_surface)
+            }
+            if !open { return }
+            let now = chosen(f.value)
+            for o in 0..f.options.len() { kit.checkbox_row(l, mut v, "choice$o", f.options[o].label, if now.contains(f.options[o].value) { .On } else { .Off }, .Choose(i, o)) }
+        }
+        "Select" => {
+            let words = ""
+            for o in f.options { if o.value == text(f.value) { words = o.label.clone() } }
+            v.spacer("above", .Fill, .Fixed(12.0))
+            v.col("press", ui.Box {}) { mut v =>
+                v.on_click(.Unfold(i))
+                v.describe_label(l.words.with(.BrowseScreen_EditPluginSetting, [("name", f.label.clone())]))
+                boxed(l, mut v, f.label) { mut v => v.col("words", ui.Box { min_h: 48.0, justify: .Center, pad: kit.pad(16.0, 4.0) }) { mut v => l.text(mut v, "in", words, kit.BODY, c.on_surface); v.decorative() } }
+            }
+        }
+        _ => {
+            v.spacer("above", .Fill, .Fixed(12.0))
+            boxed(l, mut v, f.label) { mut v => kit.field(l, mut v, s.page.field(i), "words", f.label, "", 16.0) }
+        }
+    }
+}
+
+/// An outlined box under its name.
+fn boxed(l: kit.Look, mut v: ui.View<Act>, name: str, body: |mut ui.View<Act>| -> ()) {
+    let c = l.t.p
+    l.text(mut v, "name", name, DETAIL, c.on_surface_variant)
+    v.decorative()
+    v.col("box", ui.Box { style: v.style(ui.Style { radius: 4.0, border_w: 1.0, border: .Some(c.outline.ui()) }) }) { mut v => body(mut v) }
+}
+
+/// The question before an uninstall, and an open list of choices.
+fn Screens.draw_over(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    if s.page.asking && s.item() is .Some(p) {
+        kit.alert(l, mut v, "uninstall", l.tr(.BrowseScreen_Uninstall), named(l, .BrowseScreen_DeletePluginMessage, p), [(l.tr(.Common_Cancel), Act.Ask(false)), (l.tr(.BrowseScreen_Uninstall), Act.Uninstall)], .Some(.Ask(false)))
+    }
+    if s.page.picking is .Some(i) && s.page.fields is .Some(all) {
+        let options = [(all[i].options[o].label.clone(), Act.Choose(i, o)) for o in 0..all[i].options.len()]
+        kit.menu(l, mut v, "choices", l.rect(s.page.entry(i)) ?? ui.Rect { x: 16.0, y: 200.0, w: l.w - 32.0, h: 60.0 }, options, .Unfold(i), true)
+    }
+}

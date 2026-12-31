@@ -48,6 +48,13 @@ if ! grep -q '"3.51.3"' parts/data/vendor/sqlite3.h 2>/dev/null; then
   unzip -qjo out/sqlite.zip '*/sqlite3.c' '*/sqlite3.h' -d parts/data/vendor
 fi
 
+if ! (cd parts/plugins/vendor 2>/dev/null && echo "$QUICKJS_SHA256  quickjs-amalgam.c" | sha256sum -c --status 2>/dev/null); then
+  mkdir -p parts/plugins/vendor
+  curl -fsSL --retry 3 -o out/quickjs.zip "https://github.com/quickjs-ng/quickjs/releases/download/$QUICKJS_ZIP"
+  echo "$QUICKJS_ZIP_SHA256  out/quickjs.zip" | sha256sum -c --quiet || stop "the QuickJS download is not the pinned one"
+  unzip -qjo out/quickjs.zip quickjs-amalgam.c quickjs.h -d parts/plugins/vendor
+fi
+
 # LNReader's language files change with every update from Crowdin, so their tables are never kept.
 python3 -I parts/words/tools/import_strings.py
 
@@ -100,6 +107,7 @@ home=$(dirname "$(readlink -f "$blood")")
 mkdir -p "$notices"
 cp ../LICENSE "$notices/LNReader-LICENSE.txt"
 cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt LICENSE-APACHE-2.0.txt "$notices/"
+cp parts/plugins/runtime/LICENCES.txt "$notices/plugin-packages-LICENCES.txt"
 cp "$home/LICENSE" "$notices/Blood-LICENSE.txt"
 cp "$home/THIRD-PARTY-NOTICES.md" "$notices/Blood-THIRD-PARTY-NOTICES.md"
 cp "$home/UNICODE-LICENSE.txt" "$notices/Unicode-LICENSE.txt"

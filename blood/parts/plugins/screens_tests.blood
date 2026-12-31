@@ -1,0 +1,192 @@
+/// Intent: "1:1 parity" of the Plugins tab and a plugin's page, rows PLG-01, 07, 12 and 15 to 21. The steps are the
+/// checklist's own, done with a finger; what each should do is LNReader's PluginsTab and PluginSettingsScreen.
+namespace plugins
+
+@derive(Eq) enum Did { Went(kit.Go), Acted(Act) }
+
+struct Desk { shell: kit.Shell, screens: Screens, covers: kit.Covers = kit.Covers.new() }
+
+impl ui.App<Did> for Desk {
+    fn draw(s: Desk, mut v: ui.View<Did>) {
+        s.shell.draw(mut v, |m| Did.Went(m.clone()), |mut v, p| {
+            if p.name != "browse" && p.name != "plugin" { return false }
+            v.scope("plugins", |move m: Act| -> Did { .Acted(move m) }) { mut v => if p.name == "browse" { s.screens.draw(s.shell.look, s.covers, mut v) } else { s.screens.draw_plugin(s.shell.look, s.covers, mut v) } }
+            true
+        })
+    }
+    fn on(mut s: Desk, msg: Did, mut _cmds: ui.Cmds<Did>) {
+        match msg { .Went(m) => s.shell.on(m), .Acted(m) => s.screens.on(mut s.shell.look, m) }
+    }
+}
+
+struct Hand { d: Desk, w: ui.Scene<Did>, sh: ui.FakeShell = ui.FakeShell {}, t: u64 = 1_000_000_000 }
+
+/// The Browse tab with these lists, on its Plugins tab.
+fn hand(have: [PluginItem], rest: [PluginItem]) -> Hand {
+    let shell = kit.Shell { startup: kit.Startup { step: .Ready }, look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
+    shell.look.w = 400.0
+    shell.look.h = 800.0
+    shell.prefs.set("IS_ONBOARDED", .Flag(true))
+    shell.settle()
+    shell.on(.Tab(.Browse))
+    let r = Hand { d: Desk { shell, screens: Screens {} }, w: ui.Scene.open<Did>(4096, 400.0, 800.0) }
+    r.d.screens.enter(mut r.d.shell.look)
+    r.hear(News { kind: .List, item: nobody(), lists: .Some(Lists { installed: [Row.of(p) for p in have], offered: [Row.of(p) for p in rest] }) })
+    r.d.screens.on(mut r.d.shell.look, .Tab(1))
+    r.w.invalidate()
+    r.wait(40)
+    let _ = r.jobs()
+    r
+}
+
+fn Hand.wait(mut r: Hand, frames: u64) {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.shell.look.follow(mut r.w, r.t)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+    }
+}
+
+fn Hand.hear(mut r: Hand, n: News) {
+    r.d.screens.heard(mut r.d.shell.look, n)
+    r.w.invalidate()
+    r.wait(4)
+}
+
+fn Hand.tap(mut r: Hand, id: ui.Id) needs { std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(30)
+}
+
+/// What the page asked to have done since the last time, as "Kind id key=value".
+fn Hand.jobs(mut r: Hand) -> str {
+    std.text.join(["${kind_name(j.kind)} ${j.item.id}${if j.key == "" { "" } else { " ${j.key}=${j.value}" }}" for j in std.mem.take(mut r.d.screens.jobs)], ", ")
+}
+
+fn kind_name(k: Kind) -> str { "$k".replace("Kind.", "") }
+
+fn row(id: str) -> ui.Id { rows_at().child("plugin $id") }
+
+test "a placeholder shows until the list is read" {
+    let r = hand([], [])
+    r.d.screens = Screens { tab: 1 }
+    r.w.invalidate()
+    r.wait(4)
+    let place = tab_at().child("list").child("loading")
+    assert r.w.rect_of(place) is .Some(_)
+    r.hear(News { kind: .List, item: nobody(), lists: .Some(Lists { offered: [Row.of(one("a", "Alpha"))] }) })
+    assert r.w.rect_of(place) is .None
+    assert r.w.rect_of(row("a")) is .Some(_)
+}
+
+test "installing asks once, says how it went and lets go of the button" {
+    let r = hand([], [one("a", "Alpha")])
+    r.tap(row("a").child("load"))
+    r.tap(row("a").child("load"))
+    assert r.jobs() == "Install a"
+    r.hear(News { kind: .Install, item: one("a", "Alpha"), runs: false })
+    assert r.d.screens.said == ["Installation failed: Alpha"]
+    r.tap(row("a").child("load"))
+    assert r.jobs() == "Install a"
+    r.tap(row("a").child("site"))
+    assert r.jobs() == "Website a"
+}
+
+test "Update all asks for every plugin with an update and for no other" {
+    let r = hand([one("a", "A", "English", "1.0.0", .Some(true)), one("b", "B"), one("c", "C", "English", "1.0.0", .Some(true))], [])
+    assert r.d.screens.updates() == .Some(2)
+    r.tap(rows_at().child("head Updates pending").child("all"))
+    assert r.jobs() == "Update a, Update c"
+    r.hear(News { kind: .Update, item: one("a", "A"), version: "2.0.0" })
+    assert r.d.screens.said == ["Updated to 2.0.0"]
+}
+
+test "a list longer than the screen draws what is near, and a jump shows its end" {
+    let many = [one("p$i", "Plugin $i") for i in 0..300u64]
+    let r = hand([], many)
+    assert r.w.rect_of(row("p0")).is_some() && r.w.rect_of(row("p299")) is .None
+    r.d.screens.on(mut r.d.shell.look, .Fast(1.0e6))
+    r.w.invalidate()
+    r.wait(10)
+    let last = r.w.rect_of(row("p299")) ?? ui.Rect { x: 0.0, y: 9999.0, w: 0.0, h: 0.0 }
+    assert last.y + last.h <= 800.0 && r.w.rect_of(row("p0")) is .None
+}
+
+fn setting(i: u64, name: str) -> ui.Id { ui.key("root").child("page1").child("in").child("plugins").child("plugin").child("list").child("setting$i").child(name) }
+
+test "a plugin's settings are stored as they change, a text when its field is left" {
+    let r = hand([one("a", "Alpha")], [])
+    r.tap(row("a"))
+    assert r.d.screens.go == [kit.Go.Open(kit.Page { name: "plugin", arg: "a" })]
+    r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
+    r.d.screens.open("a", 1)
+    assert r.jobs() == "Details a"
+    let choices = [Choice { label: "Europe", value: "eu" }, Choice { label: "Asia", value: "as" }]
+    let all = [
+        Field { key: "hide", kind: "Switch", label: "Hide", value: "false" }
+        Field { key: "tags", kind: "CheckboxGroup", label: "Tags", options: choices.to_vec(), value: "[\"eu\"]" }
+        Field { key: "server", kind: "Select", label: "Server", options: choices.to_vec(), value: "\"eu\"" }
+        Field { key: "site", kind: "Text", label: "Site", value: "\"old\"" }
+    ]
+    r.hear(News { kind: .Details, item: one("a"), fields: .Some(all.to_vec()) })
+    r.wait(40)
+    r.tap(setting(0, "switch"))
+    assert r.jobs() == "Set a hide=true"
+    r.tap(setting(1, "head"))
+    r.tap(setting(1, "choice1"))
+    assert r.jobs() == "Set a tags=[\"eu\",\"as\"]"
+    r.tap(setting(2, "press"))
+    r.d.screens.on(mut r.d.shell.look, .Choose(2, 1))
+    assert r.jobs() == "Set a server=\"as\""
+    let site = setting(3, "box").child("words")
+    assert r.w.rect_of(site).is_some()
+    r.d.shell.look.retype(site, "new")
+    r.d.screens.settle(r.d.shell.look, site)
+    assert r.jobs() == ""
+    r.d.screens.settle(r.d.shell.look, ui.key(""))
+    assert r.jobs() == "Set a site=\"new\""
+}
+
+test "uninstalling asks first and closes the page when it is done" {
+    let r = hand([one("a", "Alpha")], [])
+    r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
+    r.d.screens.open("a", 1)
+    r.hear(News { kind: .Details, item: one("a"), fields: .Some([]) })
+    r.wait(40)
+    let _ = r.jobs()
+    let page = ui.key("root").child("page1").child("in").child("plugins")
+    r.tap(page.child("plugin").child("list").child("actions").child("uninstall"))
+    assert r.jobs() == ""
+    r.tap(page.child("uninstall").child("viewport").child("face").child("actions").child("answers").child("answer1"))
+    assert r.jobs() == "Uninstall a"
+    let _ = std.mem.take(mut r.d.screens.go)
+    r.hear(News { kind: .Uninstall, item: one("a", "Alpha") })
+    assert r.d.screens.said == ["Uninstalled Alpha"] && r.d.screens.go == [kit.Go.Back]
+}
+
+test "a plugin is uninstalled also while its update downloads" {
+    let r = hand([one("a", "Alpha", "English", "1.0.0", .Some(true))], [])
+    r.d.screens.on(mut r.d.shell.look, .Update(one("a", "Alpha")))
+    r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
+    r.d.screens.open("a", 1)
+    r.wait(40)
+    assert r.jobs().contains("Update a")
+    r.d.screens.on(mut r.d.shell.look, .Uninstall)
+    assert r.jobs() == "Uninstall a"
+}
+
+test "a screen reader names the icon on a plugin's page" {
+    let r = hand([one("a", "Alpha")], [])
+    r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
+    r.d.screens.open("a", 1)
+    r.hear(News { kind: .Details, item: one("a"), fields: .Some([]) })
+    r.wait(40)
+    let hero = ui.key("root").child("page1").child("in").child("plugins").child("plugin").child("list").child("hero")
+    let .Some(n) = r.w.a11y.node(hero.child("picture")) else { assert false; return }
+    let from = n.label_at.to_u64()
+    assert (r.w.a11y.curr.name_bytes()[from..from + n.label_len.to_u64()].to_vec().to_str() ?? "") == "Alpha plugin icon"
+}

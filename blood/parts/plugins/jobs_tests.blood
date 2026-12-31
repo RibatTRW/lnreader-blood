@@ -1,0 +1,24 @@
+/// Intent: "1:1 parity" of the plugins' settings page, rows PLG-18 to 21. The declarations are those of public
+/// plugins (`hideLocked` of the lightnovelworld kind, a server list), and the stored form is `@libs/storage`'s.
+namespace plugins
+
+const SAID: str = "{\"hideLocked\":{\"value\":false,\"label\":\"Hide locked chapters\",\"type\":\"Switch\"},\"server\":{\"value\":\"eu\",\"label\":\"Server\",\"type\":\"Select\",\"options\":[{\"label\":\"Europe\",\"value\":\"eu\"},{\"label\":\"Asia\",\"value\":\"as\"}]},\"site\":{\"value\":\"https://a.example\",\"label\":\"Site\"}}"
+const NOW: i64 = 1_767_139_200_000
+
+priv fn values(kept: [(str, str)]) -> str { std.text.join([f.value.clone() for f in declared(SAID, kept, "p_DB_", NOW) ?? []], " ") }
+
+test "a plugin's settings stand in its own order, with its own values until the person chooses" {
+    let all = declared(SAID, [], "p_DB_", NOW) ?? []
+    assert [f.key.clone() for f in all] == ["hideLocked", "server", "site"]
+    assert [f.kind.clone() for f in all] == ["Switch", "Select", ""]
+    assert all[1].options[1] == Choice { label: "Asia", value: "as" }
+    assert values([]) == "false \"eu\" \"https://a.example\""
+}
+
+test "a stored value stands in place of the plugin's own, a run out one does not" {
+    let on = "{\"created\":\"2025-12-31T00:00:00.000Z\",\"value\":true}"
+    let past = "{\"created\":\"2025-12-31T00:00:00.000Z\",\"value\":\"as\",\"expires\":${NOW - 1}}"
+    let ahead = "{\"created\":\"2025-12-31T00:00:00.000Z\",\"value\":\"as\",\"expires\":${NOW + 1}}"
+    assert values([("p_DB_hideLocked", on.clone()), ("p_DB_server", past)]) == "true \"eu\" \"https://a.example\""
+    assert values([("p_DB_server", ahead), ("other_DB_site", on)]) == "false \"as\" \"https://a.example\""
+}

@@ -68,9 +68,9 @@ fn Flow.back(mut r: Flow) {
 const ROOT: ui.Id = ui.key("root")
 const ANSWERS: ui.Id = ROOT.child("over").child("e-paper").child("viewport").child("face").child("actions").child("answers")
 
-fn tab(i: u64) -> ui.Id { ROOT.child("shell").child("frame").child("tabs").child("tab").index(i) }
+fn tab(i: u64) -> ui.Id { ROOT.child("frame").child("bar").child("tabs").child("tab").index(i) }
 /// What is on a tab's page; a page over the tabs has the screen to itself.
-fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("shell").child("frame").child("tab $tab").child(name) }
+fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("frame").child("tab $tab").child("shell").child(name) }
 fn page(name: str, depth: u64 = 1) -> ui.Id { ROOT.child("page$depth").child("in").child("shell").child(name) }
 
 /// What a screen reader is told of `id`: a tab's name on the bar, a card's theme.
