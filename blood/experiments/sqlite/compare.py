@@ -448,7 +448,7 @@ def threads(c, blood):
 
 
 def speed(c, blood):
-    """Eight tasks, timed in C with the change hooks set, as the port runs them."""
+    """Nine tasks, timed in C with the change hooks set, as the port runs them."""
     at = fresh("speed")
     subprocess.run([os.environ.get("CC", "cc"), "-O2", "-I", OUT / "c/src", "-o", at / "speed", HERE / "speed.c", "-ldl"], check=True)
     times = {}

@@ -194,6 +194,13 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Reproduce:** kill a writer in the default journal mode, delete only the main file and open it again.
 - **What we do:** nothing. The app never deletes one without the other.
 
+## `bsqlite` reads the whole schema again after each trigger change
+
+- **Blood:** 0.0.28, Linux x86_64
+- **What happened:** LNReader drops and makes its four triggers at every start. That took 0.67 ms, against 0.27 in C, because each `CREATE TRIGGER` and `DROP TRIGGER` reads every table and index definition again.
+- **Reproduce:** `python3 experiments/sqlite/compare.py speed` without the last patch, and look at its last task.
+- **What we do:** the last patch in `experiments/sqlite/` reads only the views and triggers again, which brings it to 0.41 ms.
+
 ## `bsqlite` is slower than C SQLite at writing many rows
 
 - **Blood:** 0.0.28, Linux x86_64
@@ -206,5 +213,5 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 | add 5,000 chapters, each firing a trigger                      | 12.5     | 50.6  | 4.0   |
 | list 5,000 chapters                                            | 1.1      | 3.2   | 3.0   |
 
-- **Reproduce:** `python3 experiments/sqlite/compare.py speed`. It also times four tasks that take less than twice as long.
-- **What we do:** nothing. The patches do not change it. They turn off Blood's prepared fast writes on a connection with an update hook, as this test has, so we also timed the unpatched engine, in turn with the patched one. The middle of seven runs was 32.8 ms unpatched and 32.3 ms patched for the first task, 2.5 and 2.9 for the second, 55.6 and 54.8 for the third, and 3.9 and 3.7 for the last.
+- **Reproduce:** `python3 experiments/sqlite/compare.py speed`. It also times five tasks that take less than twice as long.
+- **What we do:** nothing. [grierj/blood-sqlite](https://github.com/grierj/blood-sqlite), a version rebuilt for speed, is no faster at these: the figures are in `experiments/sqlite/README.md`. The patches do not change it either. They turn off Blood's prepared fast writes on a connection with an update hook, as this test has, so we also timed the unpatched engine, in turn with the patched one. The middle of seven runs was 32.8 ms unpatched and 32.3 ms patched for the first task, 2.5 and 2.9 for the second, 55.6 and 54.8 for the third, and 3.9 and 3.7 for the last.

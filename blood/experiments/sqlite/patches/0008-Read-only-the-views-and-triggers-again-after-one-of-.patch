@@ -1,0 +1,112 @@
+Subject: [PATCH 8/8] Read only the views and triggers again after one of them
+ changes
+
+LNReader drops and makes its four triggers again at every start, and each of those eight statements
+read and checked the whole schema again. A change to a trigger or view leaves tables and indexes alone.
+Follows rebind_programs in https://github.com/grierj/blood-sqlite at f093a62fa3c4 (LICENSE-BLOOD-SQLITE.txt).
+---
+ pkg/bsqlite/schema/catalog.blood        | 24 ++++++++++++++++++++++--
+ pkg/bsqlite/storage/admit/catalog.blood | 25 ++++++++++++++++++-------
+ 2 files changed, 40 insertions(+), 9 deletions(-)
+
+diff --git a/pkg/bsqlite/schema/catalog.blood b/pkg/bsqlite/schema/catalog.blood
+index 2a6828d..4f286e5 100644
+--- a/pkg/bsqlite/schema/catalog.blood
++++ b/pkg/bsqlite/schema/catalog.blood
+@@ -150,9 +150,28 @@ priv fn edit_catalog_rows(mut p: Pager, edits: [LineEdit], mut tmp: TreeWork) ne
+     }
+ }
+ 
++/// The catalog after a view or trigger edit. Such an edit leaves every table
++/// and index as it was, so only the views and triggers are read again. A
++/// failure leaves the session without a catalog, and the next statement reads
++/// the whole schema.
++priv fn rebind_programs(mut s: Session) -> Catalog needs { std.sys.Fs } fails { Error } {
++    let .Some(cat) = move std.mem.replace(mut s.catalog, .None) else { fail Error.Corrupt }
++    let .Some(objects) = move std.mem.replace(mut cat.objects, .None) else { fail Error.Corrupt }
++    let rows: Vec<Vec<OwnedVal>> = []
++    let ids: Vec<i64> = []
++    let schema_bytes = collect_physical(mut s.pager, 1, true, mut ids, mut rows)?
++    s.pager.observed.catalogs += 1
++    cat.schema.views.clear()
++    bind_views(mut cat.schema, rows.view_of())?
++    let bytes = objects.bytes
++    let next = bind_objects(move cat, rows.view_of(), ids.view_of(), move objects.references, bytes)?
++    set_catalog_schema_bytes(mut next, schema_bytes)?
++    next
++}
++
+ /// The layout stamp belongs to this connection, not the transient pager
+ /// epoch, which can change on a data-only commit. Edits, the new cookie and
+-/// a full bind of the edited schema are one statement or nothing.
++/// a bind of what was edited are one statement or nothing.
+ priv fn execute_delta(mut s: Session, move delta: SchemaDelta) needs { std.sys.Fs } fails { Error } {
+     if delta.stamp != s.layout { fail Error.Corrupt }
+     let projected: Option<Catalog> = if delta.alter is .Some(rule) {
+@@ -185,7 +204,8 @@ priv fn execute_delta(mut s: Session, move delta: SchemaDelta) needs { std.sys.F
+             }
+         } else if !(delta.rewrite is .Metadata) { fail Error.Corrupt }
+         edit_catalog_rows(mut s.pager, delta.edits.view_of(), mut s.tree)?
+-        let next = ss_writer_catalog_with_key(mut s.pager, s.hash_key)?
++        let next = if delta.alter is .None && catalog_current(s) { rebind_programs(mut s)? }
++            else { ss_writer_catalog_with_key(mut s.pager, s.hash_key)? }
+         ss_bump_cookie(mut s.pager)?
+         next.epoch = s.pager.schema_epoch
+         advance_layout(mut s)?
+diff --git a/pkg/bsqlite/storage/admit/catalog.blood b/pkg/bsqlite/storage/admit/catalog.blood
+index f7e0ee8..9da684a 100644
+--- a/pkg/bsqlite/storage/admit/catalog.blood
++++ b/pkg/bsqlite/storage/admit/catalog.blood
+@@ -59,6 +59,12 @@ priv fn writer_catalog_with_bytes(
+     }
+     let schema = Schema { tables, indexes, views: [], fts, hash_key }
+     for ft in schema.fts { fts_validate_shadows(schema, ft)? }
++    bind_views(mut schema, rows)?
++    (Catalog { epoch: p.schema_epoch, schema, trees, tables: rules }, retained, ref_sites)
++}
++
++/// Add every view in the `sqlite_schema` rows to a schema whose tables and indexes are in place.
++priv fn bind_views(mut schema: Schema, rows: [Vec<OwnedVal>]) fails { Error } {
+     for row in rows {
+         if !name_eq(text_field(row, 0)?, "view") { continue }
+         let name = text_field(row, 1)?
+@@ -70,7 +76,6 @@ priv fn writer_catalog_with_bytes(
+         if !name_eq(name, view.name) { fail Error.Corrupt }
+         schema.views.push(move view)
+     }
+-    (Catalog { epoch: p.schema_epoch, schema, trees, tables: rules }, retained, ref_sites)
+ }
+ 
+ /// Build in schema order. Delegates to `writer_catalog_with_bytes` with the all-zero `SipKey`.
+@@ -106,7 +111,18 @@ priv fn physical_catalog_with_key(
+ ) -> Catalog fails { Error } {
+     if rows.len != ids.len { fail Error.Corrupt }
+     let (cat, expr_bytes, ref_sites) = writer_catalog_with_bytes(p, rows, hash_key)?
+-    let objects = SqlObjects { order: [] }
++    let (refs, ref_bytes) = catalog_references_with_bytes(cat, move ref_sites)?
++    let exprs = catalog_budget_u32(expr_bytes, MAX_RETAINED, .ResourceLimit)?
++    let refs_bytes = catalog_budget_u32(ref_bytes, MAX_RETAINED, .ResourceLimit)?
++    bind_objects(move cat, rows, ids, move refs, CatalogBytes { schema: 0, exprs, refs: refs_bytes })?
++}
++
++/// Number the `sqlite_schema` rows and read the triggers, for a catalog whose
++/// tables, indexes, views and foreign keys (`refs`) are in place.
++priv fn bind_objects(
++    move cat: Catalog, rows: [Vec<OwnedVal>], ids: [i64], move refs: Vec<ReferenceRule>, bytes: CatalogBytes,
++) -> Catalog fails { Error } {
++    let objects = SqlObjects { order: [], references: move refs, bytes }
+     let counts: [u64; 5] = [0, 0, 0, 0, 0]
+     for i in 0..ids.len {
+         if (i > 0 && ids[i - 1] >= ids[i]) || rows[i].len() != 5 { fail Error.Corrupt }
+@@ -117,11 +133,6 @@ priv fn physical_catalog_with_key(
+         objects.order.push(CatalogEntry { id: ObjectRef { rowid: ids[i] }, slot })
+     }
+     validate_objects(cat, counts)?
+-    let (refs, ref_bytes) = catalog_references_with_bytes(cat, move ref_sites)?
+-    objects.references = move refs
+-    let exprs = catalog_budget_u32(expr_bytes, MAX_RETAINED, .ResourceLimit)?
+-    let refs_bytes = catalog_budget_u32(ref_bytes, MAX_RETAINED, .ResourceLimit)?
+-    objects.bytes = CatalogBytes { schema: 0, exprs, refs: refs_bytes }
+     cat.objects = .Some(move objects)
+     if counts[3] > 0 {
+         let triggers = catalog_triggers(cat, rows)?
