@@ -155,3 +155,15 @@ test "uninstalling asks first and closes the page when it is done" {
     r.hear(News { kind: .Uninstall, item: one("a", "Alpha") })
     assert r.d.screens.said == ["Uninstalled Alpha"] && r.d.screens.go == [kit.Go.Back]
 }
+
+test "a screen reader names the icon on a plugin's page" {
+    let r = hand([one("a", "Alpha")], [])
+    r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
+    r.d.screens.open("a", 1)
+    r.hear(News { kind: .Details, item: one("a"), fields: .Some([]) })
+    r.wait(40)
+    let hero = ui.key("root").child("page1").child("in").child("plugins").child("plugin").child("list").child("hero")
+    let .Some(n) = r.w.a11y.node(hero.child("picture")) else { assert false; return }
+    let from = n.label_at.to_u64()
+    assert (r.w.a11y.curr.name_bytes()[from..from + n.label_len.to_u64()].to_vec().to_str() ?? "") == "Alpha plugin icon"
+}
