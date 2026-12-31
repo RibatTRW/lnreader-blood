@@ -173,7 +173,8 @@ pub enum Pulled { Move(f32), Lift(f32), Stop, Shut }
 /// A flick this fast, in dp a second, takes the sheet to the next height or closes it.
 const TOSS: f32 = 500.0
 
-/// The heights a sheet rests at: `snaps` cut to what the screen leaves, lowest first.
+/// The heights a sheet rests at: `snaps` cut to what the screen leaves, lowest first. The keyboard holds a sheet at
+/// its highest until it goes, so each height is that one then.
 pub fn sheet_stops(l: Look, snaps: [f32]) -> Vec<f32> {
     let most = at_least(l.h - l.edges.top - (l.edges.bottom - l.keys) - (if l.w > 640.0 { 56.0 } else { 72.0 }), 0.0)
     let out: Vec<f32> = []
@@ -183,6 +184,7 @@ pub fn sheet_stops(l: Look, snaps: [f32]) -> Vec<f32> {
         while i > 0 && out[i] < out[i - 1] { out.swap(i, i - 1); i -= 1 }
     }
     out.truncate(3)
+    if l.keys > 0.0 { for i in 0..out.len() { out[i] = out[out.len() - 1] } }
     out
 }
 
@@ -204,7 +206,8 @@ pub fn Sheet.on(mut s: Sheet, p: Pulled, stops: [f32]) {
             for i in 0..stops.len() {
                 if speed > TOSS && stops[i] < at - 1.0 && i + 1 < stops.len() { continue }
                 if speed < -TOSS && stops[i] > at + 1.0 { continue }
-                let near = best is .None || std.f32.abs(stops[i] - at) < std.f32.abs(stops[best ?? 0] - at)
+                let (far, was) = (std.f32.abs(stops[i] - at), std.f32.abs(stops[best ?? 0] - at))
+                let near = best is .None || far < was || far == was && i == s.stop
                 if near { best = .Some(i) }
             }
             if best is .None || (speed >= -TOSS && speed <= TOSS && at < stops[0] / 2.0) { s = Sheet {} } else { s.stop = best ?? 0 }

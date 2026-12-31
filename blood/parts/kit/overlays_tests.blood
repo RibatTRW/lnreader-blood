@@ -224,22 +224,22 @@ test "a sheet dragged down past where the finger took it still follows and close
 }
 
 /// The ask's 1:1 parity: with the keyboard up, LNReader's filter sheet stood right under the status bar.
-test "the keyboard lifts a sheet by its own height as far as the status bar" {
+/// The sheet's height once the phone's keyboard stands `keys` high over a gesture bar of 20.
+fn Set.high_over(mut r: Set, keys: f32) -> f32 {
+    r.s.look.edges = ui.Insets { top: 24.0, bottom: 20.0 + keys, specified: true }
+    r.s.look.keys = keys
+    r.w.invalidate()
+    r.wait(120)
+    (r.w.rect_of(ui.key("root").child("sheet").child("at").child("face")) ?? ui.Rect.zero()).h
+}
+
+/// LNReader's sheet (react-native-true-sheet) goes to its highest rest for the keyboard and back after it.
+test "the keyboard holds a sheet at its highest and lifts it as far as the status bar" {
     let r = stage(3)
-    let face = ui.key("root").child("sheet").child("at").child("face")
-    r.s.look.edges = ui.Insets { top: 24.0, bottom: 20.0, specified: true }
-    r.w.invalidate()
-    r.wait(120)
-    assert std.f32.abs((r.w.rect_of(face) ?? ui.Rect.zero()).h - 220.0) < 1.0
-    r.s.look.edges = ui.Insets { top: 24.0, bottom: 300.0, specified: true }
-    r.s.look.keys = 280.0
-    r.w.invalidate()
-    r.wait(120)
-    assert std.f32.abs((r.w.rect_of(face) ?? ui.Rect.zero()).h - 500.0) < 1.0
-    r.s.sheet.stop = 1
-    r.w.invalidate()
-    r.wait(120)
-    assert std.f32.abs((r.w.rect_of(face) ?? ui.Rect.zero()).h - 576.0) < 1.0
+    assert std.f32.abs(r.high_over(0.0) - 220.0) < 1.0
+    assert std.f32.abs(r.high_over(80.0) - 500.0) < 1.0
+    assert std.f32.abs(r.high_over(280.0) - 576.0) < 1.0
+    assert std.f32.abs(r.high_over(0.0) - 220.0) < 1.0
 }
 
 test "a sheet follows the finger to its next height and a flick down closes it" {
