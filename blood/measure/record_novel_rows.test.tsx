@@ -4,7 +4,6 @@
  * RecordChapterRows.kt reads.
  */
 import fs from 'fs';
-import React from 'react';
 import { StyleSheet } from 'react-native';
 import {
   fireEvent,
