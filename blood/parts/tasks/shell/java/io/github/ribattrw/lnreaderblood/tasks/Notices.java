@@ -75,13 +75,18 @@ final class Notices {
     }
 
     static synchronized void dismiss(String id) {
+        withdraw(id);
+        manager().cancel(warningTag(id), number(id));
+        manager().cancel(endNumber(id));
+    }
+
+    /** Leaves a warning beside the task. */
+    static synchronized void withdraw(String id) {
         active.remove(id);
         last.remove(id);
         Runnable waits = late.remove(id);
         if (waits != null) main.removeCallbacks(waits);
-        manager().cancel(warningTag(id), number(id));
         manager().cancel(number(id));
-        manager().cancel(endNumber(id));
         Keeper.news();
     }
 

@@ -305,3 +305,28 @@ test "after a kill, tasks that run alone are reported as failed and the others w
         }
     }
 }
+
+// A paused download in LNReader keeps its notification until the request that was out ends, and its warning after that.
+test "the notification of a stopped task goes when its body ends, and the task and its warning stay" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let folder = dir.path()
+        let w = words.Words.open("en", "")
+        let kinds = items(field(lines_of("flows.jsonl")?[42], "kinds"))
+        let db = data.tasks.open(folder, 0)?
+        defer db.close()
+        provide { Made(folder, "") } {
+            let _ = enqueue(db, w, ["{\"name\":\"UPDATE_LIBRARY\"}", said(kinds[6], "payload")], false)?
+            let ids = [s.id.clone() for s in start_ready(db, [], true)?.starts]
+            pause(db, ids[0])?
+            requeue(db, ids[1])?
+            assert notes(folder, "withdraw").is_empty()
+            std.sys.Fs.write("$folder/show", [])?
+            for id in ids { ended(db, w, id, .Stopped)? }
+            assert notes(folder, "withdraw") == ids
+            assert notes(folder, "show").is_empty() && notes(folder, "dismiss").is_empty()
+            assert std.text.join(["${t.type} ${t.state}" for t in data.tasks.active(db)?], ", ") == "UPDATE_LIBRARY paused, DOWNLOAD_CHAPTER queued"
+        }
+    }
+}

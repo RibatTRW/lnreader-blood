@@ -5,6 +5,7 @@ pub layer Android: Phone needs { bridge.Java } {
     fn toast(text: str) { told("look.toast", text) }
     fn show(notice: Notice) { told("tasks.show", std.json.encode(notice)) }
     fn dismiss(id: str) { told("tasks.dismiss", id) }
+    fn withdraw(id: str) { told("tasks.withdraw", id) }
     fn warn(id: str, title: str, message: str) { told("tasks.warn", std.json.encode(Warning { id: id.clone(), title: title.clone(), message: message.clone() })) }
     fn kick() { told("tasks.kick", "") }
     fn online() -> bool { (bridge.ask("tasks.online", "") ?? "") == "yes" }

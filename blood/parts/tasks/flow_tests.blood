@@ -57,6 +57,7 @@ layer Made(log: str, from: str): Phone, update.Sources needs { std.sys.Fs, std.t
     fn toast(text: str) { note(log, "toast", text) }
     fn show(n: Notice) { note(log, "show", std.json.encode(n)) }
     fn dismiss(id: str) { note(log, "dismiss", id) }
+    fn withdraw(id: str) { note(log, "withdraw", id) }
     fn warn(id: str, title: str, message: str) { note(log, "warn", "$id $title $message") }
     fn kick() { note(log, "kick", "") }
     fn online() -> bool { true }

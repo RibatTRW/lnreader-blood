@@ -275,11 +275,6 @@ class Crew(Phone):
 
     # ---- the page ----
 
-    def lasting(self, seconds: int) -> int:
-        """How long a chapter takes in a step that needs its first download still at work at the end: LNReader's screens
-        need up to a minute to start several."""
-        return 60 if self.app == "lnreader" else seconds
-
     def rest(self, kind: str) -> None:
         """Waits after a pause until the request that was out is over: LNReader refuses to resume a task before that."""
         time.sleep(self.shop.takes[kind] + 2)
@@ -296,6 +291,12 @@ class Crew(Phone):
         box = max(bar, key=lambda b: b[2])
         self.sh(f"input tap {(box[0] + box[2]) // 2} {(box[1] + box[3]) // 2}")
         time.sleep(1)
+
+    def picture_of_shade(self, name: str) -> None:
+        self.sh("cmd statusbar expand-notifications")
+        time.sleep(1.5)
+        self.picture(name)
+        self.sh("cmd statusbar collapse")
 
     def shade(self, button: str) -> None:
         """Presses a button of the only notification of the app that has it."""
@@ -346,12 +347,12 @@ def begin(p: Crew) -> dict:
 
 @step
 def update(p: Crew) -> dict:
-    p.shop.takes["novel"] = 3
+    p.shop.takes["novel"] = 8
     p.shop.up["moor"] = False
     p.update()
     p.until(lambda: any(n["lines"] for n in p.notices()), 20, "a notification with several novels")
     out = {"notification": [{**n, "percent": n["percent"] is not None} for n in p.notices()]}
-    p.picture("update")
+    p.picture_of_shade("update")
     out["toasts"] = p.toasts(p.idle, 2, 60)
     out["asked"] = sorted(loaded(p))
     time.sleep(1)
@@ -376,7 +377,8 @@ def from_updates(p: Crew) -> dict:
 
 @step
 def downloads(p: Crew) -> dict:
-    p.shop.takes["chapter"] = p.lasting(4)
+    # LNReader's screens need up to a minute to start them all.
+    p.shop.takes["chapter"] = 60 if p.app == "lnreader" else 4
     toasts = p.toasts(lambda: [p.download(s) for s in SOURCES] + [p.download("river")], 2, 3)
     p.shop.takes["chapter"] = 4
     p.page()
@@ -388,7 +390,7 @@ def downloads(p: Crew) -> dict:
 @step
 def pages(p: Crew) -> dict:
     """The page's own buttons, on work that lasts."""
-    p.shop.takes["chapter"] = p.lasting(20)
+    p.shop.takes["chapter"] = 60
     for s in ("river", "hill", "river"):
         p.download(s)
     p.page()
@@ -436,7 +438,8 @@ def cancel_one(p: Crew) -> dict:
 
 @step
 def buttons_of_a_notification(p: Crew) -> dict:
-    p.shop.takes["chapter"] = p.lasting(20)
+    """Both apps ignore Resume while a request is out, so it has to be out for as long in both."""
+    p.shop.takes["chapter"] = 60
     p.download("river")
     p.until(lambda: any(r["state"] == "running" and r["checkpoint"] for r in p.rows()), 90, "a finished chapter")
     p.shade("Pause")
@@ -445,16 +448,10 @@ def buttons_of_a_notification(p: Crew) -> dict:
     p.shade("Resume")
     time.sleep(3)
     out["Resume at once"] = p.states()
-    if p.rows()[0]["state"] == "running":
-        p.shade("Pause")
-        p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
     p.rest("chapter")
     out["notification after the request that was out"] = p.notices()
-    if p.notices():
-        p.shade("Resume")
-    else:
-        p.page()
-        p.tap("Resume")
+    p.page()
+    p.tap("Resume")
     p.until(lambda: p.rows()[0]["state"] == "running", 20, "a running task")
     out["resumed"] = p.states()
     p.shade("Cancel")
@@ -534,6 +531,19 @@ def killed_update(p: Crew) -> dict:
     p.shop.takes["novel"] = 3
     out = killed(p, p.update, lambda: len(loaded(p)) >= 5, 45)
     return out | {"asked": loaded(p), "library": p.library()["novels"]}
+
+
+@step
+def offline_at_work(p: Crew) -> dict:
+    """The network goes in the middle of an update, and its requests end."""
+    p.shop.takes["novel"] = 10
+    p.update()
+    p.until(lambda: loaded(p), 20, "the first request")
+    with p.no_network():
+        time.sleep(25)
+        out = {"offline": p.states(), "notifications": p.notices()}
+    p.idle(180)
+    return out | {"after": p.notices(), "library": p.library()}
 
 
 @step
@@ -740,7 +750,7 @@ def warning(p: Crew) -> dict:
     # The warning stays when the task goes on, and goes when its result is told.
     p.until(lambda: any(not n["actions"] and n["title"] != "Background tasks" for n in p.notices()), 50, "a warning")
     out = {"at work": p.states(), "notifications": [n for n in p.notices() if not n["actions"]]}
-    p.picture("warning")
+    p.picture_of_shade("warning")
     p.idle()
     time.sleep(1)
     return out | {"after": len(p.notices())}

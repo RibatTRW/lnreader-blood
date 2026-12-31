@@ -10,6 +10,8 @@ pub shareable service Phone {
     fn show(notice: Notice)
     /// Takes a task's notifications away.
     fn dismiss(id: str)
+    /// Takes away a task's own notification. A warning beside it stays.
+    fn withdraw(id: str)
     fn warn(id: str, title: str, message: str)
     /// Tasks were added or may start: `start_ready` is asked again soon.
     fn kick()
@@ -205,10 +207,11 @@ pub fn requeue_all(db: data.Db, only_network: bool) needs { data.Sqlite, std.sys
     for t in active(db)? { if t.state == data.tasks.RUNNING && (!only_network || needs_network(t.type)) { requeue(db, t.id)? } }
 }
 
-/// Settles a task after its body has ended.
+/// Settles a task after its body has ended. When the task was paused or put back in the queue meanwhile, its
+/// notification goes with the body, as WorkManager does it in LNReader. The page still lists the task.
 pub fn ended(db: data.Db, w: words.Words, id: str, how: Ended) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
     let t = match row_of(db, id)? { .Some(t) => t, .None => { Phone.dismiss(id); return } }
-    if t.state != data.tasks.RUNNING { Phone.show(t.notice()); return }
+    if t.state != data.tasks.RUNNING { Phone.withdraw(id); return }
     let (state, said) = match how {
         .Done { said } => (data.tasks.SUCCEEDED, said.clone() ?? w.get(.Notifications_TaskCompleted))
         .Failed { why } => (data.tasks.FAILED, w.with(.Notifications_TaskFailed, [("error", why.clone())]))

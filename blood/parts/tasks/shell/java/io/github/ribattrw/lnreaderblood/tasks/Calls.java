@@ -15,6 +15,7 @@ public final class Calls {
         switch (name) {
             case "show": Notices.show(new JSONObject(text)); break;
             case "dismiss": Notices.dismiss(text); break;
+            case "withdraw": Notices.withdraw(text); break;
             case "warn": Notices.warn(new JSONObject(text)); break;
             case "kick": Keeper.kick(); break;
             case "online": return (Keeper.online() ? "yes" : "no").getBytes(StandardCharsets.UTF_8);
