@@ -135,7 +135,7 @@ fn Pages.tend_source(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now_
 /// How high the list of a source is with what stands under it.
 fn Pages.list_height(_s: Pages, l: kit.Look, g: Cells, run: Run) -> f32 {
     let rows = ((run.novels.len() + g.cols - 1) / g.cols).to_f32() * g.row
-    rows + 56.0 + l.edges.bottom + if run.loading { g.row } else { 0.0 }
+    rows + 56.0 + if run.loading { g.row } else { 0.0 }
 }
 
 fn Pages.tend_fields(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now: u64) -> bool {
@@ -203,11 +203,11 @@ fn Pages.draw_source(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<M
     let w = s.w
     let o = s.spots[i]
     let name = if s.plugin(o.plugin) is .Some(p) { p.name.clone() } else { "" }
-    kit.search_bar(l, mut v, "search", o.search_field(), "${w.get(.Common_Search)} $name", kit.icons.MAGNIFY, w.get(.Common_Back), .Back, .Clear) { mut v =>
+    kit.search_bar(l, mut v, "search", o.search_field(), "${w.get(.Common_Search)} $name", kit.icons.ARROW_LEFT, w.get(.Common_Back), .Back, .Clear) { mut v =>
         kit.icon_button(l, mut v, "site", kit.icons.EARTH, w.with(.BrowseScreen_OpenWebsite, [("name", name.clone())]), .Site)
     }
     let g = s.grid(l)
-    v.stack("area", ui.Box { h: .Fill }) { mut v =>
+    v.stack("area", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
         let shown = o.run()
         let waits = match shown { .Some(r) => r.loading && r.novels.len() == 0, .None => true }
         if waits {
@@ -219,7 +219,7 @@ fn Pages.draw_source(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<M
             } else { s.draw_found(l, covers, mut v, i, g, r) }
         }
         if o.has_filters() {
-            v.col("filter", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: l.edges.right + 16.0, bottom: l.edges.bottom + 16.0, specified: true } }) { mut v => kit.fab(l, mut v, "button", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), "", .Filter) }
+            v.col("filter", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: l.edges.right + 16.0, bottom: 16.0, specified: true } }) { mut v => kit.fab(l, mut v, "button", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), "", .Filter) }
         }
     }
 }
@@ -229,7 +229,7 @@ fn Pages.draw_found(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Ms
     let o = s.spots[i]
     let rows = (r.novels.len() + g.cols - 1) / g.cols
     let (from, to) = s.near(l, i, g, r.novels.len())
-    v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+    v.scroll(o.list_key(), ui.Box { h: .Fill }) { mut v =>
         v.spacer("before", .Fill, .Fixed(from.to_f32() * g.row))
         let side: f32 = if g.mode == LIST { 0.0 } else { 4.0 }
         for k in from..to {
@@ -244,7 +244,7 @@ fn Pages.draw_found(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Ms
                 kit.button(l, mut v, "retry", w.get(.Common_Retry), .Retry, .Text, kit.icons.REFRESH)
             }
         } else if r.loading { s.draw_wait(l, mut v, 1) }
-        v.spacer("end", .Fill, .Fixed(56.0 + l.edges.bottom))
+        v.spacer("end", .Fill, .Fixed(56.0))
     }
 }
 

@@ -170,18 +170,19 @@ const TAB: motion.Token = motion.Token { enter: motion.Spring { duration: 0.25, 
 pub fn error_view<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, words: str, actions: [(str, str, Msg)]) {
     let ink = l.t.p.outline
     v.col(key, ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
-        l.centered(mut v, "face", "ಥ_ಥ", Type { size: 45.0 }, ink)
+        l.centered(mut v, "face", "ಥ_ಥ", Type { size: 44.0 }, ink)
         v.decorative()
-        v.col("why", ui.Box { pad: ui.Insets { left: 30.0, right: 30.0, top: 10.0, bottom: 0.0 } }) { mut v => l.centered(mut v, "words", words, Type { size: 14.0, face: BOLD }, ink) }
+        v.col("why", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 0.0 } }) { mut v => l.centered(mut v, "words", words, PLAIN, ink) }
+        if actions.len() > 0 { v.spacer("gap", .Fill, .Fixed(20.0)) }
         v.row("actions", ui.Box { w: .Hug }) { mut v =>
             for i in 0..actions.len() {
-                let press = v.style(ui.Style { radius: 50.0, pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 20.0, right: 20.0, top: 0.0, bottom: 8.0 } })
-                v.col_at("space", i, ui.Box { w: .Hug, pad: ui.Insets.all(16.0) }) { mut v =>
+                let press = v.style(ui.Style { radius: 50.0, pressed_bg: .Some(l.pressed(.None)), pad: pad(20.0, 8.0) })
+                v.col_at("space", i, ui.Box { w: .Hug, pad: pad(4.0, 0.0) }) { mut v =>
                     v.col("action", ui.Box { w: .Hug, min_w: 100.0, align: .Center, style: press }) { mut v =>
                         v.on_click(actions[i].2.clone())
                         v.describe_label(actions[i].0)
-                        v.stack("icon", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(8.0) }) { mut v => l.icon(mut v, "glyph", actions[i].1, 24.0, l.t.p.on_surface_variant) }
-                        l.hug(mut v, "words", actions[i].0, Type { size: 12.0 }, ink)
+                        l.icon(mut v, "glyph", actions[i].1, 24.0, ink)
+                        l.hug(mut v, "words", actions[i].0, PLAIN, ink)
                         v.decorative()
                     }
                 }

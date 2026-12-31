@@ -96,6 +96,8 @@ fn App.typed(mut s: App, t: kit.Typed) {
     s.gather()
 }
 
+fn App.searches_chapter(s: App, id: ui.Id) -> bool { if s.front() is .Some(i) { s.readers[i].search_field() == id } else { false } }
+
 /// Follows new settings, colours, sizes and edges.
 fn App.settle_reader(mut s: App) {
     for i in 0..s.readers.len() { s.readers[i].measure(s.shell) }

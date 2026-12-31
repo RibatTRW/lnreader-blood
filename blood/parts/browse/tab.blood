@@ -53,7 +53,7 @@ fn Pages.language(s: Pages, lang: str) -> str { if lang == "Multi" { s.w.get(.Br
 fn Pages.draw_sources(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
     let w = s.w
     v.stack("area", ui.Box { h: .Fill }) { mut v =>
-        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+        v.scroll(s.spots[i].list_key(), ui.Box { h: .Fill }) { mut v =>
             if s.rows.len() == 0 {
                 v.col("none", ui.Box { h: .Fixed(std.num.max<f32>(l.place(s.spots[i].rows_id()).view, 240.0)) }) { mut v => kit.empty_view(l, mut v, "empty", "", w.get(.BrowseScreen_NoSearchResults), []) }
                 return
@@ -112,8 +112,7 @@ fn Pages.draw_tracker(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<
         v.describe_label("$words $name")
         picture(l, mut v, covers, tracker_icon(name), 40.0)
         v.col("words", ui.Box { pad: ui.Insets { left: 16.0, specified: true } }) { mut v => l.text(mut v, "name", name, NAME, l.t.p.on_surface); v.decorative() }
-        l.hug(mut v, "browse", words, STRONG, l.t.p.primary)
-        v.decorative()
+        v.row("browse", ui.Box { pad: kit.pad(12.0, 0.0) }) { mut v => l.hug(mut v, "words", words, STRONG, l.t.p.primary); v.decorative() }
     }
 }
 

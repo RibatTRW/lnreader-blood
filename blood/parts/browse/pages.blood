@@ -134,7 +134,9 @@ fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
 
 fn Spot.box(s: Spot) -> ui.Id { s.at.child("page") }
 fn Spot.search_field(s: Spot) -> ui.Id { kit.search_id(s.box().child("search")) }
-fn Spot.rows_id(s: Spot) -> ui.Id { s.box().child("area").child("list") }
+fn Spot.rows_id(s: Spot) -> ui.Id { s.box().child("area").child(s.list_key()) }
+/// Its own for each time a page opens: a list drawn under the key of one that is gone stands where that one was left.
+fn Spot.list_key(s: Spot) -> str { "list${s.no}" }
 fn Spot.has_search(s: Spot) -> bool { s.page == SOURCE_PAGE || s.page == GLOBAL_PAGE }
 
 /// Tells which pages are open, from the lowest, each with the id of the box that `main` draws it in.
@@ -201,7 +203,7 @@ fn Pages.enter(mut s: Pages, mut l: kit.Look, at: ui.Id, p: kit.Page) {
         n.latest = a.latest
     }
     l.watch(n.rows_id())
-    if n.has_search() { l.edit(n.search_field(), if n.page == GLOBAL_PAGE { p.arg.clone() } else { "" }, .Text, .Search) }
+    if n.has_search() { l.edit(n.search_field(), if n.page == GLOBAL_PAGE { p.arg.clone() } else { "" }, .Text, .Done) }
     let first: Option<Ask> = if n.page == SOURCE_PAGE { n.list.start("") } else { .None }
     let (no, plugin, latest) = (n.no, n.plugin.clone(), n.latest)
     s.spots.push(move n)
@@ -268,7 +270,7 @@ pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Pick(n) => s.put(mut p, "globalSearchConcurrency", "$n")
         .Show(field, on) => s.put(mut p, field, "$on")
         .Language(lang) => {
-            let now = if has(s.languages, lang) { without(s.languages, lang) } else { let more = s.languages.clone(); more.push(lang.clone()); more }
+            let now = if has(s.languages, lang) { without(s.languages, lang) } else { let more: Vec<str> = [lang.clone()]; for one in s.languages { more.push(one.clone()) }; more }
             p.set(plugins.LANGUAGES_FILTER, .Text(std.json.encode(now)))
             s.seen = .None
         }
@@ -492,7 +494,7 @@ pub fn Pages.draw(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>
         let .Some(i) = s.spot(page) else { return }
         match page.name {
             one if one == SOURCES => s.draw_sources(l, covers, mut v, i)
-            one if one == SETTINGS_PAGE => s.draw_settings(l, mut v)
+            one if one == SETTINGS_PAGE => s.draw_settings(l, mut v, i)
             one if one == SOURCE_PAGE => s.draw_source(l, covers, mut v, i)
             one if one == GLOBAL_PAGE => s.draw_search(l, covers, mut v, i)
             one if one == NOVELS_PAGE => s.draw_novels(l, covers, mut v, i)

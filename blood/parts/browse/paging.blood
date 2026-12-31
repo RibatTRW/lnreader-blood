@@ -68,7 +68,7 @@ fn Paging.came(mut s: Paging, id: u64, page: u64, novels: [plugins.NovelItem], e
 /// When a scroll asks for the next page: only one that moved, near the end, and nearer than the last that asked.
 /// More novels let it ask again.
 @derive(Copy, Eq, Show)
-struct Gate { y: f32 = -1.0, made: Option<u64> = .None, last: Option<f32> = .None }
+struct Gate { y: f32 = 0.0, made: Option<u64> = .None, last: Option<f32> = .None }
 
 fn Gate.asks(mut g: Gate, y: f32, left: f32, view: f32, made: u64, ready: bool) -> bool {
     if y == g.y { return false }

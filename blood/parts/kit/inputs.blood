@@ -65,7 +65,7 @@ pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u
 
 /// A top tab bar. `at` is where the pages are, as `pager_at` tells; Tabs share the
 /// width, or scroll with `x` when their words need more.
-pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], on: u64, at: f32, w: f32, x: f32, slide: |f32| -> Msg, pick: |u64| -> Msg, face: Option<Rgba> = .None) {
+pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], on: u64, at: f32, w: f32, x: f32, slide: |f32| -> Msg, pick: |u64| -> Msg, face: Option<Rgba> = .None, off: Option<Rgba> = .None) {
     let widths = tab_widths(l, mut v, names, w)
     let total: f32 = 0.0
     for one in widths { total += one }
@@ -81,7 +81,7 @@ pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [s
                             v.on_click(pick(i))
                             v.describe_label(names[i])
                             l.selected(mut v, i == on)
-                            l.line(mut v, "words", names[i], LABEL, if i == on { p.primary } else { p.on_surface_variant }, widths[i] - 16.0)
+                            l.line(mut v, "words", names[i], LABEL, if i == on { p.primary } else { off ?? p.on_surface_variant }, widths[i] - 16.0)
                             v.decorative()
                         }
                     }

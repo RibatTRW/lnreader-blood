@@ -427,8 +427,6 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
                 h.app.browse.sent(mut h.app.shell.look, id)
                 h.app.obey()
                 h.app.settings.sent(mut h.app.shell, id)
-                // The field keeps the focus, but the person is done with it, and LNReader stores a plugin's setting then.
-                h.app.plugins.settle(h.app.shell.look, ui.key(""))
                 h.app.novels.sent(mut h.app.shell.look, id)
             }
             .Changed(id) => {
@@ -437,6 +435,8 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
             }
         }
         h.app.typed(t)
+        // Android's fields let the keyboard go with their key; LNReader has only the reader's search keep it.
+        if t is .Sent(id) && !h.app.searches_chapter(id) { h.surface.inner.window.input(mut h.app, .Focus { id: ui.Id.none() }) }
         h.surface.inner.window.invalidate()
     }
     let routed = ev

@@ -98,7 +98,7 @@ pub fn Pages.follow(mut s: Pages, mut l: kit.Look, page: str, at: ui.Id) {
     s.at = at
     s.had = ""
     if s.page == "" { s.due_ns = 0; return }
-    if s.has_search() { l.edit(s.search(), s.query(), .Text, .Search) }
+    if s.has_search() { l.edit(s.search(), s.query(), .Text, .Done) }
     match s.page {
         "categories" => l.watch(s.at.child("area").child("list"))
         "library" => l.watch(s.at.child("area"))

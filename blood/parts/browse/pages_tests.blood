@@ -244,7 +244,7 @@ test "the settings choose the languages, the trackers and how many sources a sea
         r.press("Show AniList")
         assert Shown.of(r.d.prefs.text(SETTINGS)).anilist
         r.press("日本語")
-        assert r.d.prefs.text(plugins.LANGUAGES_FILTER) == .Some(r#"["English","日本語"]"#)
+        assert r.d.prefs.text(plugins.LANGUAGES_FILTER) == .Some(r#"["日本語","English"]"#)
         r.press("English")
         assert r.d.prefs.text(plugins.LANGUAGES_FILTER) == .Some(r#"["日本語"]"#)
         assert [s.item.id.clone() for s in r.d.s.sources] == ["tokei"]
@@ -273,18 +273,19 @@ test "a source lists page after page, keeps them when one fails, and is searched
         defer dir.close_quiet()
         let r = flow(dir.path(), source("harbor"))?
         assert r.shows("Loading ...")
-        let first = r.answer(.Popular, "harbor", some(1, 30))
+        let first = r.answer(.Popular, "harbor", some(1, 21))
         assert first.page == 1 && first.filters is .None && !first.latest
         assert r.order(["Harbor 1", "Harbor 2", "Harbor 3"]) == ["Harbor 1", "Harbor 2", "Harbor 3"]
+        // The end is near from the start, and still only a scroll asks for more.
         assert asks(r, .Popular).len() == 0
         r.scroll(1500.0)
         let lost = r.answer(.Popular, "harbor", [], .Some("The connection was lost."))
         assert lost.page == 2
         r.scroll(3000.0)
-        assert r.shows("The connection was lost.") && r.top().novels().len() == 30
+        assert r.shows("The connection was lost.") && r.top().novels().len() == 21
         r.press("Retry")
-        assert r.answer(.Popular, "harbor", some(31, 30)).page == 2
-        assert r.top().novels().len() == 60
+        assert r.answer(.Popular, "harbor", some(22, 30)).page == 2
+        assert r.top().novels().len() == 51
 
         r.type("clock")
         assert asks(r, .Search).len() == 0
@@ -298,9 +299,18 @@ test "a source lists page after page, keeps them when one fails, and is searched
         r.press("Clockwork Bay")
         assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"pluginId":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
         r.type("")
-        assert r.top().novels().len() == 60 && asks(r, .Popular).len() == 0
+        assert r.top().novels().len() == 51 && asks(r, .Popular).len() == 0
         r.press(r.d.s.w.with(.BrowseScreen_OpenWebsite, [("name", "Harbor Tales")]))
         assert asks(r, .Site) == ["harbor"]
+        // A source that is opened again starts at its top.
+        r.scroll(900.0)
+        assert r.d.look.place(r.top().rows_id()).y > 0.0
+        r.d.open = [kit.Page { name: SOURCES }]
+        r.wait(4)
+        r.d.open = [source("harbor")]
+        r.wait(4)
+        let _ = r.answer(.Popular, "harbor", some(1, 30))
+        assert r.d.look.place(r.top().rows_id()).y == 0.0
 
         let other = std.r#test.TempDir.new()?
         defer other.close_quiet()
