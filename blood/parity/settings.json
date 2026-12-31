@@ -7,7 +7,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open each menu entry and compare the screen reached.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the menu has the same ten rows in the same order, and General, Appearance, Library, Repositories, Advanced and Genre taxonomy open."
   },
   {
     "id": "SET-02",
@@ -17,7 +18,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open each entry and compare the screen reached.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Advanced and Genre taxonomy open; Backup opens an empty page of that name. To close: when the backup page is built, compare it."
   },
   {
     "id": "SET-03",
@@ -27,7 +29,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Toggle off, read a chapter, confirm no reading time is added.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the reader is built, turn it off, read a chapter and compare the reading time."
   },
   {
     "id": "SET-04",
@@ -37,7 +40,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Pick each value, idle in reader, compare recorded reading time.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the reader is built, idle in it under each value and compare the reading time."
   },
   {
     "id": "SET-05",
@@ -47,7 +51,8 @@
     "needs": ["ui", "settings-store", "biometrics"],
     "proof": "phone",
     "check": "Toggle on a phone with and without screen lock; compare prompts and toasts.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. The switch asks for the fingerprint, face or code before it changes, and says so when the phone has none. To close: try it on a phone with and without a screen lock."
   },
   {
     "id": "SET-06",
@@ -57,7 +62,8 @@
     "needs": ["ui", "settings-store", "biometrics"],
     "proof": "phone",
     "check": "Background the app for each delay and see whether it locks.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. The row comes with the lock and saves LNReader's milliseconds (parts/settings/pages_tests.blood). To close: leave the app for each delay on a phone and see whether it locks."
   },
   {
     "id": "SET-07",
@@ -67,7 +73,8 @@
     "needs": ["ui", "settings-store", "screen-capture-block"],
     "proof": "phone",
     "check": "Enable, attempt screenshot and view recents.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On the emulator the switch is saved and blocks screenshots as in LNReader. To close: try a screenshot and the recent apps on a phone."
   },
   {
     "id": "SET-08",
@@ -77,7 +84,8 @@
     "needs": ["ui", "settings-store", "network"],
     "proof": "same-flow",
     "check": "Set a value, queue chapters, compare gaps between requests.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when downloads are built, queue chapters under a few values and compare the gaps between requests."
   },
   {
     "id": "SET-09",
@@ -87,7 +95,8 @@
     "needs": ["ui", "settings-store", "haptics"],
     "proof": "phone",
     "check": "Toggle and long-press a list item on a phone.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. The switch is saved as in LNReader. To close: long-press a list item on a phone with it off and on."
   },
   {
     "id": "SET-10",
@@ -97,7 +106,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare tab and screen transitions.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The emulator drew too few pictures of a page opening to tell the two settings apart. To close: record a page opening with slowed animations, with the switch off and on."
   },
   {
     "id": "SET-11",
@@ -107,7 +117,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare loading placeholders.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. To close: compare the placeholder of the Plugins page with the switch off and on."
   },
   {
     "id": "SET-12",
@@ -117,7 +128,8 @@
     "needs": ["ui", "settings-store", "i18n"],
     "proof": "same-flow",
     "check": "Pick a language, restart, compare strings.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the picker offers the same 36 choices in the same order. The last recording did not reach this step in the Blood app. To close: choose German, restart, go back to Default, then choose Arabic, and compare the words in both apps."
   },
   {
     "id": "SET-13",
@@ -127,7 +139,8 @@
     "needs": ["ui", "settings-store", "i18n"],
     "proof": "same-input",
     "check": "Format the same dates under each option and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The dialog of both apps shows the same six samples for one day (measure/parts/settings.jsonl), the choice is saved under the same key, and parts/words tests every format against dates recorded from LNReader."
   },
   {
     "id": "SET-14",
@@ -137,7 +150,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare dates in lists.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the Updates and History pages are built, compare the dates in their lists."
   },
   {
     "id": "SET-15",
@@ -147,7 +161,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and open a novel.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the novel page is built, open a novel with the switch off and on."
   },
   {
     "id": "SET-16",
@@ -157,7 +172,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and open a partly read novel.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the novel page is built, open a partly read novel with the switch off and on."
   },
   {
     "id": "SET-17",
@@ -167,7 +183,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare bottom bar and More screen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: without the Updates tab the bar is the same and More gains the same row or none; the tab comes back."
   },
   {
     "id": "SET-18",
@@ -177,7 +194,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare bottom bar and More screen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: without the History tab the bar is the same and More gains the same row or none; the tab comes back."
   },
   {
     "id": "SET-19",
@@ -187,7 +205,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare bottom bar labels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: on at first; turned off, both bars name only the open tab."
   },
   {
     "id": "SET-20",
@@ -197,7 +216,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Choose each mode and compare library layout.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare its layout under each mode."
   },
   {
     "id": "SET-21",
@@ -207,7 +227,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Choose each size and compare grid.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare its grid under each size."
   },
   {
     "id": "SET-22",
@@ -217,7 +238,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare cover badges.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare its covers with the badge off and on."
   },
   {
     "id": "SET-23",
@@ -227,7 +249,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare cover badges.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare its covers with the badge off and on."
   },
   {
     "id": "SET-24",
@@ -237,7 +260,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare category tabs.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare its tabs with the count off and on."
   },
   {
     "id": "SET-25",
@@ -247,7 +271,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and tap the button on a novel.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page and the reader are built, tap the button on a novel."
   },
   {
     "id": "SET-26",
@@ -257,7 +282,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Pick each sort twice and compare library order.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare its order under each choice."
   },
   {
     "id": "SET-27",
@@ -267,7 +293,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap and compare destination and count.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The row shows the same count as LNReader and opens the page for categories, which is still empty. To close: when that page is built, compare it."
   },
   {
     "id": "SET-28",
@@ -277,7 +304,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Choose each option, add a novel, compare its categories.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when adding novels is built, add one under each choice and compare its categories."
   },
   {
     "id": "SET-29",
@@ -287,7 +315,8 @@
     "needs": ["ui", "settings-store", "network"],
     "proof": "same-flow",
     "check": "Enable, relaunch, confirm an update task starts.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, relaunch with it on and see that one starts."
   },
   {
     "id": "SET-30",
@@ -297,7 +326,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare the library screen.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the library page is built, compare it with the button off and on."
   },
   {
     "id": "SET-31",
@@ -307,7 +337,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Set descending, open an unopened novel, compare order.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the novel page is built, open a novel for the first time under descending order."
   },
   {
     "id": "SET-32",
@@ -317,7 +348,8 @@
     "needs": ["ui", "settings-store", "background-schedule", "notification"],
     "proof": "phone",
     "check": "Set each interval and inspect the scheduled job.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. The six choices are the same and are saved as the same hours. To close: when library updates are built, set each interval on a phone and look at the planned job."
   },
   {
     "id": "SET-33",
@@ -327,7 +359,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Set tri-state boxes, run update, compare novels checked.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with a category taken in and one left out and compare the novels checked."
   },
   {
     "id": "SET-34",
@@ -337,7 +370,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
   },
   {
     "id": "SET-35",
@@ -347,7 +381,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
   },
   {
     "id": "SET-36",
@@ -357,7 +392,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
   },
   {
     "id": "SET-37",
@@ -367,7 +403,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
   },
   {
     "id": "SET-38",
@@ -377,7 +414,8 @@
     "needs": ["ui", "settings-store", "network", "sqlite"],
     "proof": "same-flow",
     "check": "Change source metadata, update, compare database.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, change a novel at its source, update and compare the library."
   },
   {
     "id": "SET-39",
@@ -387,7 +425,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare the Updates screen header.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when the Updates page is built, compare its header with the switch off and on."
   },
   {
     "id": "SET-40",
@@ -397,7 +436,8 @@
     "needs": ["ui", "settings-store", "network", "files"],
     "proof": "same-flow",
     "check": "Enable, update a novel with new chapters, check downloads queued.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates and downloads are built, update a novel with new chapters and compare the queue."
   },
   {
     "id": "SET-41",
@@ -407,7 +447,8 @@
     "needs": ["ui", "files", "share-intent"],
     "proof": "same-flow",
     "check": "Trigger an error, share logs, compare report contents.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Share crash logs opens Android's share sheet with one text file, whose report has the same sections and lines. The JavaScript engine reads QuickJS, which this app runs plugins with."
   },
   {
     "id": "SET-42",
@@ -417,7 +458,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Browse novels, clear, compare novel table.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question; Clear removes the same novel outside the library, and the same toast follows."
   },
   {
     "id": "SET-43",
@@ -427,7 +469,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Clear and compare chapter update times in database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question; Clear empties the update times of all chapters, and the same toast follows."
   },
   {
     "id": "SET-44",
@@ -437,7 +480,8 @@
     "needs": ["ui", "sqlite", "files"],
     "proof": "same-flow",
     "check": "Download and read chapters, delete, compare files and flags.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question, and without downloaded files the same toast and flags. On an emulator that translates ARM code Blood cannot remove a folder (BLOOD-ISSUES.md), so the files of the read chapters stay and the app says why. To close: delete read chapters on an ARM64 phone and compare files and flags."
   },
   {
     "id": "SET-45",
@@ -447,7 +491,8 @@
     "needs": ["ui", "cookies"],
     "proof": "same-flow",
     "check": "Log into a site, clear, confirm logged out.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The row clears the cookies of the web views and the plugins' saved site data and shows LNReader's toast. To close: let a site set a cookie, clear, and see in both apps that the next request comes without it."
   },
   {
     "id": "SET-46",
@@ -457,7 +502,8 @@
     "needs": ["ui", "settings-store", "webview", "network"],
     "proof": "same-flow",
     "check": "Request a challenged site with toggle on and off.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The switch starts on and is saved as in LNReader, and the request code reads it. To close: when a source can be opened from the Browse tab, ask a site with a check with the switch on and off."
   },
   {
     "id": "SET-47",
@@ -467,7 +513,8 @@
     "needs": ["ui", "network", "settings-store"],
     "proof": "same-flow",
     "check": "Select provider, restart, inspect DNS traffic.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same choices in the same order and the same toast, and the choice is kept over a restart. The traffic was not looked at. To close: compare the DNS requests of both apps with a provider chosen."
   },
   {
     "id": "SET-48",
@@ -477,7 +524,8 @@
     "needs": ["ui", "settings-store", "network"],
     "proof": "same-flow",
     "check": "Set a value and inspect request headers.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same dialog; a new user agent is saved and shown, and Reset brings the phone's own back. To close: compare the headers a server reads from both apps."
   },
   {
     "id": "SET-49",
@@ -487,7 +535,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare screen with zero and several repositories.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same cards for an enabled and a disabled repository, and the same words when there is none."
   },
   {
     "id": "SET-50",
@@ -497,7 +546,8 @@
     "needs": ["ui", "sqlite", "network"],
     "proof": "same-flow",
     "check": "Enter invalid, duplicate and valid URLs; compare toasts and rows.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an address without plugins.min.json is refused with the same toast. The last recording did not reach this step in the Blood app. To close: add a new address, add it again, and edit one, and compare the toasts and the saved rows."
   },
   {
     "id": "SET-52",
@@ -507,7 +557,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Disable a repo with installed plugins and compare plugin list.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same warning before a repository is turned off and none before it is turned on, and the same rows are saved. To close: compare the list of plugins before and after."
   },
   {
     "id": "SET-53",
@@ -517,7 +568,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap and compare the opened URL.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the browser opens the same address."
   },
   {
     "id": "SET-54",
@@ -527,7 +579,8 @@
     "needs": ["ui", "clipboard"],
     "proof": "same-flow",
     "check": "Tap and paste elsewhere.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same toast, and pasting gives the same address."
   },
   {
     "id": "SET-55",
@@ -537,7 +590,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare repository table and plugin list.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question; Cancel keeps the repository and Delete removes the same row. To close: compare the list of plugins before and after."
   },
   {
     "id": "SET-56",
@@ -547,7 +601,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Compare the default group list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same groups with the same genres and counts."
   },
   {
     "id": "SET-57",
@@ -557,7 +612,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Add a group and compare genre statistics.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the new group is saved the same and its editor opens; once it has a genre of the library, the statistics count under it."
   },
   {
     "id": "SET-58",
@@ -567,7 +623,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Rename and compare list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the new name is saved in the same place and shown in the list."
   },
   {
     "id": "SET-59",
@@ -577,7 +634,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Delete and compare list and statistics.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question; Cancel keeps the group, Delete removes it from the list and from the statistics."
   },
   {
     "id": "SET-60",
@@ -587,7 +645,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Add both ways and compare group contents.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a typed genre and one picked from those found in the library are saved in the same order, and the picked one leaves the list. To close: compare the whole list of the statistics afterwards."
   },
   {
     "id": "SET-61",
@@ -597,7 +656,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Remove and compare group contents.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a touch on the genre removes it, and it is offered again."
   },
   {
     "id": "MORE-03",
@@ -607,7 +667,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap each row and compare destination.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Statistics, Settings and About open, and the queue's count comes from the saved tasks. Task Queue, Downloads and Categories open empty pages of those names. To close: when those pages are built, compare them."
   },
   {
     "id": "MORE-04",
@@ -617,7 +678,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Tap the active tab.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a touch on the open More tab opens Settings."
   },
   {
     "id": "MORE-05",
@@ -627,7 +689,8 @@
     "needs": ["clipboard", "ui"],
     "proof": "same-flow",
     "check": "Tap version and compare clipboard text.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the row has the same form, and the clipboard holds what it shows."
   },
   {
     "id": "MORE-06",
@@ -637,7 +700,8 @@
     "needs": ["network", "ui"],
     "proof": "same-flow",
     "check": "Tap and compare opened URL.",
-    "status": "open"
+    "status": "differs",
+    "reason": "On purpose: What's new opens the release page of this app for its own version, where LNReader opens its own."
   },
   {
     "id": "MORE-07",
@@ -647,7 +711,8 @@
     "needs": ["network", "ui"],
     "proof": "same-flow",
     "check": "Tap each link and compare URLs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the five rows open the same addresses."
   },
   {
     "id": "STAT-01",
@@ -657,7 +722,8 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Open and swipe tabs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same three tabs; a swipe and a touch both change them."
   },
   {
     "id": "STAT-02",
@@ -667,7 +733,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Compare aggregate query numbers on fixtures.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data and parts/settings/figures_tests.blood give LNReader's recorded totals and percentages on the fixture library, and both apps show the same numbers for a library of 17 novels (measure/parts/settings.jsonl)."
   },
   {
     "id": "STAT-03",
@@ -677,7 +744,8 @@
     "needs": ["ui", "sqlite", "i18n"],
     "proof": "same-input",
     "check": "Compare status counts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/settings/figures_tests.blood counts the statuses as LNReader; both apps show the same seven statuses, counts and percentages in the same order for a library of 17 novels (measure/parts/settings.jsonl)."
   },
   {
     "id": "STAT-04",
@@ -687,7 +755,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Tap legend entries and compare highlight.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: a touch on a legend row pulls the same piece out of the ring and marks its row, another row takes over, and a second touch puts it back. Compared by pictures."
   },
   {
     "id": "STAT-05",
@@ -697,7 +766,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Run tree builder on fixture genres and compare output.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/settings/genres_tests.blood gives LNReader's recorded tree for its recorded genres, and both apps list the same genres and counts for a library of 17 novels (measure/parts/settings.jsonl)."
   },
   {
     "id": "STAT-06",
@@ -707,7 +777,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Expand and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an open genre shows the same bars and the same novels in the same order."
   },
   {
     "id": "STAT-07",
@@ -717,7 +788,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Use a genre with over ten novels.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: an open genre shows ten of its 14 novels, then See all shows the others. A touch asks for the page of the right novel, which is still empty. To close: when the novel page is built, compare what opens."
   },
   {
     "id": "STAT-08",
@@ -727,7 +799,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap Customize.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Customize opens Genre taxonomy."
   },
   {
     "id": "STAT-09",
@@ -737,7 +810,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Compare default and saved taxonomy grouping.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/settings/genres_tests.blood checks LNReader's own groups and its recorded tree, and a saved group changes the statistics the same way in both apps (measure/parts/settings.jsonl)."
   },
   {
     "id": "STAT-10",
@@ -747,7 +821,8 @@
     "needs": ["ui", "sqlite", "plugin-js"],
     "proof": "same-flow",
     "check": "Compare per-plugin counts and open a novel.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same sources, counts and percentages, and an open source shows the same novels. A touch asks for the page of the right novel, which is still empty. To close: when the novel page is built, compare what opens."
   },
   {
     "id": "STAT-11",
@@ -757,7 +832,8 @@
     "needs": ["ui", "sqlite", "i18n"],
     "proof": "same-input",
     "check": "Compare sum and formatted duration.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data adds up the same time as LNReader and parts/settings/figures_tests.blood writes it with the same words; both apps show the same total for a library of 17 novels (measure/parts/settings.jsonl)."
   },
   {
     "id": "STAT-12",
@@ -767,7 +843,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Compare both rankings on fixtures.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "parts/data gives both of LNReader's recorded rankings, and both apps list the same ten novels and the same categories with the same times (measure/parts/settings.jsonl)."
   },
   {
     "id": "STAT-13",
@@ -777,6 +854,7 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Disable tracking and open the tab.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: without any reading time the same words show. The last recording did not reach this step in the Blood app. To close: turn time tracking off and compare the words of the empty tab."
   }
 ]
