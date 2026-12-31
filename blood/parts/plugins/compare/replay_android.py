@@ -108,20 +108,12 @@ def adb(serial: str, *args: str) -> str:
     return subprocess.run(["adb", *(["-s", serial] if serial else []), *args], check=True, capture_output=True, text=True).stdout
 
 
-def make_plugins_folder(serial: str) -> None:
-    """Makes the folder the app keeps plugins in. An x86_64 emulator's ARM translation lets Blood make one folder but
-    not two at once, see BLOOD-ISSUES.md. The app still makes each plugin's own folder."""
-    adb(serial, "root"), adb(serial, "wait-for-device")
-    adb(serial, "shell", f"cd /data/data/{APP} && su $(stat -c %u .) mkdir -p files/Plugins")
-
-
 def through_app(serial: str, jobs: list, workers: int = 1) -> Board:
     """Runs `jobs` in the installed debug app, each in its own thread there, and waits for the answers."""
     board = Handler.board = Board(jobs)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
-    make_plugins_folder(serial)
     adb(serial, "reverse", f"tcp:{port}", f"tcp:{port}")
     try:
         adb(serial, "shell", "am", "broadcast", "-n", f"{APP}/io.github.ribattrw.lnreaderblood.plugins.ProbeReceiver",

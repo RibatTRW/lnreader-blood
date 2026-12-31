@@ -28,6 +28,10 @@ priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) 
 
 priv fn make_folder(path: str) needs { std.sys.Fs } fails { Failed } {
     if there(path) { return }
+    // An x86_64 emulator's ARM translation makes one folder but not two at once, see BLOOD-ISSUES.md, so a fresh app's
+    // first plugin needs the folder above made on its own.
+    let above = std.path.parent(path) catch { _ => "" }
+    if above != "" && !there(above) { make_folder(above)? }
     // Some Androids report a folder or a file as failed though it was made; what is there then decides.
     if (try std.sys.Fs.make_dir_all(path)) is .Err(e) && !there(path) { fail Failed { why: "${e.kind} at ${e.path}" } }
 }
