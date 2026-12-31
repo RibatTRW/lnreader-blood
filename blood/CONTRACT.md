@@ -77,7 +77,7 @@
 
 ## The reader
 
-- Open a chapter with `kit.Page { name: "reader", arg: "<chapter id>" }`. The chapter and its novel must be in the library's tables.
+- Open a chapter with `kit.Page { name: "reader", arg: "<chapter id>" }`. The chapter and its novel must be in the library's tables. History, updates and the round Resume button use `kit.shortcut(id)` instead: LNReader leaves out there how many pages of chapters the source has, and the reader then stops at the end of the page it is in.
 - A link in a chapter to a novel opens `kit.Page { name: "novel" }` with `{"pluginId","path"}` as JSON in `arg`. The button for settings opens the page `reader_settings`.
 - The page is LNReader's own, with its scripts and styles unchanged, in one WebView that `Layers.java` puts under Blood's view. Blood leaves the place clear where the page shows, and tells Java with `reader.cover` which touches are Blood's.
 - `parts/reader/model.blood` decides, `draw.blood` draws, and `work.blood` does what takes time as `reader.*` jobs beside the screen. The page's messages reach `Reader.told_by_page`. Those of reading aloud are ignored until `parts/speech` takes them.

@@ -382,7 +382,7 @@
     "proof": "same-flow",
     "check": "Read past the last chapter of a paged novel.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: reading past the last stored chapter fetches the source's next page of chapters, saves the same rows and goes on."
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader.jsonl: reading past the last stored chapter fetches the source's next page of chapters, saves the same rows and goes on. Opened from the history, LNReader stops at the end of the page it is in; a Blood test checks the same here."
   },
   {
     "id": "RDN-05",

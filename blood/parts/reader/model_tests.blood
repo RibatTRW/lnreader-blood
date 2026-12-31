@@ -10,12 +10,12 @@ struct Desk {
     blank: i64 = 0
 }
 
-fn desk(id: i64, saved: [(str, str)] = [], count: i64 = 4) -> Desk needs { std.sys.Fs } fails { std.Malformed, std.sys.IoError, std.json.Bad } {
+fn desk(id: i64, saved: [(str, str)] = [], count: i64 = 4, by: str = "", pages: i64 = 0) -> Desk needs { std.sys.Fs } fails { std.Malformed, std.sys.IoError, std.json.Bad } {
     let c = std.json.decode<Built>(std.sys.Fs.read_text("parts/reader/fixtures/pages.jsonl")?.lines()[0])?
     let s = kit.Shell { look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
     for (key, value) in saved { s.prefs.set(key, .Text(value.clone())) }
-    let r = Reader.open(1, 1, id, 1000, mut s, words.Words.open("en", "en"))
-    let d = Desk { r: move r, s: move s, row: data.Chapter { page: .Some("1"), ..c.chapter.clone() }, novel: c.novel.clone(), count }
+    let r = Reader.open(1, 1, "$id$by", 1000, mut s, words.Words.open("en", "en"))
+    let d = Desk { r: move r, s: move s, row: data.Chapter { page: .Some("1"), ..c.chapter.clone() }, novel: data.Novel { total_pages: .Some(pages), ..c.novel.clone() }, count }
     d.work()
     d
 }
@@ -51,7 +51,12 @@ fn Desk.answer(mut d: Desk, job: str) {
         "row" => std.json.encode(One { chapter: d.chapter(id) })
         "text" => std.json.encode(Told { html: if id == d.blank { "<p>empty</p>" } else { "<p>words of $id</p>" }, blank: id == d.blank })
         "near" => std.json.encode(Near { next: d.chapter(id + 1), before: d.chapter(id - 1) })
-        "beyond" => std.json.encode(One {})
+        "beyond" => {
+            // The source's next page of chapters goes on where the stored ones end.
+            let more = member(ask, "ahead").as_bool() == .Some(true) && (whole(member(ask, "pages")) ?? 0) > 1
+            if more { d.count += 1 }
+            std.json.encode(One { chapter: if more { d.chapter(id + 1) } else { .None } })
+        }
         "after" => std.json.encode(One { chapter: d.chapter(id + 1) })
         "list" => std.json.encode(Rows { up: true, rows: [Row { id: i, name: "Chapter $i", date: "", unread: true } for i in 1..d.count + 1] })
         _ => ""
@@ -90,6 +95,20 @@ test "progress is saved for the chapter the page names" {
         d.page("\"type\":\"save\",\"data\":98,\"chapterId\":1")
         d.page("\"type\":\"save\",\"data\":100,\"chapterId\":1")
         assert d.count_of("mark {\"Read\"", "1") == 1 && d.count_of("mark {\"Progress\"", "") == 3
+    }
+}
+
+/// Source: the project's rule to match LNReader where nothing is lost. Its history, updates and Resume button do not
+/// say how many pages of chapters the source has, so only a chapter opened elsewhere goes on past the stored ones.
+test "only a chapter opened from its novel or cover goes on to the source's next page of chapters" {
+    provide { std.sys.SystemFs } {
+        for (by, goes_on) in [("", true), (" shortcut", false)] {
+            let d = desk(2, [], 2, by, 2)?
+            d.shows()
+            d.did.clear()
+            d.page("\"type\":\"next\"")
+            assert d.count_of("reader.run", "words of 3") == (if goes_on { 1 } else { 0 })
+        }
     }
 }
 

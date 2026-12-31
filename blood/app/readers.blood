@@ -29,9 +29,7 @@ fn App.pile(mut s: App) {
     let on = top.name == "reader"
     if on && s.front() is .None {
         s.made += 1
-        // No chapter has the number 0, so a page without one says that its chapter is not in the library.
-        let id = std.num.parse_i64(top.arg) ?? 0
-        let r = reader.Reader.open(s.made, shell, id, s.now, mut s.shell, words.Words.open(s.shell.look.words.tag, ""))
+        let r = reader.Reader.open(s.made, shell, top.arg, s.now, mut s.shell, words.Words.open(s.shell.look.words.tag, ""))
         r.measure(s.shell)
         s.page_lost = s.readers.len() > 0
         s.readers.push(r)

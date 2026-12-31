@@ -93,6 +93,8 @@ pub struct Reader {
     pub focus: Option<bool> = .None
 
     first: i64
+    /// Opened by `kit.shortcut`.
+    short: bool
     book: Option<Begun> = .None
     chapter: Option<data.Chapter> = .None
     document: Option<data.Chapter> = .None
@@ -168,12 +170,15 @@ const RECOVERY_MS: i64 = 30_000
 const READ_AT: i64 = 97
 const GLIDE_NS: u64 = 300_000_000
 
-/// Opens the chapter `id` as the page number `depth` of the pile.
-pub fn Reader.open(no: i64, depth: u64, id: i64, now: i64, mut s: kit.Shell, move w: words.Words) -> Reader {
+/// Opens the chapter that a page's `arg` names as the page number `depth` of the pile.
+pub fn Reader.open(no: i64, depth: u64, arg: str, now: i64, mut s: kit.Shell, move w: words.Words) -> Reader {
     if moved_snippets(s.prefs.text(kit.READER_LOOK) ?? "") is .Some(put) { s.prefs.put(kit.READER_LOOK, put.view_of()) }
     let (look, way) = (s.prefs.text(kit.READER_LOOK) ?? "", s.prefs.text(kit.READER_WAYS) ?? "")
+    let short = arg.ends_with(kit.SHORTCUT)
+    // No chapter has the number 0, so a page without one says that its chapter is not in the library.
+    let id = std.num.parse_i64(arg.replace(kit.SHORTCUT, "")) ?? 0
     let r = Reader {
-        no, depth, words: move w, now, first: id, face: Face.read(look), ways: Ways.read(way), look, way, picture: .None
+        short, no, depth, words: move w, now, first: id, face: Face.read(look), ways: Ways.read(way), look, way, picture: .None
         doc: no * SHARE, touched: now, counted: now, bar: s.look.edges.top, home: s.home, rules: rules(s.prefs)
     }
     r.op("reader.open", "")
@@ -549,7 +554,7 @@ fn Reader.neighbours_of(mut r: Reader, c: data.Chapter) {
 fn Reader.beside_of(r: Reader, c: data.Chapter, ahead: bool) -> Option<str> {
     let .Some(b) = r.book else { return .None }
     .Some(std.json.encode(Beside {
-        plugin: b.novel.plugin_id.clone(), novel: b.novel.path.clone(), pages: b.novel.total_pages ?? 0
+        plugin: b.novel.plugin_id.clone(), novel: b.novel.path.clone(), pages: if r.short { 0 } else { b.novel.total_pages ?? 0 }
         chapter: c.clone(), excluded: b.excluded.clone(), ahead
     }))
 }

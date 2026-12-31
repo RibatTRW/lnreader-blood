@@ -26,6 +26,11 @@ fn Tab.icon(t: Tab) -> str {
 @derive(Eq, Show)
 pub struct Page { pub name: str, pub arg: str = "" }
 
+/// The chapter `id` as LNReader's history, updates and round Resume button open it: they leave out how many
+/// pages of chapters the source has, so the reader stops at the end of the one it is in.
+pub fn shortcut(id: i64) -> Page { Page { name: "reader", arg: "$id$SHORTCUT" } }
+pub const SHORTCUT: str = " shortcut"
+
 /// A question or picker over the screen.
 @derive(Copy, Eq, Show)
 pub enum Ask { None, EPaper, LeaveEPaper(i64), Accent }

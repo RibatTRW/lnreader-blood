@@ -132,7 +132,6 @@ pub fn Pages.again(mut s: Pages, mut l: kit.Look) {
 }
 
 fn Pages.open_novel(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "novel", arg: "$id" })) }
-fn Pages.open_chapter(mut s: Pages, id: i64) { s.goes.push(.Open(kit.Page { name: "reader", arg: "$id" })) }
 
 fn Pages.open_sheet(mut s: Pages, mut l: kit.Look) {
     s.shelf.sheet = kit.Sheet { open: true }
@@ -163,7 +162,7 @@ pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Back => s.goes.push(.Back)
         .Retry => s.had = ""
         .Novel(id) => s.open_novel(id)
-        .Chapter(id) => s.open_chapter(id)
+        .Chapter(id) => s.goes.push(.Open(kit.shortcut(id)))
         .Edit => { s.shut(mut l); s.shelf.picked.clear(); s.goes.push(.Open(kit.Page { name: "categories" })) }
         .Tick(i) => s.tick(i)
         .Yes => s.agreed(mut l, mut p)
