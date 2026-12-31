@@ -19,14 +19,14 @@ It builds both engines first, prints every difference in full and ends with 1 wh
 | `port`     | runs the port's data tests over each engine, unchanged down to `parts/data/c/sqlite.c`, then replays every call they made on both and compares the answers                                    |
 | `cuts`     | cuts Blood's log at 900 chosen bytes and kills 100 writers, then checks that both engines read a sound library in the state C SQLite has before or after that write                           |
 | `threads`  | opens and writes one database from eight threads and checks that no write is lost                                                                                                             |
-| `speed`    | times eight library tasks and lists each that takes more than twice as long as in C                                                                                                           |
+| `speed`    | times nine library tasks and lists each that takes more than twice as long as in C                                                                                                            |
 | `broken`   | breaks Blood's engine in three ways and checks that `recorded` notices a lost index entry, a wrong order and a lost commit, and that `cuts` and `threads` notice the lost commit              |
 
 Run `speed` with nothing else on the computer.
 
 ## What is here
 
-- `patches/`: our changes to `bsqlite`, one patch per subject, on the commit named in `build.sh`. Blood is MIT licensed: `LICENSE-BLOOD.txt`.
+- `patches/`: our changes to `bsqlite`, one patch per subject, on the commit named in `build.sh`. Blood is MIT licensed: `LICENSE-BLOOD.txt`. The last patch follows [grierj/blood-sqlite](https://github.com/grierj/blood-sqlite), also MIT: `LICENSE-BLOOD-SQLITE.txt`.
 - `known.json`: the differences that remain, each with its reason.
 - `broken/`: the three faults that `broken` builds in.
 - `recorded.jsonl.xz`: one database per line, each a list of statements with their values. The tests that made them use invented novels.
@@ -47,3 +47,24 @@ Tried by hand, these differ too. None is among the recorded statements:
 - When a later row of one `INSERT` is refused, C's update hook has already heard of the earlier ones. Blood's has not.
 
 To change the engine, apply the patches to that commit, commit there, and write them again with `git format-patch`, without the name and date lines.
+
+## A faster version we tried
+
+[grierj/blood-sqlite](https://github.com/grierj/blood-sqlite) is `bsqlite` with much of its reading and writing rebuilt for speed. We moved the first seven patches to its commit `f093a62fa3c4` and compared both. It also gives C SQLite's answer to all 13,217 recorded statements, but it is no faster at LNReader's work, except for the last row. These are the middle times of seven runs of `speed.c` in turns, on Linux x86_64, in milliseconds:
+
+| Task                              | C SQLite | Patches 1 to 7 | The same on grierj/blood-sqlite | Patches 1 to 8 |
+| --------------------------------- | -------- | -------------- | ------------------------------- | -------------- |
+| add 1,000 novels                  | 0.72     | 2.46           | 2.24                            | 2.48           |
+| add 5,000 chapters with a trigger | 11.8     | 46.8           | 46.8                            | 46.8           |
+| list 5,000 chapters               | 1.05     | 3.11           | 3.12                            | 3.10           |
+| library sorted by name            | 0.41     | 0.56           | 0.56                            | 0.55           |
+| count unread per novel            | 2.03     | 3.81           | 4.42                            | 3.98           |
+| search names                      | 0.80     | 1.02           | 0.99                            | 1.04           |
+| mark one chapter read             | 0.014    | 0.009          | 0.009                           | 0.009          |
+| mark 5,000 chapters read          | 3.09     | 27.9           | 28.3                            | 28.2           |
+| make the four triggers again      | 0.13     | 0.30           | 0.19                            | 0.19           |
+
+The last row drops and makes four triggers, as LNReader does at every start. Patch 8 brings that part over; the rest stays with Blood's own version. In the other rows, one difference between the last three columns stands out: counting unread takes 16% longer on grierj/blood-sqlite. With patch 8 it takes about 4% longer than without, although it runs the same number of instructions. The rest is within 6%, or within the spread of the runs.
+
+- Its faster way to add rows leaves out tables with `AUTOINCREMENT`, as Blood's does. All five of LNReader's tables have it.
+- Its own figures compare it with SQLite engines written in Rust and Go, not with C SQLite. Some of them open the file as "trusted", which skips checking each index against its table. Doing that here changed the work of the first eight tasks by less than 1%.
