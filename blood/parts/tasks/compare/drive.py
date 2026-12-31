@@ -729,6 +729,24 @@ def failures(p: Crew) -> dict:
 
 
 @step
+def warning(p: Crew) -> dict:
+    """The notification beside a download at work, one chapter of which failed."""
+    p.shop.takes["chapter"] = 15
+    p.shop.up["moor"] = False
+    if p.app == "blood":
+        p.add({"name": "DOWNLOAD_CHAPTER", "data": {"novelName": title("moor", 1), "novelId": 17, "pluginId": "moor", "chapters": [{"chapterId": n, "chapterName": w, "novelId": 17} for n, w in enumerate(("Warn", "Chapter 2", "Chapter 3"))]}, "seconds": 15})
+    else:
+        p.download("moor")
+    # The warning stays when the task goes on, and goes when its result is told.
+    p.until(lambda: any(not n["actions"] and n["title"] != "Background tasks" for n in p.notices()), 50, "a warning")
+    out = {"at work": p.states(), "notifications": [n for n in p.notices() if not n["actions"]]}
+    p.picture("warning")
+    p.idle()
+    time.sleep(1)
+    return out | {"after": len(p.notices())}
+
+
+@step
 def six_hours(p: Crew) -> dict:
     """Android's time limit for a data service, cut to a minute. Only this app: LNReader's service has no such rule to compare."""
     if p.app != "blood":

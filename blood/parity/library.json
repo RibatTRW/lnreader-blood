@@ -689,8 +689,8 @@
     "needs": ["ui", "settings-store", "i18n"],
     "proof": "same-flow",
     "check": "Run an update and compare the header text; disable setting and confirm hidden.",
-    "status": "blocked",
-    "reason": "The line shows the time of the newest update and goes with its setting, which `parts/library/library_tests.blood` checks. The check asks for a real update, which `parts/tasks` now runs. Cure: compare the line after one on the emulator."
+    "status": "passed",
+    "evidence": "After an update on an Android 15 emulator both apps say \"Library last updated: a few seconds ago\". `parts/library/library_tests.blood` checks that the setting hides it."
   },
   {
     "id": "UPD-06",
@@ -733,8 +733,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Tap the active tab.",
-    "status": "blocked",
-    "reason": "The press asks for the queue's page, which `parts/library/library_tests.blood` checks, and `parts/tasks` now has that page. Cure: press the tab on the emulator."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator a press on the open Updates tab shows the queue's page in both apps."
   },
   {
     "id": "UPD-10",

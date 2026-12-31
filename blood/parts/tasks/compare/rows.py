@@ -11,20 +11,20 @@ import sys
 from pathlib import Path
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-# Each row with the answers that show it: a step alone, or a step and the way to one of its answers.
+# Each row with the answers that show it: a step alone, or a step and the way to one of its answers. What differs on
+# purpose is in parity/tasks.json with its reason.
 ROWS = {
-    "TASK-01": [("begin", "empty page"), ("pages", "page"), ("pages", "queue")],
-    "TASK-02": [("cancel_one",), ("pages", "question"), ("pages", "after back")],
-    "TASK-03": [("pages", "menu"), ("pages", "toasts"), ("pages", "cancelled", "page")],
+    "TASK-01": [("begin", "empty page"), ("pages", "paused", "page"), ("pages", "queue")],
+    "TASK-02": [("cancel_one", "question"), ("cancel_one", "page"), ("pages", "question"), ("pages", "after back")],
+    "TASK-03": [("pages", "menu"), ("pages", "toasts")],
     "TASK-04": [("pages", "paused", "page"), ("pages", "asked while paused"), ("pages", "resumed")],
     "BG-04": [("update", "asked"), ("update", "library")],
     "BG-06": [("migration",)],
-    "BG-17": [("force_stopped",)],
     "BG-19": [("downloads", "most at once")],
     "BG-22": [("downloads", "toasts")],
     "BG-29": [("pages", "paused", "queue")],
     "BG-30": [("pages", "resumed")],
-    "BG-31": [("pages", "cancelled")],
+    "BG-31": [("cancel_one", "page"), ("cancel_one", "notifications"), ("pages", "toasts")],
     "BG-32": [("resumed", "first not fetched again")],
     "BG-40": [("launch",)],
     "BG-46": [("update", "toasts")],
