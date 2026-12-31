@@ -552,19 +552,27 @@ test "a started novel goes on at its last chapter, and the round button at the n
 }
 
 /// Checklist LIB-35.
-test "a cover drawn before the continue button was switched off loses it once it scrolls out of reach" {
+test "a cover drawn before the continue button was switched off loses it once it scrolls out of reach, whatever another tab shows" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let files = dir.path()
-        fill(files, "INSERT INTO Novel (id, path, pluginId, name, inLibrary) WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 199) SELECT i, 'p' || i, 'synthetic-fixture', 'Made up ' || i, 1 FROM n; INSERT INTO Chapter (id, novelId, path, name, readTime) SELECT id * 100, id, 'c' || id, 'Chapter 1', '2026-12-30T09:00:00.000Z' FROM Novel WHERE id >= 100; $ALL")?
+        fill(files, "INSERT INTO Novel (id, path, pluginId, name, inLibrary) WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 199) SELECT i, 'p' || i, 'synthetic-fixture', 'Made up ' || i, 1 FROM n; INSERT INTO Chapter (id, novelId, path, name, readTime) SELECT id * 100, id, 'c' || id, 'Chapter 1', '2026-12-30T09:00:00.000Z' FROM Novel WHERE id >= 100; $ALL; INSERT INTO Category (id, name, sort) VALUES (10, 'Again', 10); INSERT INTO NovelCategory (novelId, categoryId) SELECT id, 10 FROM Novel WHERE id BETWEEN 160 AND 190")?
         let r = flow(files, "library", ON_ALL.replace("{", r#"{"showContinueReadingButton":true,"#))
-        let list = r.d.s.shelf_list(r.d.s.shelf.open())
+        let here = r.d.s.shelf.open()
+        r.touch(tab(here + 1))
+        r.wait(40)
+        assert r.d.s.shelf.open() == here + 1
+        r.touch(tab(here))
+        r.wait(40)
+        let list = r.d.s.shelf_list(here)
         r.d.look.jump(list, 1500.0)
         r.wait(5)
         let g = r.d.s.grid(r.d.look)
         let k = (1700.0 / g.row).to_u64() * g.cols
         assert r.has(r.play(k))
+        let id = r.d.s.shelf.novels[r.d.s.shelf.all[here].found[k]].id
+        assert r.d.s.drawn(r.d.look).contains((10, id)) && r.d.s.drawn(r.d.look).contains((9, id))
         r.press("Filter")
         r.press("Display")
         r.press("Continue reading button")
