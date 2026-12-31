@@ -275,6 +275,15 @@ class Crew(Phone):
         self.tap("More")
         self.tap("Task Queue")
 
+    def menu(self) -> None:
+        """The page's three dots, the last button of its bar, to which LNReader gives no name."""
+        if self.app == "blood":
+            return self.tap("More options")
+        bar = [n["box"] for n in self.nodes() if n["tap"] and not n["words"] and n["package"] == self.package and n["box"][3] < 400]
+        box = max(bar, key=lambda b: b[2])
+        self.sh(f"input tap {(box[0] + box[2]) // 2} {(box[1] + box[3]) // 2}")
+        time.sleep(1)
+
     def shade(self, button: str) -> None:
         """Presses a button of the app's only notification."""
         self.sh("cmd statusbar expand-notifications")
@@ -339,7 +348,7 @@ def update(p: Crew) -> dict:
 def from_updates(p: Crew) -> dict:
     """The Updates page starts an update, tells when the last one was, and opens the queue when its tab is pressed again."""
     p.tap("Updates*")
-    p.tap("Update Library")
+    p.pull()
     p.until(lambda: loaded(p), 20, "the first request")
     p.idle()
     time.sleep(2)
@@ -371,7 +380,7 @@ def pages(p: Crew) -> dict:
     p.until(lambda: sum(r["state"] == "running" for r in p.rows()) == 2, 20, "two at work")
     out = {"page": p.words(), "queue": p.states()}
     p.picture("page")
-    p.tap(f"Cancel Downloading {title('hill', 1)}*" if p.app == "lnreader" else "Cancel *")
+    p.tap("Cancel " + next(r["title"] for r in p.rows() if title("hill", 1) in r["title"]))
     out["question"] = [w for w in p.words() if "ancel" in w or "eep" in w]
     p.picture("question")
     p.back()
@@ -386,7 +395,7 @@ def pages(p: Crew) -> dict:
     p.tap("Resume")
     p.until(lambda: sum(r["state"] == "running" for r in p.rows()) == 2, 20, "two at work again")
     out["resumed"] = p.states()
-    p.tap("More options" if p.seen("More options") else "More")
+    p.menu()
     p.picture("menu")
     out["menu"] = [w for w in p.words() if "ancel" in w]
     out["toasts"] = p.toasts(lambda: p.tap("Cancel downloads"), 1)

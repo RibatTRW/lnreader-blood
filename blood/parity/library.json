@@ -690,7 +690,7 @@
     "proof": "same-flow",
     "check": "Run an update and compare the header text; disable setting and confirm hidden.",
     "status": "blocked",
-    "reason": "The line shows the time of the newest update and goes with its setting, which `parts/library/library_tests.blood` checks. The check asks for a real update, which does not run yet. Cure: build `parts/tasks` and repeat the check on the emulator."
+    "reason": "The line shows the time of the newest update and goes with its setting, which `parts/library/library_tests.blood` checks. The check asks for a real update, which `parts/tasks` now runs. Cure: compare the line after one on the emulator."
   },
   {
     "id": "UPD-06",
@@ -734,7 +734,7 @@
     "proof": "same-flow",
     "check": "Tap the active tab.",
     "status": "blocked",
-    "reason": "The press asks for the queue's page, which `parts/library/library_tests.blood` checks, but there is no such page yet. Cure: build `parts/tasks`, then repeat the check on the emulator."
+    "reason": "The press asks for the queue's page, which `parts/library/library_tests.blood` checks, and `parts/tasks` now has that page. Cure: press the tab on the emulator."
   },
   {
     "id": "UPD-10",
@@ -767,7 +767,7 @@
     "proof": "same-flow",
     "check": "Tap download and compare task and downloaded flag.",
     "status": "blocked",
-    "reason": "The row queues LNReader's download task and shows that it waits, which `parts/library/library_tests.blood` checks. Nothing downloads yet. Cure: build `parts/downloads` and `parts/tasks`, then repeat the check on the emulator."
+    "reason": "The row queues LNReader's download task and shows that it waits, which `parts/library/library_tests.blood` checks. `parts/tasks` starts the task, but no part downloads yet. Cure: build `parts/downloads`, then repeat the check on the emulator."
   },
   {
     "id": "UPD-13",
