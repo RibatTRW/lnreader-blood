@@ -184,10 +184,16 @@ fn interval(w: words.Words, hours: i64) -> str {
 
 fn Pages.default_category(s: Pages, p: kit.Prefs, w: words.Words) -> str {
     if p.on(LIBRARY, "promptForCategoryOnAdd", false) { return w.get(.Categories_AlwaysAsk) }
-    let id = whole(p, LIBRARY, "defaultCategoryId", 1)
+    let id = s.default_id(p)
     for c in s.categories { if c.0 == id { return c.1.clone() } }
-    for c in s.categories { if c.0 == 1 { return c.1.clone() } }
     w.get(.Categories_Default)
+}
+
+/// The category new novels go to: Default also when the saved one has been deleted.
+fn Pages.default_id(s: Pages, p: kit.Prefs) -> i64 {
+    let id = whole(p, LIBRARY, "defaultCategoryId", 1)
+    for c in s.categories { if c.0 == id { return id } }
+    1
 }
 
 /// The names of the chosen categories; `none` when no choice was made, and None when the chosen ones are gone.

@@ -7,8 +7,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open each menu entry and compare the screen reached.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the menu has the same ten rows in the same order, and General, Appearance, Library, Repositories, Advanced and Genre taxonomy open."
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the menu has the same ten rows in the same order, and General, Appearance, Library and Repositories open the same pages. Reader, Custom Code and Tracking only say that they are not in the app yet. To close: when those three pages are built, compare them."
   },
   {
     "id": "SET-02",
@@ -52,7 +52,7 @@
     "proof": "phone",
     "check": "Toggle on a phone with and without screen lock; compare prompts and toasts.",
     "status": "blocked",
-    "reason": "Not proven on a phone, which this check asks for. The switch asks for the fingerprint, face or code before it changes, and says so when the phone has none. To close: try it on a phone with and without a screen lock."
+    "reason": "The switch asks for the fingerprint, face or code before it changes, and says so when the phone has none; so far it only saves the setting. Nothing locks the app or hides its window yet: that is built with APP-49 to APP-53. To close: then try it on a phone with and without a screen lock."
   },
   {
     "id": "SET-06",
@@ -63,7 +63,7 @@
     "proof": "phone",
     "check": "Background the app for each delay and see whether it locks.",
     "status": "blocked",
-    "reason": "Not proven on a phone, which this check asks for. The row comes with the lock and saves LNReader's milliseconds (parts/settings/pages_tests.blood). To close: leave the app for each delay on a phone and see whether it locks."
+    "reason": "The row comes with the lock and saves LNReader's milliseconds (parts/settings/pages_tests.blood), and nothing more so far. Nothing locks the app or hides its window yet: that is built with APP-49 to APP-53. To close: then leave the app for each delay on a phone and see whether it locks."
   },
   {
     "id": "SET-07",
@@ -74,7 +74,7 @@
     "proof": "phone",
     "check": "Enable, attempt screenshot and view recents.",
     "status": "blocked",
-    "reason": "Not proven on a phone, which this check asks for. On the emulator the switch is saved and blocks screenshots as in LNReader. To close: try a screenshot and the recent apps on a phone."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. Nothing locks the app or hides its window yet: that is built with APP-49 to APP-53. To close: then try a screenshot and the recent apps on a phone."
   },
   {
     "id": "SET-08",
@@ -96,7 +96,7 @@
     "proof": "phone",
     "check": "Toggle and long-press a list item on a phone.",
     "status": "blocked",
-    "reason": "Not proven on a phone, which this check asks for. The switch is saved as in LNReader. To close: long-press a list item on a phone with it off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. Nothing in the app vibrates yet: LNReader does when a chapter is held to select it (NOV-71). To close: when that is built, hold a chapter on a phone with the switch off and on."
   },
   {
     "id": "SET-10",
@@ -447,8 +447,8 @@
     "needs": ["ui", "files", "share-intent"],
     "proof": "same-flow",
     "check": "Trigger an error, share logs, compare report contents.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Share crash logs opens Android's share sheet with one text file, whose report has the same sections and lines. The JavaScript engine reads QuickJS, which this app runs plugins with."
+    "status": "blocked",
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Share crash logs opens Android's share sheet with one text file. Without a recorded error its report has the same sections and lines; the JavaScript engine reads QuickJS, which this app runs plugins with. No error was triggered, and the sections LNReader then adds (current exception, last fatal crash, recent errors) are missing because this app records no errors yet. To close: when it does, with APP-54 and APP-55, trigger an error in both apps and compare the reports."
   },
   {
     "id": "SET-42",

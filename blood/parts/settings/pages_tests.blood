@@ -201,6 +201,14 @@ test "new novels start in the Default category" {
     assert r.d.p.default_category(r.d.sh.prefs, words.Words.open("en", "")) == "Default"
 }
 
+/// SET-28: LNReader's settings page falls back with `selectedDefaultCategory?.id ?? 1`.
+test "a deleted default category leaves Default chosen" {
+    for (saved, chosen) in [("3", 3i64), ("9", 1)] {
+        let r = flow("library settings", [(LIBRARY, .Text("{\"defaultCategoryId\":$saved}"))])
+        assert "$saved: ${r.d.p.default_id(r.d.sh.prefs)}" == "$saved: $chosen"
+    }
+}
+
 /// SET-49: LNReader names a repository by the fourth and fifth parts of its address, and the captured rows show
 /// `undefined` where a part is missing.
 test "a repository is named by its owner and its name" {

@@ -28,7 +28,10 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The report LNReader's "Share crash logs" writes, with the same sections and limits. */
+/**
+ * The report LNReader's "Share crash logs" writes, with the same limits. LNReader adds sections for the current
+ * exception, the last fatal crash and recent errors when it has recorded any; this app records none.
+ */
 final class Report {
     private static final int MOST_LETTERS = 256 * 1024;
     private static final int MOST_LOG = 512 * 1024;

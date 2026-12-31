@@ -131,9 +131,6 @@ pub fn Pages.opened(mut s: Pages, mut sh: kit.Shell, was: str, now: str) {
     if owns(now) { s.wants.push(.Load(now.clone())) }
 }
 
-/// Whether a dialog is open, which Back closes before the page.
-pub fn Pages.covered(s: Pages) -> bool { !(s.ask is .None) }
-
 /// Where `draw_over` draws the dialog `ask` of the page on top, for `Look.edit`.
 fn field(sh: kit.Shell, ask: str, key: str, within: str = "") -> ui.Id {
     let edge = ui.key("root").child("page${sh.pages.len()}").child("in").child("settings over").child(ask).child("viewport").child("face").child("body").child("edge")

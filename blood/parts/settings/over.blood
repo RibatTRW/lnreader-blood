@@ -61,7 +61,7 @@ pub fn Pages.draw_over(s: Pages, sh: kit.Shell, mut v: ui.View<Msg>) {
         .Order => s.orders(l, w, mut v, text(p, LIBRARY, "sortOrder", "id DESC"))
         .DefaultCategory => {
             let ask = p.on(LIBRARY, "promptForCategoryOnAdd", false)
-            let now = whole(p, LIBRARY, "defaultCategoryId", 1)
+            let now = s.default_id(p)
             let all: Vec<Choice> = [Choice { words: w.get(.Categories_AlwaysAsk), on: ask, pick: .Category(.None) }]
             for (id, name) in s.categories { if id != 2 { all.push(Choice { words: name.clone(), on: !ask && now == id, pick: .Category(.Some(id)) }) } }
             choices(l, mut v, "category", w.get(.Categories_DefaultCategory), "", all, cancel)
