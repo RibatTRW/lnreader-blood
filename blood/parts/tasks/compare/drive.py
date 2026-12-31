@@ -413,6 +413,22 @@ def resumed(p: Crew) -> dict:
 
 
 @step
+def resumed_update(p: Crew) -> dict:
+    """A paused update begins again with the first novels."""
+    p.shop.takes["novel"] = 1
+    p.update()
+    p.until(lambda: len(loaded(p)) >= 5, 30, "five novels")
+    p.page()
+    p.tap("Pause")
+    p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
+    time.sleep(4)
+    before = len(p.shop.asked)
+    p.tap("Resume")
+    p.idle()
+    return {"asked after Resume": sorted(r["path"].strip("/") for r in p.shop.asked[before:] if r["path"].startswith("/novel"))}
+
+
+@step
 def migration(p: Crew) -> dict:
     p.migrate()
     p.until(lambda: any("9" in r for r in loaded(p)), 20, "the new novel's page")
@@ -571,6 +587,12 @@ def schedule(p: Crew) -> dict:
             out[hours] = {"every": every and every[1], "network": "CONNECTIVITY" in said, "persists": "PERSISTED" in said}
         p.probe("--ei hours 12")
         time.sleep(1)
+        p.stop()
+        p.setting(automaticLibraryUpdateIntervalHours=12)
+        job = lambda: p.sh(f"cmd jobscheduler get-job-state {p.package} 3").strip()
+        out["after a force stop"] = job()
+        p.open()
+        out["opened again"] = job()
         out["forced"] = p.sh(f"cmd jobscheduler run -f {p.package} 3").strip()
     else:
         for name in ("More", "Settings", "Library", "Automatic updates", "Every 12 hours"):
@@ -584,6 +606,10 @@ def schedule(p: Crew) -> dict:
         p.open()
     p.until(lambda: loaded(p), 60, "the scheduled update")
     p.idle()
+    if p.app == "blood":
+        p.probe("--ei hours 0")
+        p.stop()
+        p.setting(automaticLibraryUpdateIntervalHours=0)
     return out | {"asked": sorted(loaded(p))}
 
 

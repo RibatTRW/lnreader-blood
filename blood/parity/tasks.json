@@ -53,7 +53,8 @@
     ],
     "proof": "same-flow",
     "check": "Queue an update and compare database changes.",
-    "status": "open"
+    "status": "open",
+    "reason": "Differs on purpose: an update that Android stopped goes on with the novels left. LNReader begins again, and Android ends a job after some minutes, so a large library would never be finished. One that a person paused and resumed begins again in both."
   },
   {
     "id": "BG-05",

@@ -113,7 +113,8 @@ struct Active { plugin: str, name: str }
 
 /// How far an update is, kept as its task's checkpoint. Its lanes run on threads that share only this, so
 /// each step is one transaction, and an update that Android stopped goes on with the novels that are left.
-/// LNReader starts such an update again from the first novel, which a large library never gets past.
+/// LNReader starts such an update again from the first novel, which a large library never gets past: Android
+/// stops a job after some minutes. When a person pauses and resumes one, `resume` drops this, as LNReader does.
 @derive(std.Json, Eq)
 struct Run { total: i64, not_due: i64 = 0, lines: Vec<Line>, active: Vec<Active> = [] }
 
@@ -206,6 +207,11 @@ fn on(v: std.json.Value, name: str) -> bool { (v.get(name) ?? std.json.Value.Nul
 
 /// Whether every start of the app updates the library.
 pub fn on_launch(settings: data.Db) -> bool needs { data.Sqlite } fails { data.SqlError } { on(read(settings, "APP_SETTINGS")?, "updateLibraryOnLaunch") }
+
+/// How many hours lie between the updates by the clock, or 0 without them.
+pub fn scheduled_hours(settings: data.Db) -> i64 needs { data.Sqlite } fails { data.SqlError } {
+    (read(settings, "APP_SETTINGS")?.get("automaticLibraryUpdateIntervalHours") ?? std.json.Value.Null).as_i64() ?? 0
+}
 
 fn wanted(settings: data.Db) -> Wanted needs { data.Sqlite } fails { data.SqlError } {
     let v = read(settings, "APP_SETTINGS")?
@@ -314,7 +320,7 @@ pub fn lane(b: Books, w: words.Words, id: str)
                     finish(b.tasks, id, plugin, .None)?
                     return
                 }
-                // A stop also ends the requests under way. That is no fault of the source.
+                // What a source answers after the task was stopped is not reported.
                 let _ = stands(b.tasks, id)?
                 tasks.Phone.toast("${n.name}: ${e.why}")
             }

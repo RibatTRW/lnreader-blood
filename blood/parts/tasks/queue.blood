@@ -133,7 +133,7 @@ pub struct Start { pub id: str, pub queue: str, pub op: str, pub notice: Notice 
 @derive(std.Json, Eq, Show)
 pub struct Ready {
     pub starts: Vec<Start> = []
-    /// Tasks run or wait for their turn.
+    /// Tasks run, or a stopped one has yet to end.
     pub work: bool = false
     /// Every task that could start waits for the network.
     pub offline: bool = false
@@ -150,9 +150,10 @@ pub fn start_ready(db: data.Db, busy: [str], online: bool) -> Ready needs { data
     for t in db.query("$ROW WHERE state = 'queued' ORDER BY updatedAt, createdAt, rowid", [], row)? {
         if taken.contains(t.queue) { continue }
         if !online && needs_network(t.type) { out.offline = true; continue }
-        out.work = true
         let _ = taken.insert(t.queue.clone())
+        // A restore can wait for a backup that is paused or has no network. Nothing runs then.
         if !data.tasks.start(db, t.id, SOURCES_AT_ONCE.to_i64(), now_ms())? { continue }
+        out.work = true
         if row_of(db, t.id)? is .Some(r) { out.starts.push(Start { id: r.id.clone(), queue: r.queue.clone(), op: work_op(r.type), notice: r.notice() }) }
     }
     if out.work { out.offline = false }
@@ -163,7 +164,9 @@ pub fn pause(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } f
     if data.tasks.pause(db, id, now_ms())? { show(db, id)? }
 }
 
+/// A resumed update looks at every novel again, as in LNReader. Other kinds go on from their checkpoint.
 pub fn resume(db: data.Db, id: str) needs { data.Sqlite, std.sys.Clock, Phone } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE background_tasks SET checkpoint = NULL WHERE id = ? AND type = '$UPDATE_LIBRARY' AND state = 'paused'", [data.text(id)])? }?
     if data.tasks.resume(db, id, now_ms())? { show(db, id)?; Phone.kick() }
 }
 

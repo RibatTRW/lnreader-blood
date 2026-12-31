@@ -13,22 +13,32 @@ public final class UpdateJob extends JobService {
     private static final int JOB = 3;
     private static final long HOUR_MS = 3_600_000;
 
+    private static JobScheduler jobs() { return Shell.context().getSystemService(JobScheduler.class); }
+
     /** 0 stops the updates. */
     static void schedule(int hours) {
-        JobScheduler jobs = Shell.context().getSystemService(JobScheduler.class);
         if (hours == 0) {
-            jobs.cancel(JOB);
+            jobs().cancel(JOB);
             return;
         }
+        JobInfo job = every(hours);
+        AskActivity.first(() -> jobs().schedule(job));
+    }
+
+    /** A force stop takes an app's jobs away. One that is still there keeps its time. */
+    static void restore(int hours) {
+        if (jobs().getPendingJob(JOB) == null) jobs().schedule(every(hours));
+    }
+
+    private static JobInfo every(int hours) {
         if (hours != 12 && hours != 24 && hours != 48 && hours != 72 && hours != 168) {
             throw new IllegalArgumentException("Unsupported automatic library update interval: " + hours);
         }
         // Without a flex Android may run the first update at once; LNReader's comes after one interval.
         long every = hours * HOUR_MS;
-        JobInfo job = new JobInfo.Builder(JOB, new ComponentName(Shell.context(), UpdateJob.class))
+        return new JobInfo.Builder(JOB, new ComponentName(Shell.context(), UpdateJob.class))
                 .setPeriodic(every, Math.max(JobInfo.getMinFlexMillis(), every / 20))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build();
-        AskActivity.first(() -> jobs.schedule(job));
     }
 
     @Override public boolean onStartJob(JobParameters params) {

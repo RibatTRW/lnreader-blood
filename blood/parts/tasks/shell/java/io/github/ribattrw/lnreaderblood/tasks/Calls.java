@@ -22,6 +22,7 @@ public final class Calls {
             case "act": Keeper.act(new JSONObject(text)); break;
             case "watch": Keeper.watch(); break;
             case "schedule": UpdateJob.schedule(Integer.parseInt(text)); break;
+            case "schedule_again": UpdateJob.restore(Integer.parseInt(text)); break;
             default: throw new IllegalArgumentException("the tasks part has no " + name);
         }
         return new byte[0];

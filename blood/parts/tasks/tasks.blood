@@ -98,6 +98,8 @@ fn serve(name: str, arg: str, w: words.Words) -> Option<str>
         "launch" => {
             let settings = data.settings.open(files()?)?
             defer settings.close()
+            let hours = update.scheduled_hours(settings)?
+            if hours > 0 { told("tasks.schedule_again", "$hours") }
             if update.on_launch(settings)? { add(["{\"name\":\"$UPDATE_LIBRARY\"}"]) }
             return .Some("")
         }

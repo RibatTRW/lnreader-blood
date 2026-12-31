@@ -193,6 +193,55 @@ test "an update that Android stops goes on with the novels that are left" {
     }
 }
 
+// LNReader's update keeps no checkpoint, so a person who resumes one sees it begin again; its downloads go on.
+test "resuming begins an update again and lets a download go on, and a stop by Android keeps both" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let w = words.Words.open("en", "")
+        let kinds = items(field(lines_of("flows.jsonl")?[42], "kinds"))
+        let db = data.tasks.open(dir.path(), 0)?
+        defer db.close()
+        provide { Made(dir.path(), "") } {
+            let _ = enqueue(db, w, ["{\"name\":\"UPDATE_LIBRARY\"}", said(kinds[6], "payload")], false)?
+            let kept = "SELECT type || ' ' || coalesce(checkpoint, 'nothing') FROM background_tasks ORDER BY rowid"
+            for s in start_ready(db, [], true)?.starts { checkpoint(db, s.id, "half")? }
+            requeue_all(db, false)?
+            assert std.text.join(db.query(kept, [], data.text_of)?, ", ") == "UPDATE_LIBRARY half, DOWNLOAD_CHAPTER half"
+            let _ = start_ready(db, [], true)?
+            pause_all(db)?
+            resume_all(db, [])?
+            assert std.text.join(db.query(kept, [], data.text_of)?, ", ") == "UPDATE_LIBRARY nothing, DOWNLOAD_CHAPTER half"
+        }
+    }
+}
+
+// The app holds the phone awake and shows its service while there is work, so a wait is none.
+test "a restore that waits for a backup is no work, and the network is awaited for the backup" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, std.tasks.PoolTasks, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let w = words.Words.open("en", "")
+        let db = data.tasks.open(dir.path(), 0)?
+        defer db.close()
+        provide { Made(dir.path(), "") } {
+            let _ = enqueue(db, w, ["{\"name\":\"DRIVE_BACKUP\"}"], false)?
+            // The two are added at one time, and then the lower ID counts as the earlier.
+            let _ = db.exec("UPDATE background_tasks SET createdAt = createdAt - 1", [])?
+            let _ = enqueue(db, w, ["{\"name\":\"LOCAL_RESTORE\"}"], false)?
+            let away = start_ready(db, [], false)?
+            assert away.starts.is_empty() && !away.work && away.offline
+            let backup = data.tasks.active(db)?[0].id.clone()
+            pause(db, backup)?
+            let paused = start_ready(db, [], true)?
+            assert paused.starts.is_empty() && !paused.work && !paused.offline
+            resume(db, backup)?
+            let again = start_ready(db, [], true)?
+            assert again.starts.len() == 1 && again.starts[0].id == backup && again.work
+        }
+    }
+}
+
 fn stop_all(folder: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, Phone } {
     try {
         let db = data.tasks.open(folder, now_ms())?

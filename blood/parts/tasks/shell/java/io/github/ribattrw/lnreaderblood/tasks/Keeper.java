@@ -110,12 +110,18 @@ final class Keeper {
     /** Starts every task whose turn has come, and gives the work a service or a job to live in. */
     private static void advance() {
         news();
-        if (held) return;
+        if (held) {
+            rest();
+            return;
+        }
         try {
             JSONObject now = new JSONObject().put("ids", names(true)).put("queues", names(false)).put("online", online());
             String said = Native.ask("tasks.start", now.toString());
             // Blood has logged why it could not read the queue. The next kick tries again.
-            if (said.isEmpty()) return;
+            if (said.isEmpty()) {
+                rest();
+                return;
+            }
             JSONObject ready = new JSONObject(said);
             JSONArray starts = ready.getJSONArray("starts");
             for (int i = 0; i < starts.length(); i++) begin(starts.getJSONObject(i));
@@ -125,6 +131,11 @@ final class Keeper {
         } catch (JSONException e) {
             Log.e(TAG, "the task queue gave an answer that cannot be read", e);
         }
+    }
+
+    /** Lets the phone sleep once no body is at work. */
+    private static void rest() {
+        if (names(true).length() == 0) awake.release();
     }
 
     private static void begin(JSONObject start) throws JSONException {
@@ -154,7 +165,7 @@ final class Keeper {
     }
 
     /** Android takes the service or the job away. The tasks wait in the queue with what they have done. */
-    static void requeue() { queue(() -> { held = true; Native.ask("tasks.requeue", "all"); news(); }); }
+    static void requeue() { queue(() -> { held = true; Native.ask("tasks.requeue", "all"); advance(); }); }
 
     /** WorkManager's measure of a connection, which LNReader's tasks wait for. */
     static boolean online() {
