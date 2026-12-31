@@ -82,7 +82,8 @@ fn Screens.on_page(mut s: Screens, mut _l: kit.Look, msg: Act) {
         .Ask(on) => s.page.asking = on
         .Uninstall => {
             s.page.asking = false
-            if s.item() is .Some(p) { s.start(.Uninstall, p) }
+            // Not through `start`: LNReader uninstalls also while an update of the plugin downloads.
+            if s.item() is .Some(p) { s.jobs.push(Job { kind: .Uninstall, item: p.clone() }) }
         }
         .Flip(i) => s.set(i, if yes(all[i].value) { "false" } else { "true" })
         .Unfold(i) => {
@@ -102,7 +103,6 @@ fn Screens.on_page(mut s: Screens, mut _l: kit.Look, msg: Act) {
 fn Screens.heard_page(mut s: Screens, mut l: kit.Look, n: News) {
     match n.kind {
         .Uninstall => {
-            s.pending.retain(|id| id != n.item.id)
             if n.error is .Some(_) { return }
             s.said.push(named(l, .BrowseScreen_UninstalledPlugin, n.item))
             if s.page.id == n.item.id { s.go.push(.Back) }

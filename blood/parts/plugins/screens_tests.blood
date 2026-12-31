@@ -156,6 +156,17 @@ test "uninstalling asks first and closes the page when it is done" {
     assert r.d.screens.said == ["Uninstalled Alpha"] && r.d.screens.go == [kit.Go.Back]
 }
 
+test "a plugin is uninstalled also while its update downloads" {
+    let r = hand([one("a", "Alpha", "English", "1.0.0", .Some(true))], [])
+    r.d.screens.on(mut r.d.shell.look, .Update(one("a", "Alpha")))
+    r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
+    r.d.screens.open("a", 1)
+    r.wait(40)
+    assert r.jobs().contains("Update a")
+    r.d.screens.on(mut r.d.shell.look, .Uninstall)
+    assert r.jobs() == "Uninstall a"
+}
+
 test "a screen reader names the icon on a plugin's page" {
     let r = hand([one("a", "Alpha")], [])
     r.d.shell.on(.Open(kit.Page { name: "plugin", arg: "a" }))
