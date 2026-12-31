@@ -77,6 +77,8 @@ pub struct Look {
     pub curve: Vec<u8> = []
     /// Status bar, cut-out, navigation bar and keyboard together, as paddings: `left` is where a line starts.
     pub edges: ui.Insets = ui.Insets.zero()
+    /// The navigation bar alone, for what must not move with the keyboard.
+    pub home: f32 = 0.0
     /// What a page leaves free at its bottom: `edges.bottom`, or less over the bottom bar.
     pub foot: f32 = 0.0
     pub w: f32 = 360.0
@@ -108,6 +110,10 @@ pub struct Look {
     again: bool = false
     priv places: Vec<Seen> = []
     priv jumps: Vec<Jump> = []
+    /// The field that has the keyboard, and the height of the column around it and of the bottom edge as last seen.
+    priv seen_field: ui.Id = ui.Id.none()
+    priv seen_view: f32 = 0.0
+    priv seen_foot: f32 = 0.0
 }
 
 pub fn Look.new(t: Theme) -> Look { Look { t } }
@@ -194,6 +200,33 @@ pub fn Look.jump(mut l: Look, id: ui.Id, y: f32) { l.grab = true; l.jumps.push(J
 /// Starts a motion with the next frame. An event cannot: the last frame may be long ago.
 fn Look.begin(mut l: Look) { l.begins = true }
 
+/// Scrolls the field with the keyboard into sight when it gets it, and again when the keyboard makes the column around
+/// it lower, as Android's own scrolling columns do. Between the two the person scrolls as they like.
+fn Look.keep_field<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
+    let id = w.focused()
+    let ours = false
+    for f in l.fields { if f.id == id { ours = true } }
+    if !ours { l.seen_field = ui.Id.none(); return }
+    // The column's new height shows only after the frame that draws it, and nothing else may ask for the next one.
+    if l.seen_foot != l.edges.bottom { l.seen_foot = l.edges.bottom; l.wake_ns = now_ns + 16_000_000 }
+    let .Some(node) = w.slab.v.decl.find(id) else { return }
+    let up = w.slab.v.decl.parent[node.to_u64()]
+    while up != ui.NO_NODE && !(w.slab.v.decl.kind[up.to_u64()] is .Scroll) { up = w.slab.v.decl.parent[up.to_u64()] }
+    if up == ui.NO_NODE { return }
+    let column = w.slab.v.decl.id[up.to_u64()]
+    let .Some(range) = w.scroll_range_of(column) else { return }
+    let .Some(area) = w.rect_of(column) else { return }
+    let .Some(r) = w.rect_of(id) else { return }
+    let keep = l.seen_field == id && area.h >= l.seen_view
+    l.seen_field = id
+    l.seen_view = area.h
+    if keep { return }
+    let above = area.y + 8.0 - r.y
+    let under = r.y + r.h + 8.0 - area.y - area.h
+    let by = if above > 0.0 { -above } else if under > 0.0 { under } else { return }
+    if w.eph.scroll_by(column, by, range.most, now_ns) { w.invalidate() }
+}
+
 /// Carries jumps into the scene and places out of it. Call it before every step.
 pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
     for j in l.jumps {
@@ -211,6 +244,7 @@ pub fn Look.follow<Msg>(mut l: Look, mut w: ui.Scene<Msg>, now_ns: u64) {
     l.now_ns = now_ns
     if std.mem.take(mut l.begins) { l.begun_ns = now_ns }
     l.wake_ns = 0
+    l.keep_field(mut w, now_ns)
     for i in 0..l.places.len() {
         let id = l.places[i].id
         let place = match w.scroll_range_of(id) {

@@ -1,0 +1,128 @@
+/// Intent: "1:1 parity" of rows NOV-24, 46, 47, 55 and 68. The inputs and answers are LNReader's own, recorded by
+/// measure/record_novel_rows.sh in UTC and English.
+namespace novel
+
+fn key(v: std.json.Value, name: str) -> std.json.Value { v.get(name) ?? std.json.Value.Null }
+fn items(v: std.json.Value) -> Vec<std.json.Value> { [v.at(i) ?? std.json.Value.Null for i in 0..v.len()] }
+fn text(v: std.json.Value) -> str { v.as_str() ?? "" }
+
+/// A row's inputs and its answers.
+fn recorded(id: str) -> (std.json.Value, std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    for line in std.sys.Fs.read_text("measure/parts/novel.jsonl")?.lines() {
+        let row = std.json.Value.parse(line)?
+        if text(key(row, "id")) == id { return (key(row, "inputs"), key(row, "expected")) }
+    }
+    (std.json.Value.Null, std.json.Value.Null)
+}
+
+/// Fails with every answer that is not LNReader's.
+fn same(wrong: Vec<str>, asked: u64, least: u64) needs { std.test.Asserts } {
+    if wrong.len() > 0 { std.test.fail_msg(std.text.join(wrong, "\n")) }
+    assert asked >= least
+}
+
+fn english() -> words.Words { kit.Look.new(kit.theme(kit.Choice {}, false, .None)).words }
+
+/// Marks where Android's own short date stands, as the recorder does.
+layer Marked: words.ShortDates { fn write(_tag: str, ms: i64) -> str fails { words.NoShortDate } { "<short ${ms.div_floor(86_400_000)}>" } }
+
+test "the same releases give the same interval and the same words on the button" {
+    provide { std.sys.SystemFs, words.Zone } {
+        let (given, want) = recorded("NOV-24")?
+        let wrong: Vec<str> = []
+        let all = items(key(given, "novels"))
+        let today = words.day(words.parse_time(text(key(given, "now"))) ?? 0)
+        for n in all {
+            let chapters: Vec<(Option<str>, Option<str>)> = [(Option<str>.Some(text(r)), Option<str>.None) for r in items(key(n, "releases"))]
+            let (interval, next) = schedule.work_out(schedule.Kept { interval: key(n, "fetchInterval").as_i64() ?? 0 }, chapters, today, false)
+            let days = schedule.days_left(.Some(schedule.stored(next)), text(key(n, "status")), today)
+            let got = "$interval | ${due_words(english(), days)}"
+            let name = text(key(n, "name"))
+            if got != text(key(want, name)) { wrong.push("$name: $got, not ${text(key(want, name))}") }
+        }
+        same(wrong, all.len(), 13)
+    }
+}
+
+test "a chapter's row has the same title and the same line under it" {
+    provide { std.sys.SystemFs, words.Zone, Marked } {
+        let (given, want) = recorded("NOV-46")?
+        let wrong: Vec<str> = []
+        let all = items(key(given, "rows"))
+        let now = key(given, "now").as_i64() ?? 0
+        let w = english()
+        for i in 0..all.len() {
+            let r = all[i]
+            let c = data.chapters.Line {
+                id: 1, name: text(key(r, "name")), release_time: .None, number: try std.num.parse_f64(text(key(r, "number")))
+                scanlator: .Some(text(key(r, "scanlator"))), bookmark: false, unread: key(r, "unread").as_bool() ?? false, downloaded: false
+                progress: key(r, "progress").as_i64() ?? 0
+            }
+            let date = if key(r, "time").as_i64() is .Some(ms) { w.date_at(ms, .YearMonthDay, true, now) } else { w.date(text(key(r, "text")), .YearMonthDay, true, now) }
+            for titles in [true, false] {
+                let got = "${title(w, c, titles)} | ${subtitle(w, c, date)}"
+                let its = text(want.at(i * 2 + if titles { 0 } else { 1 }) ?? std.json.Value.Null)
+                if got != its { wrong.push("$got, not $its") }
+            }
+        }
+        same(wrong, all.len(), 7)
+    }
+}
+
+test "release dates read the same in every format, with and without words for near days" {
+    provide { std.sys.SystemFs, words.Zone, Marked } {
+        let (given, want) = recorded("NOV-47")?
+        let wrong: Vec<str> = []
+        let now = key(given, "now").as_i64() ?? 0
+        let w = english()
+        let times = items(key(given, "times"))
+        let formats = items(key(given, "formats"))
+        for f in formats {
+            for near in [true, false] {
+                let name = "${text(f)}/$near"
+                let its = items(key(want, name))
+                let format = words.DateFormat.from_setting(text(f)) ?? words.DateFormat.Default
+                for i in 0..times.len() {
+                    let got = w.date_at(times[i].as_i64() ?? 0, format, near, now)
+                    if got != text(its[i]) { wrong.push("$name: $got, not ${text(its[i])}") }
+                }
+            }
+        }
+        same(wrong, times.len() * formats.len(), 138)
+    }
+}
+
+test "the page bar has the same buttons for every open page" {
+    provide { std.sys.SystemFs } {
+        let (given, want) = recorded("NOV-55")?
+        let wrong: Vec<str> = []
+        let asked: u64 = 0
+        for n in items(key(given, "counts")) {
+            let count = (n.as_i64() ?? 0).to_u64()
+            for at in 0..count {
+                let got: Vec<str> = [match b { .Some(i) => "${i + 1}${if i == at { "*" } else { "" }}", .None => "..." } for b in page_bar(count, at)]
+                let its: Vec<str> = [text(b) for b in items(key(want, "$count/${at + 1}"))]
+                if got != its { wrong.push("$count/${at + 1}: ${std.text.join(got, " ")}, not ${std.text.join(its, " ")}") }
+                asked += 1
+            }
+        }
+        same(wrong, asked, 30)
+    }
+}
+
+test "a jump takes and refuses the same texts, with the same words" {
+    provide { std.sys.SystemFs } {
+        let (given, want) = recorded("NOV-68")?
+        let wrong: Vec<str> = []
+        let typed = items(key(given, "typed"))
+        for total in items(key(given, "totals")) {
+            let most = (total.as_i64() ?? 0).to_u64()
+            for t in typed {
+                let got = if chapter_number(text(t).trim(), most) is .Some(_) { "" } else { wrong_number(english(), most) }
+                let its = text(key(want, "$most/${text(t)}"))
+                if got != its { wrong.push("$most/${text(t)}: $got, not $its") }
+            }
+        }
+        same(wrong, typed.len(), 11)
+    }
+}

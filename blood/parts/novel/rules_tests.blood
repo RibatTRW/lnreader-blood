@@ -1,0 +1,96 @@
+/// Intent: "1:1 parity" of what the novel's page works out: rows NOV-11, 12, 17, 46, 55, 57 to 59, 65 and 72. Expected
+/// values come from the recorded rows in measure/baseline/rows.jsonl and from LNReader's own code, which each test names.
+namespace novel
+
+fn digit(c: u8) -> u8 { if c >= 97 { c - 87 } else { c - 48 } }
+
+fn bytes_of(hex: str) -> Vec<u8> {
+    let raw = std.bytes.of_str(hex)
+    let out: Vec<u8> = []
+    for i in 0..raw.len() / 2 { out.push(digit(raw[i * 2]) * 16 + digit(raw[i * 2 + 1])) }
+    out
+}
+
+test "a picture's first bytes tell its kind" {
+    // The bytes and answers of NOV-12's recorded row.
+    let known: [(str, str); 7] = [
+        ("000000186674797061766966", "avif")
+        ("424d0000", "bmp")
+        ("474946383961", "gif")
+        ("ffd8ffe0", "jpg")
+        ("89504e470d0a1a0a", "png")
+        ("3c73766720786d6c6e733d22687474703a2f2f7777772e77332e6f72672f323030302f737667223e3c2f7376673e", "svg")
+        ("524946460000000057454250", "webp")
+    ]
+    for (hex, kind) in known { assert picture_kind(bytes_of(hex)) == .Some(kind.clone()) }
+    assert picture_kind(bytes_of("010203")) is .None
+    assert picture_kind(std.bytes.of_str("<?xml version=\"1.0\"?>\n<!-- drawn -->\n<svg viewBox=\"0 0 1 1\">")) == .Some("svg")
+    assert picture_kind(std.bytes.of_str("<svgs>")) is .None
+}
+
+test "genres are the parts between commas without blanks" {
+    // NOV-17's recorded row.
+    assert genres(" Fantasy , Sci-Fi , , Adventure ") == ["Fantasy", "Sci-Fi", "Adventure"]
+    assert genres("") == []
+}
+
+fn bar(count: u64, at: u64) -> str {
+    let out: Vec<str> = []
+    for b in page_bar(count, at) { out.push(match b { .Some(i) => "${i + 1}", .None => "..." }) }
+    std.text.join(out, " ")
+}
+
+test "the page bar shows the first, the open and the last page, with dots over a gap" {
+    // PagePaginationControl.tsx, pageIndices for each open page.
+    for i in 0..3u64 { assert bar(3, i) == "1 2 3" }
+    assert [bar(6, i) for i in 0..6u64] == ["1 ... 6", "1 2 ... 6", "1 3 ... 6", "1 ... 4 ... 6", "1 ... 5 6", "1 ... 6"]
+}
+
+fn line(unread: bool, progress: i64, number: f64 = 4.5) -> data.chapters.Line {
+    data.chapters.Line { id: 1, name: "The Gate", release_time: .None, number: .Some(number), scanlator: .Some("Team A"), bookmark: false, unread, downloaded: false, progress }
+}
+
+test "a chapter's row says its number, date, scanlator and progress" {
+    // ChapterRowFormatter.kt, row NOV-46.
+    let w = kit.Look.new(kit.theme(kit.Choice {}, false, .None)).words
+    assert title(w, line(true, 0), true) == "The Gate"
+    assert title(w, line(true, 0), false) == "Chapter 4.5"
+    assert title(w, line(true, 0, 12.0), false) == "Chapter 12"
+    assert subtitle(w, line(true, 40), "3 days ago") == "3 days ago •  Team A •  Progress 40 %"
+    assert subtitle(w, line(false, 40), "") == "Team A"
+}
+
+test "a filter goes from off to on, to its opposite and off again" {
+    // useChapterFilters' cycle, rows NOV-57 to 59. The unread box starts with the unread ones, as LNReader's sheet does.
+    let a = Arranged {}
+    let seen: Vec<str> = []
+    for f in [data.chapters.Filter.Downloaded, .NotRead, .Bookmarked] { for _ in 0..3u64 { a.press(f); seen.push(std.json.encode(a.filter)) } }
+    assert seen == ["[\"downloaded\"]", "[\"not-downloaded\"]", "[]", "[\"not-read\"]", "[\"read\"]", "[]", "[\"bookmarked\"]", "[\"not-bookmarked\"]", "[]"]
+}
+
+test "a novel's own settings survive the way through the library's text" {
+    // Row NOV-65: the object that LNReader stores under NOVEL_SETTINGS_.
+    let kept = r#"{"filter":["not-read","downloaded"],"showChapterTitles":false,"sort":"nameDesc","excludedScanlators":["Team \"B\""]}"#
+    let a = Arranged.of(kept)
+    assert !a.titles && a.excluded == ["Team \"B\""] && a.sort is .Some(.NameDesc)
+    assert a.json() == kept
+    assert Arranged.of("") == Arranged {} && Arranged.of("{\"sort\":5}") == Arranged {}
+}
+
+test "a further long press selects every chapter up to it" {
+    // Row NOV-72.
+    let all = [i for i in 1i64..21]
+    let one = reach([], 3, all)
+    assert one == [3]
+    assert reach(one, 10, all) == [3, 4, 5, 6, 7, 8, 9, 10]
+    assert reach([10], 8, all) == [10, 8, 9]
+    let m = Marks.of([9, 2, 5])
+    assert m.has(2) && m.has(5) && m.has(9) && !m.has(4) && !m.has(10)
+}
+
+test "a saved cover's name keeps letters and digits only" {
+    // saveImage.ts, row NOV-11: every other UTF-16 unit is "_".
+    assert file_name("Solo: Lv. 99 (é😀)") == "Solo__Lv__99______"
+    assert ending_of("https://x.y/a.b/cover.WEBP?v=1.gif") == "webp" && ending_of("https://x.y/a.b/cover") == "png"
+    assert ending_for("svg+xml") == "svg" && ending_for("JPEG") == "jpg"
+}

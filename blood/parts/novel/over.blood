@@ -1,0 +1,507 @@
+/// What stands over the novel's page: its menus, dialogs, sheets and the cover on its own.
+namespace novel
+
+/// Draws what is open over the page. `main` calls it last, in the scope `OVER`.
+pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Act>, covers: kit.Covers) {
+    let .Some(i) = s.top() else { return }
+    s.draw_sheet(l, mut v, i)
+    match s.over {
+        .None => {}
+        .Cover => s.draw_cover(l, mut v, i, covers)
+        .Downloads => if l.rect(s.all[i].button("get")) is .Some(r) {
+            kit.menu(l, mut v, "gets", r, [(l.tr(GETS[k]), Act.Get(k)) for k in 0..GETS.len()], .Close, false, .Some(l.t.surface2))
+        }
+        .More => if l.rect(s.all[i].button("more")) is .Some(r) {
+            let all = s.all[i].extras()
+            kit.menu(l, mut v, "extras", r, [(l.tr(all[k]), Act.Extra(k)) for k in 0..all.len()], .Close, false, .Some(l.t.surface2))
+        }
+        .File(id) => if s.all[i].row_of(id) is .Some(r) && l.rect(s.all[i].row_id(r).child("file").child("button")) is .Some(at) {
+            kit.menu(l, mut v, "file", at, [(l.tr(.Common_Delete), Act.Yes)], .Close, false, .Some(l.t.surface2))
+        }
+        .Sets => s.draw_sets(l, mut v)
+        .Due => s.draw_due(l, mut v, i)
+        .Info => s.draw_info(l, mut v)
+        .Jump => s.draw_jump(l, mut v, i)
+        .Amount => s.draw_amount(l, mut v)
+        .Ignore => s.draw_ignore(l, mut v)
+    }
+}
+
+/// The addresses under which the same picture is asked for whole, and as large as the screen is wide.
+pub fn whole(uri: str) -> str { "whole:$uri" }
+
+fn Pages.draw_cover(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: kit.Covers) {
+    let uri = s.all[i].picture()
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.7)), overlay: true, blocks_input: true, fade_enter: !l.calm, fade_exit: !l.calm })
+    v.stack("cover", ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: shade }) { mut v =>
+        v.describe_dialog()
+        v.describe_pane_title(s.all[i].title())
+        v.key(.Escape, ui.Mods {}, .Escape)
+        v.stack("shut", ui.Box { h: .Fill }) { mut v =>
+            v.on_click(.Close)
+            v.describe_label(l.tr(.Common_Close))
+            // LNReader's picture has a ground of its own, which hides the page behind it.
+            if kit.no_cover(uri) || covers.failed(whole(uri)) {
+                let (fill, ink) = l.t.no_cover()
+                let tile = v.style(ui.Style { bg: .Some(fill.ui()) })
+                v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, style: tile }) { mut v => l.icon(mut v, "icon", kit.icons.BOOK_OPEN_PAGE_VARIANT_OUTLINE, 64.0, ink) }
+            } else {
+                let ground = v.style(ui.Style { bg: .Some(l.t.surface_container_high.ui()) })
+                v.stack("whole", ui.Box { h: .Fill, style: ground }) { mut v =>
+                    let id = covers.of(whole(uri))
+                    if !id.is_none() {
+                        let plain = v.style(ui.Style { fade_enter: !l.calm })
+                        v.image_styled("picture", ui.Size { w: l.w, h: l.h }, id, plain)
+                        v.decorative()
+                    }
+                }
+            }
+        }
+        v.row("buttons", ui.Box { justify: .End, gap: 14.0, pad: ui.Insets { top: l.edges.top + 6.0, right: l.edges.right + 6.0, specified: true } }) { mut v =>
+            kit.icon_button(l, mut v, "pick", kit.icons.PENCIL_OUTLINE, l.tr(.NovelScreen_Edit_Cover), .PickCover, .Some(l.t.p.on_background))
+            kit.icon_button(l, mut v, "save", kit.icons.CONTENT_SAVE, l.tr(.Common_Save), .SaveCover, .Some(l.t.p.on_background))
+        }
+    }
+}
+
+fn tick_row(l: kit.Look) -> f32 { std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0) }
+
+fn Pages.draw_sets(s: Pages, l: kit.Look, mut v: ui.View<Act>) {
+    kit.dialog(l, mut v, "sets", l.tr(.Categories_SetCategories), .Some(Act.Close), |mut v, room| {
+        if s.ticks.len() == 0 { kit.edge(mut v, |mut v| l.text(mut v, "none", l.tr(.Categories_SetModalEmptyMsg), kit.PLAIN, l.t.p.on_surface_variant)); return }
+        kit.dialog_list(l, mut v, "list", s.ticks.len().to_f32() * tick_row(l), std.num.min<f32>(room, l.h * 0.4), |mut v| s.draw_ticks(l, mut v))
+    }, |mut v| {
+        kit.button(l, mut v, "edit", l.tr(.Common_Edit), Act.Edit)
+        v.spacer("apart", .Fill, .Fixed(1.0))
+        kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
+        kit.button(l, mut v, "ok", l.tr(.Common_Ok), Act.Yes)
+    })
+}
+
+fn Pages.draw_ticks(s: Pages, l: kit.Look, mut v: ui.View<Act>) {
+    for k in 0..s.ticks.len() { kit.checkbox_row(l, mut v, "tick$k", s.ticks[k].1, s.ticks[k].2, Act.Tick(k)) }
+}
+
+/// The scanlators whose chapters are left out. LNReader draws this one with a frame of its own.
+fn Pages.draw_ignore(s: Pages, l: kit.Look, mut v: ui.View<Act>) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.srgb(0, 0, 0, 0.5)), overlay: true, blocks_input: true, fade_enter: !l.calm, fade_exit: !l.calm })
+    let wide = l.w * 0.9
+    let body = std.num.min<f32>(s.ticks.len().to_f32() * tick_row(l), l.h * 0.8 - 40.0 - 100.0)
+    v.stack("ignore", ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: shade }) { mut v =>
+        v.col("viewport", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.surface.ui()), overlay: true, blocks_input: true, pad: ui.Insets.all(20.0) })
+            v.col("face", ui.Box { w: .Fixed(wide), style: skin }) { mut v =>
+                v.describe_dialog()
+                v.describe_pane_title(l.tr(.NovelScreen_BottomSheet_Filters_Scanlators))
+                v.key(.Escape, ui.Mods {}, .Escape)
+                l.text(mut v, "title", l.tr(.NovelScreen_BottomSheet_Filters_Scanlators), kit.Type { size: 20.0, face: kit.BOLD }, l.t.p.on_surface)
+                v.describe_heading()
+                v.spacer("gap", .Fill, .Fixed(16.0))
+                v.scroll("list", ui.Box { h: .Fixed(body) }) { mut v => s.draw_ticks(l, mut v) }
+                v.spacer("gap 2", .Fill, .Fixed(16.0))
+                v.row("actions", ui.Box { justify: .End }) { mut v =>
+                    kit.button(l, mut v, "reset", l.tr(.Common_Reset), Act.Reset)
+                    kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
+                    kit.button(l, mut v, "submit", l.tr(.Common_Submit), Act.Yes)
+                }
+            }
+        }
+    }
+}
+
+/// When the next chapters may come, and how often to look for them.
+pub fn expected(w: words.Words, days: Option<i64>, interval: i64) -> str {
+    match days {
+        .Some(n) if interval != 0 => w.with(.NovelScreen_NextUpdate_Expected, [("nextUpdate", w.count(.Time_Days, n, [])), ("interval", w.count(.Time_Days, if interval < 0 { -interval } else { interval }, []))])
+        _ => w.get(.NovelScreen_NextUpdate_ExpectedNull)
+    }
+}
+
+fn Pages.draw_due(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let interval = match s.all[i].n { .Some(n) => n.fetch_interval ?? 0, .None => 0 }
+    kit.dialog(l, mut v, "due", l.tr(.GeneralSettingsScreen_SmartUpdate), .Some(Act.Close), |mut v, _room| kit.edge(mut v, |mut v| {
+        l.text(mut v, "about", expected(l.words, s.all[i].due, interval), kit.SUPPORT, l.t.p.on_surface_variant)
+        v.spacer("gap", .Fill, .Fixed(32.0))
+        l.text(mut v, "label", l.tr(.NovelScreen_NextUpdate_CustomInterval), kit.PLAIN, l.t.p.on_surface_variant)
+        v.spacer("gap 2", .Fill, .Fixed(24.0))
+        s.wheel.draw(l, mut v, l.dialog_width())
+    }), |mut v| {
+        kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
+        kit.button(l, mut v, "ok", l.tr(.Common_Ok), Act.Yes)
+    })
+}
+
+fn Wheel.draw(w: Wheel, l: kit.Look, mut v: ui.View<Act>, room: f32) {
+    let wide = room / 2.0
+    let to = w.at.to_f32() * WHEEL_ROW - w.dy
+    let y = v.spring("turn", to, if w.held { kit.AT_ONCE } else { l.pace(motion.SWIFT) })
+    v.row("wheel box", ui.Box { justify: .Center }) { mut v =>
+        let clip = v.style(ui.Style { clip_children: true })
+        v.stack("wheel", ui.Box { w: .Fixed(wide), h: .Fixed(WHEEL_ROW * 3.0), style: clip }) { mut v =>
+            v.on_drag(|e| .Some(Act.Spin(match e.kind {
+                .Start => .Hold
+                .Move => .Move(e.dy)
+                // A tap picks the row it is on.
+                .End => if std.f32.abs(e.dy) < 4.0 { .To(w.at + std.f32.floor((e.y - e.rect.y) / WHEEL_ROW).to_i64() - 1) } else { .Let }
+                _ => .Let
+            })))
+            v.describe_label(day_words(l, w.at))
+            v.describe_range(w.at.to_f32(), 0.0, DAYS.to_f32(), true, true)
+            for k in 0..DAYS + 1 {
+                let top = WHEEL_ROW + k.to_f32() * WHEEL_ROW - y
+                if top <= -WHEEL_ROW || top >= WHEEL_ROW * 3.0 { continue }
+                let (row, col) = kit.open_shifted(mut v, "day$k", 0.0, top, wide, WHEEL_ROW)
+                v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    l.hug(mut v, "words", day_words(l, k), kit.Type { size: 18.0, face: if k == w.at { kit.SEMIBOLD } else { kit.REGULAR } }, if k == w.at { l.t.p.on_surface } else { l.t.p.on_surface_variant })
+                    v.decorative()
+                }
+                v.end(move col)
+                v.end(move row)
+            }
+            v.col("lines", ui.Box { pad: ui.Insets { top: WHEEL_ROW, specified: true } }) { mut v =>
+                kit.divider(l, mut v, "above")
+                v.spacer("row", .Fill, .Fixed(WHEEL_ROW - 2.0))
+                kit.divider(l, mut v, "below")
+            }
+        }
+    }
+}
+
+fn day_words(l: kit.Look, k: i64) -> str { if k == 0 { l.tr(.NovelScreen_NextUpdate_Default) } else { "$k" } }
+
+/// Paper's outlined field as LNReader draws it in a form: dense, with `hint` where nothing is typed.
+fn form_field(l: kit.Look, mut v: ui.View<Act>, dialog: str, key: str, name: str, hint: str, wrong: bool = false) {
+    let p = l.t.p
+    let s = v.style(ui.Style { radius: 4.0, bg: .Some(p.background.ui()), border_w: if wrong { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else { p.outline.ui() }) })
+    v.col("$key box", ui.Box { style: s }) { mut v => kit.field(l, mut v, in_form(dialog, key), key, name, hint, 16.0) }
+}
+
+fn Pages.draw_info(s: Pages, l: kit.Look, mut v: ui.View<Act>) {
+    let was = s.edit.was
+    let live = !s.edit.saving
+    kit.dialog(l, mut v, "info", l.tr(.NovelScreen_Edit_Info), if live { .Some(Act.Close) } else { .None }, |mut v, _room| v.col("form", ui.Box {}) { mut v => kit.edge(mut v, |mut v| {
+        v.spacer("gap", .Fill, .Fixed(8.0))
+        let label = l.tr(.NovelScreen_Edit_Status)
+        let used = v.measure_text(label, l.font(kit.PLAIN)) + 8.0
+        let high = l.font(kit.PLAIN).line_height + 12.0
+        v.row("status", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+            l.hug(mut v, "label", label, kit.PLAIN, l.t.p.on_surface_variant)
+            let wide: f32 = 0.0
+            for one in STATUSES { wide += v.measure_text(l.words.status(one), l.font(kit.PLAIN)) + 25.0 }
+            kit.across(l, mut v, "choices", s.edit.status_x, wide, std.num.max<f32>(l.dialog_width() - used, 40.0), high, |x| Act.Slide(.Status, x)) { mut v => v.row("in", ui.Box { h: .Fill }) { mut v =>
+                for k in 0..STATUSES.len() {
+                    let on = s.edit.status == STATUSES[k]
+                    let skin = v.style(ui.Style { radius: 8.0, bg: if on { .Some(l.t.ripple.ui()) } else { .None }, pressed_bg: .Some(l.pressed(.None)) })
+                    v.row_at("one", k, ui.Box { w: .Hug, h: .Fill, align: .Center, pad: kit.pad(12.0, 0.0), style: skin }) { mut v =>
+                        v.on_click(.Status(STATUSES[k].clone()))
+                        v.describe_label(l.words.status(STATUSES[k]))
+                        v.describe_radio(on)
+                        l.hug(mut v, "words", l.words.status(STATUSES[k]), kit.PLAIN, if on { l.t.p.primary } else { l.t.p.on_surface_variant })
+                        v.decorative()
+                    }
+                }
+            } }
+        }
+        v.spacer("gap 2", .Fill, .Fixed(8.0))
+        let title = l.words.with(.NovelScreen_Edit_Title, [("title", was.name.clone())])
+        let author = l.words.with(.NovelScreen_Edit_Author, [("author", was.author.clone())])
+        let summary = l.words.with(.NovelScreen_Edit_Summary, [("summary", first_letters(was.summary, 16))])
+        let hints = [title, author, "Artist: ${was.artist}", summary, l.tr(.NovelScreen_Edit_AddTag)]
+        for k in 0..INFO_FIELDS.len() {
+            form_field(l, mut v, "info", INFO_FIELDS[k], hints[k], hints[k])
+            v.spacer("under$k", .Fill, .Fixed(12.0))
+        }
+        let tags = genres(s.edit.genres)
+        if tags.len() > 0 {
+            let t = kit.Type { size: 12.0 }
+            let wide: f32 = 0.0
+            for g in tags { wide += v.measure_text(capital(g), l.font(t)) + 63.0 }
+            v.spacer("gap 3", .Fill, .Fixed(8.0))
+            kit.across(l, mut v, "tags", s.edit.tags_x, wide, l.dialog_width(), l.font(t).line_height + 14.0, |x| Act.Slide(.Tags, x)) { mut v => v.row("in", ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
+                for k in 0..tags.len() {
+                    let g = capital(tags[k])
+                    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.secondary_container.ui()) })
+                    v.row_at("tag", k, ui.Box { w: .Hug, h: .Fill, align: .Center, gap: 4.0, pad: kit.pad(16.0, 0.0), style: skin }) { mut v =>
+                        l.hug(mut v, "words", g, t, l.t.p.on_secondary_container)
+                        v.row("gone", ui.Box { w: .Hug, h: .Fill, align: .Center }) { mut v =>
+                            v.on_click(.Untag(tags[k].clone()))
+                            v.describe_label("${l.tr(.Common_Remove)} $g")
+                            l.icon(mut v, "x", kit.icons.CLOSE, 18.0, l.t.p.on_secondary_container)
+                        }
+                    }
+                }
+            } }
+            v.spacer("gap 4", .Fill, .Fixed(8.0))
+        }
+    }) }, |mut v| {
+        kit.button(l, mut v, "reset", l.tr(.Common_Reset), Act.Reset, .Text, "", .None, .Hug, live)
+        kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close, .Text, "", .None, .Hug, live)
+        kit.button(l, mut v, "save", l.tr(.Common_Save), Act.Yes, .Text, "", .None, .Hug, live)
+    })
+}
+
+/// As CSS writes a tag with `capitalize`: each word's first letter large.
+pub fn capital(words: str) -> str {
+    let out: Vec<u8> = []
+    let start = true
+    for b in std.bytes.of_str(words) {
+        out.push(if start && b >= 97 && b <= 122 { b - 32 } else { b })
+        start = b == 32
+    }
+    out.to_str() ?? words.clone()
+}
+
+/// The first `n` letters of `words`.
+fn first_letters(words: str, n: u64) -> str {
+    let bytes = std.bytes.of_str(words)
+    let seen: u64 = 0
+    for k in 0..bytes.len() {
+        if bytes[k] & 0xC0 == 0x80 { continue }
+        if seen == n { return words[0..k].clone() }
+        seen += 1
+    }
+    words.clone()
+}
+
+fn Pages.draw_jump(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let most = s.all[i].rows.len()
+    kit.dialog(l, mut v, "jump", l.tr(.NovelScreen_JumpToChapterModal_JumpToChapter), .Some(Act.Close), |mut v, _room| v.col("form", ui.Box {}) { mut v =>
+        v.col("about", ui.Box { pad: ui.Insets { left: 24.0, right: 24.0, bottom: 16.0, specified: true } }) { mut v =>
+            l.text(mut v, "words", l.tr(.NovelScreen_JumpToChapterModal_Description), kit.SUPPORT, l.t.p.on_surface_variant)
+        }
+        kit.divider(l, mut v, "above")
+        switch_row(l, mut v, "by name", l.tr(.NovelScreen_JumpToChapterModal_SearchByName), l.tr(.NovelScreen_JumpToChapterModal_SearchByNameDescription), s.jump.by_name, .Flip(0))
+        kit.edge(mut v, |mut v| {
+            let name = l.tr(if s.jump.by_name { .NovelScreen_JumpToChapterModal_ChapterName } else { .NovelScreen_JumpToChapterModal_ChapterNumber })
+            let hint = if !s.jump.by_name && most > 0 { "$name (1–$most)" } else { name.clone() }
+            v.spacer("gap", .Fill, .Fixed(8.0))
+            form_field(l, mut v, "jump", "name", name, hint, s.jump.wrong != "")
+            v.spacer("gap 2", .Fill, .Fixed(8.0))
+            if s.jump.wrong != "" {
+                l.text(mut v, "wrong", s.jump.wrong, kit.Type { size: 12.0, line: 16.0 }, l.t.p.error)
+                v.describe_live_polite()
+                v.spacer("gap 3", .Fill, .Fixed(8.0))
+            }
+        })
+        switch_row(l, mut v, "opens", l.tr(.NovelScreen_JumpToChapterModal_OpenChapter), l.tr(.NovelScreen_JumpToChapterModal_OpenChapterDescription), s.jump.opens, .Flip(1))
+        for k in 0..s.jump.found.len() {
+            if k == 0 { kit.divider(l, mut v, "before") }
+            let c = s.jump.found[k]
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+            v.col_at("found", k, ui.Box { pad: kit.pad(16.0, 12.0), style: press }) { mut v =>
+                v.on_click(.Found(c.id))
+                v.describe_label(if c.date == "" { c.name.clone() } else { "${c.name}, ${c.date}" })
+                l.line(mut v, "name", c.name, kit.PLAIN, l.t.p.on_surface, l.dialog_width() + 16.0)
+                v.decorative()
+                if c.date != "" {
+                    v.spacer("gap", .Fill, .Fixed(2.0))
+                    l.line(mut v, "date", c.date, kit.Type { size: 12.0 }, l.t.p.on_surface_variant, l.dialog_width() + 16.0)
+                    v.decorative()
+                }
+            }
+        }
+        kit.divider(l, mut v, "below")
+    }, |mut v| {
+        kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
+        kit.button(l, mut v, "search", l.tr(.Common_Search), Act.Yes, .Text, "", .None, .Hug, !s.jump.wants)
+    })
+}
+
+/// A row with a switch, as wide as a dialog's face.
+fn switch_row(l: kit.Look, mut v: ui.View<Act>, key: str, title: str, detail: str, on: bool, move msg: Act) {
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 8.0) })
+    v.row(key, ui.Box { min_h: 72.0, gap: 16.0, align: .Center, style: press }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label("$title, $detail")
+        v.describe_switch(on)
+        v.col("words", ui.Box {}) { mut v =>
+            v.decorative()
+            l.text(mut v, "title", title, kit.BODY, l.t.p.on_surface)
+            l.text(mut v, "detail", detail, kit.SUPPORT, l.t.p.on_surface_variant)
+        }
+        kit.switch(l, mut v, "end", on)
+    }
+}
+
+fn Pages.draw_amount(_s: Pages, l: kit.Look, mut v: ui.View<Act>) {
+    kit.dialog(l, mut v, "amount", l.tr(.NovelScreen_Download_CustomAmount), .Some(Act.Close), |mut v, _room| v.row("row", ui.Box { h: .Fixed(52.0), justify: .Center, align: .Center }) { mut v =>
+        let ink = Option<kit.Rgba>.Some(l.t.p.primary)
+        let (back, on) = if l.rtl() { ("+", "-") } else { ("-", "+") }
+        kit.icon_button(l, mut v, "less 10", kit.icons.CHEVRON_DOUBLE_LEFT, "${back}10", Act.Amount(-10), ink)
+        v.spacer("gap", .Fixed(12.0), .Fixed(1.0))
+        kit.icon_button(l, mut v, "less", kit.icons.CHEVRON_LEFT, "${back}1", Act.Amount(-1), ink)
+        v.spacer("gap 2", .Fixed(8.0), .Fixed(1.0))
+        let wide = v.measure_text(l.typed(amount_id()), l.font(kit.BODY)) + 12.0
+        v.col("amount box", ui.Box { w: .Fixed(wide) }) { mut v => kit.field(l, mut v, amount_id(), "amount", l.tr(.NovelScreen_Download_CustomAmount), "", 4.0) }
+        v.spacer("gap 3", .Fixed(8.0), .Fixed(1.0))
+        kit.icon_button(l, mut v, "more", kit.icons.CHEVRON_RIGHT, "${on}1", Act.Amount(1), ink)
+        v.spacer("gap 4", .Fixed(12.0), .Fixed(1.0))
+        kit.icon_button(l, mut v, "more 10", kit.icons.CHEVRON_DOUBLE_RIGHT, "${on}10", Act.Amount(10), ink)
+    }, |mut v| {
+        kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
+        kit.button(l, mut v, "get", l.tr(.LibraryScreen_BottomSheet_Display_Download), Act.Yes)
+    })
+}
+
+// ---- the sheets ----
+
+fn Pages.draw_sheet(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let name = match s.drawer { .Rows => l.tr(.Common_Filter), .Pages => "Page", .Trackers => l.tr(.NovelScreen_Tracking) }
+    kit.sheet(l, mut v, "sheet", s.sheet, s.snaps(i), s.in_sheet(s.side.at), name, |m| Act.Sheet(m)) { mut v, high =>
+        match s.drawer {
+            .Rows => s.draw_settings(l, mut v, i, high)
+            .Pages => s.draw_pages(l, mut v, i)
+            .Trackers => s.draw_trackers(l, mut v, i)
+        }
+    }
+}
+
+fn Pages.draw_settings(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, high: f32) {
+    let wide = sheet_wide(l)
+    let at = kit.pager_at(l, mut v, "pages", s.side, wide)
+    let names = [l.tr(.Common_Filter), l.tr(.Common_Sort), l.tr(.Common_Display)]
+    kit.tabs(l, mut v, "tabs", names, s.side.at, at, wide, 0.0, |_x| Act.Side(.Go(s.side.at)), |k| Act.Side(.Go(k)), .Some(l.t.surface_container_low))
+    kit.pager(l, mut v, "pages", s.side, 3, wide, std.num.max<f32>(high - 49.0, 1.0), |m| Act.Side(m)) { mut v, k => v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+        let set = s.all[i].set
+        match k {
+            0 => {
+                kit.checkbox_row(l, mut v, "downloaded", l.tr(.NovelScreen_BottomSheet_Filters_Downloaded), set.tick(.Downloaded), Act.Filter(.Downloaded))
+                kit.checkbox_row(l, mut v, "unread", l.tr(.NovelScreen_BottomSheet_Filters_Unread), set.tick(.NotRead), Act.Filter(.NotRead))
+                kit.checkbox_row(l, mut v, "bookmarked", l.tr(.NovelScreen_BottomSheet_Filters_Bookmarked), set.tick(.Bookmarked), Act.Filter(.Bookmarked))
+                if s.all[i].scanlators.len() > 0 {
+                    v.spacer("gap", .Fill, .Fixed(8.0))
+                    kit.block(mut v, "line", .Fill, .Fixed(1.0), kit.Rgba { r: 128, g: 128, b: 128, a: 51 })
+                    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+                    v.row("ignore", ui.Box { min_h: kit.TOUCH, align: .Center, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 4.0, specified: true }, style: press }) { mut v =>
+                        v.on_click(.Ignore)
+                        v.describe_label(l.tr(.NovelScreen_BottomSheet_Filters_Scanlators))
+                        l.text(mut v, "words", l.tr(.NovelScreen_BottomSheet_Filters_Scanlators), kit.Type { size: 12.0, face: kit.BOLD }, l.t.p.on_surface_variant)
+                        v.decorative()
+                        l.icon(mut v, "on", if l.rtl() { kit.icons.CHEVRON_LEFT } else { kit.icons.CHEVRON_RIGHT }, 20.0, l.t.p.on_surface_variant)
+                    }
+                }
+            }
+            1 => {
+                let now = s.all[i].order
+                sort_row(l, mut v, "source", l.tr(.NovelScreen_BottomSheet_Order_BySource), now is .PositionAsc, now is .PositionDesc, .Sort(0))
+                sort_row(l, mut v, "name", l.tr(.NovelScreen_BottomSheet_Order_ByChapterName), now is .NameAsc, now is .NameDesc, .Sort(1))
+            }
+            _ => {
+                kit.checkbox_row(l, mut v, "title", l.tr(.NovelScreen_BottomSheet_Displays_SourceTitle), if set.titles { .On } else { .Off }, Act.Titles(true))
+                kit.checkbox_row(l, mut v, "number", l.tr(.NovelScreen_BottomSheet_Displays_ChapterNumber), if set.titles { .Off } else { .On }, Act.Titles(false))
+            }
+        }
+        v.spacer("end", .Fill, .Fixed(l.edges.bottom))
+    } }
+}
+
+fn sort_row(l: kit.Look, mut v: ui.View<Act>, key: str, words: str, up: bool, down: bool, move msg: Act) {
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+    v.row(key, ui.Box { align: .Center, gap: 19.0, pad: ui.Insets { left: 24.0, right: 16.0, top: 16.0, bottom: 16.0, specified: true }, style: press }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(words)
+        l.selected(mut v, up || down)
+        if up || down { l.icon(mut v, "way", if up { kit.icons.ARROW_UP } else { kit.icons.ARROW_DOWN }, 21.0, l.t.p.primary) } else { v.spacer("way", .Fixed(21.0), .Fixed(21.0)) }
+        l.text(mut v, "words", words, kit.PLAIN, l.t.p.on_surface)
+        v.decorative()
+    }
+}
+
+fn Pages.draw_pages(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { top: 4.0, bottom: 8.0 + l.edges.bottom, specified: true } }) { mut v =>
+        for k in 0..s.all[i].pages.len() {
+            let on = k == s.all[i].page
+            let bg = if on { Option<ui.Color>.Some((if l.t.dark { l.t.p.primary.alpha(0.2) } else { l.t.p.primary_container.alpha(0.5) }).ui()) } else { Option<ui.Color>.None }
+            let skin = v.style(ui.Style { bg, pressed_bg: .Some(l.pressed(.None)) })
+            v.row_at("page", k, ui.Box { h: .Fixed(56.0), align: .Center, pad: kit.pad(24.0, 0.0), style: skin }) { mut v =>
+                v.on_click(.Turn(k))
+                v.describe_label("Page ${s.all[i].pages[k]}")
+                l.selected(mut v, on)
+                l.hug(mut v, "words", "Page ${s.all[i].pages[k]}", kit.PLAIN, if on { l.t.p.primary } else { l.t.p.on_surface_variant })
+                v.decorative()
+            }
+        }
+    }
+}
+
+/// What a tracker says of the reading, in LNReader's own words, which it does not translate.
+pub fn tracked_status(stored: str) -> str {
+    match stored { "CURRENT" => "Reading", "PLANNING" => "Plan to read", "COMPLETED" => "Completed", "DROPPED" => "Dropped", "PAUSED" => "On Hold", "REPEATING" => "Rereading", _ => stored }.clone()
+}
+
+/// A number of a tracker as JavaScript writes it, and with one digit after the point for a broken one.
+fn figure(n: f64) -> str { if n == std.f64.floor(n) { "${n.to_i64()}" } else { let tenths = std.f64.round(n * 10.0).to_i64(); "${tenths / 10}.${tenths % 10}" } }
+
+/// A score as its tracker counts: Kitsu keeps halves doubled, and AniList has a scale of the person's choice.
+pub fn score_words(tracker: str, counts: str, score: f64) -> str {
+    if score == 0.0 { return "-" }
+    match tracker {
+        "Kitsu" => figure(score / 2.0)
+        "AniList" => match counts {
+            "POINT_10_DECIMAL" => figure(score / 10.0)
+            "POINT_5" => "${figure(score)}★"
+            "POINT_3" => (if score == 1.0 { "☹️" } else if score == 2.0 { "😐" } else if score == 3.0 { "😃" } else { "-" }).clone()
+            _ => figure(score)
+        }
+        _ => figure(score)
+    }
+}
+
+fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { top: 16.0, bottom: l.edges.bottom, specified: true } }) { mut v =>
+        for k in 0..s.all[i].trackers.len() {
+            let t = s.all[i].trackers[k]
+            match t.on {
+                .None => {
+                    let press = v.style(ui.Style { radius: 4.0, pressed_bg: .Some(l.pressed(.None)) })
+                    v.row_at("add", k, ui.Box { align: .Center, gap: 16.0, pad: ui.Insets.all(16.0) }) { mut v =>
+                        mark(l, mut v, t.name)
+                        v.col("press", ui.Box { min_h: 40.0, align: .Center, justify: .Center, style: press }) { mut v =>
+                            v.on_click(.Soon)
+                            v.describe_label("${t.name}, Add Tracking")
+                            l.hug(mut v, "words", "Add Tracking", kit.PLAIN, l.t.p.primary)
+                            v.decorative()
+                        }
+                    }
+                }
+                .Some(on) => v.col_at("card", k, ui.Box { pad: ui.Insets.all(8.0) }) { mut v =>
+                    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.surface.ui()), clip_children: true })
+                    v.col("face", ui.Box { style: skin }) { mut v =>
+                        v.row("title", ui.Box { align: .Center, gap: 4.0, pad: ui.Insets.all(4.0) }) { mut v =>
+                            mark(l, mut v, t.name)
+                            l.centered(mut v, "words", on.title, kit.PLAIN, l.t.p.on_surface_variant)
+                            kit.icon_button(l, mut v, "gone", kit.icons.CLOSE, "${l.tr(.Common_Remove)} ${t.name}", Act.Untrack(t.name.clone()), .Some(l.t.p.on_surface_variant), 21.0)
+                        }
+                        kit.block(mut v, "line", .Fill, .Fixed(1.0), EDGE)
+                        let total = if (on.total_chapters ?? 0.0) > 0.0 { figure(on.total_chapters ?? 0.0) } else { "-" }
+                        let said = [tracked_status(on.status), "${figure(on.progress)}/$total", score_words(t.name, t.counts, on.score ?? 0.0)]
+                        v.row("said", ui.Box { h: .Fixed(50.0) }) { mut v =>
+                            for n in 0..said.len() {
+                                if n > 0 { kit.block(mut v, "line$n", .Fixed(1.0), .Fill, EDGE) }
+                                let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+                                v.col_at("part", n, ui.Box { h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
+                                    v.on_click(.Soon)
+                                    v.describe_label(said[n])
+                                    l.hug(mut v, "words", said[n], kit.PLAIN, l.t.p.on_surface_variant)
+                                    v.decorative()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// LNReader's hairline between the parts of a card.
+const EDGE: kit.Rgba = kit.Rgba { r: 0, g: 0, b: 0, a: 31 }
+
+/// A tile that stands for a tracker.
+fn mark(l: kit.Look, mut v: ui.View<Act>, name: str) {
+    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.primary_container.ui()) })
+    v.col("mark", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: skin }) { mut v =>
+        v.decorative()
+        l.hug(mut v, "letter", first_letters(name, 1), kit.Type { size: 18.0, face: kit.BOLD }, l.t.p.on_primary_container)
+    }
+}

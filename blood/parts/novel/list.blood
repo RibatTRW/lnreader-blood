@@ -1,0 +1,298 @@
+/// The novel's page as a whole: the list with its rows, the bars over it and the floating buttons.
+namespace novel
+
+const ROW: f32 = 64.0
+const BAR: f32 = 64.0
+const ROW_TITLE: kit.Type = kit.Type { size: 14.0 }
+const ROW_UNDER: kit.Type = kit.Type { size: 12.0 }
+
+fn Pages.number_of(s: Pages, at: ui.Id) -> Option<u64> {
+    for i in 0..s.all.len() { if s.all[i].at == at { return .Some(i) } }
+    .None
+}
+
+/// Draws the page that is open at this place of the shell.
+pub fn Pages.draw(s: Pages, l: kit.Look, mut v: ui.View<Act>, covers: kit.Covers) {
+    let at = v.scope_id().child("page")
+    let bg = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), clip_children: true })
+    v.stack("page", ui.Box { h: .Fill, style: bg }) { mut v =>
+        let .Some(i) = s.number_of(at) else { return }
+        let p = s.all[i]
+        if p.why != "" {
+            v.col("under bar", ui.Box { h: .Fill, pad: ui.Insets { top: l.edges.top + BAR, bottom: l.edges.bottom, specified: true } }) { mut v => kit.empty_view(l, mut v, "wrong", "Σ(ಠ_ಠ)", p.why, [(l.tr(.Common_Back), kit.icons.ARROW_LEFT, Act.Back)]) }
+            s.draw_bar(l, mut v, i)
+            return
+        }
+        kit.pull(l, mut v, "pull", p.pull, p.list(), p.updating, |t| Act.Tug(t), |mut v| v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            s.draw_head(l, mut v, i, covers)
+            s.draw_rows(l, mut v, i)
+            v.spacer("end", .Fill, .Fixed(END + l.edges.bottom))
+        }, l.edges.top + 32.0)
+        if p.rows.len() > 0 {
+            let top = l.edges.top + BAR
+            let track = l.h - top - l.edges.bottom - 16.0 - (if s.resume_fab { 56.0 } else { 0.0 })
+            v.col("fast", ui.Box { pad: ui.Insets { top, right: l.edges.right, specified: true } }) { mut v => kit.fast_scroll(l, mut v, "thumb", p.list(), top, track, |y| Act.Seek(y)) }
+        }
+        s.draw_floating(l, mut v, i)
+        s.draw_offer(l, mut v, i)
+        s.draw_bar(l, mut v, i)
+        s.draw_chosen(l, mut v, i)
+    }
+}
+
+fn Page.shows_files(p: Page) -> bool { !p.is_local() }
+
+/// The rows to draw: the ones on the screen and some beside it.
+fn Page.near(p: Page, l: kit.Look) -> (u64, u64) {
+    let place = l.place(p.list())
+    if place.view <= 0.0 { place.view = l.h }
+    kit.rows_near(place, p.top(l), ROW, p.rows.len(), 6)
+}
+
+fn Page.title_room(p: Page, l: kit.Look, c: data.chapters.Line) -> f32 {
+    std.num.max<f32>(inner_width(l) - 32.0 - (if c.bookmark { 36.0 } else { 0.0 }) - (if p.shows_files() { 40.0 } else { 0.0 }), 40.0)
+}
+
+fn Pages.draw_rows(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    if p.n is .None || !p.loaded || (p.is_fetching() && p.rows.len() == 0) {
+        for k in 0..7u64 {
+            v.row_at("wait", k, ui.Box { h: .Fixed(56.0), align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } }) { mut v =>
+                v.col("lines", ui.Box { gap: 5.0 }) { mut v =>
+                    kit.skeleton(l, mut v, "name", inner_width(l) - 82.0, 20.0, 4.0)
+                    kit.skeleton(l, mut v, "date", inner_width(l) - 82.0, 15.0, 4.0)
+                }
+                kit.skeleton(l, mut v, "file", 30.0, 30.0, 15.0)
+            }
+        }
+        return
+    }
+    let (from, to) = p.near(l)
+    v.spacer("before", .Fill, .Fixed(from.to_f32() * ROW))
+    for r in from..to { s.draw_row(l, mut v, i, r) }
+    v.spacer("after", .Fill, .Fixed((p.rows.len() - to).to_f32() * ROW))
+}
+
+fn Pages.draw_row(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, r: u64) {
+    let p = s.all[i]
+    let c = p.rows[r]
+    let on = p.marks.has(c.id)
+    let ink = if !c.unread { l.t.p.outline } else if c.bookmark { l.t.p.primary } else { l.t.p.on_surface }
+    let soft = if !c.unread { l.t.p.outline } else if c.bookmark { l.t.p.primary } else { l.t.p.on_surface_variant }
+    let bg: Option<ui.Color> = if on { .Some(l.t.ripple.ui()) } else { .None }
+    let skin = v.style(ui.Style { bg, pressed_bg: .Some(l.pressed(.None)) })
+    v.row_at("row", r, ui.Box { h: .Fixed(ROW), align: .Center, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true }, style: skin }) { mut v =>
+        v.on_click(.Tap(c.id))
+        v.on_right_click(.Hold(c.id))
+        let room = p.title_room(l, c)
+        let dot = if c.unread { l.sp(8.0) + 4.0 } else { 0.0 }
+        let (name, under) = match try p.cuts.get(c.id) {
+            .Ok(cut) => (cut.title.clone(), cut.under.clone())
+            .Err(_) => (l.cut(mut v, title(l.words, c, p.set.titles), ROW_TITLE, room - dot), "")
+        }
+        v.describe_label(if under == "" { name.clone() } else { "$name, $under" })
+        if p.picked.len() > 0 { l.selected(mut v, on) }
+        if c.bookmark {
+            v.col("mark", ui.Box { w: .Fixed(36.0), h: .Fixed(34.0), pad: ui.Insets { left: 10.0, top: 8.0, specified: true } }) { mut v => l.icon(mut v, "icon", kit.icons.BOOKMARK, 18.0, l.t.p.primary) }
+        }
+        v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+            v.decorative()
+            v.row("first", ui.Box { align: .Center, gap: 4.0 }) { mut v =>
+                if c.unread { l.icon(mut v, "dot", kit.icons.CIRCLE, l.sp(8.0), l.t.p.primary) }
+                l.hug(mut v, "name", name, ROW_TITLE, ink)
+            }
+            if under != "" { l.hug(mut v, "under", under, ROW_UNDER, soft) }
+        }
+        if p.shows_files() { v.col("file", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0) }) { mut v => s.draw_file(l, mut v, i, c) } }
+    }
+}
+
+/// The button at a row's end that fetches the chapter's file or offers to delete it.
+fn Pages.draw_file(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, c: data.chapters.Line) {
+    if s.all[i].busy.has(c.id) {
+        v.stack("busy", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(7.5) }) { mut v =>
+            v.describe_label(l.tr(.NovelScreen_ChapterDownloadingA11y))
+            // The scene draws again while a spring runs; this one's target moves away every frame.
+            let t = (l.now_ns / 1_000_000 % 1333).to_f32() / 1333.0
+            if !l.still { let _ = v.spring("turning", t, motion.SETTLE) }
+            let turn = v.style(ui.Style { rotation: if l.still { 0.0 } else { t * 360.0 } })
+            v.stack("wheel", ui.Box { w: .Fixed(25.0), h: .Fixed(25.0), style: turn }) { mut v => l.icon(mut v, "icon", kit.icons.LOADING, 25.0, l.t.p.outline) }
+        }
+        return
+    }
+    let press = v.style(ui.Style { corners: .Capsule, pressed_bg: .Some(l.pressed(.None)) })
+    v.stack("button", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(7.5), style: press }) { mut v =>
+        v.on_click(if c.downloaded { .File(c.id) } else { .Download(c.id) })
+        v.describe_label(l.tr(if c.downloaded { .NovelScreen_ChapterDeleteA11y } else { .NovelScreen_ChapterDownloadA11y }))
+        l.icon(mut v, "icon", if c.downloaded { kit.icons.CHECK_CIRCLE } else { kit.icons.ARROW_DOWN_CIRCLE_OUTLINE }, 25.0, if c.downloaded { l.t.p.on_surface } else { l.t.p.outline })
+    }
+}
+
+/// How much of its colour the bar shows once the list is scrolled this far.
+pub fn bar_shade(y: f32) -> f32 { std.num.max<f32>(std.num.min<f32>((y - 50.0) / 150.0, 1.0), 0.0) }
+
+fn Pages.draw_bar(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    if p.picked.len() > 0 { return }
+    let shade = bar_shade(l.place(p.list()).y)
+    let bg = v.style(ui.Style { bg: .Some(l.t.surface2.alpha((if p.why != "" { 0.0 } else { shade }).to_f64()).ui()) })
+    v.row("bar", ui.Box { h: .Fixed(BAR + l.edges.top), align: .Center, gap: 12.0, pad: ui.Insets { left: 10.0 + l.edges.left, right: 6.0 + l.edges.right, top: l.edges.top, specified: true }, style: bg }) { mut v =>
+        kit.icon_button(l, mut v, "back", if l.rtl() { kit.icons.ARROW_RIGHT } else { kit.icons.ARROW_LEFT }, l.tr(.Common_Back), .Back)
+        v.spacer("apart", .Fill, .Fixed(1.0))
+        if p.why != "" { return }
+        let ink = Option.Some(l.t.p.on_surface_variant)
+        kit.icon_button(l, mut v, "export", kit.icons.FILE_EXPORT_OUTLINE, l.tr(.NovelScreen_ExportEpubModal_Title), .Export, ink)
+        kit.icon_button(l, mut v, "jump", kit.icons.BOOK_SEARCH_OUTLINE, l.tr(.NovelScreen_JumpToChapterModal_JumpToChapter), .Jump, ink)
+        if !p.is_local() { kit.icon_button(l, mut v, "get", kit.icons.DOWNLOAD_OUTLINE, l.tr(.LibraryScreen_BottomSheet_Display_Download), .Downloads, ink, 26.0) }
+        kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.More), .More, ink)
+    }
+}
+
+/// The bars of a selection: what is picked at the top, what can be done with it at the bottom.
+fn Pages.draw_chosen(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let on = p.picked.len() > 0
+    let high = 60.0 + l.edges.top
+    let down = v.spring("chosen", if on { 1.0 } else { 0.0 }, l.pace(motion.SWIFT))
+    if down < 0.01 { return }
+    let (row, col) = kit.open_shifted(mut v, "chosen top", 0.0, -(1.0 - down) * high, l.w, high)
+    let bg = v.style(ui.Style { bg: .Some(l.t.surface2.ui()), shadow_blur: 4.0, shadow_dy: 1.0, shadow_alpha: 0.2 })
+    v.row("chosen", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 6.0 + l.edges.left, right: 6.0 + l.edges.right, top: l.edges.top, bottom: 8.0, specified: true }, style: bg }) { mut v =>
+        kit.icon_button(l, mut v, "clear", kit.icons.CLOSE, l.tr(.Common_Cancel), .Clear, .Some(l.t.p.on_background))
+        v.col("count", ui.Box { pad: kit.pad(6.0, 0.0) }) { mut v =>
+            l.hug(mut v, "words", "${p.picked.len()}", kit.TITLE, l.t.p.on_surface)
+            v.describe_live_polite()
+        }
+        kit.icon_button(l, mut v, "all", kit.icons.SELECT_ALL, l.tr(.BackupScreen_Options_SelectAll), .All, .Some(l.t.p.on_background))
+    }
+    v.end(move col)
+    v.end(move row)
+    let tall = 80.0 + l.edges.bottom
+    v.col("chosen low", ui.Box { h: .Fill, pad: ui.Insets { top: l.h - tall * down, specified: true } }) { mut v =>
+        let low = v.style(ui.Style { bg: .Some(l.t.surface2.ui()) })
+        v.row("actions", ui.Box { h: .Fixed(tall), justify: .SpaceAround, align: .Center, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: l.edges.bottom, specified: true }, style: low }) { mut v =>
+            for (key, icon, name, msg) in p.choices(l) { kit.icon_button(l, mut v, key, icon, name, msg.clone()) }
+        }
+    }
+}
+
+/// What can be done with the picked chapters, each only when one of them needs it.
+fn Page.choices(p: Page, l: kit.Look) -> Vec<(str, str, str, Act)> {
+    let out: Vec<(str, str, str, Act)> = []
+    let (have, lack, read, unread) = (false, false, false, false)
+    let first_unread = true
+    let first = if p.picked.len() > 0 { p.picked[0] } else { 0 }
+    for c in p.rows {
+        if !p.marks.has(c.id) { continue }
+        if c.downloaded { have = true } else { lack = true }
+        if c.unread { unread = true } else { read = true }
+        if c.id == first { first_unread = c.unread }
+    }
+    let far = !p.is_local()
+    if far && lack { out.push(("get", kit.icons.DOWNLOAD_OUTLINE.clone(), l.tr(.LibraryScreen_BottomSheet_Display_Download), Act.With(.Queue))) }
+    if far && have { out.push(("delete", kit.icons.TRASH_CAN_OUTLINE.clone(), l.tr(.Common_Delete), Act.With(.Delete))) }
+    out.push(("bookmark", kit.icons.BOOKMARK_OUTLINE.clone(), l.tr(.NovelScreen_BottomSheet_Filters_Bookmarked), Act.With(.Bookmark)))
+    if unread { out.push(("read", kit.icons.CHECK.clone(), "Mark as read", Act.With(.Read))) }
+    if read { out.push(("unread", kit.icons.CHECK_OUTLINE.clone(), "Mark as unread", Act.With(.Reset))) }
+    if p.picked.len() == 1 {
+        out.push(if first_unread { ("earlier", kit.icons.PLAYLIST_CHECK.clone(), "Mark previous as read", Act.Earlier(true)) } else { ("earlier", kit.icons.PLAYLIST_REMOVE.clone(), "Mark previous as unread", Act.Earlier(false)) })
+    }
+    out
+}
+
+fn Pages.draw_floating(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let y = l.place(p.list()).y
+    if y > l.h / 2.0 {
+        v.col("up", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { left: 16.0 + l.edges.left, bottom: 16.0 + l.edges.bottom, specified: true } }) { mut v =>
+            let skin = v.style(ui.Style { radius: 16.0, bg: .Some(l.t.surface2.ui()), pressed_bg: .Some(l.pressed(.Some(l.t.surface2))), shadow_blur: 8.0, shadow_dy: 3.0, shadow_alpha: 0.3, fade_enter: !l.calm, fade_exit: !l.calm })
+            v.stack("button", ui.Box { w: .Fixed(56.0), h: .Fixed(56.0), pad: ui.Insets.all(16.0), style: skin }) { mut v =>
+                v.on_click(.Top)
+                v.describe_label("Scroll to top")
+                l.icon(mut v, "icon", kit.icons.ARROW_UP, 24.0, l.t.p.primary)
+            }
+        }
+    }
+    if !s.resume_fab || (p.last is .None && p.first is .None) { return }
+    let name = if p.last is .Some(_) { l.tr(.Common_Resume) } else { l.words.with(.NovelScreen_StartReadingChapters, [("name", "")]).trim().clone() }
+    v.col("go", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: 16.0 + l.edges.right, bottom: 32.0 + l.edges.bottom, specified: true } }) { mut v =>
+        kit.fab(l, mut v, "button", kit.icons.PLAY, if p.n is .Some(_) && (p.last is .None || y <= 0.0) { name.clone() } else { "" }, name, .Read)
+    }
+}
+
+/// Offers to delete what a novel that left the library left on the phone, as Paper's snackbar.
+fn Pages.draw_offer(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    if s.all[i].offer_ns == 0 { return }
+    v.col("offer", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { left: 8.0 + l.edges.left, right: 8.0 + l.edges.right, bottom: 40.0 + l.edges.bottom, specified: true } }) { mut v =>
+        let skin = v.style(ui.Style { radius: 4.0, bg: .Some(l.t.p.inverse_surface.ui()), shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: 0.25, fade_enter: !l.calm, fade_exit: !l.calm })
+        v.row("face", ui.Box { min_h: 48.0, align: .Center, pad: ui.Insets { left: 16.0, right: 8.0, specified: true }, style: skin }) { mut v =>
+            v.col("words", ui.Box { pad: kit.pad(0.0, 14.0) }) { mut v =>
+                l.text(mut v, "all", l.tr(.NovelScreen_DeleteMessage), kit.SUPPORT, l.t.p.inverse_on_surface)
+                v.describe_live_polite()
+            }
+            kit.button(l, mut v, "delete", l.tr(.Common_Delete), Act.Drop, .Text, "", .Some(l.t.p.inverse_primary))
+        }
+    }
+}
+
+// ---- before a frame ----
+
+/// Cuts the words of the rows on the screen, and the novel's name and summary, to the room they have.
+pub fn Pages.lay(mut s: Pages, l: kit.Look, measure: |str, ui.Font| -> f32) needs { std.sys.Clock, words.Zone, words.ShortDates } {
+    let .Some(i) = s.top() else { return }
+    let name = s.all[i].title()
+    let size = l.sp(NAME.size)
+    let big = l.font(NAME)
+    s.all[i].name.fold(name, details_width(l), size, NAME_LINES, |one| measure(one, big))
+    let stored = match s.all[i].n { .Some(n) => given(n.summary), .None => "" }
+    let plain = l.font(kit.Type { size: 14.0, line: 20.0 })
+    s.all[i].summary.fold(if stored == "" { l.tr(.NovelScreen_NoSummary) } else { stored }, inner_width(l) - 32.0, l.sp(14.0), SUMMARY_LINES, |one| measure(one, plain))
+    let (first, second) = (l.font(ROW_TITLE), l.font(ROW_UNDER))
+    let (from, to) = s.all[i].near(l)
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    for r in from..to {
+        let c = s.all[i].rows[r].clone()
+        let width = s.all[i].title_room(l, c)
+        if (try s.all[i].cuts.get(c.id)) is .Ok(cut) && cut.width == width && cut.size == size { continue }
+        let date = s.w.date(given(c.release_time), s.format, s.relative, now)
+        let dot = if c.unread { l.sp(8.0) + 4.0 } else { 0.0 }
+        let head = kit.cut_by(title(s.w, c, s.all[i].set.titles), width - dot, |one| measure(one, first))
+        let under = kit.cut_by(subtitle(s.w, c, date), width, |one| measure(one, second))
+        s.all[i].cuts.insert(c.id, Cut { title: head, under, width, size })
+    }
+}
+
+fn px(scale: f32, dp: f32) -> u32 { std.f32.round(dp * scale).to_u32() }
+
+/// The pictures the page wants, in the pixels of a screen with `scale` to a dp.
+pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let out: Vec<kit.Shown> = []
+    let .Some(i) = s.top() else { return out }
+    let uri = s.all[i].picture()
+    if kit.no_cover(s.all[i].cover()) { return out }
+    if s.over is .Cover { out.push(kit.Shown { uri: whole(uri), w: px(scale, l.w), h: px(scale, l.h) }) }
+    out.push(kit.Shown { uri: uri.clone(), w: px(scale, COVER_W), h: px(scale, COVER_H) })
+    if !s.no_backdrop && l.rect(s.all[i].face()) is .Some(r) && r.h >= 1.0 { out.push(kit.Shown { uri: behind(uri), w: px(scale, l.w), h: px(scale, r.h) }) }
+    out
+}
+
+// ---- a screen reader's long press ----
+
+/// What a screen reader offers as a long press: where, what it is called and what it does.
+pub fn Pages.presses(s: Pages, l: kit.Look) -> Vec<(ui.Id, str, Act)> {
+    let out: Vec<(ui.Id, str, Act)> = []
+    let .Some(i) = s.top() else { return out }
+    let p = s.all[i]
+    if !(s.over is .None) || s.sheet.open || p.n is .None { return out }
+    out.push((p.face().child("details").child("title"), "Copy", Act.CopyName))
+    out.push((p.head().child("buttons").child("heart").child("press"), l.tr(.Categories_SetCategories), Act.Sets))
+    let (from, to) = p.near(l)
+    for r in from..to { out.push((p.row_id(r), "Select", Act.Hold(p.rows[r].id))) }
+    out
+}
+
+/// What a long press on `id` does, for a screen reader, which offers it by name.
+pub fn Pages.held(s: Pages, l: kit.Look, id: ui.Id) -> Option<Act> {
+    for (at, _, does) in s.presses(l) { if at == id { return .Some(does.clone()) } }
+    .None
+}

@@ -71,6 +71,15 @@ pub fn Prefs.on(p: Prefs, key: str, field: str, absent: bool) -> bool {
 /// A text inside a saved object, "" when the object lacks it.
 pub fn Prefs.field(p: Prefs, key: str, field: str) -> str { if (try std.json.decode<str>(part(p.object(key), field))) is .Ok(s) { s.clone() } else { "" } }
 
+/// A whole number inside a saved object.
+pub fn Prefs.whole(p: Prefs, key: str, field: str) -> Option<i64> {
+    let n: Option<i64> = try std.num.parse_i64(part(p.object(key), field))
+    n
+}
+
+/// Whether a saved object has `field` with something in it.
+pub fn Prefs.has(p: Prefs, key: str, field: str) -> bool { let said = part(p.object(key), field); said != "" && said != "null" }
+
 /// The JSON text of one field, "" when there is none. Unreadable text has none, so LNReader's first value stands.
 fn part(json: str, field: str) -> str { field_of(json, field) ?? "" }
 

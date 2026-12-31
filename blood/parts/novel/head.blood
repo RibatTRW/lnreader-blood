@@ -1,0 +1,272 @@
+/// The upper part of the novel's page, which scrolls with the chapters: the cover and the details over the
+/// backdrop, the buttons, the summary, the genres and the way to the chapters.
+namespace novel
+
+const COVER_W: f32 = 100.0
+const COVER_H: f32 = 150.0
+/// From the top of the screen to the cover; the bar lies over it.
+const HEAD_TOP: f32 = 118.0
+const NAME: kit.Type = kit.Type { size: 20.0 }
+const NAME_LINES: u64 = 4
+const SUMMARY_LINES: u64 = 3
+
+fn inner_width(l: kit.Look) -> f32 { std.num.max<f32>(l.w - l.edges.left - l.edges.right, 80.0) }
+fn details_width(l: kit.Look) -> f32 { std.num.max<f32>(inner_width(l) - 32.0 - COVER_W - 8.0 - 12.0, 40.0) }
+
+/// The address under which a picture is asked for in the shape of the space behind the details.
+pub fn behind(uri: str) -> str { "back:$uri" }
+
+fn status_icon(status: str) -> str {
+    match status {
+        "Ongoing" => kit.icons.CLOCK_OUTLINE
+        "Completed" => kit.icons.CHECK_ALL
+        "On Hiatus" => kit.icons.PAUSE_CIRCLE_OUTLINE
+        "Cancelled" => kit.icons.CANCEL
+        "Licensed" => kit.icons.COPYRIGHT
+        "Publishing Finished" => kit.icons.BOOK_CHECK_OUTLINE
+        "Unknown" => kit.icons.HELP_CIRCLE_OUTLINE
+        "STUB" => kit.icons.BOOK_OFF_OUTLINE
+        "Inactive" => kit.icons.SLEEP
+        _ => kit.icons.HELP
+    }.clone()
+}
+
+/// `words` folded into at most `n` lines, the last one cut.
+pub fn fold(words: str, size: f32, width: f32, n: u64, measure: |str| -> f32) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in words.trim().split("\n") {
+        let rest = part.trim_end().clone()
+        while true {
+            if out.len() + 1 == n {
+                // What follows on lines of their own is left out too, and the "…" tells of it.
+                let more = rest != words.trim().clone() && !words.trim().ends_with(rest)
+                out.push(kit.cut_by(if more { "$rest …" } else { rest }, width, |one| measure(one)))
+                return out
+            }
+            let (first, _) = kit.two_lines(rest, size, width, |one| measure(one))
+            out.push(first.clone())
+            if first.len >= rest.len { break }
+            rest = rest[first.len..rest.len].trim_start().clone()
+            if rest == "" { break }
+        }
+    }
+    out
+}
+
+fn Folded.fold(mut f: Folded, words: str, width: f32, size: f32, n: u64, measure: |str| -> f32) {
+    if f.of == words && f.width == width && f.size == size { return }
+    f = Folded { of: words.clone(), width, size, lines: fold(words, size, width, n, |one| measure(one)) }
+}
+
+fn Pages.draw_head(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: kit.Covers) {
+    let p = s.all[i]
+    v.col("head", ui.Box {}) { mut v =>
+        v.stack("face", ui.Box {}) { mut v =>
+            if !s.no_backdrop { s.draw_backdrop(l, mut v, i, covers) }
+            v.row("who", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: HEAD_TOP, specified: true } }) { mut v =>
+                v.stack("cover", ui.Box { w: .Fixed(COVER_W + 8.0), h: .Fixed(COVER_H), pad: kit.pad(4.0, 0.0) }) { mut v =>
+                    v.on_click(.Cover)
+                    v.describe_label(p.title())
+                    kit.cover(l, mut v, "picture", covers, p.picture(), COVER_W, COVER_H, 6.0)
+                }
+                v.col("details", ui.Box { min_h: COVER_H, justify: .Center, pad: ui.Insets { left: 12.0, bottom: 16.0, specified: true } }) { mut v => s.draw_details(l, mut v, i) }
+            }
+        }
+        if p.n is .None { draw_waiting(l, mut v); return }
+        s.draw_buttons(l, mut v, i)
+        s.draw_summary(l, mut v, i)
+        s.draw_genres(l, mut v, i)
+        s.draw_read(l, mut v, i)
+        s.draw_count(l, mut v, i)
+        if p.has_pages() { s.draw_turner(l, mut v, i) }
+    }
+}
+
+fn Pages.draw_backdrop(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: kit.Covers) {
+    let uri = s.all[i].picture()
+    // The space is as high as the details, which are only known once they were drawn.
+    let .Some(r) = l.rect(s.all[i].face()) else { return }
+    if kit.no_cover(uri) || r.h < 1.0 { return }
+    let id = covers.of(behind(uri))
+    if id.is_none() { return }
+    let page = l.t.p.background
+    let fade = v.style(ui.Style { fade_enter: !l.calm, transition: if l.calm { .Snap } else { .Curve(motion.Spring { duration: 0.15, bounce: 0.0 }) } })
+    v.image_styled("backdrop", ui.Size { w: l.w, h: r.h }, id, fade)
+    v.decorative()
+    kit.block(mut v, "veil", .Fixed(l.w), .Fixed(r.h), page.alpha(0.7))
+    let down = v.style(ui.Style { gradient: .Some(ui.Gradient { from: page.alpha(0.0).ui(), to: page.ui(), vertical: true }) })
+    v.rect("fade", ui.Box { w: .Fixed(l.w), h: .Fixed(r.h), style: down })
+    v.decorative()
+}
+
+fn Pages.draw_details(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let width = details_width(l)
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+    v.col("title", ui.Box { style: press }) { mut v =>
+        v.on_click(.Everywhere)
+        v.on_right_click(.CopyName)
+        v.describe_label(p.title())
+        if p.name.of == p.title() {
+            for k in 0..p.name.lines.len() { l.hug(mut v, "line$k", p.name.lines[k], NAME, l.t.p.on_background); v.decorative() }
+        } else { l.line(mut v, "line", p.title(), NAME, l.t.p.on_background, width); v.decorative() }
+    }
+    v.spacer("gap", .Fill, .Fixed(8.0))
+    let .Some(n) = p.n else {
+        let bars: [(u64, f32); 2] = [(0, 130.0), (1, 180.0)]
+        for (k, w) in bars {
+            kit.skeleton(l, mut v, "bar$k", std.num.min<f32>(w, width), 14.0, 4.0)
+            v.spacer("gap$k", .Fill, .Fixed(8.0))
+        }
+        return
+    }
+    if given(n.author) != "" { info_row(l, mut v, "author", kit.icons.FOUNTAIN_PEN_TIP, given(n.author), width) }
+    if given(n.artist) != "" { info_row(l, mut v, "artist", kit.icons.PALETTE_OUTLINE, given(n.artist), width) }
+    let status = given(n.status)
+    info_row(l, mut v, "status", status_icon(status), "${if status == "" { l.tr(.NovelScreen_UnknownStatus) } else { l.words.status(status) }} • ${p.source}", width)
+}
+
+fn info_row(l: kit.Look, mut v: ui.View<Act>, key: str, icon: str, words: str, width: f32) {
+    v.row(key, ui.Box { align: .Center, gap: 4.0, pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v =>
+        l.icon(mut v, "icon", icon, 14.0, l.t.p.on_surface_variant)
+        l.line(mut v, "words", words, kit.PLAIN, l.t.p.on_surface_variant, width - 18.0)
+    }
+}
+
+fn draw_waiting(l: kit.Look, mut v: ui.View<Act>) {
+    let wide = inner_width(l)
+    v.col("waiting", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, specified: true } }) { mut v =>
+        v.row("buttons", ui.Box { gap: 8.0 }) { mut v => for k in 0..2u64 { kit.skeleton(l, mut v, "button$k", (wide - 40.0) / 2.0, 52.0, 8.0) } }
+        v.col("about", ui.Box { h: .Fixed(120.5), gap: 5.0, pad: ui.Insets { top: 13.0, specified: true } }) { mut v =>
+            for k in 0..2u64 { kit.skeleton(l, mut v, "line$k", wide - 32.0, 20.0, 4.0) }
+            v.row("genres", ui.Box { gap: 8.0, pad: ui.Insets { top: 22.0, specified: true } }) { mut v => for k in 0..4u64 { kit.skeleton(l, mut v, "genre$k", std.num.min<f32>(80.0, (wide - 56.0) / 4.0), 30.0, 8.0) } }
+        }
+        v.col("count", ui.Box { pad: kit.pad(0.0, 16.0) }) { mut v => kit.skeleton(l, mut v, "bar", wide - 32.0, 24.0, 4.0) }
+    }
+}
+
+fn Pages.draw_buttons(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let near = p.is_local()
+    let there = p.in_library()
+    let own = p.n is .Some(n) && (n.fetch_interval ?? 0) < 0
+    v.row("buttons", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, specified: true } }) { mut v =>
+        head_button(l, mut v, "heart", if there { kit.icons.HEART } else { kit.icons.HEART_OUTLINE }, l.tr(if there { .NovelScreen_InLibaray } else { .NovelScreen_AddToLibaray }), there, .Follow, .Some(Act.Sets))
+        if there && !near { head_button(l, mut v, "due", kit.icons.TIMER_SAND_EMPTY, due_words(l.words, p.due), own, .Due) }
+        if p.trackers.len() > 0 { head_button(l, mut v, "tracker", if p.is_tracked() { kit.icons.CHECK } else { kit.icons.SYNC }, l.tr(if p.is_tracked() { .NovelScreen_Tracked } else { .NovelScreen_Tracking }), p.is_tracked(), .Trackers) }
+        if there && !near { head_button(l, mut v, "migrate", kit.icons.SWAP_VERTICAL_VARIANT, l.tr(.NovelScreen_Migrate), false, .Migrate) }
+        if !near { head_button(l, mut v, "site", kit.icons.EARTH, "WebView", false, .Site) }
+    }
+}
+
+fn head_button(l: kit.Look, mut v: ui.View<Act>, key: str, icon: str, words: str, on: bool, move msg: Act, move held: Option<Act> = .None) {
+    let ink = if on { l.t.p.primary } else { l.t.p.outline }
+    let press = v.style(ui.Style { corners: .Capsule, pressed_bg: .Some(l.pressed(.None)) })
+    v.col(key, ui.Box { pad: kit.pad(4.0, 0.0) }) { mut v => v.col("press", ui.Box { align: .Center, pad: kit.pad(0.0, 8.0), style: press }) { mut v =>
+        v.on_click(move msg)
+        if move held is .Some(m) { v.on_right_click(move m) }
+        v.describe_label(words)
+        l.icon(mut v, "icon", icon, 24.0, ink)
+        v.spacer("gap", .Fixed(1.0), .Fixed(4.0))
+        l.centered(mut v, "words", words, kit.Type { size: 12.0 }, ink)
+        v.decorative()
+    } }
+}
+
+fn Pages.draw_summary(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let stored = match p.n { .Some(n) => given(n.summary), .None => "" }
+    let words = if stored == "" { l.tr(.NovelScreen_NoSummary) } else { stored }
+    let open = p.unfolded ?? false
+    let t = kit.Type { size: 14.0, line: 20.0 }
+    let ink = l.t.p.on_surface_variant
+    v.stack("summary", ui.Box {}) { mut v =>
+        v.on_click(.Unfold)
+        v.describe_label(words)
+        v.col("words", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, bottom: if open { 24.0 } else { 8.0 }, specified: true } }) { mut v =>
+            v.decorative()
+            if open || p.summary.of != words { l.text(mut v, "all", words, t, ink) } else {
+                for k in 0..p.summary.lines.len() { l.hug(mut v, "line$k", p.summary.lines[k], t, ink) }
+            }
+        }
+        v.col("fold", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { bottom: if open { 0.0 } else { 4.0 }, specified: true } }) { mut v =>
+            v.decorative()
+            let strip = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: if open { 1.0 } else { 0.7 } })
+            v.row("strip", ui.Box { h: .Fixed(24.0), justify: .Center, style: strip }) { mut v => l.icon(mut v, "way", if open { kit.icons.CHEVRON_UP } else { kit.icons.CHEVRON_DOWN }, 24.0, l.t.p.on_background) }
+        }
+    }
+    v.spacer("after summary", .Fill, .Fixed(8.0))
+}
+
+fn Pages.draw_genres(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let all = match s.all[i].n { .Some(n) => genres(given(n.genres)), .None => [] }
+    if all.len() == 0 { return }
+    let wide: f32 = 24.0
+    for g in all { wide += v.measure_text(g, l.font(kit.PLAIN)) + 41.0 }
+    let high = std.num.max<f32>(32.0, l.sp(20.0) + 12.0)
+    kit.across(l, mut v, "genres", s.all[i].genres_x, wide + l.edges.left + l.edges.right, l.w, high, |x| Act.Slide(.Genres, x)) { mut v =>
+        v.row("in", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } }) { mut v => for k in 0..all.len() { kit.tag(l, mut v, "genre$k", all[k], .None) } }
+    }
+    v.spacer("after genres", .Fill, .Fixed(4.0))
+}
+
+fn Pages.draw_read(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    if s.resume_fab { return }
+    let words = if s.all[i].last is .Some(m) { "${l.tr(.NovelScreen_ContinueReading)} ${m.name}" } else if s.all[i].first is .Some(m) { l.words.with(.NovelScreen_StartReadingChapters, [("name", m.name.clone())]) } else { return }
+    v.col("read", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 16.0, bottom: 16.0, specified: true } }) { mut v =>
+        let fits = l.cut(mut v, words, kit.LABEL, inner_width(l) - 80.0)
+        kit.button(l, mut v, "button", fits, .Read, .Contained, "", .None, .Fill)
+    }
+}
+
+fn Pages.draw_count(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+    v.row("count", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 18.0 + l.edges.right, top: 14.0, bottom: 14.0, specified: true }, style: press }) { mut v =>
+        v.on_click(.Rows)
+        let waits = !p.loaded || (p.is_fetching() && p.rows.len() == 0)
+        let words = if waits { l.tr(.NovelScreen_Chapters) } else { "${p.rows.len()} ${l.tr(.NovelScreen_Chapters)}" }
+        v.describe_label(words)
+        if waits { kit.skeleton(l, mut v, "words", 120.0, 14.0, 4.0) } else { l.hug(mut v, "words", words, kit.PLAIN, l.t.p.on_surface); v.decorative() }
+        v.spacer("apart", .Fill, .Fixed(1.0))
+        kit.icon_button(l, mut v, "filter", kit.icons.FILTER_VARIANT, l.tr(.Common_Filter), .Rows, .Some(if p.set.filter.len() > 0 { FILTERED } else { l.t.p.on_surface }))
+    }
+}
+
+/// What LNReader tints the filter's icon with while one is on.
+const FILTERED: kit.Rgba = kit.Rgba { r: 255, g: 193, b: 7, a: 255 }
+
+/// The buttons that go to the pages of the source's list.
+fn Pages.draw_turner(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+    let p = s.all[i]
+    let count = p.pages.len()
+    v.row("turner", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, bottom: 16.0, specified: true } }) { mut v =>
+        turn_step(l, mut v, "back", if l.rtl() { kit.icons.CHEVRON_RIGHT } else { kit.icons.CHEVRON_LEFT }, "Show previous", if p.page > 0 { .Some(p.page - 1) } else { .None })
+        v.row("between", ui.Box { gap: 8.0, justify: .SpaceEvenly, align: .Center }) { mut v =>
+            let bar = page_bar(count, p.page)
+            for k in 0..bar.len() {
+                let on = bar[k] == .Some(p.page)
+                let words = match bar[k] { .Some(at) => p.pages[at].clone(), .None => "..." }
+                let t = if bar[k] is .None { kit.Type { size: 16.0, face: kit.MEDIUM } } else { kit.Type { size: 15.0, face: if on { kit.SEMIBOLD } else { kit.REGULAR }, spacing: 0.15 } }
+                let skin = v.style(ui.Style { radius: 8.0, bg: .Some(if on { l.t.p.primary.ui() } else { l.t.p.surface.ui() }), pressed_bg: .Some(l.pressed(.Some(if on { l.t.p.primary } else { l.t.p.surface }))), border_w: if on { 0.0 } else { 1.0 }, border: .Some(EDGE.ui()) })
+                v.row_at("page", k, ui.Box { w: .Hug, min_w: 40.0, h: .Fixed(40.0), align: .Center, justify: .Center, pad: kit.pad(12.0, 0.0), style: skin }) { mut v =>
+                    v.on_click(match bar[k] { .Some(at) => .Turn(at), .None => .Pages })
+                    v.describe_label(if bar[k] is .None { "Page" } else { "Page $words" })
+                    l.selected(mut v, on)
+                    l.line(mut v, "words", words, t, if on { l.t.p.on_primary } else { l.t.p.on_surface }, 80.0)
+                    v.decorative()
+                }
+            }
+        }
+        turn_step(l, mut v, "on", if l.rtl() { kit.icons.CHEVRON_LEFT } else { kit.icons.CHEVRON_RIGHT }, "Show next", if p.page + 1 < count { .Some(p.page + 1) } else { .None })
+    }
+}
+
+fn turn_step(l: kit.Look, mut v: ui.View<Act>, key: str, icon: str, name: str, to: Option<u64>) {
+    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.surface.ui()), pressed_bg: .Some(l.pressed(.Some(l.t.p.surface))), border_w: 1.0, border: .Some(EDGE.ui()), opacity: if to is .Some(_) { 1.0 } else { 0.5 } })
+    v.row(key, ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: skin }) { mut v =>
+        if to is .Some(k) { v.on_click(.Turn(k)) } else { v.describe(ui.DISABLED, "") }
+        v.describe_label(name)
+        l.icon(mut v, "icon", icon, 20.0, if to is .Some(_) { l.t.p.on_surface } else { l.t.p.on_surface_disabled })
+    }
+}

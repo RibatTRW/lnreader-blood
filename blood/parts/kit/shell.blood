@@ -131,6 +131,7 @@ pub fn Shell.settle(mut s: Shell) {
     s.look.calm = s.system_calm || s.prefs.on(APP, "reduceAppAnimations", false)
     s.look.still = s.prefs.on(APP, "disableLoadingAnimations", false)
     let covered = if s.pages.len() == 0 && s.fault is .None && s.onboarded() { bottom_height(s.look) + s.home } else { 0.0 }
+    s.look.home = s.home
     s.look.foot = at_least(s.look.edges.bottom - covered, 0.0)
     if !s.tabs().contains(s.tab) { s.tab = .Library }
 }

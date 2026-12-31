@@ -2,11 +2,11 @@
 namespace data.chapters
 
 /// How a screen sorts chapters. The JSON names are the ones LNReader keeps in its settings.
-@derive(std.Json, Copy, Eq)
+@derive(std.Json, Copy, Eq, Show)
 @std.Json(rename_all: "camelCase")
 pub enum Order { ReadTimeAsc, ReadTimeDesc, PositionAsc, PositionDesc, NameAsc, NameDesc }
 
-@derive(std.Json, Copy, Eq)
+@derive(std.Json, Copy, Eq, Show)
 @std.Json(rename_all: "kebab-case")
 pub enum Filter { Downloaded, Read, Bookmarked, NotDownloaded, NotRead, NotBookmarked }
 
@@ -145,6 +145,17 @@ pub fn insert(db: data.Db, novel: i64, found: [Found], how: Storing = Storing {}
     db.write() { store(db, novel, found, how)? }?
 }
 
+/// `insert` as an update of the library does it. Answers the chapters that are new, as (ID, name).
+pub fn insert_new(db: data.Db, novel: i64, found: [Found], page: Option<str>) -> Vec<(i64, str)>
+    needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    if found.is_empty() { return [] }
+    db.write() {
+        let last = db.first("SELECT IFNULL(MAX(id), 0) FROM Chapter", [], data.id_of)? ?? 0
+        store(db, novel, found, Storing { page: page.clone(), updating: true })?
+        db.query("SELECT id, name FROM Chapter WHERE novelId = ? AND id > ? ORDER BY id", [.Int(novel), .Int(last)]) { r => (r.int(0), r.text(1)) }?
+    }?
+}
+
 /// `insert` inside a transaction that is there already.
 fn store(db: data.Db, novel: i64, found: [Found], how: Storing) needs { data.Sqlite } fails { data.SqlError } {
     let name = "CASE WHEN ?4 = '' THEN 'Chapter ' || (?1 + 1) ELSE ?4 END"
@@ -272,6 +283,33 @@ pub fn list(db: data.Db, novel: i64, which: Which) -> Vec<data.Chapter> needs { 
     db.query("$SELECT WHERE $sql ORDER BY ${order_sql(which.order)} LIMIT ? OFFSET ?", args, data.chapter)?
 }
 
+/// What one row of a novel's page shows.
+@derive(Eq, Show)
+pub struct Line {
+    pub id: i64
+    pub name: str
+    pub release_time: Option<str> = .None
+    pub number: Option<f64> = .None
+    pub scanlator: Option<str> = .None
+    pub bookmark: bool = false
+    pub unread: bool = true
+    pub downloaded: bool = false
+    pub progress: i64 = 0
+}
+
+/// `list` without what a row does not show, for novels of thousands of chapters.
+pub fn lines(db: data.Db, novel: i64, which: Which) -> Vec<Line> needs { data.Sqlite } fails { data.SqlError } {
+    let (sql, args) = which.sql(novel)
+    args.push(.Int(which.limit))
+    args.push(.Int(which.offset))
+    db.query("SELECT c.id, c.name, c.releaseTime, c.chapterNumber, c.scanlator, c.bookmark, c.unread, c.isDownloaded, c.progress FROM Chapter c WHERE $sql ORDER BY ${order_sql(which.order)} LIMIT ? OFFSET ?", args) { r =>
+        Line {
+            id: r.int(0), name: r.text(1), release_time: r.maybe(2), number: r.maybe_real(3), scanlator: r.maybe(4)
+            bookmark: r.maybe_flag(5) ?? false, unread: r.maybe_flag(6) ?? false, downloaded: r.maybe_flag(7) ?? false, progress: r.maybe_int(8) ?? 0
+        }
+    }?
+}
+
 /// `which`'s order, limit and offset do not count here.
 pub fn list_ids(db: data.Db, novel: i64, which: Which) -> Vec<i64> needs { data.Sqlite } fails { data.SqlError } {
     let (sql, args) = which.sql(novel)
@@ -397,6 +435,11 @@ pub fn updates_of(db: data.Db, groups: [NovelDay]) -> Vec<Updated> needs { data.
     db.query("SELECT ${data.LISTED}, $DAY FROM json_each(?) asked CROSS JOIN Chapter c JOIN Novel n ON n.id = c.novelId WHERE c.updatedTime IS NOT NULL AND c.novelId = json_extract(asked.value, '$$.novel') AND $DAY IS json_extract(asked.value, '$$.day') ORDER BY c.updatedTime DESC", [.Text(std.json.encode(groups.to_vec()))]) { r =>
         Updated { chapter: data.listed(r), update_date: r.maybe(21) }
     }?
+}
+
+/// When each chapter of a novel came out and when it was found, for its schedule.
+pub fn dates(db: data.Db, novel: i64) -> Vec<(Option<str>, Option<str>)> needs { data.Sqlite } fails { data.SqlError } {
+    db.query("SELECT releaseTime, updatedTime FROM Chapter WHERE novelId = ? ORDER BY id", [.Int(novel)]) { r => (r.maybe(0), r.maybe(1)) }?
 }
 
 pub fn scanlators(db: data.Db, novel: i64) -> Vec<str> needs { data.Sqlite } fails { data.SqlError } {

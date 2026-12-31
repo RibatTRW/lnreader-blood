@@ -1,0 +1,311 @@
+/// The dialogs of the novel's page: what they hold while they are open and what their buttons do.
+namespace novel
+
+/// The fields of the dialog for a novel's details, the last one for a further tag.
+const INFO_FIELDS: [str; 5] = ["title", "author", "artist", "summary", "tag"]
+
+const STATUSES: [str; 9] = ["Unknown", "Ongoing", "Completed", "Licensed", "Publishing Finished", "Cancelled", "On Hiatus", "STUB", "Inactive"]
+
+struct Editing {
+    /// The details as the dialog found them, for Reset.
+    was: Info = Info {}
+    status: str = ""
+    /// As stored, and only written anew when a tag comes or goes.
+    genres: str = ""
+    status_x: f32 = 0.0
+    tags_x: f32 = 0.0
+    saving: bool = false
+}
+
+/// A chapter the jump dialog lists.
+struct Found { id: i64, name: str, date: str }
+
+struct Jumping {
+    /// The library has still to be asked for `query`.
+    wants: bool = false
+    query: str = ""
+    by_name: bool = false
+    opens: bool = false
+    wrong: str = ""
+    found: Vec<Found> = []
+}
+
+/// The wheel of days: `at` is the row in the middle, `dy` how far a finger moved the rows on from there.
+@derive(Copy, Eq, Show)
+pub struct Wheel { at: i64 = 0, was: i64 = 0, dy: f32 = 0.0, held: bool = false, step: f32 = 0.0, moved_ns: u64 = 0 }
+
+/// The wheel's rows after the first, which leaves the days to the app.
+const DAYS: i64 = 28
+const WHEEL_ROW: f32 = 40.0
+
+fn Wheel.at(days: i64) -> Wheel { let at = within_i(days, 0, DAYS); Wheel { at, was: at } }
+
+fn within_i(n: i64, low: i64, high: i64) -> i64 { std.num.min<i64>(std.num.max<i64>(n, low), high) }
+
+pub fn Wheel.on(mut w: Wheel, s: Spin, now_ns: u64) {
+    match s {
+        .Hold => { w.held = true; w.dy = 0.0; w.step = 0.0; w.moved_ns = now_ns }
+        .Move(dy) => {
+            let past = now_ns - std.num.min<u64>(w.moved_ns, now_ns)
+            if past > 0 { w.step = (dy - w.dy) / (past.to_f32() / 1_000_000.0) }
+            w.moved_ns = now_ns
+            w.dy = dy
+        }
+        .Let => {
+            // The rows roll on for as long as a flick of that speed takes to stop.
+            let still = now_ns > w.moved_ns + 100_000_000
+            let far = w.dy + if still { 0.0 } else { w.step * 160.0 }
+            w = Wheel { at: within_i(w.at - std.f32.round(far / WHEEL_ROW).to_i64(), 0, DAYS), was: w.was }
+        }
+        .To(at) => w = Wheel { at: within_i(at, 0, DAYS), was: w.was }
+    }
+}
+
+fn jump_id() -> ui.Id { in_form("jump", "name") }
+fn amount_id() -> ui.Id { over_id("amount").child("viewport").child("face").child("body").child("row").child("amount box").child("amount") }
+
+/// A field that stands in a dialog's form.
+fn in_form(dialog: str, key: str) -> ui.Id { over_id(dialog).child("viewport").child("face").child("body").child("form").child("edge").child("$key box").child(key) }
+
+fn Pages.open_info(mut s: Pages, mut l: kit.Look, n: data.Novel) {
+    let was = Info { name: n.name.clone(), author: given(n.author), artist: given(n.artist), summary: given(n.summary), status: given(n.status), genres: given(n.genres) }
+    s.edit = Editing { status: was.status.clone(), genres: was.genres.clone(), was: was.clone() }
+    let words = [was.name.clone(), was.author.clone(), was.artist.clone(), was.summary.clone(), ""]
+    for k in 0..INFO_FIELDS.len() { l.edit(in_form("info", INFO_FIELDS[k]), words[k].clone(), .Text, .Done) }
+    s.over = .Info
+}
+
+/// Has the details stored as the dialog shows them, which then closes; or, for Reset, as it found them.
+fn Pages.save_info(mut s: Pages, l: kit.Look, i: u64, back: bool) {
+    if s.edit.saving { return }
+    s.edit.saving = true
+    let info = if back { s.edit.was.clone() } else {
+        Info {
+            name: l.typed(in_form("info", "title")), author: l.typed(in_form("info", "author")), artist: l.typed(in_form("info", "artist"))
+            summary: l.typed(in_form("info", "summary")), status: s.edit.status.clone(), genres: s.edit.genres.clone()
+        }
+    }
+    s.jobs.push(Job { info, on: !back, ..s.all[i].job(.Info) })
+}
+
+fn Pages.add_tag(mut s: Pages, mut l: kit.Look) {
+    let id = in_form("info", "tag")
+    let one = l.typed(id).trim().clone()
+    if one == "" { return }
+    let all = genres(s.edit.genres)
+    all.push(one)
+    s.edit.genres = std.text.join(all, ",")
+    l.retype(id, "")
+}
+
+fn Pages.open_jump(mut s: Pages, mut l: kit.Look) {
+    s.jump = Jumping {}
+    s.over = .Jump
+    s.wants_keys = .None
+    l.edit(jump_id(), "", .Number, .Search)
+}
+
+/// Names as a reader looks them up, near LNReader's Intl.Collator: letters first, and of two that differ only in
+/// their case the small one.
+pub fn name_order(a: str, b: str) -> std.Ordering { std.text.lower(a).cmp(std.text.lower(b)).then(b.cmp(a)) }
+
+/// Asks the library for what stands in the field; `refresh` brings the answer.
+fn Pages.search(mut s: Pages, l: kit.Look) {
+    s.jump.query = l.typed(jump_id()).trim().clone()
+    s.jump.wrong = ""
+    s.jump.found.clear()
+    s.jump.wants = true
+}
+
+/// The number a jump asks for: a whole one from 1 to `most`, the count of the rows, when there are any.
+pub fn chapter_number(query: str, most: u64) -> Option<i64> {
+    let read: Option<f64> = try std.num.parse_f64(query)
+    let .Some(n) = read else { return .None }
+    if n != std.f64.floor(n) || n < 1.0 || n > 1e15 || (most > 0 && n > most.to_f64()) { return .None }
+    .Some(n.to_i64())
+}
+
+/// What a jump says to any other text.
+pub fn wrong_number(w: words.Words, most: u64) -> str {
+    "${w.get(.NovelScreen_JumpToChapterModal_Error_ValidChapterNumber)} (${if most > 0 { "1–$most" } else { "≥ 1" }})"
+}
+
+fn Pages.jump_to(mut s: Pages, mut l: kit.Look, i: u64, db: data.Db, now: i64) needs { data.Sqlite, words.Zone, words.ShortDates } fails { data.SqlError } {
+    let id = s.all[i].id
+    let most = s.all[i].rows.len()
+    if !s.jump.by_name {
+        if chapter_number(s.jump.query, most) is .Some(n) {
+            let all = data.chapters.by_number(db, id, n)?
+            if all.len() > 0 { s.go_to(mut l, i, all[0].id); return }
+        }
+        s.jump.wrong = wrong_number(s.w, most)
+        return
+    }
+    let all = if s.jump.query == "" { [] } else { data.chapters.by_name(db, id, s.jump.query)? }
+    if all.len() == 0 { s.jump.wrong = s.w.get(.NovelScreen_JumpToChapterModal_Error_ValidChapterName); return }
+    if all.len() == 1 { s.go_to(mut l, i, all[0].id); return }
+    for c in all { s.jump.found.push(Found { id: c.id, name: c.name.clone(), date: s.w.date(given(c.release_time), s.format, s.relative, now) }) }
+}
+
+/// Opens the chapter found, or brings its row to the middle of the list.
+fn Pages.go_to(mut s: Pages, mut l: kit.Look, i: u64, id: i64) {
+    if s.jump.opens { s.shut(mut l); s.read(id); return }
+    let .Some(r) = s.all[i].row_of(id) else { s.jump.wrong = s.w.get(.NovelScreen_JumpToChapterModal_Error_ValidChapterNumber); return }
+    s.shut(mut l)
+    let list = s.all[i].list()
+    let place = l.place(list)
+    let y = middle_of(s.all[i].top(l), r, place.view - END - l.home, place.most)
+    if l.calm { l.jump(list, y) } else { s.all[i].glide = .Some(Glide { from: place.y, to: y }) }
+}
+
+/// The empty space after the last chapter. LNReader leaves it out when it looks for the middle of the list. It leaves
+/// out the navigation bar too, but not the keyboard, which is still open when the jump starts.
+const END: f32 = 100.0
+
+/// How far a list of rows from `top` on is scrolled with row `r` in the middle of `view`.
+pub fn middle_of(top: f32, r: u64, view: f32, most: f32) -> f32 {
+    std.num.max<f32>(std.num.min<f32>(top + r.to_f32() * ROW - (view - ROW) / 2.0, most), 0.0)
+}
+
+fn as_amount(typed: str) -> str {
+    let out = ""
+    for k in 0..typed.len {
+        if typed.byte(k) < '0' || typed.byte(k) > '9' { continue }
+        if out == "0" { out = "" }
+        out = "$out${typed[k..k + 1]}"
+    }
+    if out == "" { "0" } else { out }
+}
+
+fn Pages.amount(l: kit.Look) -> i64 {
+    let n: Option<i64> = try std.num.parse_i64(l.typed(amount_id()).trim())
+    std.num.max<i64>(n ?? 0, 0)
+}
+
+fn Pages.get_amount(mut s: Pages, mut l: kit.Look) {
+    let .Some(i) = s.top() else { return }
+    let count = Pages.amount(l)
+    s.shut(mut l)
+    s.jobs.push(s.queue(i, .Next { count, only_unread: true }))
+}
+
+// ---- the sheets ----
+
+const ROWS_SHEET: [f32; 1] = [290.0]
+
+fn Pages.snaps(s: Pages, i: u64) -> Vec<f32> {
+    match s.drawer {
+        .Rows => ROWS_SHEET.to_vec()
+        .Pages => [std.num.min<f32>(400.0, s.all[i].pages.len().to_f32() * 56.0 + 100.0)]
+        .Trackers => {
+            let n = s.all[i].trackers.len().to_f32()
+            [std.num.min<f32>(50.0 + n * (if s.all[i].is_tracked() { 180.0 } else { 130.0 }), 600.0)]
+        }
+    }
+}
+
+fn Page.is_tracked(p: Page) -> bool { for t in p.trackers { if t.on is .Some(_) { return true } }; false }
+
+/// The column inside the sheet that scrolls.
+fn Pages.in_sheet(s: Pages, k: u64) -> ui.Id {
+    let face = over_id("sheet").child("at").child("face")
+    if s.drawer is .Rows { face.child("pages").child("page$k").child("in").child("list") } else { face.child("list") }
+}
+
+fn Pages.open_sheet(mut s: Pages, mut l: kit.Look, which: Drawer) {
+    s.drawer = which
+    s.side = kit.Pager {}
+    s.sheet = kit.Sheet { open: true }
+    for k in 0..(if which is .Rows { 3u64 } else { 1 }) { l.watch(s.in_sheet(k)) }
+}
+
+fn sheet_wide(l: kit.Look) -> f32 { std.num.min<f32>(l.w, 640.0) }
+
+fn Pages.on_sheet(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, msg: Act) {
+    match msg {
+        .Sheet(how) => s.sheet.on(how, kit.sheet_stops(l, s.snaps(i)))
+        .Side(how) => s.side.on(how, 3, sheet_wide(l))
+        .Filter(f) => { s.all[i].set.press(f); s.arrange(mut p, i) }
+        .Sort(k) => {
+            let now = s.all[i].order
+            s.all[i].set.sort = .Some(if k == 0 { if now is .PositionAsc { .PositionDesc } else { .PositionAsc } } else if now is .NameAsc { .NameDesc } else { .NameAsc })
+            s.arrange(mut p, i)
+        }
+        .Titles(on) => { s.all[i].set.titles = on; s.arrange(mut p, i) }
+        _ => {}
+    }
+}
+
+fn Pages.on_dialog(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, msg: Act) {
+    match msg {
+        .Yes => s.agree(mut l, mut p, i)
+        .Tick(k) => if k < s.ticks.len() { s.ticks[k].2 = if s.ticks[k].2 is .Off { .On } else { .Off } }
+        .Edit => { s.shut(mut l); s.goes.push(.Open(kit.Page { name: "categories" })) }
+        .Reset => match s.over {
+            .Ignore => for k in 0..s.ticks.len() { s.ticks[k].2 = .Off }
+            .Info => {
+                let was = s.edit.was.clone()
+                let words = [was.name.clone(), was.author.clone(), was.artist.clone(), was.summary.clone()]
+                for k in 0..words.len() { l.retype(in_form("info", INFO_FIELDS[k]), words[k].clone()) }
+                s.edit.status = was.status.clone()
+                s.edit.genres = was.genres.clone()
+                s.save_info(l, i, true)
+            }
+            _ => {}
+        }
+        .Status(one) => s.edit.status = one.clone()
+        .AddTag => s.add_tag(mut l)
+        .Untag(one) => { let gone = one.clone(); let all = genres(s.edit.genres); all.retain(|g| g != gone); s.edit.genres = std.text.join(all, ",") }
+        .Flip(k) => if k == 0 {
+            let by_name = !s.jump.by_name
+            s.jump = Jumping { by_name, opens: s.jump.opens }
+            l.edit(jump_id(), "", if by_name { .Text } else { .Number }, .Search)
+        } else { s.jump.opens = !s.jump.opens }
+        .Found(id) => s.go_to(mut l, i, id)
+        .Amount(by) => {
+            let now = Pages.amount(l)
+            if now + by >= 0 { l.retype(amount_id(), "${now + by}") }
+        }
+        .Spin(how) => { if how is .Hold { l.grab = true }; s.wheel.on(how, s.now) }
+        .Ignore => {
+            s.ticks.clear()
+            let all = s.all[i].scanlators.clone()
+            all.sort_by(|a, b| name_order(a, b))
+            for one in all { s.ticks.push((0, one.clone(), if s.all[i].set.excluded.contains(one) { .On } else { .Off })) }
+            s.over = .Ignore
+        }
+        _ => {}
+    }
+}
+
+/// The answer that does what a dialog is there for.
+fn Pages.agree(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64) {
+    match s.over {
+        .Sets => {
+            let picked: Vec<i64> = []
+            for t in s.ticks { if t.2 is .On { picked.push(t.0) } }
+            s.jobs.push(Job { categories: .Some(picked), preferred: preferred(p), ..s.all[i].job(if s.follows { .Follow } else { .Sets }) })
+            s.shut(mut l)
+        }
+        .Due => {
+            if s.wheel.at != s.wheel.was { s.jobs.push(Job { days: s.wheel.at, ..s.all[i].job(.Schedule) }) }
+            s.shut(mut l)
+        }
+        .Info => s.save_info(l, i, false)
+        .Jump => s.search(l)
+        .Amount => s.get_amount(mut l)
+        .Ignore => {
+            let out: Vec<str> = []
+            for t in s.ticks { if t.2 is .On { out.push(t.1.clone()) } }
+            s.all[i].set.excluded = move out
+            s.shut(mut l)
+            s.arrange(mut p, i)
+        }
+        .File(id) => {
+            let name = match s.all[i].row_of(id) { .Some(r) => s.all[i].rows[r].name.clone(), .None => "" }
+            s.jobs.push(Job { ids: [id], label: name, ..s.all[i].job(.Delete) })
+            s.shut(mut l)
+        }
+        _ => s.shut(mut l)
+    }
+}

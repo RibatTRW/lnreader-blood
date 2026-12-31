@@ -1,0 +1,442 @@
+/// When a novel's next chapters are expected.
+///
+/// Follows LNReader's releaseSchedule.ts, which follows Mihon's ReleaseSchedule, ReleasePattern and FetchInterval
+/// (https://github.com/mihonapp/mihon, Apache License 2.0). Days are days of the phone's calendar, counted from
+/// the first of January 1970, so the arithmetic knows no time zones.
+namespace novel.schedule
+
+/// The most days between two checks.
+pub const MOST: i64 = 28
+const USUAL: i64 = 7
+/// After this many missed releases a novel counts as on a break.
+const BREAK_CYCLES: i64 = 4
+const MIN_RELEASES: u64 = 3
+const FEW_CHAPTERS: u64 = 8
+const FEW_RELEASES: u64 = 3
+const RECENT_RELEASES: u64 = 10
+const PHASE_RELEASES: u64 = 5
+const PATTERN_RELEASES: u64 = 4
+const MOST_WEEKDAYS: u64 = 3
+const COVERAGE: f64 = 0.8
+const DAY_TOLERANCE: i64 = 3
+const BATCH_HISTORY: u64 = 40
+const BATCH_GAP: i64 = 2
+const BATCHES: u64 = 6
+const MIN_BATCHES: u64 = 3
+const LAST_WEEK: i64 = -1
+/// A pattern always gives a day within a few months; this only guards against a bad one.
+const MOST_STEPS: u64 = 1000
+
+@derive(Eq, Show)
+pub enum Pattern {
+    EveryDays { days: i64, on: i64 }
+    Weekdays(Vec<i64>)
+    Batches { every: i64, on: i64, length: i64 }
+    DaysOfMonth(Vec<i64>)
+    WeekdayOfMonth { week: i64, weekday: i64 }
+}
+
+@derive(Eq, Show)
+pub struct Schedule {
+    /// Days between releases, which is what the page shows.
+    pub interval: i64
+    /// The newest release day; the next ones are counted from it.
+    pub last: Option<i64>
+    pub pattern: Pattern
+    /// How many days late a release may still come, from how late recent ones were.
+    pub late: i64 = 0
+    /// Checks spread out once releases stop. They do not for an interval the person set.
+    pub backs_off: bool = true
+    /// The lengths of earlier breaks: the next one is expected to last as long.
+    pub breaks: Vec<i64> = []
+}
+
+/// What the library keeps about it. `interval` is 0 before it was worked out, above 0 an estimate, and below 0
+/// what the person set.
+@derive(Eq, Show)
+pub struct Kept { pub interval: i64 = 0, pub next: Option<str> = .None, pub updated: Option<str> = .None }
+
+fn mod(a: i64, n: i64) -> i64 { a - a.div_floor(n) * n }
+fn within(n: i64, low: i64, high: i64) -> i64 { std.num.min<i64>(std.num.max<i64>(n, low), high) }
+
+fn middle(all: [i64]) -> i64 {
+    let v = all.to_vec()
+    v.sort()
+    v[(v.len() - 1) / 2]
+}
+
+fn distinct(all: [i64]) -> Vec<i64> {
+    let out: Vec<i64> = []
+    for d in all { if !out.contains(d) { out.push(d) } }
+    out
+}
+
+/// 1 is Monday and 7 is Sunday; the first of January 1970 was a Thursday.
+fn weekday(day: i64) -> i64 { mod(day + 3, 7) + 1 }
+fn day_of_month(day: i64) -> i64 { std.time.civil_from_days(day).day.to_i64() }
+fn first_of_month(day: i64) -> i64 { day - day_of_month(day) + 1 }
+fn next_month(first: i64) -> i64 { first_of_month(first + 31) }
+fn last_of_month(day: i64) -> i64 { next_month(first_of_month(day)) - 1 }
+
+/// The day of a stored date, which a plugin has to give as "YYYY-MM-DD" or as an ISO time; anything else is none.
+pub fn stored_day(text: Option<str>) -> Option<i64> needs { words.Zone } {
+    let s = match text { .Some(t) => t.clone(), .None => return .None }
+    let b = std.bytes.of_str(s)
+    if b.len() < 10 { return .None }
+    for i in 0..10u64 { if (i == 4 || i == 7) != (b[i] == 45) || (i != 4 && i != 7 && (b[i] < 48 || b[i] > 57)) { return .None } }
+    if words.parse_time(s) is .Some(ms) { .Some(words.day(ms)) } else { .None }
+}
+
+/// The release days of a monthly pattern in the month that starts on `first`, in order.
+fn Pattern.in_month(p: Pattern, first: i64) -> Vec<i64> {
+    match p {
+        .DaysOfMonth(days) => {
+            let last = last_of_month(first)
+            let out = distinct([std.num.min<i64>(first + d - 1, last) for d in days])
+            out.sort()
+            out
+        }
+        .WeekdayOfMonth { week, weekday: on } => {
+            if week == LAST_WEEK {
+                let last = last_of_month(first)
+                return [last - mod(weekday(last) - on, 7)]
+            }
+            [first + mod(on - weekday(first), 7) + (week - 1) * 7]
+        }
+        _ => []
+    }
+}
+
+/// The first expected release day after `day`.
+fn Pattern.after(p: Pattern, day: i64) -> i64 {
+    match p {
+        .EveryDays { days, on } => day + days - mod(day - on, days)
+        .Weekdays(days) => {
+            for d in day + 1..day + 8 { if days.contains(weekday(d)) { return d } }
+            day + 7
+        }
+        .Batches { every, on, length } => {
+            let at = mod(day - on, every)
+            day + (if at + 1 < length { 1 } else { every - at })
+        }
+        _ => {
+            let first = first_of_month(day)
+            for _ in 0..MOST_STEPS {
+                for d in p.in_month(first) { if d > day { return d } }
+                first = next_month(first)
+            }
+            day + MOST
+        }
+    }
+}
+
+/// The last expected release day before `day`.
+fn Pattern.before(p: Pattern, day: i64) -> i64 {
+    match p {
+        .EveryDays { days, on } => day - mod(day - on - 1, days) - 1
+        .Weekdays(days) => {
+            for i in 1..8i64 { if days.contains(weekday(day - i)) { return day - i } }
+            day - 7
+        }
+        .Batches { every, on, length } => day - 1 - std.num.max<i64>(mod(day - 1 - on, every) - length + 1, 0)
+        _ => {
+            let first = first_of_month(day)
+            for _ in 0..MOST_STEPS {
+                let found: Option<i64> = .None
+                for d in p.in_month(first) { if d < day { found = .Some(d) } }
+                if found is .Some(d) { return d }
+                first = first_of_month(first - 1)
+            }
+            day - MOST
+        }
+    }
+}
+
+/// The expected day that a release on `day` stands in for. One halfway between two counts as late, so that the
+/// next check comes sooner.
+fn Pattern.nearest(p: Pattern, day: i64) -> i64 {
+    // Days of a week are close together, so a release between two of them is rather an extra one.
+    if p is .Weekdays(_) { return day }
+    let (before, after) = (p.before(day + 1), p.after(day - 1))
+    if day - before <= after - day { before } else { after }
+}
+
+/// The value that at least `COVERAGE` of `keys` share, the first of the most common ones.
+fn common(keys: [i64]) -> Option<i64> {
+    let best: Option<i64> = .None
+    let most: u64 = 0
+    for k in distinct(keys) {
+        let n = count(keys, k)
+        if n > most { best = .Some(k); most = n }
+    }
+    if most.to_f64() >= keys.len().to_f64() * COVERAGE { best } else { .None }
+}
+
+fn count(all: [i64], one: i64) -> u64 {
+    let n: u64 = 0
+    for k in all { if k == one { n += 1 } }
+    n
+}
+
+fn spread(sorted: [i64]) -> i64 { sorted[sorted.len() - 1] - sorted[0] }
+
+fn weekday_of_month(days: [i64]) -> Option<Pattern> {
+    let on = match common([weekday(d) for d in days]) { .Some(w) => w, .None => return .None }
+    // Not every month has a fifth week, so its days only count as the last week.
+    if common([(day_of_month(d) - 1) / 7 + 1 for d in days]) is .Some(week) && week < 5 { return .Some(.WeekdayOfMonth { week, weekday: on }) }
+    let last: u64 = 0
+    for d in days { if d + 7 > last_of_month(d) { last += 1 } }
+    if last.to_f64() >= days.len().to_f64() * COVERAGE { .Some(.WeekdayOfMonth { week: LAST_WEEK, weekday: on }) } else { .None }
+}
+
+fn monthly(days: [i64]) -> Option<Pattern> {
+    let on = [day_of_month(d) for d in days]
+    on.sort()
+    // The last days of months are close enough for the tolerance too, but the 30th may lie in their middle.
+    let ends = true
+    for d in days { if d != last_of_month(d) { ends = false } }
+    if ends { return .Some(.DaysOfMonth([31])) }
+    if spread(on) <= DAY_TOLERANCE { return .Some(.DaysOfMonth([middle(on)])) }
+    // The last day of a month moves between the 28th and the 31st.
+    if on[0] >= 28 { return .Some(.DaysOfMonth([31])) }
+    weekday_of_month(days)
+}
+
+fn twice_monthly(days: [i64]) -> Option<Pattern> {
+    let on = [day_of_month(d) for d in days]
+    on.sort()
+    let split: u64 = 1
+    for i in 2..on.len() { if on[i] - on[i - 1] > on[split] - on[split - 1] { split = i } }
+    let (low, high) = (on[0..split].to_vec(), on[split..on.len()].to_vec())
+    for half in [low.view_of(), high.view_of()] { if half.len() < 2 || spread(half) > DAY_TOLERANCE { return .None } }
+    .Some(.DaysOfMonth(distinct([middle(low), middle(high)])))
+}
+
+fn weekdays(days: [i64], gap: i64) -> Option<Pattern> {
+    let all = [weekday(d) for d in days]
+    let seen = distinct(all)
+    let counts = [(seen[i], count(all, seen[i]), i) for i in 0..seen.len()]
+    counts.sort_by(|a, b| b.1.cmp(a.1).then(a.2.cmp(b.2)))
+    let need = days.len().to_f64() * COVERAGE
+    let chosen: Vec<i64> = []
+    let covered: u64 = 0
+    for (d, n, _) in counts {
+        if covered.to_f64() >= need { break }
+        chosen.push(d)
+        covered += n
+    }
+    // One weekday is a weekly interval, and an irregular novel spreads over most of the week.
+    if chosen.len() < 2 || chosen.len() > MOST_WEEKDAYS || covered.to_f64() < need { return .None }
+    // Several weekdays mean more than one release a week.
+    if gap > 7 / chosen.len().to_i64() + 1 { return .None }
+    chosen.sort()
+    .Some(.Weekdays(chosen))
+}
+
+/// Runs of releases a day or two apart that start at a steady interval and mostly last longer than a day.
+/// `history` has the newest day first.
+fn batches(history: [i64]) -> Option<Pattern> {
+    let runs: Vec<(i64, i64)> = []
+    let i = std.num.min<u64>(history.len(), BATCH_HISTORY)
+    while i > 0 {
+        i -= 1
+        let day = history[i]
+        let n = runs.len()
+        if n > 0 && day - runs[n - 1].1 <= BATCH_GAP { runs[n - 1].1 = day } else { runs.push((day, day)) }
+    }
+    if runs.len() < MIN_BATCHES { return .None }
+    let recent = runs[(if runs.len() > BATCHES { runs.len() - BATCHES } else { 0 })..runs.len()].to_vec()
+    let long: u64 = 0
+    for r in recent { if r.1 > r.0 { long += 1 } }
+    if long * 2 < recent.len() { return .None }
+    let gaps = [recent[i].0 - recent[i - 1].0 for i in 1..recent.len()]
+    let (every, length) = (middle(gaps), middle([r.1 - r.0 + 1 for r in recent]))
+    if every < length * 2 { return .None }
+    for g in gaps { if std.num.max<i64>(g - every, every - g) > every / 4 { return .None } }
+    .Some(.Batches { every, on: recent[recent.len() - 1].0, length })
+}
+
+/// A pattern that counting days cannot follow, in `days`, the newest first. Batches may take all of `history` to show.
+fn detect(days: [i64], history: [i64], gap: i64) -> Option<Pattern> {
+    if days.len() < PATTERN_RELEASES { return .None }
+    // Their days can look like a few weekdays or like a monthly novel, so batches come first.
+    if batches(history) is .Some(b) { return .Some(b) }
+    if gap >= 26 && gap <= 35 { return monthly(days) }
+    if gap >= 12 && gap <= 18 { return twice_monthly(days) }
+    weekdays(days, gap)
+}
+
+fn Pattern.from_until(p: Pattern, start: i64, least: i64) -> i64 {
+    let day = start
+    for _ in 0..MOST_STEPS {
+        if day >= least { return day }
+        day = p.after(day)
+    }
+    day
+}
+
+/// The next day to look for a release. Today counts, so one that is due is looked for until it comes.
+pub fn Schedule.next(s: Schedule, today: i64) -> i64 {
+    let from = s.last ?? today
+    let since = today - from
+    let near_end = false
+    for b in s.breaks { if since >= b - s.interval && since <= b + s.interval { near_end = true } }
+    if s.backs_off && since > s.interval * BREAK_CYCLES && !near_end {
+        let apart = s.interval
+        while apart < MOST && since > apart * BREAK_CYCLES { apart *= 2 }
+        apart = std.num.min<i64>(apart, MOST)
+        let next = from + (since + apart - 1) / apart * apart
+        for b in s.breaks {
+            let ends = from + b - s.interval
+            if ends > today && ends < next { next = ends }
+        }
+        return next
+    }
+    let due = s.pattern.after(s.pattern.nearest(from))
+    if today >= due && today <= due + s.late { return today }
+    std.num.min<i64>(s.pattern.from_until(due, today), today + MOST)
+}
+
+/// The next day to look after a check on `today` found a release. The newest chapter dates it, as it may have come
+/// out earlier, and it stands in for the expected day nearest to it.
+pub fn Schedule.next_after_release(s: Schedule, today: i64) -> i64 {
+    let release = std.num.min<i64>(s.last ?? today, today)
+    let next = s.pattern.after(s.pattern.nearest(release))
+    std.num.min<i64>(s.pattern.from_until(next, today + 1), today + MOST)
+}
+
+/// The release that the others lie closest to in steps of `interval`, so that one early or late release does not
+/// move the schedule. Of equal ones the newest wins, which follows a schedule that moved.
+fn phase(days: [i64], interval: i64) -> i64 {
+    let best = days[0]
+    let least = std.i64.MAX
+    for one in days {
+        let total: i64 = 0
+        for d in days { total += off(one, d, interval) }
+        if total < least { least = total; best = one }
+    }
+    let on: u64 = 0
+    for d in days { if off(best, d, interval) == 0 { on += 1 } }
+    if on * 5 >= days.len() * 3 { best } else { days[0] }
+}
+
+fn off(a: i64, b: i64, interval: i64) -> i64 {
+    let m = mod(b - a, interval)
+    std.num.min<i64>(m, interval - m)
+}
+
+/// The gaps between days, the newest first.
+fn gaps(days: [i64]) -> Vec<i64> { [days[i - 1] - days[i] for i in 1..days.len()] }
+
+/// The distinct days of `dates`, the newest first. A source that dates chapters ahead would pull the schedule into
+/// the future, so later days than tomorrow do not count.
+fn release_days(dates: [Option<str>], today: i64) -> Vec<i64> needs { words.Zone } {
+    let all: Vec<i64> = []
+    let before: Option<str> = .None
+    for d in dates {
+        // Chapters that came together have the same text, and reading a date is the slow part.
+        if d == before { continue }
+        before = d.clone()
+        if stored_day(d) is .Some(day) && day <= today + 1 { all.push(day) }
+    }
+    all.sort()
+    let out: Vec<i64> = []
+    let i = all.len()
+    while i > 0 {
+        i -= 1
+        if out.is_empty() || out[out.len() - 1] != all[i] { out.push(all[i]) }
+    }
+    out
+}
+
+/// Works the schedule out from the chapters, each with its release time and the time it was found.
+pub fn estimate(chapters: [(Option<str>, Option<str>)], today: i64) -> Schedule needs { words.Zone } {
+    let uploads = release_days([c.0.clone() for c in chapters], today)
+    let finds = release_days([c.1.clone() for c in chapters], today)
+    if uploads.len() < MIN_RELEASES && finds.len() < MIN_RELEASES {
+        let last: Option<i64> = if !uploads.is_empty() { .Some(uploads[0]) } else if !finds.is_empty() { .Some(finds[0]) } else { .None }
+        return Schedule { interval: USUAL, last, pattern: .EveryDays { days: USUAL, on: last ?? today } }
+    }
+    let history = if uploads.len() >= MIN_RELEASES { uploads } else { finds }
+    let recent = if chapters.len() <= FEW_CHAPTERS { FEW_RELEASES } else { RECENT_RELEASES }
+    let days = history[0..std.num.min<u64>(recent, history.len())].to_vec()
+    let between = gaps(days)
+    between.sort()
+    let gap = between[(between.len() - 1) / 2]
+    let found = detect(days, history, gap)
+    // Within a batch releases are a day apart, but it is the batches that come every so often.
+    let interval = within(if found is .Some(.Batches { every, .. }) { every } else { gap }, 1, MOST)
+    Schedule {
+        interval
+        last: .Some(days[0])
+        pattern: if found is .Some(p) { p.clone() } else { Pattern.EveryDays { days: interval, on: phase(days[0..std.num.min<u64>(PHASE_RELEASES, days.len())], interval) } }
+        late: within(between[between.len() - 1] - interval, 0, interval / 2)
+        breaks: [g for g in gaps(history) if g > interval * BREAK_CYCLES]
+    }
+}
+
+/// A novel's interval and the next day to look for chapters. `found` says that the check before this found some.
+pub fn work_out(k: Kept, chapters: [(Option<str>, Option<str>)], today: i64, found: bool) -> (i64, i64) needs { words.Zone } {
+    let s = if k.interval < 0 {
+        let last = if found { today } else { stored_day(k.updated) ?? today }
+        Schedule { interval: 0 - k.interval, last: .Some(last), pattern: .EveryDays { days: 0 - k.interval, on: last }, backs_off: false }
+    } else { estimate(chapters, today) }
+    let next = if found { s.next_after_release(today) } else {
+        // A release on or after the expected day means that the next one is counted from it instead.
+        let waits = if stored_day(k.next) is .Some(day) && day >= today - 1 && day <= today + 1 && (s.last is .None || (s.last ?? 0) < day) { Option<i64>.Some(day) } else { Option<i64>.None }
+        waits ?? s.next(today)
+    }
+    (if k.interval < 0 { k.interval } else { s.interval }, next)
+}
+
+/// Whether the stored schedule is worked out again. After a check that found nothing, a day that may still bring a
+/// late release stays.
+pub fn Kept.is_due_again(k: Kept, today: i64, found: bool, manual: bool) -> bool needs { words.Zone } {
+    if found || manual || k.interval == 0 { return true }
+    if stored_day(k.next) is .Some(day) { day < today - 1 } else { true }
+}
+
+/// Whether an update of the library looks at a novel today: it has no expected day, or one until tomorrow.
+pub fn is_due(next: Option<str>, today: i64) -> bool needs { words.Zone } { if stored_day(next) is .Some(day) { day <= today + 1 } else { true } }
+
+/// Days until chapters are expected, or `.None` when the page shows no day.
+pub fn days_left(next: Option<str>, status: str, today: i64) -> Option<i64> needs { words.Zone } {
+    if status == "Completed" { return .None }
+    if stored_day(next) is .Some(day) { .Some(std.num.max<i64>(day - today, 0)) } else { .None }
+}
+
+/// The start of a day as the library stores it.
+pub fn stored(day: i64) -> str needs { words.Zone } { iso(words.at_hour(day, 0)) }
+
+/// A time as JavaScript writes it, such as "2026-01-31T16:00:00.000Z".
+fn iso(ms: i64) -> str {
+    let c = std.time.civil_from_days(ms.div_floor(86_400_000))
+    let t = mod(ms, 86_400_000)
+    "${wide(c.year.to_i64(), 4)}-${wide(c.month.to_i64(), 2)}-${wide(c.day.to_i64(), 2)}T${wide(t / 3_600_000, 2)}:${wide(t / 60_000 % 60, 2)}:${wide(t / 1000 % 60, 2)}.${wide(t % 1000, 3)}Z"
+}
+
+fn wide(n: i64, digits: u64) -> str {
+    let s = "$n"
+    while s.len < digits { s = "0$s" }
+    s
+}
+
+/// Works out a novel's schedule again after its source was read, or when it joins the library. Local novels and
+/// those that are gone have none. `found` says that new chapters came to a novel that had some, `manual` that the
+/// person asked.
+pub fn update(db: data.Db, novel: i64, found: bool, manual: bool) needs { data.Sqlite, std.sys.Clock, words.Zone } fails { data.SqlError } {
+    let n = match data.novels.by_id(db, novel)? { .Some(n) => n.clone(), .None => return }
+    if n.is_local ?? false { return }
+    let today = words.day(std.sys.Clock.wall().ns / 1_000_000)
+    let kept = Kept { interval: n.fetch_interval ?? 0, next: n.next_update.clone(), updated: n.last_updated_at.clone() }
+    if !kept.is_due_again(today, found, manual) { return }
+    let (interval, next) = work_out(kept, data.chapters.dates(db, novel)?, today, found)
+    data.novels.set_schedule(db, novel, interval, .Some(stored(next)))?
+}
+
+/// Looks every `days` days from the last release on, or for 0 goes back to the estimate. The day worked out for the
+/// old interval goes first, as it would stay while it may still bring a late release.
+pub fn set(db: data.Db, novel: i64, days: i64) needs { data.Sqlite, std.sys.Clock, words.Zone } fails { data.SqlError } {
+    data.novels.set_schedule(db, novel, 0 - std.num.max<i64>(days, 0), .None)?
+    update(db, novel, false, true)?
+}

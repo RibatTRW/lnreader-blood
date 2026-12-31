@@ -182,7 +182,7 @@ pub fn Look.ink(mut l: Look) {
     }
 }
 
-/// The words of the field `id`, whose key here must be the last part of that id.
+/// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own.
 pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32) {
     for f in l.fields {
         if f.id != id { continue }
