@@ -371,7 +371,7 @@ fn framed(l: kit.Look, mut v: ui.View<Msg>, id: ui.Id, label: str, busy: bool, f
         let ink = l.t.p.on_surface
         frame(l, mut v, if busy { l.t.p.primary } else { ink }, if busy { 2.0 } else { 1.0 })
         v.row("inner", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: 8.0, right: 4.0, specified: true } }) { mut v =>
-            kit.field(l, mut v, id, "words", label, if busy { "" } else { label }, 16.0, .Some(ink))
+            kit.field(l, mut v, id, "words", label, if busy { " " } else { label }, 16.0, .Some(ink))
             ends(mut v)
         }
         if filled || busy { floating(l, mut v, label, ink) }

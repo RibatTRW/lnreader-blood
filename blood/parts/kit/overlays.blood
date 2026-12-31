@@ -175,7 +175,7 @@ const TOSS: f32 = 500.0
 
 /// The heights a sheet rests at: `snaps` cut to what the screen leaves, lowest first.
 pub fn sheet_stops(l: Look, snaps: [f32]) -> Vec<f32> {
-    let most = at_least(l.h - l.edges.top - l.edges.bottom - (if l.w > 640.0 { 56.0 } else { 72.0 }), 0.0)
+    let most = at_least(l.h - l.edges.top - (l.edges.bottom - l.keys) - (if l.w > 640.0 { 56.0 } else { 72.0 }), 0.0)
     let out: Vec<f32> = []
     for s in snaps {
         out.push(std.num.min<f32>(s, most))
@@ -232,10 +232,12 @@ fn pull_sheet<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, s: Sheet, send: |
 /// inside that takes over once the sheet is at its highest; `body` gets the height it may fill.
 pub fn sheet<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, s: Sheet, snaps: [f32], scroll: ui.Id, name: str, send: |Pulled| -> Msg, body: |mut ui.View<Msg>, f32| -> ()) {
     let stops = sheet_stops(l, snaps)
-    let rest = if s.open && stops.len() > 0 { stops[std.num.min<u64>(s.stop, stops.len() - 1)] + s.dy + l.edges.bottom } else { 0.0 }
+    // The keyboard lifts the sheet by its own height, as far as the status bar.
+    let most = l.h - l.edges.top
+    let rest = if s.open && stops.len() > 0 { std.num.min<f32>(stops[std.num.min<u64>(s.stop, stops.len() - 1)] + s.dy + l.edges.bottom, most) } else { 0.0 }
     let high = v.spring("$key up", rest, if s.held { AT_ONCE } else { l.pace(motion.SETTLE) })
     if high < 1.0 { return }
-    let full = if stops.len() > 0 { stops[stops.len() - 1] + l.edges.bottom } else { 1.0 }
+    let full = if stops.len() > 0 { std.num.min<f32>(stops[stops.len() - 1] + l.edges.bottom, most) } else { 1.0 }
     let over = v.style(ui.Style { fade_enter: false, fade_exit: false, ..layer(l, SCRIM * within(high / at_least(stops[0], 1.0), 0.0, 1.0), 0.2) })
     let g = v.open_stack(key, ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over })
     backdrop(mut v, send(.Shut))
