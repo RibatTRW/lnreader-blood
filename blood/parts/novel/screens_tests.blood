@@ -674,8 +674,7 @@ test "the cover opens over the page, can be changed and saved there, and Back cl
 
 fn Flow.height(r: Flow, words: str) -> f32 { if r.named(words) is .Some(id) && r.w.rect_of(id) is .Some(at) { at.h } else { 0.0 } }
 
-/// Checklist NOV-16.
-/// Intent: the fix of a novel page left blank by a source that answers LNReader's own address for a missing cover.
+/// Checklist NOV-10, with the address that LNReader itself uses for a missing cover.
 test "a source's address for no cover shows the open book, small in the header and large when it is touched" {
     provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
@@ -691,6 +690,7 @@ test "a source's address for no cover shows the open book, small in the header a
     }
 }
 
+/// Checklist NOV-16.
 test "a long summary is folded for a novel of the library, open for another, and a touch turns it" {
     provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
