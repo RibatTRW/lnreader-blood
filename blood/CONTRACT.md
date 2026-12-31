@@ -48,6 +48,7 @@
 
 - `Failed.why` is the plugin's own message, which LNReader shows. An unknown plugin fails too, except in `resolve_url`, which answers the path.
 - Each plugin has an engine of its own, and calls to one plugin wait for each other only while its code runs, not while it waits for a site. A call that computes for 60 seconds or takes the engine past 512 MB is stopped, and the plugin starts afresh with the next call. LNReader has no such limits.
+- A plugin finds the modules it may `require` and React Native's calls for requests, addresses, events, aborting, blobs, forms, text, timers and streams. LNReader's plugins can also reach `XMLHttpRequest`, `WebSocket`, `alert`, idle callbacks and the classes for the screen and for performance. No public plugin uses those, and here they are undefined.
 - `installed`, `install`, `update`, `uninstall`, `refresh` and `reload` are in `manager.blood`. Call `reload` after a restore: it drops installed plugins whose code did not come back and answers their IDs.
 - Show a plugin's cover through `picture(id, url)`, which gives `Covers` an address that loads with the headers, method and body the plugin wants.
 - The Browse tab is `plugins.Screens`. `parts/browse` draws its first page, Sources.

@@ -34,3 +34,11 @@ python3 drive.py lnreader /tmp/steps/lnreader --serial emulator-5554
 python3 drive.py blood /tmp/steps/blood --serial emulator-5554
 diff /tmp/steps/lnreader/steps.json /tmp/steps/blood/steps.json
 ```
+
+`step_rows.py` turns the steps into rows of the checklist. LNReader's are kept in `measure/parts/plugins.jsonl`; compare Blood's with them, after the rows `rows_android.py` wrote:
+
+```bash
+python3 step_rows.py /tmp/steps/lnreader/steps.json expected
+python3 step_rows.py /tmp/steps/blood/steps.json actual >> /tmp/rows.jsonl
+python3 ../../../measure/run_parity.py --part plugins --target-rows /tmp/rows.jsonl
+```
