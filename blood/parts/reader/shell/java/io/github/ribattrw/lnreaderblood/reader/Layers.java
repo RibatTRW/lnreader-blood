@@ -83,7 +83,7 @@ public final class Layers extends FrameLayout {
     void keys(boolean on) { keys = on; }
 
     /** How far a finger is from the edge that the drawer comes from. */
-    private float across(MotionEvent e) { return turned ? getWidth() - e.getX() : e.getX(); }
+    private float across(float x) { return turned ? getWidth() - x : x; }
 
     private View under(MotionEvent e) {
         if (all || page == null) return blood;
@@ -99,7 +99,7 @@ public final class Layers extends FrameLayout {
         int action = e.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             target = under(e);
-            downX = across(e);
+            downX = across(e.getX());
             downY = e.getY();
             pulling = false;
             if (pace == null) pace = VelocityTracker.obtain(); else pace.clear();
@@ -111,24 +111,39 @@ public final class Layers extends FrameLayout {
             pull(e, action);
             return true;
         }
-        if (mayPull && action == MotionEvent.ACTION_MOVE) {
-            float dx = (across(e) - downX) / density, dy = Math.abs(e.getY() - downY) / density;
-            if (dy > PULL || e.getPointerCount() > 1) mayPull = false;
-            else if (Math.abs(dx) > PULL) {
-                mayPull = false;
-                if (dx > 0 == drawer.equals("edge")) {
-                    pulling = true;
-                    downX = across(e);
-                    MotionEvent end = MotionEvent.obtain(e);
-                    end.setAction(MotionEvent.ACTION_CANCEL);
-                    if (target != null) target.dispatchTouchEvent(end);
-                    end.recycle();
-                    pull(e, action);
-                    return true;
-                }
-            }
+        if (mayPull && action == MotionEvent.ACTION_MOVE && begins(e)) {
+            pulling = true;
+            MotionEvent end = MotionEvent.obtain(e);
+            end.setAction(MotionEvent.ACTION_CANCEL);
+            if (target != null) target.dispatchTouchEvent(end);
+            end.recycle();
+            pull(e, action);
+            return true;
         }
         return target != null && target.dispatchTouchEvent(e);
+    }
+
+    /**
+     * Whether the finger has gone far enough to pull the drawer; the way counts from there. While the app is busy
+     * Android gathers a finger's moves into one, so a whole pull may come as a single move: its places are gone
+     * through one by one, or the way would begin where the pull ends.
+     */
+    private boolean begins(MotionEvent e) {
+        if (e.getPointerCount() > 1) {
+            mayPull = false;
+            return false;
+        }
+        int past = e.getHistorySize();
+        for (int i = 0; i <= past; i++) {
+            float x = across(i < past ? e.getHistoricalX(i) : e.getX()), y = i < past ? e.getHistoricalY(i) : e.getY();
+            float dx = (x - downX) / density;
+            if (Math.abs(y - downY) / density <= PULL && Math.abs(dx) <= PULL) continue;
+            mayPull = false;
+            if (Math.abs(y - downY) / density > PULL || dx > 0 != drawer.equals("edge")) return false;
+            downX = x;
+            return true;
+        }
+        return false;
     }
 
     private void pull(MotionEvent e, int action) {
@@ -142,7 +157,7 @@ public final class Layers extends FrameLayout {
             pace.computeCurrentVelocity(1000);
             speed = pace.getXVelocity() / density * (turned ? -1 : 1);
         }
-        Page.tell(end ? "drop" : "pull", "x", (across(e) - downX) / density, "speed", speed);
+        Page.tell(end ? "drop" : "pull", "x", (across(e.getX()) - downX) / density, "speed", speed);
     }
 
     @Override public boolean dispatchHoverEvent(MotionEvent e) {
