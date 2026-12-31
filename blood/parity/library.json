@@ -85,7 +85,7 @@
     "proof": "same-flow",
     "check": "Type a query, tap the button, confirm global search opens prefilled.",
     "status": "blocked",
-    "reason": "The button asks for global search with the typed words, which `parts/library/library_tests.blood` checks, but there is no global search yet. Cure: build `parts/browse`, then repeat the check on the emulator."
+    "reason": "The button asks for global search with the typed words, which `parts/library/library_tests.blood` checks, and `parts/browse` now draws that page, but the button has not been pressed on the emulator since. To close: type a query and tap the button in both apps."
   },
   {
     "id": "LIB-09",
@@ -623,8 +623,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "With setting on and custom categories, add a novel and confirm the dialog.",
-    "status": "blocked",
-    "reason": "A novel cannot be added yet, because it is added from its own page or from Browse. Cure: build `parts/novel` and `parts/browse` and open this part's category dialog there."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with the setting on and two categories of the person's own: a novel added by a long press on a source's page opens the same dialog, with the same categories, and the picked one gives the same rows in the database."
   },
   {
     "id": "LIB-59",

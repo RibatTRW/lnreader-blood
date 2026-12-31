@@ -151,7 +151,7 @@
     "proof": "same-flow",
     "check": "Tap title; global search opens prefilled.",
     "status": "blocked",
-    "reason": "The title asks for the global search page with the novel's name, but that page is not built yet. To close: when browsing has its global search, tap the title in both apps."
+    "reason": "The title asks for the global search page with the novel's name, and `parts/browse` now draws that page, but the title has not been tapped on the emulator since. To close: tap the title in both apps."
   },
   {
     "id": "NOV-15",
@@ -305,7 +305,7 @@
     "proof": "same-flow",
     "check": "Press Migrate and compare the screen.",
     "status": "blocked",
-    "reason": "The button asks for the migration page with this novel, but that page is not built yet. To close: when it is, press Migrate in both apps."
+    "reason": "The button asks for the migration page with this novel, and `parts/browse` now draws that page, but the button has not been pressed on the emulator since. To close: press Migrate in both apps."
   },
   {
     "id": "NOV-34",
