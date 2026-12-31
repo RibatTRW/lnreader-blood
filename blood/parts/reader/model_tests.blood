@@ -203,7 +203,7 @@ test "reading time and incognito" {
 }
 
 /// Source: "every bar" works, so a tap on a chapter in the drawer opens that chapter. The tap's own request goes to
-/// a real library here, because the lookup is what failed: a row of the drawer knows its chapter by ID alone.
+/// a real library here, since `Desk` answers any ID: a row of the drawer knows its chapter by ID alone.
 test "a chapter picked in the drawer is the one the library gives" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, data.Sqlite } {
         let dir = std.r#test.TempDir.new()?
@@ -262,8 +262,8 @@ fn Desk.in_sight(mut d: Desk, mut w: ui.Scene<Act>, now: u64) -> Vec<i64> {
     out
 }
 
-/// A bug seen on an emulator: in a long novel the drawer opened at the first chapter, with six rows and nothing below.
-/// LNReader opens it two rows above the chapter being read, and fills it.
+/// Source: LNReader opens the drawer two rows above the chapter being read, and fills it. Both need the list's place,
+/// so this fails when `list_id` names something other than the list that is drawn.
 test "the drawer of a long novel opens at the chapter being read" {
     provide { std.sys.SystemFs } {
         let d = desk(400, [], 1000)?
