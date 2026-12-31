@@ -243,7 +243,12 @@ const TABLES: [str; 5] = ["Novel", "Category", "NovelCategory", "Chapter", "back
 pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str, now_ns: u64) -> bool
     needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } {
     if s.page == "" { return false }
+    let shown = s.set.show_continue_reading_button
     let anew = s.settle(p)
+    if s.page == "library" {
+        if shown != s.set.show_continue_reading_button { s.keep_covers(l) }
+        s.renew_covers(l)
+    }
     if s.has_search() {
         let typed = l.typed(s.search())
         if typed != s.query() { s.set_query(move typed); anew = true }
@@ -251,7 +256,9 @@ pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, files: str
     s.due_ns = now_ns + LOOK_NS
     if s.glide(mut l, now_ns) { s.due_ns = now_ns + FRAME_NS; anew = true }
     let now = std.sys.Clock.wall().ns / 1_000_000
-    let want = "${data.version(TABLES)} ${s.w.format(now, "YYYY-MM-DD")} ${s.page} ${l.sp(100.0)}\n${s.seen}"
+    // LNReader follows the day while Upcoming is open, but not while Updates or History is.
+    let day = if s.page == "upcoming" { s.w.format(now, "YYYY-MM-DD") } else { "" }
+    let want = "${data.version(TABLES)} $day ${s.page} ${l.sp(100.0)}\n${s.seen}"
     if want == s.had && !s.shelf.genres_due && !s.wants_sets { return anew }
     if s.had != "" && now_ns < s.read_ns + REST_NS { s.due_ns = s.read_ns + REST_NS; return anew }
     s.had = move want

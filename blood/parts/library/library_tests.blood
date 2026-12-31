@@ -527,6 +527,10 @@ test "a started novel goes on at its last chapter, and the round button at the n
         r.press("Display")
         r.press("Continue reading button")
         r.back()
+        // LNReader leaves the covers as they are until something has them drawn again.
+        assert !r.has(r.play(0))
+        r.hold(r.cell(0))
+        r.back()
         assert r.has(r.play(0)) && r.has(r.play(1)) && !r.has(r.play(2)) && r.has(r.play(3)) && r.has(r.play(4))
         r.touch(r.play(0))
         assert r.went == [.Open(kit.Page { name: "chapter", arg: "45" })]
@@ -534,6 +538,43 @@ test "a started novel goes on at its last chapter, and the round button at the n
         r.wait(60)
         r.press("Resume")
         assert r.went[1] == .Open(kit.Page { name: "chapter", arg: "22" })
+        r.press("Filter")
+        r.press("Display")
+        r.press("Continue reading button")
+        r.back()
+        assert r.has(r.play(0)) && r.has(r.play(4))
+        r.touch(r.play(0))
+        assert r.went[2] == .Open(kit.Page { name: "chapter", arg: "45" })
+        r.hold(r.cell(0))
+        r.back()
+        assert !r.has(r.play(0)) && !r.has(r.play(4))
+    }
+}
+
+/// Checklist LIB-35.
+test "a cover drawn before the continue button was switched off loses it once it scrolls out of reach" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files, "INSERT INTO Novel (id, path, pluginId, name, inLibrary) WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 199) SELECT i, 'p' || i, 'synthetic-fixture', 'Made up ' || i, 1 FROM n; INSERT INTO Chapter (id, novelId, path, name, readTime) SELECT id * 100, id, 'c' || id, 'Chapter 1', '2026-12-30T09:00:00.000Z' FROM Novel WHERE id >= 100; $ALL")?
+        let r = flow(files, "library", ON_ALL.replace("{", r#"{"showContinueReadingButton":true,"#))
+        let list = r.d.s.shelf_list(r.d.s.shelf.open())
+        r.d.look.jump(list, 1500.0)
+        r.wait(5)
+        let g = r.d.s.grid(r.d.look)
+        let k = (1700.0 / g.row).to_u64() * g.cols
+        assert r.has(r.play(k))
+        r.press("Filter")
+        r.press("Display")
+        r.press("Continue reading button")
+        r.back()
+        assert r.has(r.play(k))
+        r.d.look.jump(list, 0.0)
+        r.wait(5)
+        r.d.look.jump(list, 1500.0)
+        r.wait(5)
+        assert r.has(r.cell(k)) && !r.has(r.play(k))
     }
 }
 
@@ -925,7 +966,9 @@ test "what is upcoming stands under its day, opens its novel and follows the day
         assert r.went == [.Open(kit.Page { name: "novel", arg: "5" })]
         std.sys.Clock.Test.advance(std.time.millis(50_400_000))
         r.wait(60)
-        assert r.soon() == ["Today 1", "5"]
+        assert r.soon() == ["Today 1", "1", "Today 1", "5"]
+        let again = flow(files, "upcoming")
+        assert again.soon() == ["Today 1", "5"]
         r.press("Back")
         assert r.went[1] == .Back
     }
@@ -983,18 +1026,23 @@ test "the upcoming page keeps to the chosen categories, also after a restart" {
         r.press("Filter")
         r.press("Long Runs")
         r.press("Ok")
-        assert r.soon() == ["Tomorrow 1", "5"]
+        assert r.d.s.soon.filtered && r.soon() == ["Today 1", "1", "Tomorrow 1", "5"]
         let again = flow(files, "upcoming", r.d.prefs.text(SETTINGS) ?? "")
         assert again.soon() == ["Tomorrow 1", "5"]
         again.press("Filter")
         again.press("Long Runs")
         again.press("Ok")
+        assert again.soon() == ["Tomorrow 1", "5"]
+        // A change of the novels has them read again.
+        let _ = sql(files, "UPDATE Novel SET name = name WHERE id = 1")?
+        again.wait(60)
         assert again.soon() == ["Today 1", "1"]
         again.press("Filter")
         again.press("Multilingual")
         again.press("Multilingual")
         again.press("Ok")
-        assert again.soon() == [] && again.shows("No upcoming updates predicted. Predictions build up as your library updates.")
+        let none = flow(files, "upcoming", again.d.prefs.text(SETTINGS) ?? "")
+        assert none.soon() == [] && none.shows("No upcoming updates predicted. Predictions build up as your library updates.")
     }
 }
 
@@ -1021,6 +1069,32 @@ test "the history has each novel's last chapter by day, and leads back to it" {
         r.d.s.again(mut r.d.look)
         r.wait(2)
         assert r.went == [.Open(kit.Page { name: "chapter", arg: "45" }), .Open(kit.Page { name: "novel", arg: "5" }), .Open(kit.Page { name: "novel", arg: "5" })]
+    }
+}
+
+/// Checklist UPD-01, HIS-02. LNReader names the days when it draws the page, not at midnight.
+test "updates and history keep the names of their days until the page is opened again" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files, "$FOUND; $READ")?
+        let updates = flow(files, "updates")
+        let history = flow(files, "history")
+        assert updates.d.s.news.names[0] == "Today" && history.past()[0] == "Today"
+        std.sys.Clock.Test.advance(std.time.millis(50_400_000))
+        updates.wait(60)
+        history.wait(60)
+        assert updates.d.s.news.names[0] == "Today" && history.past()[0] == "Today"
+        updates.d.page = "library"
+        updates.wait(5)
+        updates.d.page = "updates"
+        updates.wait(40)
+        history.d.page = "library"
+        history.wait(5)
+        history.d.page = "history"
+        history.wait(40)
+        assert updates.d.s.news.names[0] == "Yesterday" && history.past()[0] == "Yesterday"
     }
 }
 
@@ -1219,7 +1293,7 @@ test "the history's dialog and a file's menu keep to their chapter when the rows
     }
 }
 
-/// The captain's port must scroll a library of 1,000 novels as smoothly as LNReader. A width that is asked for while
+/// A library of 1,000 novels has to scroll as smoothly as in LNReader. A width that is asked for while
 /// drawing has the page drawn again, so `main` has the names cut before each frame, with Android's own ruler.
 test "a scrolled library draws each name as it was cut before the frame and cuts none twice" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {

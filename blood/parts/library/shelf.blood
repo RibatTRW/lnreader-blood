@@ -28,6 +28,13 @@ struct Shelves {
     size: f32 = 100.0
     /// The names of the novels as `Pages.set_names` cut them, by the novel's id.
     cut: Map<i64, Cut> = Map.new<i64, Cut>()
+    /// The novels whose covers were drawn before the setting for the continue button last changed. LNReader draws a
+    /// cover again only when it scrolls back into reach, or when the novels, the history or the selection change.
+    old: Set<i64> = Set.new<i64>()
+    /// What `old` holds for, as `Pages.drawn_from` tells it.
+    old_from: str = ""
+    /// The tabs opened so far; LNReader has drawn no covers of the others.
+    visited: Set<i64> = Set.new<i64>()
 }
 
 /// A novel's name cut to the line or two it is drawn in, which holds only for this width and text size.
@@ -101,7 +108,7 @@ fn Pages.load_shelves(mut s: Pages, mut l: kit.Look, db: data.Db) needs { bridge
     if s.shelf.pager.at != at { s.shelf.pager = kit.Pager { at } }
     s.shelf.read = Map.new<i64, i64>()
     s.shelf.latest = .None
-    if set.show_continue_reading_button || s.fab {
+    if set.show_continue_reading_button || s.fab || s.shelf.old.len() > 0 {
         for e in data.history.latest(db)? {
             if s.shelf.latest is .None { s.shelf.latest = .Some(e.chapter.id) }
             if !s.shelf.read.contains(e.chapter.novel_id) { s.shelf.read.insert(e.chapter.novel_id, e.chapter.id) }
@@ -483,7 +490,41 @@ fn Pages.continues(s: Pages, l: kit.Look, mut v: ui.View<Msg>, n: data.Novel) {
     }
 }
 
-fn Pages.can_continue(s: Pages, n: data.Novel) -> bool { s.set.show_continue_reading_button && s.shelf.picked.len() == 0 && s.shelf.read.contains(n.id) }
+fn Pages.can_continue(s: Pages, n: data.Novel) -> bool { s.set.show_continue_reading_button != s.shelf.old.contains(n.id) && s.shelf.picked.len() == 0 && s.shelf.read.contains(n.id) }
+
+/// What makes LNReader draw every cover again when it changes.
+fn Pages.drawn_from(s: Pages) -> str needs { data.Sqlite } {
+    let set = s.set
+    "${data.version(["Novel", "Category", "NovelCategory", "Chapter"])} ${set.sort_order} ${std.json.encode(set.takes())} ${set.included_genres} ${set.excluded_genres} ${set.downloaded_only_mode} ${set.display_mode == LIST} ${set.novels_per_row} ${s.shelf.query} ${s.shelf.picked}"
+}
+
+/// The novels whose covers are drawn, in every tab opened so far.
+fn Pages.drawn(s: Pages, l: kit.Look) -> Set<i64> {
+    let out = Set.new<i64>()
+    let cols = s.grid(l).cols
+    for i in 0..s.shelf.all.len() {
+        if !s.shelf.visited.contains(s.shelf.all[i].id) { continue }
+        let found = s.shelf.all[i].found
+        let (from, to) = s.rows(l, i)
+        for k in from * cols..std.num.min<u64>(to * cols, found.len()) { out.insert(s.shelf.novels[found[k]].id) }
+    }
+    out
+}
+
+/// The setting for the continue button changed: the covers drawn stay as they are.
+fn Pages.keep_covers(mut s: Pages, l: kit.Look) needs { data.Sqlite } {
+    for id in s.drawn(l).items_view() { if !s.shelf.old.remove(id) { s.shelf.old.insert(id) } }
+    s.shelf.old_from = s.drawn_from()
+}
+
+/// Lets go of the covers LNReader would have drawn again.
+fn Pages.renew_covers(mut s: Pages, l: kit.Look) needs { data.Sqlite } {
+    if s.shelf.all.len() > 0 { s.shelf.visited.insert(s.shelf.all[s.shelf.open()].id) }
+    if s.shelf.old.len() == 0 { return }
+    if s.drawn_from() != s.shelf.old_from { s.shelf.old.clear(); return }
+    let drawn = s.drawn(l)
+    s.shelf.old.retain(|id| drawn.contains(id))
+}
 
 fn Pages.draw_cell(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, col: u64, n: data.Novel, pinned: bool, g: Grid) {
     let p = l.t.p

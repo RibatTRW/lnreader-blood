@@ -381,8 +381,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Enable it and confirm the button appears only on novels with history.",
-    "status": "differs",
-    "reason": "The button appears only on novels with history, as in LNReader, and `parts/library/library_tests.blood` checks that. Switched off, it leaves every cover at once; LNReader keeps it on the covers already drawn until they are drawn again."
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` finds the button on the four novels with history and not on the fifth. A cover already drawn keeps its button, or the lack of it, until it is drawn again, as in LNReader."
   },
   {
     "id": "LIB-36",
@@ -865,8 +865,8 @@
     "needs": ["ui", "sqlite", "settings-store"],
     "proof": "same-flow",
     "check": "Set filters and compare list after restart.",
-    "status": "differs",
-    "reason": "The chosen categories are kept over a restart, as in LNReader, and `parts/library/library_tests.blood` checks that. The list is filtered at once; LNReader colours its filter button but keeps the old list until the page is opened again."
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` takes a category in, opens the page again from the stored settings and then keeps the category out. The list follows a new choice when the page is opened again, as in LNReader."
   },
   {
     "id": "UPD-22",
@@ -887,8 +887,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Advance a fake clock past midnight and compare labels.",
-    "status": "differs",
-    "reason": "The days get their new names at midnight while the page is open, as in LNReader, and `parts/library/library_tests.blood` checks that. What was due yesterday leaves the list then; LNReader keeps it under a second Today until the page is opened again."
+    "status": "passed",
+    "evidence": "`parts/library/library_tests.blood` moves the clock past midnight and finds tomorrow's novel under Today, below the one due the day before, which stays until the page is opened again, as in LNReader."
   },
   {
     "id": "HIS-01",

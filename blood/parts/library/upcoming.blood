@@ -6,6 +6,9 @@ enum SoonRow { Day { day: i64, words: str, count: u64 }, Novel(data.Brief) }
 
 struct Soon {
     loaded: bool = false
+    /// The novels, and the version of their tables they were read at.
+    found: Vec<data.library.Upcoming> = []
+    version: u64 = 0
     today: i64 = 0
     /// The first day of the month in sight; `.None` until the page is read.
     month: Option<i64> = .None
@@ -61,12 +64,17 @@ fn Pages.load_soon(mut s: Pages, db: data.Db, now: i64) needs { data.Sqlite, wor
     let set = s.set
     let today = words.day(now)
     let of = data.library.Categories { included_category_ids: set.upcoming_include_category_ids.clone(), excluded_category_ids: set.upcoming_exclude_category_ids.clone() }
-    let found = data.library.upcoming(db, of, iso(words.at_hour(today, 0)))?
+    // LNReader reads the novels again when their tables change, not for another filter or a new day.
+    let version = data.version(["Novel", "NovelCategory"])
+    if !s.soon.loaded || s.soon.version != version {
+        s.soon.found = data.library.upcoming(db, of, iso(words.at_hour(today, 0)))?
+        s.soon.version = version
+    }
     let month = s.soon.month ?? first_of(today)
     let rows: Vec<SoonRow> = []
     let head: Option<u64> = .None
     let last: i64 = 0
-    for u in found {
+    for u in s.soon.found {
         let .Some(ms) = words.parse_time(u.next_update) else { continue }
         let day = words.day(ms)
         // They come by date, so a day's novels stand together.
@@ -86,7 +94,7 @@ fn Pages.load_soon(mut s: Pages, db: data.Db, now: i64) needs { data.Sqlite, wor
     let cats: Vec<(i64, str)> = []
     for c in data.categories.all(db)? { if c.id != LOCAL { cats.push((c.id, c.name.clone())) } }
     s.soon = Soon {
-        loaded: true, today, month: .Some(month), title: w.format(words.at_hour(month, 12), "MMMM YYYY"), weekdays: move names, cells: move cells, rows: move rows
+        loaded: true, found: std.mem.take(mut s.soon.found), version, today, month: .Some(month), title: w.format(words.at_hour(month, 12), "MMMM YYYY"), weekdays: move names, cells: move cells, rows: move rows
         filtered: set.upcoming_include_category_ids.len() + set.upcoming_exclude_category_ids.len() > 0, cats: move cats
         glide: s.soon.glide
     }

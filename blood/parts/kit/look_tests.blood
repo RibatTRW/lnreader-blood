@@ -27,7 +27,7 @@ test "a name takes the two lines Android gives it and ends with dots where it is
     }
 }
 
-/// Bug: widths asked for one after another while drawing had the page drawn up to four times in a frame.
+/// Every width first asked for while drawing has the whole page drawn again, so a cut may take only a few.
 test "a name is cut after few looks at the ruler" {
     let asked: u64 = 0
     let _ = cut_by("The Wandering Cartographer of the Crimson Alchemist 13", 110.0, |s| { asked += 1; wide(s, 7.0) })
