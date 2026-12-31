@@ -278,7 +278,8 @@ def install(p: Phone) -> dict:
     s.slow["one/alpha.js"] = 6
     before = len(s.asked)
     out["alpha"] = {"toasts": p.toasts(lambda: (p.tap("Install Alpha"), p.tap("Install Alpha")), 1, 12)}
-    out["alpha"]["downloads after two taps"] = s.paths(before).count("/one/alpha.js")
+    # LNReader's code means to switch the button off while it installs, but the second tap downloads again. Blood switches it off.
+    out["downloads after two taps"] = s.paths(before).count("/one/alpha.js")
     s.slow.clear()
     first = next(r for r in s.asked[before:] if r["path"] == "/one/alpha.js")
     out["alpha"]["headers"] = sorted(k.lower() + ": " + v for k, v in first["headers"] if k.lower() in ("pragma", "cache-control", "user-agent"))
@@ -590,6 +591,7 @@ def main() -> int:
             all[name], bad = {"failed": repr(e)}, bad + 1
         kept.write_text(json.dumps(all, ensure_ascii=False, indent=1))
         versions.write_text(json.dumps(p.shop.versions))
+        (out / "asked.json").write_text(json.dumps(p.shop.asked, indent=1))
         print(f"{name}: {time.time() - began:.0f} s {all[name].get('failed', '')}", flush=True)
     return min(bad, 1)
 
