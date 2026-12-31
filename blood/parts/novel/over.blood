@@ -40,13 +40,21 @@ fn Pages.draw_cover(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64, covers: 
         v.stack("shut", ui.Box { h: .Fill }) { mut v =>
             v.on_click(.Close)
             v.describe_label(l.tr(.Common_Close))
-            let id = if kit.no_cover(uri) { ui.ImageId.none() } else { covers.of(whole(uri)) }
-            if id.is_none() {
-                v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v => l.icon(mut v, "icon", kit.icons.BOOK_OPEN_PAGE_VARIANT_OUTLINE, 64.0, l.t.p.on_background) }
+            // LNReader's picture has a ground of its own, which hides the page behind it.
+            if kit.no_cover(uri) || covers.failed(whole(uri)) {
+                let (fill, ink) = l.t.no_cover()
+                let tile = v.style(ui.Style { bg: .Some(fill.ui()) })
+                v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, style: tile }) { mut v => l.icon(mut v, "icon", kit.icons.BOOK_OPEN_PAGE_VARIANT_OUTLINE, 64.0, ink) }
             } else {
-                let plain = v.style(ui.Style { fade_enter: !l.calm })
-                v.image_styled("picture", ui.Size { w: l.w, h: l.h }, id, plain)
-                v.decorative()
+                let ground = v.style(ui.Style { bg: .Some(l.t.surface_container_high.ui()) })
+                v.stack("whole", ui.Box { h: .Fill, style: ground }) { mut v =>
+                    let id = covers.of(whole(uri))
+                    if !id.is_none() {
+                        let plain = v.style(ui.Style { fade_enter: !l.calm })
+                        v.image_styled("picture", ui.Size { w: l.w, h: l.h }, id, plain)
+                        v.decorative()
+                    }
+                }
             }
         }
         v.row("buttons", ui.Box { justify: .End, gap: 14.0, pad: ui.Insets { top: l.edges.top + 6.0, right: l.edges.right + 6.0, specified: true } }) { mut v =>

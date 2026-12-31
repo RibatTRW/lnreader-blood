@@ -21,7 +21,7 @@ public final class PickActivity extends Activity {
         // Android made this screen again; the picker it opened still answers to it.
         if (saved != null) return;
         Intent picker = isFolder() ? new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                : new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+                : new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
         try {
             startActivityForResult(picker, 1);
         } catch (ActivityNotFoundException e) {

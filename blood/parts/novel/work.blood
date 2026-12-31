@@ -394,7 +394,11 @@ fn download_cover(plugin: str, novel: i64, from: str) -> str needs { plugins.Js,
 }
 
 fn make_folder(path: str) needs { std.sys.Fs } fails { Wrong } {
-    std.sys.Fs.make_dir_all(path) catch { e => fail Wrong { why: "$e" } }
+    if std.sys.Fs.exists(path) ?? false { return }
+    // An x86_64 emulator's ARM translation makes one folder but not two at once, and reports even that one as failed:
+    // see BLOOD-ISSUES.md. What is there afterwards decides.
+    if (try std.path.parent(path)) is .Ok(above) { make_folder(above)? }
+    if (try std.sys.Fs.make_dir_all(path)) is .Err(e) && !(std.sys.Fs.exists(path) ?? false) { fail Wrong { why: "$e" } }
 }
 
 /// The cover of a novel that was just stored. Without it the source's own address stays.
