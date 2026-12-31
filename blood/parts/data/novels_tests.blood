@@ -1,0 +1,38 @@
+/// Intent: a novel's page refreshes its details and chapters as LNReader's updateNovel does (rows NOV-38 and NOV-40),
+/// and downloads only the chapters that are new (row NOV-39).
+namespace data;
+
+fn details() -> data.novels.Found { data.novels.Found { path: "/n", name: "Old", cover: "https://x/c.jpg", summary: "S", author: "A", genres: "Drama", total_pages: 1 } }
+
+fn chapter_at(path: str, name: str) -> data.chapters.Found { data.chapters.Found { path: path.clone(), name: name.clone() } }
+
+test "an update answers only the chapters that were not there, and renames the others" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        let id = data.novels.insert(db, "p", details(), [chapter_at("/1", "One"), chapter_at("/2", "Two")])? ?? 0
+        let new = data.chapters.insert_new(db, id, [chapter_at("/1", "First"), chapter_at("/2", "Two"), chapter_at("/3", "Three"), chapter_at("/4", "")], .None)?
+        assert [n.1.clone() for n in new] == ["Three", "Chapter 4"]
+        assert lines_of(db, "SELECT group_concat(name, ',') FROM (SELECT name FROM Chapter ORDER BY position)")? == "First,Two,Three,Chapter 4"
+        assert data.chapters.insert_new(db, id, [chapter_at("/4", "")], .None)? == []
+        assert data.chapters.dates(db, id)?.len() == 4
+    }
+}
+
+test "a refresh takes the source's details over and leaves the library state alone" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = library(dir.path())?
+        defer db.close()
+        let id = data.novels.insert(db, "p", details(), [])? ?? 0
+        data.novels.add(db, id, .None, .None)?
+        data.novels.refresh(db, id, data.novels.Found { path: "/n", name: "New", artist: "B", status: "Completed", total_pages: 3 })?
+        assert lines_of(db, "SELECT name, cover IS NULL, summary IS NULL, author, artist, genres IS NULL, status, totalPages, inLibrary FROM Novel")? == "New|1|1|unknown|B|1|Completed|3|1"
+        data.novels.set_total_pages(db, id, 9)?
+        data.novels.set_schedule(db, id, -7, .Some("2026-01-02T00:00:00.000Z"))?
+        assert lines_of(db, "SELECT totalPages, fetchInterval, nextUpdate FROM Novel")? == "9|-7|2026-01-02T00:00:00.000Z"
+    }
+}

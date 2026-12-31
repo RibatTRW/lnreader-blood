@@ -140,3 +140,19 @@ pub fn set_categories(db: data.Db, novels: [i64], categories: [i64], preferred: 
         }
     }?
 }
+
+/// Takes the details of a refreshed novel over; a missing one becomes NULL, and a missing author "unknown", as in LNReader.
+pub fn refresh(db: data.Db, id: i64, novel: Found) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() {
+        db.exec("UPDATE Novel SET name = ?, cover = NULLIF(?, ''), summary = NULLIF(?, ''), author = IFNULL(NULLIF(?, ''), 'unknown'), artist = NULLIF(?, ''), genres = NULLIF(?, ''), status = NULLIF(?, ''), totalPages = ? WHERE id = ?", [data.text(novel.name), data.text(novel.cover), data.text(novel.summary), data.text(novel.author), data.text(novel.artist), data.text(novel.genres), data.text(novel.status), .Int(novel.total_pages), .Int(id)])?
+    }?
+}
+
+pub fn set_total_pages(db: data.Db, id: i64, pages: i64) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Novel SET totalPages = ? WHERE id = ?", [.Int(pages), .Int(id)])? }?
+}
+
+/// Stores how often a novel gets chapters and the day it is looked at next, as `data.Novel` describes them.
+pub fn set_schedule(db: data.Db, id: i64, interval: i64, next: Option<str>) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let _ = db.write() { db.exec("UPDATE Novel SET fetchInterval = ?, nextUpdate = ? WHERE id = ?", [.Int(interval), data.maybe(next), .Int(id)])? }?
+}
