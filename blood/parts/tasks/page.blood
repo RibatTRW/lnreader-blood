@@ -26,6 +26,8 @@ pub struct Page {
     pub asks: Vec<(str, str)> = []
     pub said: Vec<str> = []
     pub back: bool = false
+    /// The hours between automatic updates and whether a start of the app updates, as last seen in the settings.
+    chosen: Option<(i64, bool)> = .None
 }
 
 /// The page came into sight as the one numbered `at` on the pile.
@@ -63,6 +65,17 @@ fn Page.asked(s: Page) -> Option<Notice> {
     let id = s.asking.clone() ?? ""
     for t in s.rows { if t.id == id { return .Some(t.clone()) } }
     .None
+}
+
+/// Does what the settings page changed: LNReader sets the clock when the interval is picked, and starts an
+/// update as soon as "update on launch" is switched on. The first call only learns what was saved.
+pub fn Page.chosen(mut s: Page, p: kit.Prefs) {
+    let (hours, on_launch) = (p.whole(kit.APP, "automaticLibraryUpdateIntervalHours") ?? 0, p.on(kit.APP, "updateLibraryOnLaunch", false))
+    if s.chosen is .Some(was) {
+        if was.0 != hours { s.asks.push(("tasks.schedule", "$hours")) }
+        if on_launch && !was.1 { s.asks.push(("tasks.enqueue", std.json.encode(Asked { payloads: ["{\"name\":\"$UPDATE_LIBRARY\"}"], told: true }))) }
+    }
+    s.chosen = .Some((hours, on_launch))
 }
 
 fn Page.ask(mut s: Page, act: str, id: str = "") { s.asks.push(("tasks.act", std.json.encode(Act { act: act.clone(), id: id.clone() }))) }

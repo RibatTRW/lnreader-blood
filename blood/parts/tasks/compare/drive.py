@@ -633,6 +633,36 @@ def launch(p: Crew) -> dict:
 
 
 @step
+def by_settings(p: Crew) -> dict:
+    """What the settings page sets off at once: the clock, and an update when "on launch" is switched on."""
+    def clock():
+        if p.app == "blood":
+            return re.findall(r"PERIODIC: interval=\+(\S+)", p.sh(f"dumpsys jobscheduler | sed -n '/JOB #u0a[0-9]*\\/3: .*{p.package}/,/^$/p'"))
+        said = p.sh(f"sqlite3 /data/data/{p.package}/no_backup/androidx.work.workdb", "SELECT interval_duration / 3600000 FROM workspec WHERE interval_duration > 0 AND state NOT IN (2, 3, 5);")
+        return said.split()
+
+    def picks(name):
+        p.tap("Automatic updates"), p.tap(name)
+        time.sleep(2)
+        return clock()
+
+    p.shop.takes["novel"] = 2
+    for name in ("More", "Settings", "Library"):
+        p.tap(name)
+    p.tap("Update library on launch")
+    p.until(lambda: loaded(p), 20, "an update")
+    out = {"started": p.states()}
+    p.idle()
+    p.tap("Update library on launch")
+    time.sleep(3)
+    out |= {"started when switched off": p.states(), "asked": sorted(loaded(p))}
+    p.sh("input swipe 540 1800 540 600 300")
+    time.sleep(1)
+    out["clock"] = {name: picks(name) for name in ("Every 12 hours", "Weekly", "Off")}
+    return out
+
+
+@step
 def queue_new(p: Crew) -> dict:
     """An update that queues the downloads of what it found."""
     p.stop()

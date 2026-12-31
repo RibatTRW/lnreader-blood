@@ -122,8 +122,8 @@ fn App.arrive(mut s: App, was: str) {
     if now == "browse" { s.plugins.enter(mut s.shell.look) }
     if now == "plugin" { s.plugins.open(top.arg, s.shell.pages.len()) } else if was == "plugin" && !s.has("plugin") { s.plugins.shut(mut s.shell.look) }
     s.settings.opened(mut s.shell, was, now)
-    if was == "taskQueue" { s.tasks.leave(mut s.shell.look) }
-    if now == "taskQueue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
+    if was == "task queue" { s.tasks.leave(mut s.shell.look) }
+    if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
@@ -196,7 +196,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             }
             "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
             "novel" => v.scope("novel", |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw(l, mut v, s.covers) }
-            "taskQueue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
+            "task queue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
             _ => {
                 if settings.owns(page.name) {
                     v.scope("settings", |move m: settings.Msg| -> Msg { .Settings(move m) }) { mut v => s.settings.draw(s.shell, s.covers, mut v, page.name) }
@@ -289,7 +289,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
             .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })
         }
         if (bridge.ask("look.test_build", "") ?? "0") == "1" {
-            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }, kit.Page { name: "taskQueue", arg: "Task Queue" }]
+            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }]
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
@@ -298,6 +298,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         app.tests.days = days(app.shell.look.words, std.sys.Clock.wall().ns / 1_000_000)
         // The bar tells of waiting updates before the Browse tab was ever opened.
         app.plugins.list()
+        app.tasks.chosen(app.shell.prefs)
         app.arrive("")
         let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
@@ -617,6 +618,7 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     for (op, words) in std.mem.take(mut h.app.novels.calls) {
         if (try bridge.call(op, std.bytes.of_str(words))) is .Err(e) { h.toast(e.why) }
     }
+    if h.app.shell.prefs.changed.len() > 0 { h.app.tasks.chosen(h.app.shell.prefs) }
     for (op, arg) in std.mem.take(mut h.app.tasks.asks) { if (try bridge.ask(op, arg)) is .Err(e) { h.toast(e.why) } }
     for words in std.mem.take(mut h.app.tasks.said) { h.toast(words) }
     if (try look.save(h.files, mut h.app.shell.prefs)) is .Err(e) {
@@ -692,7 +694,7 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     }
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
     let top = h.app.shell.top().name
-    if top == "taskQueue" { h.app.tasks.follow(mut h.app.shell.look) }
+    if top == "task queue" { h.app.tasks.follow(mut h.app.shell.look) }
     let shown = match top {
         "gallery" => h.app.gallery.shown(h.app.shell.look, h.scale)
         "browse" if h.app.plugins.at_sources() => h.app.browse.shown(h.app.shell.look, h.scale)

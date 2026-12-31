@@ -9,7 +9,7 @@ struct Desk { shell: kit.Shell, page: Page = Page {} }
 impl ui.App<Did> for Desk {
     fn draw(s: Desk, mut v: ui.View<Did>) {
         s.shell.draw(mut v, |m| Did.Went(m.clone()), |mut v, p| {
-            if p.name != "taskQueue" { return false }
+            if p.name != "task queue" { return false }
             v.scope("tasks", |move m: Press| -> Did { .Pressed(move m) }) { mut v => s.page.draw(s.shell.look, mut v) }
             true
         }, |_| {})
@@ -27,7 +27,7 @@ fn hand(rows: [Notice]) -> Hand {
     shell.look.h = 800.0
     shell.prefs.set("IS_ONBOARDED", .Flag(true))
     shell.settle()
-    shell.on(.Open(kit.Page { name: "taskQueue" }))
+    shell.on(.Open(kit.Page { name: "task queue" }))
     let r = Hand { d: Desk { shell }, w: ui.Scene.open<Did>(4096, 400.0, 800.0) }
     r.d.page.enter(mut r.d.shell.look, 1)
     let _ = r.asked()
@@ -128,4 +128,22 @@ test "the button pauses what runs or waits, and resumes when all are paused" {
     r.hear([Notice { state: "paused", ..t.clone() } for t in three()])
     r.tap(button_at())
     assert r.asked() == "tasks.act {\"act\":\"resume\",\"id\":\"\",\"type\":null,\"busy\":[]}"
+}
+
+/// Intent: "all the functions work correctly", rows BG-02 and SET-29: LNReader's settings page sets the clock when an
+/// interval is picked and updates at once when "update on launch" is switched on.
+test "a changed setting sets the clock or starts an update, and one that stays does nothing" {
+    let r = hand([])
+    let p = kit.Prefs.of([("APP_SETTINGS", .Text("{\"automaticLibraryUpdateIntervalHours\":24,\"updateLibraryOnLaunch\":true}"))])
+    r.d.page.chosen(p)
+    assert r.asked() == ""
+    p.put(kit.APP, [("automaticLibraryUpdateIntervalHours", "72")])
+    r.d.page.chosen(p)
+    assert r.asked() == "tasks.schedule 72"
+    p.put(kit.APP, [("automaticLibraryUpdateIntervalHours", "0"), ("updateLibraryOnLaunch", "false")])
+    r.d.page.chosen(p)
+    assert r.asked() == "tasks.schedule 0"
+    p.put(kit.APP, [("updateLibraryOnLaunch", "true")])
+    r.d.page.chosen(p)
+    assert r.asked() == "tasks.enqueue {\"payloads\":[\"{\\\"name\\\":\\\"UPDATE_LIBRARY\\\"}\"],\"told\":true}"
 }
