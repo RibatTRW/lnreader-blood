@@ -7,7 +7,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open Browse and switch both tabs; try swiping.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a tap switches the two tabs and a swipe does not."
   },
   {
     "id": "BRW-02",
@@ -17,7 +18,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Tap Browse tab while on Browse.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a second tap on Browse opens the search through all sources."
   },
   {
     "id": "BRW-03",
@@ -27,7 +29,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap the book-search icon.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the button opens the search through all sources."
   },
   {
     "id": "BRW-04",
@@ -48,7 +51,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open overflow menu and follow each item.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Migrate and Browse Settings open as in LNReader on an Android 15 emulator. The page Repositories is not in the app yet. To close: do it again once that page is in the app."
   },
   {
     "id": "BRW-06",
@@ -80,7 +84,8 @@
     "needs": ["settings-store"],
     "proof": "same-flow",
     "check": "Open a source, go back, check Last used section.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the source opened last stands under its own head after going back. `parts/browse/pages_tests.blood` checks that it is stored."
   },
   {
     "id": "BRW-09",
@@ -90,7 +95,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Pin and unpin; compare sections after restart.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a pinned source gets its own section, keeps it after a restart, and loses it when it is unpinned."
   },
   {
     "id": "BRW-10",
@@ -100,7 +106,8 @@
     "needs": ["ui", "network", "plugin-js"],
     "proof": "same-flow",
     "check": "Tap source; compare novel list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the source opens with the same novels in the same order."
   },
   {
     "id": "BRW-11",
@@ -110,7 +117,8 @@
     "needs": ["ui", "network", "plugin-js"],
     "proof": "same-flow",
     "check": "Tap Latest; compare list and absence of filter button.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: Latest lists the newest novels and has no Filter button."
   },
   {
     "id": "BRW-12",
@@ -120,7 +128,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "With no plugins, tap the button.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the empty list has the same words, and its button opens the Plugins tab."
   },
   {
     "id": "BRW-13",
@@ -130,7 +139,8 @@
     "needs": ["ui", "settings-store", "i18n"],
     "proof": "same-flow",
     "check": "Toggle languages; compare listed plugins; check fresh-install default.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the same sixteen languages, English alone on a fresh install in English, and the same sources after each change. `parts/browse/pages_tests.blood` checks the start in the phone's own language."
   },
   {
     "id": "BRW-14",
@@ -140,7 +150,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and check Sources tab.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: without it AniList is gone from the Sources tab."
   },
   {
     "id": "BRW-15",
@@ -150,7 +161,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and check Sources tab.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: without it MyAnimeList is gone from the Sources tab."
   },
   {
     "id": "BRW-16",
@@ -160,7 +172,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Set 1 and 10; observe parallel source requests.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: with 1, 3 and 10 the sources are asked as many at a time as in LNReader."
   },
   {
     "id": "BRW-27",
@@ -170,7 +183,8 @@
     "needs": ["network", "plugin-js", "ui"],
     "proof": "same-flow",
     "check": "Open source; compare first page.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the first page is asked for with the plugin's own filters and shows the same novels."
   },
   {
     "id": "BRW-28",
@@ -191,7 +205,8 @@
     "needs": ["ui", "network"],
     "proof": "same-flow",
     "check": "Cut network mid-scroll; retry.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a failed page keeps the novels that are there and shows the same message; Retry asks for that page again. LNReader's list then jumps up a little and asks for the page after it too; here that waits for the next scroll."
   },
   {
     "id": "BRW-30",
@@ -201,7 +216,8 @@
     "needs": ["ui", "plugin-js", "network"],
     "proof": "same-flow",
     "check": "Search, scroll, clear.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a search is sent with the keyboard's button, goes on page by page, and clearing it brings the popular novels back without asking again."
   },
   {
     "id": "BRW-31",
@@ -211,7 +227,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Tap globe.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the button opens the source's site in the app's web view."
   },
   {
     "id": "BRW-32",
@@ -221,7 +238,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a cover.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The novel's own page is not in the app yet. On an Android 15 emulator a tap opens the place for that page, for the same novel. To close: do it again once that page is in the app."
   },
   {
     "id": "BRW-33",
@@ -231,7 +249,8 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Long-press twice; compare DB and category prompt.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a long press adds and removes the novel, with the same rows in the database and the same dialog when categories are asked for; the cover is saved."
   },
   {
     "id": "BRW-34",
@@ -241,7 +260,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Browse a source holding a library novel.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the novel of the library carries the same mark."
   },
   {
     "id": "BRW-35",
@@ -251,7 +271,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Change display mode; reopen source.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: each of the four ways to show novels, with two and four in a row. A comfortable row keeps room for two title lines, where LNReader's is as high as its longest title."
   },
   {
     "id": "BRW-36",
@@ -261,7 +282,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Compare sheet fields for the same plugin.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the sheet shows the same fields in the same order at the same two heights, and goes to the higher one for the keyboard."
   },
   {
     "id": "BRW-37",
@@ -271,7 +293,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Set the text filter; compare values passed to popularNovels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: typed words and a taken suggestion reach the plugin with the same value."
   },
   {
     "id": "BRW-38",
@@ -281,7 +304,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Set the picker filter; compare values passed to popularNovels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the chosen option reaches the plugin with the same value."
   },
   {
     "id": "BRW-39",
@@ -291,7 +315,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Set the checkbox filter; compare values passed to popularNovels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the ticked options reach the plugin with the same values."
   },
   {
     "id": "BRW-40",
@@ -301,7 +326,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Set the switch filter; compare values passed to popularNovels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the switch reaches the plugin with the same value."
   },
   {
     "id": "BRW-41",
@@ -311,7 +337,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Set the excludable filter; compare values passed to popularNovels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: an included and an excluded option reach the plugin in the same two lists."
   },
   {
     "id": "BRW-42",
@@ -321,7 +348,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Set the multitext filter; compare values passed to popularNovels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: two added words reach the plugin in the same order, and pasted lines become a word each, without blanks and repeats."
   },
   {
     "id": "BRW-43",
@@ -331,7 +359,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Apply; compare plugin arguments.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the first page is asked for again with the same filter values, and later pages keep them."
   },
   {
     "id": "BRW-44",
@@ -341,7 +370,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Change, reset, compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: Reset brings the plugin's own values back, and the list starts over at its top."
   },
   {
     "id": "BRW-45",
@@ -362,7 +392,8 @@
     "needs": ["ui", "plugin-js", "network"],
     "proof": "same-flow",
     "check": "Type a title; compare sources queried and results.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the same sources are asked for the same words, and the results are the same."
   },
   {
     "id": "SRC-02",
@@ -383,7 +414,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open a result mid-search, return; change query.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: no more sources are asked while another page is open, the rest are asked after going back, and new words replace the old search."
   },
   {
     "id": "SRC-04",
@@ -404,7 +436,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Watch progress with slow sources.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the bar goes on with each source that answered."
   },
   {
     "id": "SRC-06",
@@ -414,7 +447,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Toggle chip.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the chip leaves only the sources with novels."
   },
   {
     "id": "SRC-07",
@@ -424,7 +458,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Include a failing and an empty source.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the failing source shows its message and the empty one its words."
   },
   {
     "id": "SRC-08",
@@ -434,7 +469,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a header.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the head opens its source."
   },
   {
     "id": "SRC-09",
@@ -444,7 +480,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a result.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The novel's own page is not in the app yet. On an Android 15 emulator a tap opens the place for that page, for the same novel. To close: do it again once that page is in the app."
   },
   {
     "id": "SRC-10",
@@ -454,7 +491,8 @@
     "needs": ["ui", "gestures", "sqlite"],
     "proof": "same-flow",
     "check": "Long-press; check DB and library mark.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: a long press takes a novel out and puts it back, with the same rows in the database and the same mark."
   },
   {
     "id": "SRC-11",
@@ -464,7 +502,8 @@
     "needs": ["ui", "plugin-js"],
     "proof": "same-flow",
     "check": "Paste a novel URL; tap button or press enter.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The novel's own page is not in the app yet. On an Android 15 emulator the same address gets the same offer, and the button and Enter open the place for that page. To close: do it again once that page is in the app."
   },
   {
     "id": "SRC-12",
@@ -474,7 +513,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Submit unknown URL.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: an address of no installed source gives the same message."
   },
   {
     "id": "SRC-13",
@@ -484,7 +524,8 @@
     "needs": ["clipboard", "ui"],
     "proof": "same-flow",
     "check": "Copy a URL, open global search.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The novel's own page is not in the app yet. On an Android 15 emulator a copied address gets the same offer, and its button opens the place for that page. To close: do it again once that page is in the app."
   },
   {
     "id": "MIG-01",
@@ -494,7 +535,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare list and counts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the same sources with the same counts."
   },
   {
     "id": "MIG-02",
@@ -504,7 +546,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Open a source; compare novels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the same novels of the chosen source."
   },
   {
     "id": "MIG-03",
@@ -514,7 +557,8 @@
     "needs": ["network", "plugin-js", "ui"],
     "proof": "same-flow",
     "check": "Compare per-source results and progress.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the same sources are asked for the title, with the same results, order and bar."
   },
   {
     "id": "MIG-04",
@@ -524,7 +568,8 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "Long-press a candidate.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The novel's own page is not in the app yet. On an Android 15 emulator a long press opens the place for that page, and back returns to the candidates. To close: do it again once that page is in the app."
   },
   {
     "id": "MIG-05",
@@ -534,7 +579,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap an in-library candidate.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: the candidate is refused with the same message."
   },
   {
     "id": "MIG-06",
