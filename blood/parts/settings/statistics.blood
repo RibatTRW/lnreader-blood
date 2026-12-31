@@ -470,6 +470,12 @@ fn Pages.plugins(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mu
     }
 }
 
+/// What stands in place of a list without any reading time. Settings saved before LNReader counted it lack the key,
+/// and count as on.
+fn untimed(p: kit.Prefs, by_category: bool) -> words.Text {
+    if !p.on(kit.APP, "timeTrackingEnabled", true) { .StatsScreen_TimeTrackingOff } else if by_category { .StatsScreen_NoCategoryReadingTime } else { .StatsScreen_NoNovelReadingTime }
+}
+
 fn Pages.time(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>) {
     let l = sh.look
     let f = s.figures
@@ -492,7 +498,7 @@ fn Pages.time(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v
         }
         let rows = if s.by_category { f.top_categories.len() } else { f.top_novels.len() }
         if rows == 0 {
-            let why = if !sh.prefs.on(kit.APP, "timeTrackingEnabled", false) { words.Text.StatsScreen_TimeTrackingOff } else if s.by_category { words.Text.StatsScreen_NoCategoryReadingTime } else { words.Text.StatsScreen_NoNovelReadingTime }
+            let why = untimed(sh.prefs, s.by_category)
             v.col("none", ui.Box { h: .Fixed(200.0), pad: kit.pad(0.0, 24.0) }) { mut v => kit.empty_view(l, mut v, "empty", "(˘･_･˘)", w.get(why), []) }
         }
         for i in 0..rows {

@@ -269,3 +269,10 @@ test "a repository's address is one of a plugins.min.json" {
     assert lists_plugins("see $good")
     for wrong in ["raw.githubusercontent.com/plugins.min.json", "https://example.org/plugins.json", ""] { assert !lists_plugins(wrong) }
 }
+
+/// STAT-13, and LNReader's `useAppSettings`: settings saved before time was counted lack the key and count as on.
+test "an empty reading time says that tracking is off only when it is" {
+    for (saved, why) in [(r#"{"timeTrackingEnabled":false}"#, words.Text.StatsScreen_TimeTrackingOff), (r#"{"hideBackdrop":true}"#, words.Text.StatsScreen_NoNovelReadingTime)] {
+        assert untimed(kit.Prefs.of([(kit.APP, .Text(saved.clone()))]), false) == why
+    }
+}
