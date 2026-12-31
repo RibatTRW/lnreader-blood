@@ -233,7 +233,9 @@ fn repository(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, r: data.Reposito
             v.on_click(.Ask(.EditRepository(r.id)))
             v.describe_label(name)
             l.icon(mut v, "icon", kit.icons.LABEL_OUTLINE, 24.0, ink)
-            l.line(mut v, "words", name, kit.Type { size: 16.0, line: 24.0, face: kit.MEDIUM }, ink, l.w - l.edges.left - l.edges.right - 48.0 - 24.0 - 52.0 - 24.0)
+            let t = kit.Type { size: 16.0, line: 24.0, face: kit.MEDIUM }
+            let fits = l.cut_middle(mut v, name, t, l.w - l.edges.left - l.edges.right - 48.0 - 24.0 - 52.0 - 24.0)
+            l.hug(mut v, "words", fits, t, ink)
             v.decorative()
         }
         v.row("switch", ui.Box { w: .Fixed(52.0), h: .Fixed(kit.TOUCH), align: .Center }) { mut v =>
