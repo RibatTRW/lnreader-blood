@@ -286,7 +286,7 @@ fn Pages.chart(s: Pages, l: kit.Look, mut v: ui.View<Msg>, key: str, title: str,
                     v.col("name", ui.Box {}) { mut v => l.text(mut v, "words", parts[i].name, kit.Type { size: 13.0, face: 2 }, p.on_surface); v.decorative() }
                     l.hug(mut v, "count", "${parts[i].value}", kit.Type { size: 13.0 }, p.on_surface)
                     v.decorative()
-                    v.row("part", ui.Box { w: .Fixed(32.0), justify: .End }) { mut v => l.hug(mut v, "words", "$share%", kit.Type { size: 11.0 }, p.on_surface_variant); v.decorative() }
+                    v.row("part", ui.Box { w: .Hug, min_w: 32.0, justify: .End }) { mut v => l.hug(mut v, "words", "$share%", kit.Type { size: 11.0 }, p.on_surface_variant); v.decorative() }
                 }
             }
         }
