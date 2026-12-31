@@ -448,7 +448,7 @@
     "proof": "same-flow",
     "check": "Trigger an error, share logs, compare report contents.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Share crash logs opens Android's share sheet with one text file. Without a recorded error its report has the same sections and lines; the JavaScript engine reads QuickJS, which this app runs plugins with. No error was triggered, and the sections LNReader then adds (current exception, last fatal crash, recent errors) are missing because this app records no errors yet. To close: when it does, with APP-54 and APP-55, trigger an error in both apps and compare the reports."
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Share crash logs opens Android's share sheet with one text file. Without a recorded error its report has the same sections and lines; the JavaScript engine reads QuickJS, which this app runs plugins with. No error was triggered, and the sections LNReader then adds (current exception, last fatal crash, recent errors) are missing because this app records no errors yet. To close: when it does, with BG-57 and BG-58, trigger an error in both apps and compare the reports."
   },
   {
     "id": "SET-42",
