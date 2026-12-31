@@ -3,15 +3,18 @@
 
   python3 rows_android.py <output .jsonl> --serial S
 
-The debug build must be installed. Compare the result with measure/run_parity.py --part plugins --target-rows.
+The debug build must be installed, on Android 14 or newer. Compare the result with measure/run_parity.py --part plugins --target-rows.
 """
 
 import argparse
 import json
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
-from replay_android import through_app
+from replay_android import APP, through_app
 
 ROWS = Path(__file__).parents[3] / "measure/baseline/rows.jsonl"
 FLOWS = Path(__file__).parents[1] / "fixtures/flows.js"
@@ -54,6 +57,15 @@ LIMITS = [
     ("never", "The plugin stopped without an answer."),
     ("b", "3"),
 ]
+# A plugin that computes for some seconds and says how long that took by the clock.
+BUSY = """exports.default = { id: 'busy', name: 'Busy', site: '', version: '1', parseChapter: async () => {
+  const began = Date.now();
+  let n = 0;
+  for (let i = 0; i < 2.5e8; i++) n += i & 3;
+  return String(Date.now() - began);
+} };"""
+# Longer than the 60 s a plugin may compute, so a limit that counted the time asleep would stop the plugin.
+ASLEEP_S = 65
 RESOLVE = {
     None: "",
     "prefix_n_or_c": "resolveUrl: (p, isNovel) => `https://custom.invalid/${isNovel ? 'n' : 'c'}/${p}`,",
@@ -146,6 +158,24 @@ def limits_differ(told: dict) -> list[str]:
     return [] if said == wanted else [f"wanted {wanted!r}\n   got {said!r}"]
 
 
+def frozen_differs(serial: str) -> list[str]:
+    """What goes wrong when Android freezes the app, as it does out of sight, while a plugin computes."""
+
+    def freeze() -> None:
+        time.sleep(3)
+        subprocess.run(["adb", "-s", serial, "shell", f"am freeze --sticky {APP}; sleep {ASLEEP_S}; am unfreeze --sticky {APP}"], capture_output=True)
+
+    sleeper = threading.Thread(target=freeze)
+    sleeper.start()
+    board = through_app(serial, [{"id": "busy", "code": BUSY, "flow": "chapters", "args": ["a"], "reqs": []}])
+    sleeper.join()
+    told = board.done.get(0, {"ok": False, "said": "the app gave no answer"})
+    said = json.loads(told["said"])[0] if told["ok"] else told["said"]
+    if not said.isdigit():
+        return [f"a plugin the app froze: {said}"]
+    return [] if int(said) > ASLEEP_S * 1000 else [f"the app was not frozen while the plugin ran, which took {said} ms"]
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("out"), p.add_argument("--serial", required=True)
@@ -161,6 +191,9 @@ def main() -> int:
     limits, flows = (board.done.get(len(jobs) + n, silent) for n in range(2))
     wrong = limits_differ(limits) + flows_differ(flows)
     print("\n".join(wrong) or f"the app's own calls: all 8 answers as wanted\nstopped plugins: as wanted in {limits['ms'] / 1000:.0f} s")
+    frozen = frozen_differs(a.serial)
+    print("\n".join(frozen) or f"a plugin frozen for {ASLEEP_S} s while it computed: answered")
+    wrong += frozen
     actual = {}
     for n, j in enumerate(jobs):
         told = board.done.get(n, silent)
