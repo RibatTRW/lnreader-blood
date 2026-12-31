@@ -120,6 +120,7 @@ pub fn Shell.tabs(s: Shell) -> Vec<Tab> {
 /// Works out the look again from what is saved and what Android says. Call it after either changed.
 pub fn Shell.settle(mut s: Shell) {
     s.look.t = theme(s.prefs.choice(), s.system_dark, s.phone)
+    s.look.night = s.system_dark
     s.look.calm = s.system_calm || s.prefs.on(APP, "reduceAppAnimations", false)
     s.look.still = s.prefs.on(APP, "disableLoadingAnimations", false)
     let covered = if s.pages.len() == 0 && s.fault is .None && s.onboarded() { bottom_height(s.look) + s.home } else { 0.0 }

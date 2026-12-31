@@ -385,7 +385,7 @@ pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
             for i in 0..EXTRAS.len() { rows.push((w.get(EXTRAS[i]), .Extra(i))) }
             kit.menu(l, mut v, "menu", at, rows, .Close, false, .Some(l.t.surface2))
         }
-        .File(id) => if s.news.row_of(id) is .Some(row) && l.rect(s.file_button(row)) is .Some(at) { kit.menu(l, mut v, "menu", at, [(w.get(.Common_Delete), .Yes)], .Close) }
+        .File(id) => if s.news.row_of(id) is .Some(row) && l.rect(s.file_button(row)) is .Some(at) { kit.phone_menu(l, mut v, "menu", at, [(w.get(.Common_Delete), .Yes)], .Close) }
         .Remove => kit.alert(l, mut v, "remove", w.get(.LibraryScreen_RemoveSelectedTitle), w.with(.LibraryScreen_RemoveSelectedMessage, [("count", "${s.shelf.picked.len()}")]), [(cancel, .Close), (w.get(.Common_Remove), .Yes)], .Some(.Close), true)
         .Clear => kit.alert(l, mut v, "clear", w.get(.Common_Clear), w.get(.HistoryScreen_ClearHistorWarning), [(cancel, .Close), (w.get(.Common_Clear), .Yes)], .Some(.Close), true)
         .Drop(id) => if s.cats.name_of(id) is .Some(name) { kit.alert(l, mut v, "drop", w.get(.Categories_DeleteModal_Header), "${w.get(.Categories_DeleteModal_Desc)} \"$name\"?", [(cancel, .Close), (w.get(.Common_Delete), .Yes)], .Some(.Close), true) }

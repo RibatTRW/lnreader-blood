@@ -87,6 +87,8 @@ pub struct Look {
     pub still: bool = false
     /// TalkBack or another screen reader is on.
     pub reader: bool = false
+    /// The phone itself is in its dark mode, whatever the app is set to.
+    pub night: bool = false
     /// Android's own words for `Said`, in the phone's language; none below Android 11.
     pub says: Vec<str> = []
     pub pan: Pan = Pan {}
