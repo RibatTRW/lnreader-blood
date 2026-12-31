@@ -80,6 +80,9 @@ pub fn Prefs.whole(p: Prefs, key: str, field: str) -> Option<i64> {
 /// Whether a saved object has `field` with something in it.
 pub fn Prefs.has(p: Prefs, key: str, field: str) -> bool { let said = part(p.object(key), field); said != "" && said != "null" }
 
+/// The JSON text of one field of the object `key`, "" when it has none.
+pub fn Prefs.json(p: Prefs, key: str, field: str) -> str { part(p.object(key), field) }
+
 /// The JSON text of one field, "" when there is none. Unreadable text has none, so LNReader's first value stands.
 fn part(json: str, field: str) -> str { field_of(json, field) ?? "" }
 

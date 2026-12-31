@@ -1,0 +1,360 @@
+/// How the settings, More and About look, row by row in LNReader's order.
+namespace settings
+
+/// Draws the page `name`, one of `owns`.
+pub fn Pages.draw(s: Pages, sh: kit.Shell, covers: kit.Covers, mut v: ui.View<Msg>, name: str) {
+    let w = sh.look.words
+    match name {
+        "more" => s.more(sh, w, mut v)
+        "settings" => menu(sh, w, mut v)
+        "general settings" => general(sh, w, mut v)
+        "appearance" => s.appearance(sh, w, mut v)
+        "library settings" => s.library(sh, w, mut v)
+        "repositories" => s.sources(sh, w, mut v)
+        "advanced" => s.advanced(sh, w, mut v)
+        "taxonomy" => s.taxonomy(sh, w, mut v)
+        "statistics" => s.statistics(sh, covers, w, mut v)
+        "about" => s.about(sh, w, mut v)
+        _ => {}
+    }
+}
+
+/// A page with a bar and a list under it, `low` dp free at its end.
+fn page(sh: kit.Shell, mut v: ui.View<Msg>, key: str, title: str, low: f32, body: |mut ui.View<Msg>| -> ()) {
+    let l = sh.look
+    v.col(key, ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, title, .Some(.Go(.Back)), .Small) { mut _v => }
+        v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: low + l.foot, specified: true } }) { mut v => body(mut v) }
+    }
+}
+
+/// A row that turns a yes or no of a saved object over.
+fn flip(sh: kit.Shell, mut v: ui.View<Msg>, object: str, key: str, title: str, detail: str = "", icon: str = "", absent: bool = false) {
+    kit.list_row(sh.look, mut v, key, title, detail, .Some(.Flip(object.clone(), key.clone(), absent)), icon, .Switch(sh.prefs.on(object, key, absent)))
+}
+
+/// A row that opens a dialog.
+fn asks(sh: kit.Shell, mut v: ui.View<Msg>, key: str, title: str, detail: str, ask: Ask) {
+    kit.list_row(sh.look, mut v, key, title, detail, .Some(.Ask(ask)))
+}
+
+fn opens(sh: kit.Shell, mut v: ui.View<Msg>, name: str, title: str, icon: str, detail: str = "") {
+    kit.list_row(sh.look, mut v, name, title, detail, .Some(.Go(.Open(kit.Page { name: name.clone() }))), icon)
+}
+
+fn general(sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let app = kit.APP
+    page(sh, mut v, "general settings", w.get(.GeneralSettings), 24.0) { mut v =>
+        kit.subheader(l, mut v, "time", w.get(.GeneralSettingsScreen_TimeTracking))
+        flip(sh, mut v, app, "timeTrackingEnabled", w.get(.GeneralSettingsScreen_EnableTimeTracking), w.get(.GeneralSettingsScreen_EnableTimeTrackingDesc), "", true)
+        asks(sh, mut v, "inactivityTimeoutMs", w.get(.GeneralSettingsScreen_InactivityTimeout), idle(w, whole(sh.prefs, app, "inactivityTimeoutMs", 0)), .Inactivity)
+        kit.subheader(l, mut v, "security", w.get(.GeneralSettingsScreen_Security))
+        let locked = sh.prefs.on(app, "appLockEnabled", false)
+        kit.list_row(l, mut v, "appLockEnabled", w.get(.GeneralSettingsScreen_AppLock), w.get(.GeneralSettingsScreen_AppLockDesc), .Some(.Lock), "", .Switch(locked))
+        if locked { asks(sh, mut v, "appLockDelayMs", w.get(.GeneralSettingsScreen_AppLockDelay), delay(w, whole(sh.prefs, app, "appLockDelayMs", 0)), .LockDelay) }
+        flip(sh, mut v, app, "secureScreen", w.get(.GeneralSettingsScreen_SecureScreen), w.get(.GeneralSettingsScreen_SecureScreenDesc))
+        kit.subheader(l, mut v, "general", w.get(.GeneralSettings))
+        asks(sh, mut v, "chapterDownloadCooldownMs", w.get(.GeneralSettingsScreen_ChapterDownloadCooldown), "${in_seconds(whole(sh.prefs, app, "chapterDownloadCooldownMs", 1000))}s", .Cooldown)
+        flip(sh, mut v, app, "disableHapticFeedback", w.get(.GeneralSettingsScreen_DisableHapticFeedback), w.get(.GeneralSettingsScreen_DisableHapticFeedbackDescription))
+        flip(sh, mut v, app, "reduceAppAnimations", w.get(.GeneralSettingsScreen_ReduceAppAnimations), w.get(.GeneralSettingsScreen_ReduceAppAnimationsDesc))
+        flip(sh, mut v, app, "disableLoadingAnimations", w.get(.GeneralSettingsScreen_DisableLoadingAnimations), w.get(.GeneralSettingsScreen_DisableLoadingAnimationsDesc))
+    }
+}
+
+/// How long without a touch until reading time stops; 0 for never.
+fn idle(w: words.Words, ms: i64) -> str { if ms <= 0 { w.get(.GeneralSettingsScreen_InactivityTimeoutNever) } else { w.count(.Time_Minutes, ms / 60_000, []) } }
+
+/// How long the app may be away until it locks; below 0 only a new start locks it.
+fn delay(w: words.Words, ms: i64) -> str {
+    if ms < 0 { return w.get(.GeneralSettingsScreen_AppLockDelayOnLaunch) }
+    if ms == 0 { return w.get(.GeneralSettingsScreen_AppLockDelayImmediately) }
+    w.with(.GeneralSettingsScreen_AppLockDelayAfter, [("duration", w.count(.Time_Minutes, ms / 60_000, []))])
+}
+
+fn Pages.appearance(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let app = kit.APP
+    page(sh, mut v, "appearance", w.get(.Appearance), 40.0) { mut v =>
+        v.scope("theme", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => sh.theme_rows(mut v) }
+        kit.subheader(l, mut v, "display", w.get(.Common_Display))
+        asks(sh, mut v, "language", w.get(.AppearanceScreen_AppLanguage), language(w, sh.prefs.text("APP_LOCALE") ?? ""), .Language)
+        asks(sh, mut v, "dateFormat", w.get(.AppearanceScreen_DateFormat), s.date(text(sh.prefs, app, "dateFormat", "default")), .Dates)
+        flip(sh, mut v, app, "relativeTimestamps", w.get(.AppearanceScreen_RelativeTimestamps), w.with(.AppearanceScreen_RelativeTimestampsDescription, [("date", s.today.clone())]), "", true)
+        kit.subheader(l, mut v, "novel", w.get(.AppearanceScreen_NovelInfo))
+        flip(sh, mut v, app, "hideBackdrop", w.get(.AppearanceScreen_HideBackdrop), w.get(.AppearanceScreen_HideBackdropDescription))
+        flip(sh, mut v, app, "useFabForContinueReading", w.get(.AdvancedSettingsScreen_UseFAB), w.get(.AppearanceScreen_UseFABDescription))
+        v.scope("bar", |move m: kit.Go| -> Msg { .Go(move m) }) { mut v => sh.bar_rows(mut v) }
+    }
+}
+
+/// Today in a saved date format, as the picker names it.
+fn Pages.date(s: Pages, stored: str) -> str {
+    for d in s.dates { if d.0 == stored { return d.1.clone() } }
+    if s.dates.len() > 0 { s.dates[0].1.clone() } else { "" }
+}
+
+/// The languages LNReader offers, by their own names.
+const LANGUAGES: [(str, str); 35] = [
+    ("af", "Afrikaans"), ("ar", "العربية"), ("as", "অসমীয়া"), ("ca", "Català"), ("cs", "Čeština"), ("da", "Dansk"), ("de", "Deutsch")
+    ("el", "Ελληνικά"), ("en", "English"), ("es", "Español"), ("fi", "Suomi"), ("fr", "Français"), ("he", "עברית"), ("hi", "हिन्दी")
+    ("hu", "Magyar"), ("id", "Bahasa Indonesia"), ("it", "Italiano"), ("ja", "日本語"), ("ko", "한국어"), ("nl", "Nederlands"), ("no", "Norsk")
+    ("or", "ଓଡ଼ିଆ"), ("pl", "Polski"), ("pt", "Português"), ("pt-BR", "Português (Brasil)"), ("ro", "Română"), ("ru", "Русский"), ("sq", "Shqip")
+    ("sr", "Српски"), ("sv", "Svenska"), ("tr", "Türkçe"), ("uk", "Українська"), ("vi", "Tiếng Việt"), ("zh-CN", "简体中文"), ("zh-TW", "繁體中文")
+]
+
+fn language(w: words.Words, tag: str) -> str {
+    for one in LANGUAGES { if one.0 == tag { return one.1.clone() } }
+    w.get(.AppearanceScreen_AppLanguageDefault)
+}
+
+/// LNReader's ways to show the library, by the number it saves.
+const MODES: [words.Text; 4] = [.LibraryScreen_BottomSheet_Display_Compact, .LibraryScreen_BottomSheet_Display_Comfortable, .LibraryScreen_BottomSheet_Display_NoTitle, .LibraryScreen_BottomSheet_Display_List]
+
+/// Each badge's key, its names in the row and in the dialog, and whether it shows before anything is saved.
+const BADGES: [(str, words.Text, words.Text, bool); 3] = [
+    ("showDownloadBadges", .LibraryScreen_BottomSheet_Display_Download, .LibraryScreen_BottomSheet_Display_DownloadBadges, true)
+    ("showUnreadBadges", .LibraryScreen_BottomSheet_Display_Unread, .LibraryScreen_BottomSheet_Display_UnreadBadges, true)
+    ("showNumberOfNovels", .LibraryScreen_BottomSheet_Display_NumberOfItems, .LibraryScreen_BottomSheet_Display_ShowNoOfItems, false)
+]
+
+const ORDERS: [(str, words.Text); 7] = [
+    ("name", .LibraryScreen_BottomSheet_SortOrders_Alphabetically)
+    ("lastReadAt", .LibraryScreen_BottomSheet_SortOrders_LastRead)
+    ("lastUpdatedAt", .LibraryScreen_BottomSheet_SortOrders_LastUpdated)
+    ("chaptersDownloaded", .LibraryScreen_BottomSheet_SortOrders_Download)
+    ("totalChapters", .LibraryScreen_BottomSheet_SortOrders_TotalChapters)
+    ("chaptersUnread", .LibraryScreen_BottomSheet_SortOrders_Unread)
+    ("id", .LibraryScreen_BottomSheet_SortOrders_DateAdded)
+]
+
+const INTERVALS: [(i64, words.Text); 6] = [
+    (0, .GeneralSettingsScreen_AutomaticUpdatesOff), (12, .GeneralSettingsScreen_AutomaticUpdatesEvery12Hours), (24, .GeneralSettingsScreen_AutomaticUpdatesDaily)
+    (48, .GeneralSettingsScreen_AutomaticUpdatesEvery2Days), (72, .GeneralSettingsScreen_AutomaticUpdatesEvery3Days), (168, .GeneralSettingsScreen_AutomaticUpdatesWeekly)
+]
+
+fn Pages.library(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let p = sh.prefs
+    let app = kit.APP
+    page(sh, mut v, "library settings", w.get(.Library), 24.0) { mut v =>
+        kit.subheader(l, mut v, "display", w.get(.Common_Display))
+        let mode = std.num.clamp<i64>(whole(p, LIBRARY, "displayMode", 1), 0, 3).to_u64()
+        asks(sh, mut v, "displayMode", w.get(.GeneralSettingsScreen_DisplayMode), w.get(MODES[mode]), .Mode)
+        asks(sh, mut v, "novelsPerRow", w.get(.GeneralSettingsScreen_ItemsPerRowLibrary), "${whole(p, LIBRARY, "novelsPerRow", 3)} ${w.get(.GeneralSettingsScreen_ItemsPerRow)}", .Grid)
+        let shown: Vec<str> = []
+        for b in BADGES { if p.on(LIBRARY, b.0, b.3) { shown.push(w.get(b.1)) } }
+        asks(sh, mut v, "badges", w.get(.GeneralSettingsScreen_NovelBadges), std.text.join(shown, ", "), .Badges)
+        flip(sh, mut v, LIBRARY, "showContinueReadingButton", w.get(.GeneralSettingsScreen_ShowContinueReadingButton))
+        asks(sh, mut v, "sortOrder", w.get(.GeneralSettingsScreen_NovelSort), order(w, text(p, LIBRARY, "sortOrder", "id DESC")), .Order)
+        kit.subheader(l, mut v, "library", w.get(.Library))
+        opens(sh, mut v, "categories", w.get(.Categories_Header), "", "${s.categories.len()} ${w.get(.Common_Categories).lower()}")
+        asks(sh, mut v, "defaultCategoryId", w.get(.Categories_DefaultCategory), s.default_category(p, w), .DefaultCategory)
+        flip(sh, mut v, app, "updateLibraryOnLaunch", w.get(.GeneralSettingsScreen_UpdateLibrary), w.get(.GeneralSettingsScreen_UpdateLibraryDesc))
+        flip(sh, mut v, app, "useLibraryFAB", w.get(.GeneralSettingsScreen_UseFAB), w.get(.GeneralSettingsScreen_UseFABDescription))
+        asks(sh, mut v, "defaultChapterSort", w.get(.GeneralSettingsScreen_ChapterSort), "${w.get(.GeneralSettingsScreen_BySource)} ${w.get(if text(p, app, "defaultChapterSort", "positionAsc") == "positionAsc" { .GeneralSettingsScreen_Asc } else { .GeneralSettingsScreen_Desc })}", .ChapterOrder)
+        kit.subheader(l, mut v, "updates", w.get(.GeneralSettingsScreen_GlobalUpdate))
+        asks(sh, mut v, "automaticLibraryUpdateIntervalHours", w.get(.GeneralSettingsScreen_AutomaticUpdates), interval(w, whole(p, app, "automaticLibraryUpdateIntervalHours", 0)), .Interval)
+        let yes = w.with(.GeneralSettingsScreen_GlobalUpdateInclude, [("categories", s.named(w, ids(p, "globalUpdateIncludeCategoryIds"), .Common_All))])
+        let no = w.with(.GeneralSettingsScreen_GlobalUpdateExclude, [("categories", s.named(w, ids(p, "globalUpdateExcludeCategoryIds"), .Common_None))])
+        asks(sh, mut v, "globalUpdateCategories", w.get(.GeneralSettingsScreen_GlobalUpdateCategories), "$yes\n$no", .Included)
+        let skipped = [w.get(f.1) for f in SMART if p.on(app, f.0, false)]
+        asks(sh, mut v, "smartUpdate", w.get(.GeneralSettingsScreen_SmartUpdate), if skipped.len() == 0 { w.get(.Common_None) } else { std.text.join(skipped, ", ") }, .Smart)
+        flip(sh, mut v, app, "refreshNovelMetadata", w.get(.GeneralSettingsScreen_RefreshMetadata), w.get(.GeneralSettingsScreen_RefreshMetadataDescription))
+        kit.list_row(l, mut v, "SHOW_LAST_UPDATE_TIME", w.get(.GeneralSettingsScreen_UpdateTime), "", .Some(.Turn("SHOW_LAST_UPDATE_TIME", true)), "", .Switch(turned(p, "SHOW_LAST_UPDATE_TIME", true)))
+        kit.subheader(l, mut v, "downloads", w.get(.GeneralSettingsScreen_AutoDownload))
+        flip(sh, mut v, app, "downloadNewChapters", w.get(.GeneralSettingsScreen_DownloadNewChapters))
+    }
+}
+
+/// A saved order such as "name ASC" in words. LNReader's row, unlike its dialog, calls unread chapters
+/// "Total chapters", and total chapters "Date added".
+fn order(w: words.Words, saved: str) -> str {
+    let parts = saved.split(" ")
+    let name = match parts[0] { "chaptersUnread" => "totalChapters", "totalChapters" => "id", _ => parts[0] }
+    let label = w.get(.LibraryScreen_BottomSheet_SortOrders_DateAdded)
+    for o in ORDERS { if o.0 == name { label = w.get(o.1) } }
+    "$label ${if parts.len() > 1 { parts[1] } else { "" }}"
+}
+
+fn interval(w: words.Words, hours: i64) -> str {
+    for i in INTERVALS { if i.0 == hours { return w.get(i.1) } }
+    w.get(.GeneralSettingsScreen_AutomaticUpdatesOff)
+}
+
+fn Pages.default_category(s: Pages, p: kit.Prefs, w: words.Words) -> str {
+    if p.on(LIBRARY, "promptForCategoryOnAdd", false) { return w.get(.Categories_AlwaysAsk) }
+    let id = s.default_id(p)
+    for c in s.categories { if c.0 == id { return c.1.clone() } }
+    w.get(.Categories_Default)
+}
+
+/// The category new novels go to: Default also when the saved one has been deleted.
+fn Pages.default_id(s: Pages, p: kit.Prefs) -> i64 {
+    let id = whole(p, LIBRARY, "defaultCategoryId", 1)
+    for c in s.categories { if c.0 == id { return id } }
+    1
+}
+
+/// The names of the chosen categories; `none` when no choice was made, and None when the chosen ones are gone.
+fn Pages.named(s: Pages, w: words.Words, chosen: [i64], none: words.Text) -> str {
+    if chosen.len() == 0 { return w.get(none) }
+    let names = [c.1.clone() for c in s.categories if has(chosen, c.0)]
+    if names.len() == 0 { w.get(.Common_None) } else { std.text.join(names, ", ") }
+}
+
+fn Pages.sources(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let p = l.t.p
+    v.col("repositories", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, w.get(.BrowseScreen_Repositories), .Some(.Go(.Back)), .Small) { mut _v => }
+        v.stack("area", ui.Box { h: .Fill }) { mut v =>
+            if s.repositories.len() == 0 { kit.empty_view(l, mut v, "empty", "Σ(ಠ_ಠ)", w.get(.Repositories_EmptyMsg), []) } else {
+                v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 16.0, bottom: 100.0 + l.foot, specified: true } }) { mut v =>
+                    for r in s.repositories {
+                        v.col("space${r.id}", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, bottom: 8.0, specified: true } }) { mut v =>
+                            let skin = v.style(ui.Style { radius: 12.0, bg: .Some(p.secondary_container.ui()), shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.1, pad: ui.Insets.all(8.0) })
+                            v.col("card", ui.Box { style: skin }) { mut v => repository(l, w, mut v, r) }
+                        }
+                    }
+                }
+            }
+            add_button(l, mut v, w.get(.Common_Add), .Ask(.AddRepository))
+        }
+    }
+}
+
+fn repository(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, r: data.Repository) {
+    let ink = l.t.p.on_surface
+    let name = short(r.url)
+    v.row("head", ui.Box { min_h: kit.TOUCH, gap: 12.0, align: .Center }) { mut v =>
+        let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.Some(l.t.p.secondary_container))) })
+        v.row("name", ui.Box { min_h: kit.TOUCH, gap: 12.0, align: .Center, style: press }) { mut v =>
+            v.on_click(.Ask(.EditRepository(r.id)))
+            v.describe_label(name)
+            l.icon(mut v, "icon", kit.icons.LABEL_OUTLINE, 24.0, ink)
+            let t = kit.Type { size: 16.0, line: 24.0, face: kit.MEDIUM }
+            let fits = l.cut_middle(mut v, name, t, l.w - l.edges.left - l.edges.right - 48.0 - 24.0 - 52.0 - 24.0)
+            l.hug(mut v, "words", fits, t, ink)
+            v.decorative()
+        }
+        v.row("switch", ui.Box { w: .Fixed(52.0), h: .Fixed(kit.TOUCH), align: .Center }) { mut v =>
+            v.on_click(if r.enabled { .Ask(.DisableRepository(r.id)) } else { .Do(.EnableRepository(r.id, true)) })
+            v.describe_label(w.with(.Repositories_Toggle, [("name", name)]))
+            v.describe_switch(r.enabled)
+            kit.switch(l, mut v, "on", r.enabled)
+        }
+    }
+    v.row("actions", ui.Box { justify: .End }) { mut v =>
+        kit.icon_button(l, mut v, "open", kit.icons.OPEN_IN_NEW, w.get(.Webview_OpenInBrowser), .Do(.Browse(r.url.clone())), .Some(ink), 24.0, true, 12.0)
+        kit.icon_button(l, mut v, "copy", kit.icons.CONTENT_COPY, "Copy", .Do(.CopyTold(r.url.clone())), .Some(ink), 24.0, true, 12.0)
+        kit.icon_button(l, mut v, "delete", kit.icons.DELETE_OUTLINE, w.get(.Common_Delete), .Ask(.DeleteRepository(r.id)), .Some(ink), 24.0, true, 12.0)
+    }
+}
+
+/// "owner/name" of an address such as `https://raw.githubusercontent.com/owner/name/...`. LNReader writes
+/// `undefined` for a part an address lacks.
+fn short(url: str) -> str {
+    let parts = url.split("/")
+    "${if parts.len() > 3 { parts[3] } else { "undefined" }}/${if parts.len() > 4 { parts[4] } else { "undefined" }}"
+}
+
+/// LNReader's floating button at a page's lower right.
+fn add_button(l: kit.Look, mut v: ui.View<Msg>, words: str, move msg: Msg) {
+    v.col("fab at", ui.Box { h: .Fill, align: .End, justify: .End, pad: ui.Insets { right: 16.0 + l.edges.right, bottom: 16.0 + l.foot, specified: true } }) { mut v =>
+        kit.fab(l, mut v, "fab", kit.icons.PLUS, words, words, move msg)
+    }
+}
+
+/// The name of the DNS provider with LNReader's number `id`.
+fn provider(w: words.Words, id: u64) -> str {
+    for p in network.dns_providers() { if p.id == id { return p.label.clone() } }
+    w.get(.AdvancedSettingsScreen_Disabled)
+}
+
+fn Pages.advanced(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    page(sh, mut v, "advanced", w.get(.AdvancedSettings), 24.0) { mut v =>
+        kit.subheader(l, mut v, "diagnostics", w.get(.AdvancedSettingsScreen_Diagnostics))
+        kit.list_row(l, mut v, "share", w.get(.AdvancedSettingsScreen_ShareCrashLogs), w.get(.AdvancedSettingsScreen_ShareCrashLogsDescription), .Some(.Do(.ShareLogs)), "", .None, !s.sharing)
+        kit.subheader(l, mut v, "data", w.get(.AdvancedSettingsScreen_DataManagement))
+        asks(sh, mut v, "cached", w.get(.AdvancedSettingsScreen_ClearCachedNovels), w.get(.AdvancedSettingsScreen_ClearCachedNovelsDesc), .Cached)
+        asks(sh, mut v, "updates", w.get(.AdvancedSettingsScreen_ClearUpdatesTab), w.get(.AdvancedSettingsScreen_ClearupdatesTabDesc), .Updates)
+        asks(sh, mut v, "read", w.get(.AdvancedSettingsScreen_DeleteReadChapters), "", .Read)
+        kit.subheader(l, mut v, "network", w.get(.AdvancedSettingsScreen_Networking))
+        kit.list_row(l, mut v, "cookies", w.get(.Webview_ClearCookies), "", .Some(.Do(.ClearCookies)))
+        flip(sh, mut v, kit.APP, "siteCheckPrompt", w.get(.AdvancedSettingsScreen_SiteCheckPrompt), w.get(.AdvancedSettingsScreen_SiteCheckPromptDescription), "", true)
+        asks(sh, mut v, "dns", w.get(.AdvancedSettingsScreen_DnsOverHttps), provider(w, s.dns), .Dns)
+        asks(sh, mut v, "agent", w.get(.AdvancedSettingsScreen_UserAgent), s.agent, .Agent)
+    }
+}
+
+fn Pages.more(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    v.scroll("more", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, specified: true } }) { mut v =>
+        logo(sh, mut v, "", .None)
+        flip(sh, mut v, LIBRARY, "downloadedOnlyMode", w.get(.MoreScreen_DownloadOnly), w.get(.MoreScreen_DownloadOnlyDesc), kit.icons.CLOUD_OFF_OUTLINE)
+        flip(sh, mut v, LIBRARY, "incognitoMode", w.get(.MoreScreen_IncognitoMode), w.get(.MoreScreen_IncognitoModeDesc), kit.icons.GLASSES)
+        kit.divider(l, mut v, "a")
+        // LNReader keeps these words in English.
+        opens(sh, mut v, "task queue", "Task Queue", kit.icons.PROGRESS_DOWNLOAD, if s.waiting > 0 { "${s.waiting} remaining" } else { "" })
+        opens(sh, mut v, "downloads", w.get(.Common_Downloads), kit.icons.FOLDER_DOWNLOAD)
+        opens(sh, mut v, "categories", w.get(.Common_Categories), kit.icons.LABEL_OUTLINE)
+        opens(sh, mut v, "statistics", w.get(.StatsScreen_Title), kit.icons.CHART_LINE)
+        kit.divider(l, mut v, "b")
+        opens(sh, mut v, "settings", w.get(.Common_Settings), kit.icons.COG_OUTLINE)
+        opens(sh, mut v, "about", w.get(.Common_About), kit.icons.INFORMATION_OUTLINE)
+        for p in sh.extras { opens(sh, mut v, p.name, p.arg, kit.icons.TUNE) }
+        v.spacer("end", .Fill, .Fixed(l.foot))
+    }
+}
+
+/// The bar and the logo under it, as More and About begin.
+fn logo(sh: kit.Shell, mut v: ui.View<Msg>, title: str, move back: Option<Msg>) {
+    let l = sh.look
+    kit.app_bar(l, mut v, title, move back, .Small) { mut _v => }
+    let surface = v.style(ui.Style { bg: .Some(l.t.p.surface.ui()) })
+    v.col("head", ui.Box { align: .Center, pad: ui.Insets { top: 4.0, bottom: 24.0, specified: true }, style: surface }) { mut v => sh.draw_logo(mut v) }
+    v.spacer("under", .Fill, .Fixed(4.0))
+    kit.divider(l, mut v, "line")
+}
+
+fn menu(sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    page(sh, mut v, "settings", w.get(.Common_Settings), 0.0) { mut v =>
+        opens(sh, mut v, "general settings", w.get(.GeneralSettings), kit.icons.TUNE)
+        opens(sh, mut v, "appearance", w.get(.Appearance), kit.icons.PALETTE_OUTLINE)
+        opens(sh, mut v, "library settings", w.get(.Library), kit.icons.BOOKSHELF)
+        opens(sh, mut v, "reader settings", w.get(.ReaderSettings_Title), kit.icons.BOOK_OPEN_OUTLINE)
+        // LNReader keeps these two in English.
+        opens(sh, mut v, "repositories", "Repositories", kit.icons.GITHUB)
+        opens(sh, mut v, "custom code", "Custom Code", kit.icons.CODE_BRACES)
+        opens(sh, mut v, "tracking", w.get(.Tracking), kit.icons.SYNC)
+        opens(sh, mut v, "backup", w.get(.Common_Backup), kit.icons.CLOUD_UPLOAD_OUTLINE)
+        opens(sh, mut v, "advanced", w.get(.AdvancedSettings), kit.icons.CODE_TAGS)
+        opens(sh, mut v, "taxonomy", w.get(.GenreStats_TaxonomyTitle), kit.icons.TAG_MULTIPLE_OUTLINE)
+    }
+}
+
+const HOME: str = "https://github.com/lnreader/lnreader"
+/// This app has versions of its own, so what is new in them is told here.
+const PORT: str = "https://github.com/RibatTRW/lnreader-blood"
+
+fn Pages.about(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let plain = plain_version(sh)
+    v.scroll("about", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, bottom: l.foot, specified: true } }) { mut v =>
+        logo(sh, mut v, w.get(.Common_About), .Some(.Go(.Back)))
+        kit.list_row(l, mut v, "version", w.get(.AboutScreen_Version), s.version, .Some(.Do(.Copy(s.version.clone()))))
+        for (key, name, url) in [
+            ("news", w.get(.AboutScreen_WhatsNew), "$PORT/releases/tag/v$plain")
+            ("website", w.get(.AboutScreen_Website), "https://lnreader.app")
+            ("discord", w.get(.AboutScreen_Discord), "https://discord.gg/QdcWN4MD63")
+            ("github", w.get(.AboutScreen_Github), HOME.clone())
+            ("plugins", w.get(.AboutScreen_Plugins), "$HOME-plugins")
+            ("translate", w.get(.AboutScreen_HelpTranslate), "https://crowdin.com/project/lnreader")
+        ] {
+            kit.list_row(l, mut v, key, name, if key == "news" { "" } else { url }, .Some(.Do(.Browse(url.clone()))))
+            if key == "news" { kit.divider(l, mut v, "links") }
+        }
+    }
+}

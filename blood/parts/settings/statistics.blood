@@ -1,0 +1,532 @@
+/// The statistics page: chapters read, charts by status and source, genres, and reading time.
+namespace settings
+
+/// What the page counts, taken once when it opens.
+pub struct Figures {
+    loaded: bool = false
+    /// Why the library could not be read.
+    fault: str = ""
+    totals: data.stats.Totals = data.stats.Totals { novels_count: 0, sources_count: 0, chapters_count: 0, chapters_read: 0, chapters_unread: 0, chapters_downloaded: 0, total_time_spent: 0 }
+    /// Chapters in the library, read and downloaded, as the phone's language writes numbers.
+    chapters: Vec<str> = []
+    statuses: Vec<figures.Share> = []
+    /// Novels by source, whose key is the plugin's id.
+    sources: Vec<figures.Share> = []
+    names: Vec<str> = []
+    branches: Vec<genres.Branch> = []
+    /// The most novels a genre has, which is a full bar.
+    most: u64 = 1
+    /// The library's novels by their IDs.
+    novels: Vec<data.Brief> = []
+    top_novels: Vec<data.stats.TopNovel> = []
+    top_categories: Vec<data.stats.TopCategory> = []
+}
+
+const TABS: [words.Text; 3] = [.GeneralSettings, .StatsScreen_Plugins, .StatsScreen_ReadingTime]
+const NOVEL_ROW: f32 = 76.0
+/// LNReader draws an opened section's content this far down and leaves the section as high as without it, so
+/// the content's end lies under the next section's head.
+const LOWER: f32 = 14.0
+const TIME_ROW: f32 = 72.0
+const CARD: f32 = 96.0
+/// Novels a genre shows until all are asked for.
+const FIRST: u64 = 10
+const HEAD: kit.Type = kit.Type { size: 14.0, face: 2 }
+
+fn statistics_id(depth: u64) -> ui.Id { ui.key("root").child("page$depth").child("in").child("settings").child("statistics").child("pages") }
+fn list_id(depth: u64, tab: u64) -> ui.Id { statistics_id(depth).child("page$tab").child("in").child("list") }
+/// Where the novels of an open genre or source are drawn.
+fn body_id(depth: u64, tab: u64, name: str) -> ui.Id { list_id(depth, tab).child("section $name").child("novels") }
+
+/// Opens or closes a section, whose place then tells which of its novels are in sight.
+fn Pages.expand(mut s: Pages, mut l: kit.Look, name: str) {
+    let id = body_id(s.depth, s.pager.at, name)
+    if s.open.contains(name) {
+        s.open.retain(|o| o != name)
+        l.forget(id)
+        return
+    }
+    s.open.push(name.clone())
+    l.watch(id)
+}
+
+/// Forgets what was open, as LNReader does when the page closes.
+fn Pages.leave(mut s: Pages, mut l: kit.Look) {
+    for name in s.open { for tab in 0..2u64 { l.forget(body_id(s.depth, tab, name)) } }
+    s.open.clear()
+    s.whole.clear()
+    s.slices.clear()
+    s.along.clear()
+    s.pager = kit.Pager {}
+    s.by_category = false
+    s.figures = Figures {}
+}
+
+fn Pages.sliced(s: Pages, chart: str) -> str {
+    for c in s.slices { if c.0 == chart { return c.1.clone() } }
+    ""
+}
+
+fn Pages.x(s: Pages, name: str) -> f32 {
+    for a in s.along { if a.0 == name { return a.1 } }
+    0.0
+}
+
+/// The rows of `count`, `h` high in the box `id`, that are on the screen or near it.
+fn near(l: kit.Look, id: ui.Id, h: f32, count: u64) -> (u64, u64) {
+    let y = match l.rect(id) { .Some(r) => -r.y, .None => 0.0 }
+    kit.rows_near(kit.Place { y, view: l.h }, 0.0, h, count, 2)
+}
+
+fn cards_near(x: f32, w: f32, count: u64) -> (u64, u64) { kit.rows_near(kit.Place { y: x, view: w }, 16.0, CARD, count, 1) }
+
+/// The covers in sight, for `Covers.show`; `scale` turns dp into the screen's pixels.
+pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let out: Vec<kit.Shown> = []
+    let w = l.w - l.edges.left - l.edges.right
+    match s.pager.at {
+        0 => for b in s.figures.branches {
+            let id = body_id(s.depth, 0, b.name)
+            if !s.open.contains(b.name) || !in_sight(l, id) { continue }
+            let (from, to) = cards_near(s.x(b.name), w, s.cards(b))
+            for i in from..to { out.push(picture(s.cover_of(b.novels[i]), 80.0, 120.0, scale)) }
+        }
+        1 => for b in s.figures.sources {
+            let id = body_id(s.depth, 1, b.key)
+            if !s.open.contains(b.key) || !in_sight(l, id) { continue }
+            let (from, to) = near(l, id, NOVEL_ROW, b.novels.len())
+            for i in from..to { out.push(picture(s.cover_of(b.novels[i]), 40.0, 60.0, scale)) }
+        }
+        _ => if !s.by_category { for n in s.figures.top_novels { out.push(picture(n.cover ?? "", 40.0, 60.0, scale)) } }
+    }
+    out
+}
+
+fn in_sight(l: kit.Look, id: ui.Id) -> bool { match l.rect(id) { .Some(r) => r.y < l.h && r.y + r.h > 0.0, .None => false } }
+fn picture(uri: str, w: f32, h: f32, scale: f32) -> kit.Shown { kit.Shown { uri: uri.clone(), w: (w * scale).to_u32(), h: (h * scale).to_u32() } }
+
+/// How many novels of a genre are drawn as cards.
+fn Pages.cards(s: Pages, b: genres.Branch) -> u64 { if s.whole.contains(b.name) { b.novels.len() } else { std.num.min<u64>(b.novels.len(), FIRST) } }
+
+fn Pages.brief(s: Pages, id: i64) -> data.Brief {
+    let all = s.figures.novels
+    let low: u64 = 0
+    let high = all.len()
+    while low < high {
+        let mid = (low + high) / 2
+        if all[mid].id < id { low = mid + 1 } else { high = mid }
+    }
+    if low < all.len() && all[low].id == id { return all[low].clone() }
+    data.Brief { id, plugin_id: "", name: "", path: "", cover: .None }
+}
+fn Pages.cover_of(s: Pages, id: i64) -> str { s.brief(id).cover ?? "" }
+
+fn Pages.statistics(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    v.col("statistics", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, w.get(.StatsScreen_Title), .Some(.Go(.Back)), .Large) { mut _v => }
+        if s.figures.fault != "" { kit.error_view(l, mut v, "error", s.figures.fault, []); return }
+        if !s.figures.loaded { return }
+        let at = kit.pager_at(l, mut v, "pages", s.pager, l.w)
+        let tall = tab_height(l, w, mut v)
+        tab_bar(l, w, mut v, s.pager.at, at, tall)
+        let high = std.num.max<f32>(l.h - 152.0 - l.edges.top - tall - 1.0, 1.0)
+        kit.pager(l, mut v, "pages", s.pager, TABS.len(), l.w, high, |p| .Page(p)) { mut v, i =>
+            v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 16.0, bottom: 40.0 + l.foot, specified: true } }) { mut v =>
+                match i {
+                    0 => s.overview(sh, covers, w, mut v)
+                    1 => s.plugins(sh, covers, w, mut v)
+                    _ => s.time(sh, covers, w, mut v)
+                }
+            }
+        }
+    }
+}
+
+/// What LNReader's tabs keep free around their words, on both sides together.
+const TAB_ROOM: f32 = 28.0
+
+/// Names that do not fit beside each other, as with large text, take a second line.
+fn tab_height(l: kit.Look, w: words.Words, mut v: ui.View<Msg>) -> f32 {
+    let font = l.font(kit.LABEL)
+    let lines: f32 = 1.0
+    for t in TABS { if v.measure_text(w.get(t), font) > l.w / TABS.len().to_f32() - TAB_ROOM { lines = 2.0 } }
+    std.num.max<f32>(lines * font.line_height + TAB_ROOM, 48.0)
+}
+
+/// Tabs that share the width, over a line that follows the pages.
+fn tab_bar(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, on: u64, at: f32, tall: f32) {
+    let p = l.t.p
+    let wide = l.w / TABS.len().to_f32()
+    let bg = v.style(ui.Style { bg: .Some(p.surface.ui()) })
+    v.stack("tabs", ui.Box { h: .Fixed(tall), style: bg }) { mut v =>
+        v.row("names", ui.Box { h: .Fill }) { mut v =>
+            for i in 0..TABS.len() {
+                let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
+                v.row_at("tab", i, ui.Box { w: .Fixed(wide), h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
+                    v.on_click(.Page(.Go(i)))
+                    v.describe_label(w.get(TABS[i]))
+                    l.selected(mut v, i == on)
+                    let ink = v.style(ui.Style { color: .Some((if i == on { p.primary } else { p.secondary }).ui()), font: l.font(kit.LABEL), text_align: .Some(.Center) })
+                    v.text_box("words", w.get(TABS[i]), .Fixed(wide - TAB_ROOM), .Hug, ink)
+                    v.decorative()
+                }
+            }
+        }
+        v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: (at + 0.2) * wide, specified: true } }) { mut v =>
+            let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
+            v.rect("mark", ui.Box { w: .Fixed(wide * 0.6), h: .Fixed(3.0), style: mark })
+            v.decorative()
+        }
+    }
+    kit.divider(l, mut v, "under")
+}
+
+fn Pages.overview(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let f = s.figures
+    v.col("top", ui.Box { pad: kit.pad(16.0, 0.0) }) { mut v =>
+        s.chapters(l, w, mut v)
+        let parts = [Slice { key: one.key.clone(), name: w.status(one.key), value: one.novels.len() } for one in f.statuses]
+        s.chart(l, mut v, "status", w.get(.StatsScreen_StatusDistribution), w.get(.StatsScreen_Novels), parts)
+        if f.branches.len() > 0 {
+            v.row("genres", ui.Box { align: .Center, pad: ui.Insets { bottom: 4.0, specified: true } }) { mut v =>
+                v.col("title", ui.Box { pad: kit.pad(0.0, 12.0) }) { mut v => l.text(mut v, "words", w.get(.StatsScreen_GenreDistribution), HEAD, l.t.p.on_surface) }
+                v.row("customize", ui.Box { w: .Hug, min_h: 40.0, align: .Center }) { mut v =>
+                    v.on_click(.Go(.Open(kit.Page { name: "taxonomy" })))
+                    v.describe_label(w.get(.GenreStats_EditTaxonomy))
+                    l.hug(mut v, "words", w.get(.StatsScreen_CustomizeGenres), kit.Type { size: 13.0, face: 2 }, l.t.p.primary)
+                    v.decorative()
+                }
+            }
+        }
+    }
+    for b in f.branches {
+        v.col("section ${b.name}", ui.Box {}) { mut v =>
+            let open = s.open.contains(b.name)
+            genre_head(l, w, mut v, b, open)
+            if open { v.col("novels", ui.Box { pad: ui.Insets { top: LOWER } }) { mut v => s.genre(l, covers, w, mut v, b) } }
+        }
+    }
+}
+
+/// How many chapters the library has, and the part of them read.
+fn Pages.chapters(s: Pages, l: kit.Look, w: words.Words, mut v: ui.View<Msg>) {
+    let (p, t) = (l.t.p, s.figures.totals)
+    let (all, read, down) = (t.chapters_count, t.chapters_read, t.chapters_downloaded)
+    let told = [if i < s.figures.chapters.len() { s.figures.chapters[i].clone() } else { "0" } for i in 0..3u64]
+    v.row("total", ui.Box { gap: 8.0, align: .Baseline, pad: ui.Insets { bottom: 10.0, specified: true } }) { mut v =>
+        l.hug(mut v, "count", told[0], kit.Type { size: 28.0, face: 3 }, p.on_surface)
+        l.hug(mut v, "words", w.get(.StatsScreen_ChaptersInLibrary), kit.Type { size: 13.0 }, p.on_surface_variant)
+    }
+    let wide = l.w - l.edges.left - l.edges.right - 32.0
+    let part = if all > 0 { std.num.min<f32>(read.to_f32() / all.to_f32(), 1.0) } else { 0.0 }
+    let track = v.style(ui.Style { radius: 4.0, bg: .Some(p.surface_variant.ui()), clip_children: true })
+    v.row("track", ui.Box { h: .Fixed(7.0), style: track }) { mut v => kit.block(mut v, "read", .Fixed(wide * part), .Fixed(7.0), p.primary, 4.0) }
+    v.row("labels", ui.Box { gap: 16.0, pad: ui.Insets { top: 10.0, bottom: 20.0, specified: true } }) { mut v =>
+        for (key, words, count, n, color) in [("read", w.get(.StatsScreen_ReadLabel), told[1].clone(), read, p.primary), ("downloaded", w.get(.StatsScreen_DownloadedLabel), told[2].clone(), down, p.secondary)] {
+            v.row(key, ui.Box { w: .Hug, gap: 5.0, align: .Center }) { mut v =>
+                kit.block(mut v, "dot", .Fixed(8.0), .Fixed(8.0), color, 2.0)
+                l.hug(mut v, "words", words, kit.Type { size: 12.0 }, p.on_surface_variant)
+                l.hug(mut v, "count", count, kit.Type { size: 12.0, face: 2 }, p.on_surface)
+                l.hug(mut v, "part", "${figures.percent(n, all)}%", kit.Type { size: 11.0 }, p.on_surface_variant)
+            }
+        }
+    }
+}
+
+/// A piece of a chart: what a touch names it by, its name in the legend, and how many.
+struct Slice { key: str, name: str, value: u64 }
+
+/// How far a touched piece moves out of its ring.
+const PULL: f32 = 8.0
+const RING: f32 = 104.0
+const THICK: f32 = 16.0
+const TURN: f32 = 6.2831853
+const COUNT: kit.Type = kit.Type { size: 13.0 }
+const PERCENT: kit.Type = kit.Type { size: 11.0 }
+
+/// LNReader's ring with its legend. A touch on either takes the piece out.
+fn Pages.chart(s: Pages, l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, unit: str, parts: [Slice]) {
+    let p = l.t.p
+    let total: u64 = 0
+    for part in parts { total += part.value }
+    v.col("$key title", ui.Box { pad: ui.Insets { bottom: 12.0, specified: true } }) { mut v => l.text(mut v, "words", title, HEAD, p.on_surface) }
+    if total == 0 { return }
+    let side = RING + PULL * 2.0
+    let on = s.sliced(key)
+    let ends: Vec<(str, f32)> = []
+    let seen: u64 = 0
+    for part in parts { seen += part.value; ends.push((part.key.clone(), seen.to_f32() / total.to_f32() * TURN)) }
+    v.row(key, ui.Box { gap: 16.0, align: .Center, pad: ui.Insets { bottom: 24.0, specified: true } }) { mut v =>
+        v.stack("ring", ui.Box { w: .Fixed(side), h: .Fixed(side) }) { mut v =>
+            let chart = key.clone()
+            v.on_drag(|e| {
+                if !(e.kind is .End) { return .None }
+                match hit(ends, e.x - e.rect.x - side / 2.0, e.y - e.rect.y - side / 2.0) { .Some(at) => .Some(.Slice(chart.clone(), at)), .None => .None }
+            })
+            v.decorative()
+            let out: Vec<f32> = [v.spring("out $i", if parts[i].key == on { PULL } else { 0.0 }, l.pace(motion.SWIFT)) for i in 0..parts.len()]
+            let inks = [shade(l.t, i).ui() for i in 0..parts.len()]
+            v.canvas_static("pieces", ui.Size { w: side, h: side }) { mut c =>
+                let from: f32 = 0.0
+                for i in 0..ends.len() {
+                    let to = ends[i].1
+                    let mid = (from + to) / 2.0
+                    let at = ui.canvas.Pt.new(side / 2.0 + out[i] * std.f32.cos(mid), side / 2.0 + out[i] * std.f32.sin(mid))
+                    c.arc(at, RING / 2.0 - 1.0 - THICK / 2.0, from, to, ui.canvas.StrokeStyle { width: THICK, ink: inks[i] })
+                    from = to
+                }
+            }
+            v.col("middle", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                l.hug(mut v, "count", "$total", kit.Type { size: 22.0, face: 3 }, p.on_surface)
+                l.hug(mut v, "unit", unit, kit.Type { size: 11.0 }, p.on_surface_variant)
+            }
+        }
+        v.col("legend", ui.Box {}) { mut v =>
+            let wide = l.w - l.edges.left - l.edges.right - 48.0 - side
+            let order = [i for i in 0..parts.len()]
+            order.sort_by(|a, b| parts[b].value.cmp(parts[a].value))
+            for i in order {
+                let here = parts[i].key == on
+                let t = v.spring("on$i", if here { 1.0 } else { 0.0 }, l.pace(motion.SWIFT))
+                v.row("row$i", ui.Box { min_h: 32.0, gap: 5.0, align: .Center }) { mut v =>
+                    v.on_click(.Slice(key.clone(), parts[i].key.clone()))
+                    let share = figures.percent(parts[i].value.to_i64(), total.to_i64())
+                    v.describe_label("${parts[i].name} ${parts[i].value} $share%")
+                    v.row("dot", ui.Box { w: .Fixed(22.0), pad: ui.Insets { left: 2.0 - 2.0 * t, specified: true } }) { mut v =>
+                        let skin = v.style(ui.Style { radius: 8.0, bg: .Some(shade(l.t, i).ui()), border_w: 2.0 * t, border: .Some(p.on_surface.ui()) })
+                        v.rect("in", ui.Box { w: .Fixed(12.0 + 4.0 * t), h: .Fixed(12.0 + 4.0 * t), style: skin })
+                        v.decorative()
+                    }
+                    let (count, percent) = ("${parts[i].value}", "$share%")
+                    let sides = 37.0 + std.num.max<f32>(v.measure_text(count, l.font(COUNT)), 20.0) + std.num.max<f32>(v.measure_text(percent, l.font(PERCENT)), 32.0)
+                    v.col("name", ui.Box {}) { mut v => name_lines(l, mut v, parts[i].name, kit.Type { size: 13.0, face: 2 }, p.on_surface, std.num.max<f32>(wide - sides, 1.0)) }
+                    v.row("value", ui.Box { w: .Hug, min_w: 20.0, justify: .End }) { mut v => l.hug(mut v, "words", count, COUNT, p.on_surface); v.decorative() }
+                    v.row("part", ui.Box { w: .Hug, min_w: 32.0, justify: .End }) { mut v => l.hug(mut v, "words", percent, PERCENT, p.on_surface_variant); v.decorative() }
+                }
+            }
+        }
+    }
+}
+
+/// The piece at `x` and `y` from the ring's middle. `ends` are the angles where the pieces end, from the right
+/// on clockwise. A piece taken out is found over its whole way.
+fn hit(ends: [(str, f32)], x: f32, y: f32) -> Option<str> {
+    let far = std.f32.sqrt(x * x + y * y)
+    if far < RING / 2.0 - 1.0 - THICK || far > RING / 2.0 + PULL { return .None }
+    let angle = std.f32.atan2(y, x)
+    if angle < 0.0 { angle += TURN }
+    for e in ends { if angle <= e.1 { return .Some(e.0.clone()) } }
+    .None
+}
+
+/// The colour of a chart's piece: nine of the theme's, then the same a step nearer to white or black.
+fn shade(t: kit.Theme, i: u64) -> kit.Rgba {
+    let p = t.p
+    let base = [p.primary, p.primary_container, p.tertiary, p.tertiary_container, p.secondary, p.secondary_container, p.surface, p.surface_variant, p.on_primary][i % 9]
+    if i < 9 { return base }
+    let by = (i / 9).to_f64() * 0.15
+    lit(base, if t.dark { 1.0 + by } else { 1.0 - by })
+}
+
+/// `c` with its HSL lightness times `by`, as the `color` package's lighten and darken work it out.
+fn lit(c: kit.Rgba, by: f64) -> kit.Rgba {
+    let (r, g, b) = (c.r.to_f64() / 255.0, c.g.to_f64() / 255.0, c.b.to_f64() / 255.0)
+    let high = std.num.max<f64>(std.num.max<f64>(r, g), b)
+    let low = std.num.min<f64>(std.num.min<f64>(r, g), b)
+    let (l, d) = ((high + low) / 2.0, high - low)
+    let h = if d == 0.0 { 0.0 } else if high == r { (g - b) / d } else if high == g { 2.0 + (b - r) / d } else { 4.0 + (r - g) / d }
+    let s = if d == 0.0 { 0.0 } else if l <= 0.5 { d / (high + low) } else { d / (2.0 - high - low) }
+    let to = l * by
+    let top = if to < 0.5 { to * (1.0 + s) } else { to + s - to * s }
+    let bottom = 2.0 * to - top
+    kit.Rgba { r: channel(bottom, top, h / 6.0 + 1.0 / 3.0), g: channel(bottom, top, h / 6.0), b: channel(bottom, top, h / 6.0 - 1.0 / 3.0), a: c.a }
+}
+
+/// One channel at `turn`, whole turns from red.
+fn channel(bottom: f64, top: f64, turn: f64) -> u8 {
+    let t = turn - std.f64.floor(turn)
+    let x = if t * 6.0 < 1.0 { bottom + (top - bottom) * 6.0 * t } else if t * 2.0 < 1.0 { top } else if t * 3.0 < 2.0 { bottom + (top - bottom) * (2.0 / 3.0 - t) * 6.0 } else { bottom }
+    std.num.clamp<f64>(std.f64.round(x * 255.0), 0.0, 255.0).to_u8()
+}
+
+/// `words` in the one or two lines LNReader gives them. The parent sets where they stand.
+fn name_lines<M>(l: kit.Look, mut v: ui.View<M>, words: str, t: kit.Type, ink: kit.Rgba, wide: f32) {
+    let (one, two) = l.two_lines(mut v, words, t, wide)
+    l.hug(mut v, "one", one, t, ink)
+    v.decorative()
+    if two != "" { l.hug(mut v, "two", two, t, ink); v.decorative() }
+}
+
+fn genre_head(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, b: genres.Branch, open: bool) {
+    let p = l.t.p
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 0.0) })
+    v.row("head", ui.Box { min_h: 63.0, align: .Center, style: press }) { mut v =>
+        v.on_click(.Expand(b.name.clone()))
+        // LNReader's own words, which it does not translate.
+        v.describe_label("${b.name}, ${b.novels.len()} novels, ${if open { "expanded" } else { "collapsed" }}")
+        v.row("left", ui.Box { gap: 8.0, align: .Baseline }) { mut v =>
+            let more = "${w.count(.GenreStats_Subgenres, b.children.len().to_i64(), [])} · ${w.count(.GenreStats_TotalNovels, b.novels.len().to_i64(), [])}"
+            let wide = l.w - l.edges.left - l.edges.right - 56.0
+            // Either the words beside the name or the count at the end.
+            let taken = if b.children.len() > 0 { v.measure_text(more, l.font(kit.Type { size: 12.0 })) + 8.0 } else { 40.0 }
+            v.col("name", ui.Box { w: .Hug }) { mut v => name_lines(l, mut v, b.name, HEAD, p.on_surface, std.num.max<f32>(wide - taken, 60.0)) }
+            if b.children.len() > 0 { l.hug(mut v, "more", more, kit.Type { size: 12.0 }, p.on_surface_variant); v.decorative() }
+        }
+        if b.children.len() == 0 { l.hug(mut v, "count", "${b.novels.len()}", kit.PLAIN, p.on_surface_variant); v.decorative(); v.spacer("gap", .Fixed(4.0), .Fixed(1.0)) }
+        l.icon(mut v, "way", if open { kit.icons.CHEVRON_DOWN } else { kit.icons.CHEVRON_RIGHT }, 24.0, p.on_surface_variant)
+    }
+    kit.divider(l, mut v, "line")
+}
+
+/// An open genre: its own genres as bars, and its novels side by side.
+fn Pages.genre(s: Pages, l: kit.Look, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>, b: genres.Branch) {
+    let p = l.t.p
+    let wide = l.w - l.edges.left - l.edges.right
+    if b.children.len() > 0 {
+        let bar = (wide - 32.0 - 16.0 - 40.0) * 2.0 / 3.0
+        v.col("children", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 12.0, specified: true } }) { mut v =>
+            for c in b.children {
+                v.row("child ${c.name}", ui.Box { min_h: 38.0, align: .Center, pad: ui.Insets { bottom: 6.0, specified: true } }) { mut v =>
+                    v.col("name", ui.Box { w: .Fixed(bar / 2.0) }) { mut v => v.describe_label(c.name); name_lines(l, mut v, c.name, kit.PLAIN, p.on_surface, bar / 2.0) }
+                    v.spacer("gap", .Fixed(8.0), .Fixed(1.0))
+                    let track = v.style(ui.Style { radius: 6.0, bg: .Some(p.surface_variant.ui()), clip_children: true })
+                    v.row("track", ui.Box { w: .Fixed(bar), h: .Fixed(12.0), style: track }) { mut v =>
+                        let part = c.novels.len().to_f32() / s.figures.most.to_f32()
+                        if c.novels.len() > 0 { kit.block(mut v, "bar", .Fixed(bar * std.num.max<f32>(part, 0.02)), .Fixed(12.0), p.primary, 6.0) }
+                    }
+                    v.row("count", ui.Box { w: .Fixed(48.0), justify: .End }) { mut v => l.hug(mut v, "words", "${c.novels.len()}", kit.PLAIN, p.on_surface_variant) }
+                }
+            }
+        }
+    }
+    if b.novels.len() == 0 {
+        v.col("none", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0 } }) { mut v => l.text(mut v, "words", w.get(.GenreStats_NoNovels), kit.Type { size: 13.0 }, p.on_surface_variant) }
+        return
+    }
+    v.col("title", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 12.0 } }) { mut v => l.text(mut v, "words", w.get(.GenreStats_Novels), kit.PLAIN, p.on_surface_variant) }
+    let count = s.cards(b)
+    let more = count < b.novels.len()
+    let small = kit.Type { size: 12.0 }
+    let high = 128.0 + l.font(small).line_height * 2.0
+    let content = 32.0 + CARD * (count + (if more { 1 } else { 0 })).to_f32()
+    let x = s.x(b.name)
+    let name = b.name.clone()
+    kit.across(l, mut v, "cards", x, content, wide, high, |to| .Along(name.clone(), to)) { mut v =>
+        v.row("in", ui.Box { w: .Hug, h: .Fill }) { mut v =>
+            let (from, to) = cards_near(x, wide, count)
+            v.spacer("before", .Fixed(16.0 + CARD * from.to_f32()), .Fixed(1.0))
+            for i in from..to {
+                let n = s.brief(b.novels[i])
+                v.col("novel${n.id}", ui.Box { w: .Fixed(CARD), pad: ui.Insets { right: 16.0, specified: true } }) { mut v =>
+                    v.on_click(.Go(.Open(kit.Page { name: "novel", arg: "${n.id}" })))
+                    v.describe_label("${n.name}, novel")
+                    kit.cover(l, mut v, "cover", covers, n.cover ?? "", 80.0, 120.0, 4.0, 20.0)
+                    v.spacer("gap", .Fill, .Fixed(8.0))
+                    v.col("name", ui.Box { w: .Fixed(80.0), align: .Center }) { mut v => name_lines(l, mut v, n.name, small, p.on_surface, 80.0) }
+                }
+            }
+            v.spacer("after", .Fixed(CARD * (count - to).to_f32() + (if more { 0.0 } else { 16.0 })), .Fixed(1.0))
+            if more {
+                v.col("all", ui.Box { w: .Fixed(80.0), h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                    v.on_click(.All(b.name.clone()))
+                    v.describe_label(w.get(.GenreStats_SeeAllNovels))
+                    l.centered(mut v, "words", w.get(.GenreStats_SeeAllNovels), kit.Type { size: 12.0, face: 1 }, p.primary)
+                    v.decorative()
+                    l.icon(mut v, "way", kit.icons.CHEVRON_RIGHT, 20.0, p.primary)
+                }
+            }
+        }
+    }
+    v.spacer("end", .Fill, .Fixed(20.0 - LOWER))
+}
+
+fn Pages.plugins(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let f = s.figures
+    let p = l.t.p
+    let wide = l.w - l.edges.left - l.edges.right
+    v.col("top", ui.Box { pad: kit.pad(16.0, 0.0) }) { mut v =>
+        let parts = [Slice { key: f.names[i].clone(), name: f.names[i].clone(), value: f.sources[i].novels.len() } for i in 0..f.sources.len()]
+        s.chart(l, mut v, "plugins", w.get(.StatsScreen_PluginDistribution), w.get(.StatsScreen_Plugins), parts)
+    }
+    for i in 0..f.sources.len() {
+        let one = f.sources[i]
+        let open = s.open.contains(one.key)
+        v.col("section ${one.key}", ui.Box {}) { mut v =>
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 0.0) })
+            v.row("head", ui.Box { min_h: 51.0, align: .Center, style: press }) { mut v =>
+                v.on_click(.Expand(one.key.clone()))
+                v.describe_label("${f.names[i]}, ${one.novels.len()}")
+                v.row("name", ui.Box {}) { mut v => l.line(mut v, "words", f.names[i], HEAD, p.on_surface, wide - 32.0 - 72.0); v.decorative() }
+                l.hug(mut v, "count", "${one.novels.len()}", kit.PLAIN, p.on_surface_variant)
+                v.decorative()
+                v.spacer("gap", .Fixed(8.0), .Fixed(1.0))
+                l.icon(mut v, "way", if open { kit.icons.CHEVRON_DOWN } else { kit.icons.CHEVRON_RIGHT }, 24.0, p.on_surface_variant)
+            }
+            kit.divider(l, mut v, "line")
+            if !open { return }
+            let count = one.novels.len()
+            v.col("novels", ui.Box { h: .Fixed(count.to_f32() * NOVEL_ROW), pad: ui.Insets { top: LOWER } }) { mut v =>
+                let (from, to) = near(l, body_id(s.depth, 1, one.key), NOVEL_ROW, count)
+                v.spacer("before", .Fill, .Fixed(from.to_f32() * NOVEL_ROW))
+                for at in from..to {
+                    let n = s.brief(one.novels[at])
+                    v.row("novel${n.id}", ui.Box { h: .Fixed(NOVEL_ROW), gap: 12.0, align: .Center, style: press }) { mut v =>
+                        v.on_click(.Go(.Open(kit.Page { name: "novel", arg: "${n.id}" })))
+                        v.describe_label(n.name)
+                        kit.cover(l, mut v, "cover", covers, n.cover ?? "", 40.0, 60.0, 6.0, 18.0)
+                        v.row("name", ui.Box {}) { mut v => l.line(mut v, "words", n.name, kit.PLAIN, p.on_surface, wide - 32.0 - 84.0); v.decorative() }
+                        l.icon(mut v, "way", kit.icons.CHEVRON_RIGHT, 20.0, p.on_surface_variant)
+                    }
+                }
+                v.spacer("after", .Fill, .Fixed((count - to).to_f32() * NOVEL_ROW))
+            }
+        }
+    }
+}
+
+/// What stands in place of a list without any reading time. Settings saved before LNReader counted it lack the key,
+/// and count as on.
+fn untimed(p: kit.Prefs, by_category: bool) -> words.Text {
+    if !p.on(kit.APP, "timeTrackingEnabled", true) { .StatsScreen_TimeTrackingOff } else if by_category { .StatsScreen_NoCategoryReadingTime } else { .StatsScreen_NoNovelReadingTime }
+}
+
+fn Pages.time(s: Pages, sh: kit.Shell, covers: kit.Covers, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let f = s.figures
+    let p = l.t.p
+    v.col("time", ui.Box { pad: kit.pad(16.0, 0.0) }) { mut v =>
+        v.spacer("above", .Fill, .Fixed(4.0))
+        l.text(mut v, "total", figures.spent(w, f.totals.total_time_spent), kit.Type { size: 28.0, face: 3 }, p.on_surface)
+        v.spacer("gap", .Fill, .Fixed(4.0))
+        l.text(mut v, "words", w.get(.StatsScreen_TotalTimeSpent), kit.Type { size: 13.0 }, p.on_surface_variant)
+        v.row("head", ui.Box { align: .Center, gap: 8.0, pad: ui.Insets { top: 24.0, bottom: 12.0, specified: true } }) { mut v =>
+            v.col("title", ui.Box {}) { mut v => l.text(mut v, "words", w.get(if s.by_category { .StatsScreen_TopCategoriesByTimeSpent } else { .StatsScreen_TopNovelsByTimeSpent }), HEAD, p.on_surface) }
+            let other = w.get(if s.by_category { .StatsScreen_ShowNovels } else { .StatsScreen_ShowCategories })
+            let edge = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(p.outline_variant.ui()), pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(10.0, 0.0) })
+            v.row("other", ui.Box { w: .Hug, min_h: 36.0, align: .Center, style: edge }) { mut v =>
+                v.on_click(.ByCategory)
+                v.describe_label(other)
+                l.hug(mut v, "words", other, kit.Type { size: 12.0, face: 2 }, p.primary)
+                v.decorative()
+            }
+        }
+        let rows = if s.by_category { f.top_categories.len() } else { f.top_novels.len() }
+        if rows == 0 {
+            let why = untimed(sh.prefs, s.by_category)
+            v.col("none", ui.Box { h: .Fixed(200.0), pad: kit.pad(0.0, 24.0) }) { mut v => kit.empty_view(l, mut v, "empty", "(˘･_･˘)", w.get(why), []) }
+        }
+        for i in 0..rows {
+            v.row("row$i", ui.Box { min_h: TIME_ROW, gap: 12.0, align: .Center, pad: ui.Insets { bottom: 8.0, specified: true } }) { mut v =>
+                if !s.by_category { kit.cover(l, mut v, "cover", covers, f.top_novels[i].cover ?? "", 40.0, 60.0, 6.0, 22.0) }
+                v.col("words", ui.Box { gap: 4.0 }) { mut v =>
+                    let (name, ms) = if s.by_category { (f.top_categories[i].name.clone(), f.top_categories[i].time_spent) } else { (f.top_novels[i].name.clone(), f.top_novels[i].time_spent) }
+                    l.text(mut v, "name", name, kit.Type { size: 14.0, face: 1 }, p.on_surface)
+                    l.text(mut v, "time", figures.spent(w, ms), kit.Type { size: 12.0 }, p.on_surface_variant)
+                }
+            }
+        }
+    }
+}

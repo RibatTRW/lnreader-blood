@@ -55,6 +55,8 @@ public final class Shell {
     public static final int READER = 9;
     /** A job of the novel's page ended, and its answer can be taken. */
     public static final int NOVEL = 10;
+    /** Something a settings page asked for is over. */
+    public static final int SETTINGS = 11;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

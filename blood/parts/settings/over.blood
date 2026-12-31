@@ -1,0 +1,349 @@
+/// The dialogs over the pages here, in LNReader's words and with its buttons.
+namespace settings
+
+const IDLE: [i64; 7] = [0, 1, 3, 5, 10, 15, 30]
+const DELAYS: [i64; 8] = [0, 60_000, 120_000, 300_000, 600_000, 1_200_000, 1_800_000, -1]
+const GRIDS: [str; 5] = ["XL", "L", "M", "S", "XS"]
+
+/// One choice of a dialog: its words, whether it is chosen, and what choosing it does.
+struct Choice { words: str, on: bool, pick: Msg }
+
+/// Draws the open dialog over the page on top.
+pub fn Pages.draw_over(s: Pages, sh: kit.Shell, mut v: ui.View<Msg>) {
+    let w = sh.look.words
+    let l = sh.look
+    let p = sh.prefs
+    let app = kit.APP
+    let cancel = [(w.get(.Common_Cancel), Msg.Close)]
+    let both = [(w.get(.Common_Cancel), Msg.Close), (w.get(.Common_Ok), Msg.Save)]
+    match s.ask {
+        .None => {}
+        .Inactivity => {
+            let now = whole(p, app, "inactivityTimeoutMs", 0)
+            let all = [Choice { words: idle(w, m * 60_000), on: now == m * 60_000, pick: .Put(app.clone(), "inactivityTimeoutMs", if m == 0 { "" } else { "${m * 60_000}" }) } for m in IDLE]
+            choices(l, mut v, "inactivity", w.get(.GeneralSettingsScreen_InactivityTimeout), w.get(.GeneralSettingsScreen_InactivityTimeoutDesc), all, [])
+        }
+        .LockDelay => {
+            let now = whole(p, app, "appLockDelayMs", 0)
+            let all = [Choice { words: delay(w, ms), on: now == ms, pick: .Put(app.clone(), "appLockDelayMs", "$ms") } for ms in DELAYS]
+            choices(l, mut v, "lock delay", w.get(.GeneralSettingsScreen_AppLockDelay), w.get(.GeneralSettingsScreen_AppLockDelayDesc), all, [])
+        }
+        .Cooldown => kit.dialog(l, mut v, "cooldown", w.get(.GeneralSettingsScreen_ChapterDownloadCooldown), .Some(.Close), |mut v, _room| {
+            told(l, mut v, w.get(.GeneralSettingsScreen_ChapterDownloadCooldownDesc))
+            kit.edge(mut v) { mut v =>
+                kit.box_field(l, mut v, cooldown_id(sh), "seconds", w.get(.GeneralSettingsScreen_ChapterDownloadCooldownPlaceholder), false, 40.0, 0.0, true)
+                v.spacer("gap", .Fill, .Fixed(28.0))
+                l.text(mut v, "warning", w.get(.GeneralSettingsScreen_ChapterDownloadCooldownWarning), kit.Type { size: 12.0 }, l.t.p.error)
+            }
+        }, |mut v| buttons(l, mut v, [(w.get(.Common_Reset), .Reset), (w.get(.Common_Ok), .Save)]))
+        .Language => {
+            let now = p.text("APP_LOCALE") ?? ""
+            let all: Vec<Choice> = [Choice { words: w.get(.AppearanceScreen_AppLanguageDefault), on: now == "", pick: .Speak("") }]
+            for one in LANGUAGES { all.push(Choice { words: one.1.clone(), on: now == one.0, pick: .Speak(one.0.clone()) }) }
+            choices(l, mut v, "language", w.get(.AppearanceScreen_AppLanguage), w.get(.AppearanceScreen_LanguagePickerModal_RestartNote), all, [], (l.h - l.edges.top - l.foot - 48.0) * 0.6 - 152.0)
+        }
+        .Dates => {
+            let now = text(p, app, "dateFormat", "default")
+            let all = [Choice { words: d.1.clone(), on: now == d.0, pick: .Pick(app.clone(), "dateFormat", quoted(d.0)) } for d in s.dates]
+            choices(l, mut v, "dates", w.get(.AppearanceScreen_DateFormat), "", all, cancel)
+        }
+        .Mode => {
+            let now = whole(p, LIBRARY, "displayMode", 1)
+            let all: Vec<Choice> = [Choice { words: w.get(MODES[i]), on: now == i.to_i64(), pick: .Put(LIBRARY.clone(), "displayMode", "$i") } for i in 0..MODES.len()]
+            choices(l, mut v, "mode", w.get(.GeneralSettingsScreen_DisplayMode), "", all, [])
+        }
+        .Grid => {
+            let now = whole(p, LIBRARY, "novelsPerRow", 3)
+            let all = [Choice { words: GRIDS[i].clone(), on: now == i.to_i64() + 1, pick: .Put(LIBRARY.clone(), "novelsPerRow", "${i + 1}") } for i in 0..GRIDS.len()]
+            choices(l, mut v, "grid", w.get(.GeneralSettingsScreen_GridSize), w.with(.GeneralSettingsScreen_GridSizeDesc, [("num", "$now")]), all, [])
+        }
+        .Badges => ticks(l, mut v, "badges", w.get(.LibraryScreen_BottomSheet_Display_Badges), "", [(w.get(b.2), if p.on(LIBRARY, b.0, b.3) { kit.Tick.On } else { .Off }, Msg.Flip(LIBRARY.clone(), b.0.clone(), b.3)) for b in BADGES], [])
+        .Order => s.orders(l, w, mut v, text(p, LIBRARY, "sortOrder", "id DESC"))
+        .DefaultCategory => {
+            let ask = p.on(LIBRARY, "promptForCategoryOnAdd", false)
+            let now = s.default_id(p)
+            let all: Vec<Choice> = [Choice { words: w.get(.Categories_AlwaysAsk), on: ask, pick: .Category(.None) }]
+            for (id, name) in s.categories { if id != 2 { all.push(Choice { words: name.clone(), on: !ask && now == id, pick: .Category(.Some(id)) }) } }
+            choices(l, mut v, "category", w.get(.Categories_DefaultCategory), "", all, cancel)
+        }
+        .ChapterOrder => {
+            let up = text(p, app, "defaultChapterSort", "positionAsc") == "positionAsc"
+            listed(l, mut v, "chapter order", w.get(.GeneralSettingsScreen_ChapterSort), "", ORDER_ROW, [(w.get(.Common_Ok), .Close)], 10_000.0) { mut v =>
+                arrow_row(l, mut v, "source", w.get(.GeneralSettingsScreen_BySource), .Some(up), .Put(app.clone(), "defaultChapterSort", quoted(if up { "positionDesc" } else { "positionAsc" })))
+            }
+        }
+        .Interval => {
+            let now = whole(p, app, "automaticLibraryUpdateIntervalHours", 0)
+            let all: Vec<Choice> = [Choice { words: w.get(i.1), on: now == i.0, pick: .Pick(app.clone(), "automaticLibraryUpdateIntervalHours", "${i.0}") } for i in INTERVALS]
+            choices(l, mut v, "interval", w.get(.GeneralSettingsScreen_AutomaticUpdates), w.get(.GeneralSettingsScreen_AutomaticUpdatesDescription), all, cancel)
+        }
+        .Included => {
+            let all = s.updated()
+            ticks(l, mut v, "included", w.get(.GeneralSettingsScreen_GlobalUpdateCategories), w.get(.GeneralSettingsScreen_GlobalUpdateCategoriesDescription), [(all[i].1.clone(), s.ticks[i], Msg.Tick(i)) for i in 0..std.num.min<u64>(all.len(), s.ticks.len())], both)
+        }
+        .Smart => ticks(l, mut v, "smart", w.get(.GeneralSettingsScreen_SmartUpdate), "", [(w.get(SMART[i].1), s.ticks[i], Msg.Tick(i)) for i in 0..std.num.min<u64>(SMART.len(), s.ticks.len())], both)
+        .Cached => confirm(l, w, mut v, w.get(.AdvancedSettingsScreen_ClearCachedNovels), w.get(.AdvancedSettingsScreen_ClearDatabaseWarning), w.get(.Common_Clear), .Do(.Clean("clear_cached")))
+        .Updates => confirm(l, w, mut v, w.get(.AdvancedSettingsScreen_ClearUpdatesTab), w.get(.AdvancedSettingsScreen_ClearUpdatesWarning), w.get(.Common_Clear), .Do(.ClearUpdates))
+        .Read => confirm(l, w, mut v, w.get(.AdvancedSettingsScreen_DeleteReadChapters), w.get(.AdvancedSettingsScreen_DeleteReadChaptersDialogTitle), w.get(.Common_Delete), .Do(.Clean("delete_read")))
+        .Dns => {
+            let all = [Choice { words: provider(w, i), on: s.dns == i, pick: .Do(.Dns(i)) } for i in 0..network.dns_providers().len() + 1]
+            choices(l, mut v, "dns", w.get(.AdvancedSettingsScreen_DnsOverHttps), w.get(.AdvancedSettingsScreen_DnsOverHttpsDescription), all, cancel)
+        }
+        .Agent => kit.dialog(l, mut v, "agent", w.get(.AdvancedSettingsScreen_UserAgent), .Some(.Close), |mut v, _room| {
+            told(l, mut v, s.agent)
+            kit.edge(mut v) { mut v => kit.box_field(l, mut v, agent_id(sh), "agent", w.get(.AdvancedSettingsScreen_UserAgent), false, 120.0) }
+        }, |mut v| buttons(l, mut v, [(w.get(.Common_Reset), .Reset), (w.get(.Common_Save), .Save)]))
+        // LNReader keeps the words about repositories in English.
+        .AddRepository => s.address(sh, w, mut v, "Add repository", w.get(.Common_Add))
+        .EditRepository(_) => s.address(sh, w, mut v, "Edit repository", w.get(.Common_Ok))
+        .DeleteRepository(id) => confirm(l, w, mut v, "Delete repository", "Do you wish to delete repository \"${s.url(id)}\"?", w.get(.Common_Delete), .Do(.DeleteRepository(id)))
+        .DisableRepository(id) => confirm(l, w, mut v, w.get(.Repositories_DisableTitle), w.with(.Repositories_DisableWarning, [("name", short(s.url(id)))]), w.get(.Repositories_Disable), .Do(.EnableRepository(id, false)), true)
+        .NewGroup | .EditGroup(_) => s.group(sh, w, mut v)
+        .DeleteGroup(_) => confirm(l, w, mut v, w.get(.GenreStats_DeleteConfirmTitle), w.get(.GenreStats_DeleteGroupConfirm), w.get(.Common_Delete), .Save)
+    }
+}
+
+fn Pages.url(s: Pages, id: i64) -> str {
+    for r in s.repositories { if r.id == id { return r.url.clone() } }
+    ""
+}
+
+/// What a dialog is about, under its title.
+fn told(l: kit.Look, mut v: ui.View<Msg>, words: str) {
+    v.col("told", ui.Box { pad: kit.pad(24.0, 0.0) }) { mut v => l.text(mut v, "words", words, kit.SUPPORT, l.t.p.on_surface_variant) }
+}
+
+fn buttons(l: kit.Look, mut v: ui.View<Msg>, all: [(str, Msg)]) {
+    for i in 0..all.len() { kit.button(l, mut v, "button$i", all[i].0, all[i].1.clone()) }
+}
+
+/// How high `words` stand when they wrap at `wide`; a line breaks a little before its edge.
+fn height(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, wide: f32) -> f32 {
+    let long = v.measure_text(words, l.font(t)) / std.num.max<f32>(wide, 1.0)
+    (if long <= 1.0 { 1.0 } else { std.f32.ceil(long * 1.1) }) * l.font(t).line_height
+}
+
+/// Whether LNReader puts this dialog's rows into a `Dialog.ScrollArea`, between two lines.
+fn lined(key: str) -> bool { match key { "language" | "category" | "interval" | "included" | "dns" => true, _ => false } }
+
+/// A dialog around rows `high` in all, no higher than `most`; without buttons it has no room for them either.
+fn listed(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, high: f32, all: [(str, Msg)], most: f32, rows: |mut ui.View<Msg>| -> ()) {
+    kit.dialog(l, mut v, key, title, .Some(.Close), |mut v, room| {
+        let left = room
+        if detail != "" {
+            told(l, mut v, detail)
+            left -= height(l, mut v, detail, kit.SUPPORT, l.dialog_width()) + 16.0
+        }
+        kit.dialog_list(l, mut v, "rows", high, std.num.max<f32>(std.num.min<f32>(left, most), 96.0), |mut v| rows(mut v), lined(key))
+    }, |mut v| buttons(l, mut v, all), if all.len() == 0 { -1.0 } else { 0.0 })
+}
+
+/// How high the rows of `words` are, each with a glyph before it.
+fn rows_high(l: kit.Look, mut v: ui.View<Msg>, all: [str]) -> f32 {
+    let sum: f32 = 0.0
+    for words in all { sum += std.num.max<f32>(kit.TOUCH, height(l, mut v, words, kit.PLAIN, l.dialog_width() - 32.0) + 12.0) }
+    sum
+}
+
+fn choices(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, all: [Choice], under: [(str, Msg)], most: f32 = 10_000.0) {
+    let high = rows_high(l, mut v, [c.words.clone() for c in all])
+    listed(l, mut v, key, title, detail, high, under, most) { mut v => for i in 0..all.len() { kit.radio_row(l, mut v, "choice$i", all[i].words, all[i].on, all[i].pick.clone()) } }
+}
+
+fn ticks(l: kit.Look, mut v: ui.View<Msg>, key: str, title: str, detail: str, all: [(str, kit.Tick, Msg)], under: [(str, Msg)]) {
+    let high = rows_high(l, mut v, [t.0.clone() for t in all])
+    listed(l, mut v, key, title, detail, high, under, 10_000.0) { mut v =>
+        for i in 0..all.len() {
+            if key == "included" { category_row(l, mut v, "tick$i", all[i].0, all[i].1, all[i].2.clone()) } else { kit.checkbox_row(l, mut v, "tick$i", all[i].0, all[i].1, all[i].2.clone()) }
+        }
+    }
+}
+
+/// A category to update, to leave out or to leave alone. LNReader draws these larger than its other tick boxes.
+fn category_row(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, state: kit.Tick, move msg: Msg) {
+    let p = l.t.p
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 12.0) })
+    v.row(key, ui.Box { min_h: kit.TOUCH, gap: 16.0, align: .Center, style: press }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(words)
+        v.describe_switch(!(state is .Off))
+        if state is .Excluded { v.describe(0, "excluded") }
+        let glyph = match state { .Off => kit.icons.CHECKBOX_BLANK_OUTLINE, .Excluded => kit.icons.CLOSE_BOX, _ => kit.icons.CHECKBOX_MARKED }
+        l.icon(mut v, "box", glyph, 24.0, if state is .Off { p.on_surface_variant } else { p.primary })
+        v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", words, kit.Type { size: 16.0 }, p.on_surface); v.decorative() }
+    }
+}
+
+const ORDER_ROW: f32 = 51.0
+
+fn Pages.orders(_s: Pages, l: kit.Look, w: words.Words, mut v: ui.View<Msg>, now: str) {
+    listed(l, mut v, "order", w.get(.GeneralSettingsScreen_SortOrder), "", ORDER_ROW * ORDERS.len().to_f32(), [], 10_000.0) { mut v =>
+        for o in ORDERS { arrow_row(l, mut v, o.0, w.get(o.1), if now == "${o.0} ASC" { .Some(true) } else if now == "${o.0} DESC" { .Some(false) } else { .None }, .Order(o.0.clone())) }
+    }
+}
+
+/// An order with an arrow up or down when it is the chosen one.
+fn arrow_row(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, up: Option<bool>, move msg: Msg) {
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 24.0, right: 16.0, specified: true } })
+    v.row(key, ui.Box { min_h: ORDER_ROW, align: .Center, style: press }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(words)
+        if up is .Some(_) { v.describe(ui.SELECTABLE | ui.SELECTED, "") }
+        v.row("way", ui.Box { w: .Fixed(40.0) }) { mut v => if up is .Some(on) { l.icon(mut v, "arrow", if on { kit.icons.ARROW_UP } else { kit.icons.ARROW_DOWN }, 21.0, l.t.p.primary) } }
+        v.row("words", ui.Box {}) { mut v => l.text(mut v, "in", words, kit.PLAIN, l.t.p.on_surface); v.decorative() }
+    }
+}
+
+/// A question before something is lost. `first` puts the answer that loses it before Cancel.
+fn confirm(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, title: str, detail: str, yes: str, move msg: Msg, first: bool = false) {
+    kit.dialog(l, mut v, "confirm", title, .Some(.Close), |mut v, _room| told(l, mut v, detail), |mut v| {
+        if !first { kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close) }
+        kit.button(l, mut v, "yes", yes, msg.clone(), .Text, "", .Some(l.t.p.error))
+        if first { kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close) }
+    })
+}
+
+fn Pages.address(_s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>, title: str, yes: str) {
+    let l = sh.look
+    kit.dialog(l, mut v, "repository", title, .Some(.Close), |mut v, _room| kit.edge(mut v) { mut v => kit.box_field(l, mut v, repository_id(sh), "url", "Repo URL") }, |mut v| buttons(l, mut v, [(w.get(.Common_Cancel), .Close), (yes.clone(), .Save)]))
+}
+
+/// The height above a field that its label sticks out by.
+const LABEL_ROOM: f32 = 6.0
+
+/// Paper's outlined field with a `label`, which moves from inside an empty field onto its border.
+fn labeled(l: kit.Look, mut v: ui.View<Msg>, key: str, id: ui.Id, own: str, name: str, room: f32, over: |mut ui.View<Msg>| -> ()) {
+    let p = l.t.p
+    v.stack(key, ui.Box {}) { mut v =>
+        v.col("area", ui.Box { pad: ui.Insets { top: LABEL_ROOM, specified: true } }) { mut v => kit.box_field(l, mut v, id, own, name, false, kit.TOUCH, room) }
+        over(mut v)
+        if l.typed(id) == "" { return }
+        v.row("label", ui.Box { pad: ui.Insets { left: 12.0, specified: true } }) { mut v =>
+            let patch = v.style(ui.Style { bg: .Some(p.background.ui()), pad: kit.pad(4.0, 0.0) })
+            v.row("patch", ui.Box { w: .Hug, style: patch }) { mut v => l.hug(mut v, "words", name, kit.Type { size: 12.0 }, p.on_surface_variant) }
+            v.decorative()
+        }
+    }
+}
+
+/// A new group's name, or a group with its genres and the library's genres that are in none.
+fn Pages.group(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let p = l.t.p
+    let all = groups(sh.prefs)
+    let at = match s.ask { .EditGroup(i) => i, _ => all.len() }
+    let edits = at < all.len()
+    let under: Vec<(str, Msg)> = []
+    if edits { under.push((w.get(.Common_Delete), .Ask(.DeleteGroup(at)))) }
+    under.push((w.get(.Common_Cancel), .Close))
+    under.push((w.get(.Common_Ok), .Save))
+    kit.dialog(l, mut v, "group", w.get(if edits { .GenreStats_EditGenreGroup } else { .GenreStats_NewGroup }), .Some(.Close), |mut v, _room| kit.edge(mut v) { mut v =>
+        labeled(l, mut v, "name", group_id(sh), "parent", w.get(.GenreStats_ParentNamePlaceholder), 0.0) { mut _v => }
+        if !edits { return }
+        let wide = l.dialog_width()
+        v.spacer("a", .Fill, .Fixed(16.0))
+        l.text(mut v, "in", w.get(.GenreStats_GenresInGroup), HEAD, p.on_surface)
+        v.spacer("b", .Fill, .Fixed(16.0))
+        let own = all[at].children
+        if own.len() == 0 { l.text(mut v, "none", w.get(.GenreStats_NoGenresInGroup), kit.PLAIN, p.on_surface_variant) } else {
+            let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.secondary_container.ui()), pad: kit.pad(10.0, 7.0) })
+            wrap(l, mut v, "own", own, 16.0 + 6.0 + 20.0, wide) { mut v, i, name =>
+                v.row("chip", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: skin }) { mut v =>
+                    v.on_click(.DropChild(i))
+                    v.describe_label("${w.get(.Common_Remove)} ${own[i]}")
+                    l.hug(mut v, "words", name, kit.PLAIN, p.on_secondary_container)
+                    v.decorative()
+                    l.icon(mut v, "close", kit.icons.CLOSE, 16.0, p.on_secondary_container)
+                }
+            }
+        }
+        v.spacer("c", .Fill, .Fixed(16.0))
+        labeled(l, mut v, "add", child_id(sh), "child", w.get(.GenreStats_ChildNamePlaceholder), 48.0) { mut v =>
+            v.row("plus", ui.Box { h: .Fixed(LABEL_ROOM + kit.TOUCH), justify: .End, align: .Center, pad: ui.Insets { top: LABEL_ROOM, right: 4.0, specified: true } }) { mut v =>
+                kit.icon_button(l, mut v, "button", kit.icons.PLUS, w.get(.Common_Add), .AddChild(.None), .None, 24.0, trimmed(l.typed(child_id(sh))) != "")
+            }
+        }
+        let free = s.ungrouped(all)
+        if free.len() == 0 { return }
+        v.spacer("d", .Fill, .Fixed(24.0))
+        l.text(mut v, "found", w.get(.GenreStats_FoundInLibrary), HEAD, p.on_surface)
+        v.spacer("e", .Fill, .Fixed(8.0))
+        l.text(mut v, "about", w.get(.GenreStats_UngroupedGenresDescription), kit.PLAIN, p.on_surface_variant)
+        v.spacer("f", .Fill, .Fixed(8.0))
+        let skin = v.style(ui.Style { radius: 8.0, border_w: 1.0, border: .Some(p.outline_variant.ui()), pad: kit.pad(10.0, 7.0) })
+        wrap(l, mut v, "free", free, 18.0 + 6.0 + 22.0, wide) { mut v, i, name =>
+            v.row("chip", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: skin }) { mut v =>
+                v.on_click(.AddChild(.Some(free[i].clone())))
+                v.describe_label(free[i])
+                l.icon(mut v, "plus", kit.icons.PLUS, 18.0, p.primary)
+                l.hug(mut v, "words", name, kit.PLAIN, p.on_surface)
+                v.decorative()
+            }
+        }
+    }, |mut v| buttons(l, mut v, under))
+}
+
+/// The library's genres that no group has.
+fn Pages.ungrouped(s: Pages, all: [genres.Group]) -> Vec<str> {
+    let taken: Vec<str> = []
+    for g in all {
+        taken.push(genres.key(g.parent))
+        for c in g.children { taken.push(genres.key(c)) }
+    }
+    [g.clone() for g in s.genres if !taken.contains(genres.key(g))]
+}
+
+/// Lines of chips no wider than `wide`. A chip is its name and `more` dp; `chip` draws one with the name cut to fit.
+fn wrap(l: kit.Look, mut v: ui.View<Msg>, key: str, all: [str], more: f32, wide: f32, chip: |mut ui.View<Msg>, u64, str| -> ()) {
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        let i: u64 = 0
+        while i < all.len() {
+            let first = i
+            let used: f32 = 0.0
+            while i < all.len() {
+                let w = std.f32.ceil(v.measure_text(all[i], l.font(kit.PLAIN))) + more + 1.0
+                if i > first && used + w > wide { break }
+                used += w + 8.0
+                i += 1
+            }
+            v.row_at("line", first, ui.Box { gap: 8.0 }) { mut v =>
+                for at in first..i { v.row_at("space", at, ui.Box { w: .Hug }) { mut v => chip(mut v, at, l.cut(mut v, all[at], kit.PLAIN, wide - more)) } }
+            }
+        }
+    }
+}
+
+/// The genre groups with what is in each.
+fn Pages.taxonomy(_s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
+    let l = sh.look
+    let p = l.t.p
+    let wide = l.w - l.edges.left - l.edges.right
+    v.stack("taxonomy", ui.Box { h: .Fill }) { mut v =>
+        page(sh, mut v, "groups", w.get(.GenreStats_TaxonomyTitle), 104.0) { mut v =>
+            v.col("about", ui.Box { pad: ui.Insets.all(16.0) }) { mut v => l.text(mut v, "words", w.get(.GenreStats_TaxonomyDescription), kit.SUPPORT, p.on_surface_variant) }
+            kit.subheader(l, mut v, "title", w.get(.GenreStats_GenreGroups))
+            let all = groups(sh.prefs)
+            if all.len() == 0 { kit.list_row(l, mut v, "none", w.get(.GenreStats_NoCategories), "", Option<Msg>.None) }
+            for i in 0..all.len() {
+                let parent = all[i].parent
+                let children = all[i].children
+                let detail = if children.len() == 0 { w.get(.GenreStats_NoGenresInGroup) } else { std.text.join(children, ", ") }
+                let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets.all(16.0) })
+                v.row_at("group", i, ui.Box { min_h: kit.TOUCH, align: .Center, style: press }) { mut v =>
+                    v.on_click(.Ask(.EditGroup(i)))
+                    v.describe_label("$parent, $detail")
+                    let room = wide - 32.0 - 24.0 - (if children.len() == 0 { 0.0 } else { 24.0 })
+                    v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+                        v.decorative()
+                        l.line(mut v, "name", parent, kit.Type { size: 16.0 }, p.on_surface, room)
+                        l.line(mut v, "in", detail, kit.Type { size: 13.0 }, p.on_surface_variant, room)
+                    }
+                    if children.len() > 0 { l.hug(mut v, "count", "${children.len()}", kit.PLAIN, p.on_surface_variant); v.decorative() }
+                    l.icon(mut v, "way", kit.icons.CHEVRON_RIGHT, 24.0, p.on_surface_variant)
+                }
+                kit.divider(l, mut v, "under$i")
+            }
+        }
+        add_button(l, mut v, w.get(.GenreStats_NewGroup), .Ask(.NewGroup))
+    }
+}

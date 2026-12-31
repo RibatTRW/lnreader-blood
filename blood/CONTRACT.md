@@ -122,6 +122,13 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 - `data.chapters.mark_previous_read` follows the reading order. LNReader goes by ID and can mark the wrong chapters, so NOV-80 and NOV-81 differ on purpose.
 - `app.files_dir` names the app's own folder. Keep everything under it: Android's backup covers it.
 
+## Settings
+
+- `parts/settings` draws every page `settings.owns` names, and the rows that lead to other parts. A page has one name, whichever part opens it. A part gives its page the name its row already opens, such as `task queue` or `custom code`; the page for a search in all sources is `global search`.
+- A setting is saved under LNReader's key as soon as it is chosen. The part it is about reads it from `Shell.prefs`, or from `data.settings` beside the screen, and does what it says.
+- After a repository changes, `settings.Pages.renew` is set, and `main` hands it to `plugins.Screens.renew`, which reads the repositories again.
+- `build.sh` writes the kind of build, its commit and its date to the asset `settings_build.txt`, which About and the crash report show.
+
 ## Parity
 
 - The reference is LNReader `40443a6c`. Match its behavior, including what looks odd.

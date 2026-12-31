@@ -372,6 +372,34 @@ fn most(words: str, ends: Vec<u64>, tail: str, width: f32, full: f32, measure: |
     lo
 }
 
+/// `words`, or its two ends with "…" between them where it is wider than `width`, as Android's middle ellipsis.
+pub fn Look.cut_middle<Msg>(l: Look, mut v: ui.View<Msg>, words: str, t: Type, width: f32) -> str {
+    let font = l.font(t)
+    if v.measure_text(words, font) <= width { return words.clone() }
+    let at = letters(words)
+    let wide = [v.measure_text(words[at[i]..at[i + 1]], font) for i in 0..at.len() - 1]
+    ends_of(words, wide, width - v.measure_text("…", font))
+}
+
+/// The two ends of `words` that fit `room`, with "…" between them. `wide` holds the width of each letter. Android
+/// fills half of the room from the end first, and the beginning takes what is left.
+fn ends_of(words: str, wide: Vec<f32>, room: f32) -> str {
+    let at = letters(words)
+    let right = wide.len()
+    let tail: f32 = 0.0
+    while right > 0 && tail + wide[right - 1] <= room / 2.0 { right -= 1; tail += wide[right] }
+    let left: u64 = 0
+    let head: f32 = 0.0
+    while left < right && head + wide[left] <= room - tail { head += wide[left]; left += 1 }
+    "${words[0..at[left]]}…${words[at[right]..]}"
+}
+
+/// `words` in one line or two, as wide as `width`; the second is "" when one is enough.
+pub fn Look.two_lines<Msg>(l: Look, mut v: ui.View<Msg>, words: str, t: Type, width: f32) -> (str, str) {
+    let font = l.font(t)
+    two_lines(words, t.size, width, |part| v.measure_text(part, font))
+}
+
 /// `words`, whose letters are `size` tall, in the two lines Android gives them in `width`, the second cut with "…".
 pub fn two_lines(words: str, size: f32, width: f32, measure: |str| -> f32) -> (str, str) {
     let full = measure(words)

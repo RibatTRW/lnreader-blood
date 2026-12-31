@@ -174,7 +174,7 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Tap(id) => if s.shelf.picked.len() > 0 { s.toggle(id) } else { s.open_novel(id) }
         .Hold(id) => s.toggle(id)
         .Continue(novel) => if s.shelf.read.lookup(novel) is .Some(c) { s.goes.push(.Open(kit.Page { name: "reader", arg: "$c" })) }
-        .Everywhere => s.goes.push(.Open(kit.Page { name: "globalSearch", arg: s.shelf.query.clone() }))
+        .Everywhere => s.goes.push(.Open(kit.Page { name: "global search", arg: s.shelf.query.clone() }))
         .Browse => s.goes.push(.Tab(.Browse))
         .Import => s.says.push(NOT_YET.clone())
         .Resume => if s.shelf.latest is .Some(c) { s.goes.push(.Open(kit.shortcut(c))) }
@@ -606,7 +606,7 @@ fn Pages.cut_of(s: Pages, n: data.Novel, width: f32, font: ui.Font) -> Option<(s
 /// A novel's name in one line or two.
 fn Pages.title(s: Pages, l: kit.Look, mut v: ui.View<Msg>, tab: i64, n: data.Novel, ink: kit.Rgba, g: Grid) {
     let width = s.name_room(g, tab, n, false, 0.0)
-    let (one, two) = s.cut_of(n, width, l.font(TITLE)) ?? two_lines(l, mut v, n.name, TITLE, width)
+    let (one, two) = s.cut_of(n, width, l.font(TITLE)) ?? l.two_lines(mut v, n.name, TITLE, width)
     l.hug(mut v, "one", one, TITLE, ink)
     v.decorative()
     if two != "" { l.hug(mut v, "two", two, TITLE, ink); v.decorative() }

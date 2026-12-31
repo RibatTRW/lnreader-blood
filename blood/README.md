@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, a novel's page, the plugins of the Browse tab, the chapter reader and the appearance settings. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, a novel's page, the plugins of the Browse tab, the chapter reader, the settings, the statistics and About. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -60,7 +60,7 @@ Five checks run only this way:
 
 - `http` sends an unencrypted request to example.com. Run it on an emulator.
 - `endless` commits rows until you kill the app. Then run `after_kill` with `--es arg` and the last commit number in the log.
-- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. The whole app shows it from the next start. The language picker replaces it.
+- `language` saves the app's language, such as `--es arg ar`, and an empty `--es arg ''` follows the phone again. The whole app shows it from the next start.
 - `short_dates` writes six days in the short form of the language in `--es arg`.
 
 In the debug build only, one more broadcast opens the reader at a chapter of the library, by the chapter's ID:

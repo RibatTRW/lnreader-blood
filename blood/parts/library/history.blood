@@ -118,7 +118,7 @@ fn Pages.draw_read(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
         }
         v.col("words", ui.Box { justify: .Center, pad: ui.Insets { left: 16.0, right: 40.0, specified: true } }) { mut v =>
             let wide = l.w - side.left - side.right - 112.0
-            let (one, two) = two_lines(l, mut v, r.name, kit.PLAIN, wide)
+            let (one, two) = l.two_lines(mut v, r.name, kit.PLAIN, wide)
             l.hug(mut v, "one", one, kit.PLAIN, p.on_surface)
             if two != "" { l.hug(mut v, "two", two, kit.PLAIN, p.on_surface) }
             v.spacer("gap", .Fixed(1.0), .Fixed(4.0))

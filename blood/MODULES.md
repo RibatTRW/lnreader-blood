@@ -12,7 +12,7 @@ Each part of the port owns one Blood package in `parts/<part>/` and one checklis
 | `parts/library`         | Library, categories, updates, upcoming, history                                                                                    | data, look, words                   |
 | `parts/novel`           | Novel page, chapter list, the days new chapters are expected                                                                       | data, look, words, plugins          |
 | `parts/browse`          | Sources, filters, global search, migration                                                                                         | plugins, look, words                |
-| `parts/settings`        | Settings, statistics, More, About                                                                                                  | data, look, words                   |
+| `parts/settings`        | Settings, statistics, More, About                                                                                                  | data, look, words, network          |
 | `parts/reader`          | Chapter reader, progress, infinite scroll                                                                                          | data, look, words, network, plugins |
 | `parts/reader_settings` | Reader appearance, custom CSS and JS                                                                                               | reader                              |
 | `parts/speech`          | Reading aloud, media controls                                                                                                      | reader                              |

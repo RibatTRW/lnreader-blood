@@ -106,7 +106,9 @@ pub fn app_bar<Msg>(l: Look, mut v: ui.View<Msg>, title: str, move back: Option<
         return
     }
     let (tall, t, under): (f32, Type, f32) = if size is .Large { (152.0, Type { size: 28.0, line: 36.0 }, 28.0) } else { (112.0, Type { size: 24.0, line: 32.0 }, 24.0) }
-    v.col("app_bar", ui.Box { h: .Fixed(tall + l.edges.top), style: bg, pad: ui.Insets { top: l.edges.top + 8.0, ..edge } }) { mut v =>
+    // Paper sets the large bar's buttons 6 dp nearer to its top than the medium one's.
+    let above: f32 = if size is .Large { 2.0 } else { 8.0 }
+    v.col("app_bar", ui.Box { h: .Fixed(tall + l.edges.top), style: bg, pad: ui.Insets { top: l.edges.top + above, ..edge } }) { mut v =>
         v.row("controls", ui.Box { h: .Fixed(52.0), align: .Center }) { mut v =>
             if move back is .Some(msg) { back_button(l, mut v, move msg) }
             v.spacer("middle", .Fill, .Fixed(1.0))
@@ -141,17 +143,17 @@ pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail:
     let p = l.t.p
     let (ink, soft, lead) = if enabled { (p.on_surface, p.on_surface_variant, p.primary) } else { (p.on_surface_disabled, p.on_surface_disabled, p.on_surface_disabled) }
     let live = enabled && msg is .Some(_)
-    let s = v.style(ui.Style { pressed_bg: if live { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, 8.0) })
-    v.row(key, ui.Box { min_h: if detail == "" { 56.0 } else { 72.0 }, gap: 16.0, align: .Center, style: s }) { mut v =>
+    let beside: f32 = (if icon == "" { 0.0 } else { 40.0 }) + match end { .None => 0.0, .Switch(_) => 68.0, _ => 40.0 }
+    let width = l.w - l.edges.left - l.edges.right - 32.0 - beside
+    // Material gives a row whose second text wraps more room, and lines everything up at its top.
+    let tall = detail != "" && v.measure_text(detail, l.font(SUPPORT)) > width
+    let s = v.style(ui.Style { pressed_bg: if live { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, if tall { 12.0 } else { 8.0 }) })
+    v.row(key, ui.Box { min_h: if detail == "" { 56.0 } else if tall { 88.0 } else { 72.0 }, gap: 16.0, align: if tall { .Start } else { .Center }, style: s }) { mut v =>
         if live && move msg is .Some(m) { v.on_click(move m) }
-        match end {
-            .Switch(on) => { v.describe_label(title); l.switched(mut v, on) }
-            _ => v.describe_label(if detail == "" { title } else { "$title, $detail" })
-        }
+        v.describe_label(if detail == "" { title } else { "$title, $detail" })
+        if end is .Switch(on) { l.switched(mut v, on) }
         dim(mut v, enabled)
         if icon != "" { l.icon(mut v, "icon", icon, 24.0, lead) }
-        let beside: f32 = (if icon == "" { 0.0 } else { 40.0 }) + match end { .None => 0.0, .Switch(_) => 68.0, _ => 40.0 }
-        let width = l.w - l.edges.left - l.edges.right - 32.0 - beside
         let first = l.lined(mut v, title, BODY, width)
         let second = l.lined(mut v, detail, SUPPORT, width)
         v.col("words", ui.Box {}) { mut v =>

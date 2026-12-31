@@ -1,0 +1,281 @@
+/// What the pages here ask of the library, the network and Android.
+namespace settings
+
+/// Why something could not be done, in words for the person.
+@derive(Eq, Show)
+struct Undone { why: str }
+
+fn library(files: str, w: words.Words) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Undone } {
+    data.open_library(files, data.BuiltIn { default: w.get(.Categories_Default), local: w.get(.Categories_Local) }) catch {
+        data.SqlError { code, why } => fail Undone { why: "SQLite error $code: $why" }
+        std.sys.IoError { kind, path } => fail Undone { why: "$kind at $path" }
+    }
+}
+
+/// The version without the kind of build and its number: LNReader shows `0.1.0` for `0.1.0-preview (7)`.
+fn plain_version(sh: kit.Shell) -> str { sh.version.split(" ")[0].split("-")[0].clone() }
+
+/// Carries out what the pages asked for since the last call; `now` counts milliseconds from 1970. Tells whether
+/// it did anything, so that the screen is drawn again.
+pub fn run(files: str, mut pages: Pages, mut sh: kit.Shell, now: i64) -> bool
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } {
+    let wants = std.mem.take(mut pages.wants)
+    let w = sh.look.words.clone()
+    for want in wants {
+        if (try pages.carry_out(files, mut sh, w, now, want)) is .Err(e) {
+            if want is .Load("statistics") { pages.figures.fault = e.why.clone() } else { sh.wants.push(.Toast(e.why.clone())) }
+        }
+    }
+    wants.len() > 0
+}
+
+fn from_java(e: bridge.Refused) -> Undone { Undone { why: e.why.clone() } }
+/// What the library answered, or its fault in words.
+fn sure<T>(move r: Result<T, data.SqlError>) -> T fails { Undone } { match move r { .Ok(v) => v, .Err(e) => fail from_sql(e) } }
+fn from_sql(e: data.SqlError) -> Undone { Undone { why: "SQLite error ${e.code}: ${e.why}" } }
+fn from_network(e: network.Failed) -> Undone { Undone { why: e.why.clone() } }
+
+/// Asks this part's Java half.
+fn java(op: str, arg: str) -> str needs { bridge.Java } fails { Undone } {
+    bridge.ask("settings.$op", arg) catch { bridge.Refused { why } => fail Undone { why } }
+}
+
+fn Pages.carry_out(mut s: Pages, files: str, mut sh: kit.Shell, w: words.Words, now: i64, want: Want)
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } fails { Undone } {
+    match want {
+        .Load(page) => s.load(files, sh, w, now, page)?
+        .Lock(on) => {
+            let _ = java("unlock", w.get(if on { .GeneralSettingsScreen_AppLockEnablePrompt } else { .GeneralSettingsScreen_AppLockDisablePrompt }))?
+        }
+        .ShareLogs => if (try java("report", std.json.encode(Report { installed: sh.prefs.text("INSTALL_PLUGINS") ?? "[]", available: sh.prefs.text("AVAILABLE_PLUGINS") ?? "[]" }))) is .Err(_) {
+            s.sharing = false
+            sh.wants.push(.Toast(w.get(.AdvancedSettingsScreen_ShareCrashLogsFailed)))
+        }
+        .ClearCookies => {
+            let _ = java("clear_cookies", "")?
+            let db = data.settings.open(files) catch {
+                data.SqlError { code, why } => fail Undone { why: "SQLite error $code: $why" }
+                std.sys.IoError { kind, path } => fail Undone { why: "$kind at $path" }
+            }
+            let done = try data.settings.clear(db, .Plugins)
+            db.close()
+            sure(done)?
+            sh.wants.push(.Toast(w.get(.Webview_CookiesCleared)))
+        }
+        .ClearUpdates => {
+            let db = library(files, w)?
+            let done = try data.chapters.clear_updates(db)
+            db.close()
+            if done is .Err(e) { fail from_sql(e) }
+            sh.wants.push(.Toast(w.get(.AdvancedSettingsScreen_ClearUpdatesMessage)))
+        }
+        .Clean(what) => { let _ = java("clean", what)? }
+        .Browse(url) => { let _ = java("open", url)? }
+        .Copy(words) => { let _ = bridge.call("look.copy", std.bytes.of_str(words)) catch { e => fail from_java(e) } }
+        .CopyTold(words) => {
+            let _ = bridge.call("look.copy", std.bytes.of_str(words)) catch { e => fail from_java(e) }
+            sh.wants.push(.Toast(w.with(.Common_CopiedToClipboard, [("name", "")])))
+        }
+        .Dns(id) => {
+            network.set_dns_provider(id) catch { e => { s.dns = network.dns_provider() ?? 0; fail from_network(e) } }
+            sh.wants.push(.Toast(w.get(.AdvancedSettingsScreen_RestartRequired)))
+        }
+        .Agent(agent) => {
+            network.set_user_agent(agent) catch { e => fail from_network(e) }
+            s.agent = network.user_agent() catch { e => fail from_network(e) }
+        }
+        .OwnAgent => {
+            network.set_user_agent("") catch { e => fail from_network(e) }
+            s.agent = network.user_agent() catch { e => fail from_network(e) }
+            network.set_user_agent(s.agent) catch { e => fail from_network(e) }
+            sh.prefs.set("USER_AGENT", .Text(s.agent.clone()))
+        }
+        .SiteChecks(on) => network.set_site_checks(on) catch { e => fail from_network(e) }
+        .AddRepository(url) => s.put_repository(files, w, .None, url)?
+        .EditRepository(id, url) => s.put_repository(files, w, .Some(id), url)?
+        .DeleteRepository(id) => s.repositories_change(files, w, Renew {}) { db => try data.repositories.delete(db, id) }?
+        .EnableRepository(id, on) => s.repositories_change(files, w, Renew { clear: !on, tell: true }) { db => try data.repositories.enable(db, id, on) }?
+    }
+}
+
+@derive(std.Json)
+struct Report { installed: str, available: str }
+
+/// LNReader takes any words that hold such an address.
+fn lists_plugins(url: str) -> bool {
+    for start in ["http://", "https://"] {
+        if (try url.find(start)) is .Ok(at) && url[at + start.len()..url.len()].contains("plugins.min.json") { return true }
+    }
+    false
+}
+
+fn Pages.put_repository(mut s: Pages, files: str, w: words.Words, id: Option<i64>, url: str)
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Undone } {
+    // LNReader keeps both answers in English, the second one with this spelling.
+    if !lists_plugins(url) { fail Undone { why: "Repository URL is invalid" } }
+    let db = library(files, w)?
+    let known = try data.repositories.is_known(db, url)
+    db.close()
+    match known {
+        .Err(e) => fail from_sql(e)
+        .Ok(yes) => if yes { fail Undone { why: "A respository with this url already exists!" } }
+    }
+    s.repositories_change(files, w, Renew { tell: true }) { db => match id {
+        .Some(n) => try data.repositories.update(db, n, url)
+        .None => match try data.repositories.create(db, url) { .Ok(_) => .Ok(()), .Err(e) => .Err(e.clone()) }
+    } }?
+}
+
+/// Changes the repositories, then asks for their plugins again as LNReader does.
+fn Pages.repositories_change(mut s: Pages, files: str, w: words.Words, renew: Renew, change: data.Db -> Result<(), data.SqlError> from { change })
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Undone } {
+    let db = library(files, w)?
+    let done = change(db)
+    let all = try data.repositories.all(db)
+    db.close()
+    if done is .Err(e) { fail from_sql(e) }
+    s.repositories = sure(all)?
+    s.renew = .Some(renew)
+}
+
+/// Takes what the page shows from where it is kept.
+fn Pages.load(mut s: Pages, files: str, sh: kit.Shell, w: words.Words, now: i64, page: str)
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } fails { Undone } {
+    match page {
+        "appearance" => {
+            let format = words.DateFormat.from_setting(text(sh.prefs, kit.APP, "dateFormat", "default")) ?? .Default
+            s.today = w.date_at(now, format, false, now)
+            s.dates = [(words.DATE_FORMATS[i].clone(), w.date_format_label(words.DateFormat.of(i), now)) for i in 0..words.DATE_FORMATS.len()]
+        }
+        "library settings" => {
+            let db = library(files, w)?
+            let all = try data.categories.all(db)
+            db.close()
+            s.categories = [(c.id, c.name.clone()) for c in sure(all)?]
+        }
+        "repositories" => {
+            let db = library(files, w)?
+            let all = try data.repositories.all(db)
+            db.close()
+            s.repositories = sure(all)?
+        }
+        "advanced" => {
+            s.dns = network.dns_provider() catch { e => fail from_network(e) }
+            s.agent = network.user_agent() catch { e => fail from_network(e) }
+        }
+        "more" => {
+            let db = data.tasks.open(files, now) catch {
+                data.SqlError { code, why } => fail Undone { why: "SQLite error $code: $why" }
+                std.sys.IoError { kind, path } => fail Undone { why: "$kind at $path" }
+            }
+            let all = try data.tasks.active(db)
+            db.close()
+            s.waiting = sure(all)?.len()
+        }
+        "about" => s.version = java("build", plain_version(sh))?
+        "taxonomy" => {
+            let all = described(files, w)?
+            s.genres = seen(all)
+            let order = std.json.decode<Vec<u64>>(java("sort", std.json.encode(s.genres))?) catch { _ => fail Undone { why: "The genres could not be sorted." } }
+            s.genres = [s.genres[i].clone() for i in order if i < s.genres.len()]
+        }
+        "statistics" => s.figures = count(files, sh.prefs, w)?
+        _ => {}
+    }
+}
+
+fn described(files: str, w: words.Words) -> Vec<data.stats.Described> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Undone } {
+    let db = library(files, w)?
+    let all = try data.stats.described(db)
+    db.close()
+    sure(all)?
+}
+
+/// Every genre of the library by its first spelling.
+fn seen(all: [data.stats.Described]) -> Vec<str> {
+    let keys = Map.new<str, bool>()
+    let out: Vec<str> = []
+    for n in all {
+        for part in (n.genres ?? "").split(",") {
+            let name = trimmed(part)
+            if name.is_empty() || keys.lookup(genres.key(name)) is .Some(_) { continue }
+            keys.insert(genres.key(name), true)
+            out.push(name)
+        }
+    }
+    out
+}
+
+/// A plugin as LNReader keeps it, as far as the statistics need it.
+@derive(std.Json)
+struct Plugin { id: str, name: str }
+
+fn count(files: str, p: kit.Prefs, w: words.Words) -> Figures needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Undone } {
+    let all = described(files, w)?
+    let db = library(files, w)?
+    let (totals, novels, categories) = (try data.stats.totals(db), try data.stats.top_novels(db), try data.stats.top_categories(db))
+    db.close()
+    let f = Figures { loaded: true, totals: sure(totals)?, top_novels: sure(novels)?, top_categories: sure(categories)? }
+    let chapters: Vec<i64> = [f.totals.chapters_count, f.totals.chapters_read, f.totals.chapters_downloaded]
+    f.chapters = std.json.decode<Vec<str>>(java("count", std.json.encode(chapters))?) catch { _ => fail Undone { why: "The chapters could not be counted." } }
+    f.statuses = figures.statuses(all)
+    f.sources = figures.sources(all)
+    let known = std.json.decode<Vec<Plugin>>(p.text("INSTALL_PLUGINS") ?? "[]") ?? []
+    for one in f.sources {
+        let name = one.key.clone()
+        for plugin in known { if plugin.id == one.key { name = plugin.name.clone() } }
+        f.names.push(name)
+    }
+    let order = std.json.decode<Vec<u64>>(java("sort", std.json.encode([n.novel.name.clone() for n in all]))?) catch { _ => fail Undone { why: "The novels could not be sorted." } }
+    let place = Map.new<i64, u64>()
+    for i in 0..order.len() { if order[i] < all.len() { place.insert(all[order[i]].novel.id, i) } }
+    f.branches = genres.tree([(n.novel.id, n.genres.clone()) for n in all], groups(p))
+    for i in 0..f.branches.len() {
+        f.most = std.num.max<u64>(f.most, f.branches[i].count)
+        for c in f.branches[i].children { f.most = std.num.max<u64>(f.most, c.novels.len()) }
+        f.branches[i].novels.sort_by(|a, b| (place.lookup(a) ?? 0).cmp(place.lookup(b) ?? 0))
+    }
+    f.novels = [n.novel.clone() for n in all]
+    f.novels.sort_by(|a, b| a.id.cmp(b.id))
+    f
+}
+
+/// What this part's Java half says when something asked for is over.
+@derive(std.Json)
+struct News { what: str, ok: bool, why: str }
+
+pub fn Pages.told(mut s: Pages, mut sh: kit.Shell, news: str) {
+    let w = sh.look.words.clone()
+    let n = std.json.decode<News>(news) catch { std.json.Bad { .. } => return }
+    let locked = sh.prefs.on(kit.APP, "appLockEnabled", false)
+    match n.what {
+        "unlock" => if n.ok { sh.prefs.put(kit.APP, [("appLockEnabled", json(!locked))]) } else if n.why == "none" {
+            // Without a code on the phone the lock could never open again, so LNReader lets it go.
+            if locked { sh.prefs.put(kit.APP, [("appLockEnabled", "false")]) } else { sh.wants.push(.Toast(w.get(.GeneralSettingsScreen_AppLockNoDeviceLock))) }
+        }
+        "report" => {
+            s.sharing = false
+            if !n.ok { sh.wants.push(.Toast(w.get(.AdvancedSettingsScreen_ShareCrashLogsFailed))) }
+        }
+        "clear_cached" => sh.wants.push(.Toast(if n.ok { w.get(.AdvancedSettingsScreen_CachedNovelsDeletedToast) } else { n.why.clone() }))
+        "delete_read" => sh.wants.push(.Toast(if n.ok { w.get(.NovelScreen_ReadChaptersDeleted) } else { n.why.clone() }))
+        _ => {}
+    }
+}
+
+/// The long work of `Want.Clean`, called back from a thread of its own. Answers what went wrong, or nothing.
+fn clean(what: str) -> str needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let files = bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => return why }
+    let folder = data.storage.folders() catch { bridge.Refused { why } => return why }
+    let db = library(files, words.open("")) catch { Undone { why } => return why }
+    defer db.close()
+    if what == "clear_cached" {
+        data.novels.delete_cached(db) catch { data.SqlError { code, why } => return "SQLite error $code: $why" }
+    } else {
+        data.chapters.delete_read_downloads(db, folder.novels()) catch {
+            data.SqlError { code, why } => return "SQLite error $code: $why"
+            data.chapters.FilesStay { path, why } => return "$path: $why"
+        }
+    }
+    ""
+}

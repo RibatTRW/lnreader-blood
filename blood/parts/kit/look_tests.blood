@@ -33,3 +33,11 @@ test "a name is cut after few looks at the ruler" {
     let _ = cut_by("The Wandering Cartographer of the Crimson Alchemist 13", 110.0, |s| { asked += 1; wide(s, 7.0) })
     assert asked <= 6
 }
+
+/// SET-49: LNReader's `RepositoryCard.tsx` shortens a long name in its middle. The words are those of a picture of
+/// LNReader 40443a6c with text twice the size, where 20 letters fit.
+test "a long repository name keeps its two ends" {
+    for (name, seen) in [("lnreader-plugins/plugins.min.json", "lnreader-p….min.json"), ("disabled-plugins/plugins.min.json", "disabled-p….min.json")] {
+        assert ends_of(name, [1.0f32 for _c in name.chars()], 19.0) == seen
+    }
+}

@@ -5,8 +5,13 @@ struct Flow { s: Shell, w: ui.Scene<Go>, sh: ui.FakeShell, t: u64 = 1_000_000_00
 impl ui.App<Go> for Shell {
     fn draw(s: Shell, mut v: ui.View<Go>) {
         s.draw(mut v, |m| m.clone(), |mut v, p| {
-            if p.name != "novel" { return false }
-            v.spacer("novel ${p.arg}", .Fill, .Fill)
+            match p.name {
+                "novel" => v.spacer("novel ${p.arg}", .Fill, .Fill)
+                "more" => v.scroll("more", ui.Box { h: .Fill }) { mut v => v.spacer("rows", .Fill, .Fixed(400.0)) }
+                "settings" => v.spacer("settings", .Fill, .Fill)
+                "appearance" => v.scroll("appearance", ui.Box { h: .Fill }) { mut v => s.theme_rows(mut v); s.bar_rows(mut v) }
+                _ => return false
+            }
             true
         }, |mut _v| {})
     }
@@ -70,8 +75,8 @@ const ANSWERS: ui.Id = ROOT.child("over").child("e-paper").child("viewport").chi
 
 fn tab(i: u64) -> ui.Id { ROOT.child("frame").child("bar").child("tabs").child("tab").index(i) }
 /// What is on a tab's page; a page over the tabs has the screen to itself.
-fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("frame").child("tab $tab").child("shell").child(name) }
-fn page(name: str, depth: u64 = 1) -> ui.Id { ROOT.child("page$depth").child("in").child("shell").child(name) }
+fn on_tab(tab: str, name: str) -> ui.Id { ROOT.child("frame").child("tab $tab").child(name) }
+fn page(name: str, depth: u64 = 1) -> ui.Id { ROOT.child("page$depth").child("in").child(name) }
 
 /// What a screen reader is told of `id`: a tab's name on the bar, a card's theme.
 fn Flow.name(r: Flow, id: ui.Id) -> str {
@@ -105,7 +110,7 @@ test "theme cards are named and lined up in the app's language" {
         let r = flow(true, 800.0, saved)
         r.go(.Open(Page { name: "appearance" }), 75)
         r.wait(30)
-        let cards = page("appearance").child("list").child("cards").child("row").child("row").child("in").child("in")
+        let cards = page("appearance").child("cards").child("row").child("row").child("in").child("in")
         let card = cards.child("theme100")
         assert r.name(card) == name
         let at = r.w.rect_of(card) ?? ui.Rect { x: -1.0, y: 0.0, w: 0.0, h: 0.0 }
@@ -137,8 +142,8 @@ test "a hidden tab leaves the bar and Back returns to the library before it clos
     assert r.s.top().name == "more"
     r.tap(tab(4))
     assert r.s.top().name == "settings"
-    r.tap(page("settings").child("list").child("appearance"))
-    r.tap(page("appearance", 2).child("list").child("showUpdatesTab"))
+    r.say(.Open(Page { name: "appearance" }))
+    r.say(.Flip("showUpdatesTab", true))
     r.back()
     r.back()
     assert r.s.top().name == "more"
@@ -211,7 +216,7 @@ test "the settings page asks before e-paper settings come and go" {
 test "the accent picker refuses a wrong code and keeps a right one until another theme is chosen" {
     let r = flow(true)
     r.say(.Open(Page { name: "appearance" }))
-    r.tap(page("appearance").child("list").child("accent"))
+    r.tap(page("appearance").child("accent"))
     r.s.look.retype(r.s.accent_field(), "#12345")
     r.s.sent(r.s.accent_field())
     assert r.s.wrong && r.s.ask is .Accent

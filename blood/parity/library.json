@@ -1009,7 +1009,7 @@
     "proof": "same-flow",
     "check": "Read a chapter incognito and confirm no history or progress change.",
     "status": "blocked",
-    "reason": "The library shows its banner while the mode is on. With it on, the reader saves no history, progress, read mark or reading time, as seen on an emulator. The switch belongs to `parts/settings`. Cure: build it, then turn it on and read a chapter on the emulator."
+    "reason": "Same steps in both apps on an Android 15 emulator: turned on under More, a chapter read for about ten seconds left no reading time and no new date in the history, where a normal read left both, and the library showed the banner (measure/parts/library.jsonl). Progress is not compared: the chapter was one line, so a normal read changed neither progress nor the read mark in either app. The reader's test \"reading time and incognito\" covers that the port saves no position. To close: on an emulator, scroll a long chapter normally and then incognito, and compare the saved progress in both apps."
   },
   {
     "id": "CAT-01",

@@ -2,7 +2,7 @@
 namespace plugins
 
 /// The pages of other parts that this one opens.
-const GLOBAL_SEARCH: str = "global_search"
+const GLOBAL_SEARCH: str = "global search"
 const MIGRATION: str = "migration"
 const REPOSITORIES: str = "repositories"
 const BROWSE_SETTINGS: str = "browse_settings"
@@ -33,6 +33,11 @@ pub enum Act {
     Choose(u64, u64)
 }
 
+/// Hearing the repositories again because they changed. `clear` takes the mark of an update from plugins that have
+/// none any more, and `tell` says it when a repository cannot be reached.
+@derive(Copy, Eq, Show)
+pub struct Renewal { pub clear: bool = false, pub tell: bool = false }
+
 /// The Browse tab and the page of one plugin. Both only draw and decide; `main` carries `jobs`, `said` and `go` out.
 pub struct Screens {
     lists: Lists = Lists {}
@@ -46,6 +51,9 @@ pub struct Screens {
     menu: bool = false
     pull: kit.Pull = kit.Pull {}
     refreshing: bool = false
+    /// The renewal under way after the repositories changed, and the one to follow it.
+    renewal: Option<Renewal> = .None
+    next: Option<Renewal> = .None
     /// Plugins that are being installed or updated.
     pending: Vec<str> = []
     entries: Vec<Entry> = []
@@ -136,6 +144,17 @@ fn Screens.refresh(mut s: Screens) {
     s.jobs.push(Job { kind: .Refresh, item: nobody() })
 }
 
+/// Hears the repositories after they changed. One renewal at a time, so that the lists of the newest change come last.
+pub fn Screens.renew(mut s: Screens, r: Renewal) {
+    if s.renewal is .Some(_) {
+        let before = s.next ?? Renewal {}
+        s.next = .Some(Renewal { clear: r.clear || before.clear, tell: r.tell || before.tell })
+        return
+    }
+    s.renewal = .Some(r)
+    s.jobs.push(Job { kind: .Renew, item: nobody(), key: if r.clear { CLEAR } else { "" } })
+}
+
 /// Takes the answer to one of `jobs`.
 pub fn Screens.heard(mut s: Screens, mut l: kit.Look, n: News) {
     match n.kind {
@@ -147,6 +166,11 @@ pub fn Screens.heard(mut s: Screens, mut l: kit.Look, n: News) {
         .Refresh => {
             s.refreshing = false
             if n.error is .None && n.failed > 0 { s.said.push(l.tr(.BrowseScreen_RepositoriesUnreachable)) }
+        }
+        .Renew => {
+            let was = std.mem.take(mut s.renewal) ?? Renewal {}
+            if was.tell && n.error is .None && n.failed > 0 { s.said.push(l.tr(.BrowseScreen_RepositoriesUnreachable)) }
+            if std.mem.take(mut s.next) is .Some(r) { s.renew(r) }
         }
         .Install => {
             s.pending.retain(|id| id != n.item.id)

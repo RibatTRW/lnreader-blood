@@ -104,6 +104,9 @@ for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
 cp ../assets/reader/fonts/pt-sans-bold.ttf "$work/assets/"
 # The reader's page is LNReader's own, with the addresses it has there.
 cp -r ../assets/reader/{js,css,fonts} "$work/assets/"
+# The About page and the crash report read these lines: the kind, the commit and the day.
+printf '%s\n' "${kind^}" "$(git rev-parse --short HEAD 2>/dev/null || true)" "$(LC_ALL=C date -u '+%d/%m/%y %I:%M %p UTC')" \
+  > "$work/assets/settings_build.txt"
 # These licences ask for their text in every copy handed out, and the APK is one.
 notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")

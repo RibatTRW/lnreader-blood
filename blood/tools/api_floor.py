@@ -14,6 +14,9 @@ FLOOR = 28
 OURS = "io/github/ribattrw/lnreaderblood"
 # Uses that a Build.VERSION.SDK_INT test in the code keeps away from older phones.
 GUARDED = {
+    ("Unlock", "android/hardware/biometrics/BiometricManager"),
+    ("Unlock", "android/hardware/biometrics/BiometricManager$Authenticators"),
+    ("Unlock", "android/hardware/biometrics/BiometricPrompt$Builder.setAllowedAuthenticators"),
     ("MainActivity", "android/content/res/Configuration.fontWeightAdjustment"),
     ("MainActivity", "android/view/Window.setDecorFitsSystemWindows"),
     ("MainActivity", "android/view/Window.setNavigationBarContrastEnforced"),
