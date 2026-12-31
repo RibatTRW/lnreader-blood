@@ -29,8 +29,8 @@
     "needs": ["ui", "settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Toggle off, read a chapter, confirm no reading time is added.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The reader reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, turn it off, read a chapter and compare the reading time in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: with the switch on, about ten seconds in the reader are recorded; with it off, none, while the chapter still enters the history. The control's words and saved value match as well (measure/parts/settings.jsonl)."
   },
   {
     "id": "SET-04",
@@ -41,7 +41,7 @@
     "proof": "same-flow",
     "check": "Pick each value, idle in reader, compare recorded reading time.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The reader reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, idle in the reader under each value and compare the reading time in both apps."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The reader reads it, and records reading time as LNReader does, but idling under a limit has not been compared. To close: on an emulator, idle in the reader under each value and compare the reading time in both apps."
   },
   {
     "id": "SET-05",
@@ -150,8 +150,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare dates in lists.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The pages for updates and history read it, but they were built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare the dates in both lists with the switch off and on in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: with the switch on, History reads Today, Yesterday and Last Monday, with older days as dates; with it off, every day is a date. Updates showed the same dates both ways (measure/parts/settings.jsonl)."
   },
   {
     "id": "SET-15",
@@ -216,8 +216,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Choose each mode and compare library layout.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its layout under each mode in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: compact, comfortable, cover only and list show the same novels in the same order and places. A comfortable row always has room for a title of two lines, where LNReader makes a row of one-line titles lower."
   },
   {
     "id": "SET-21",
@@ -227,8 +227,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Choose each size and compare grid.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its grid under each size in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: XL, L, M, S and XS put one to five novels in a row, in the same order (measure/parts/settings.jsonl)."
   },
   {
     "id": "SET-22",
@@ -238,8 +238,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare cover badges.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its covers with the badge off and on in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: with the badge on, each cover shows the same count of downloaded chapters and none at zero; with it off, only the unread count is left."
   },
   {
     "id": "SET-23",
@@ -249,8 +249,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare cover badges.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its covers with the badge off and on in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: with the badge on, each cover shows the same count of unread chapters and none at zero; with both badges off, the covers have none."
   },
   {
     "id": "SET-24",
@@ -260,8 +260,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare category tabs.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its tabs with the count off and on in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: with the switch on, the tabs show the same counts of novels; with it off, none."
   },
   {
     "id": "SET-25",
@@ -272,7 +272,7 @@
     "proof": "same-flow",
     "check": "Toggle and tap the button on a novel.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, tap the button on a novel in both apps."
+    "reason": "The control shows, starts and saves as in LNReader (recorded in measure/parts/settings.jsonl). On an Android 15 emulator the button stands on the same covers as in LNReader after a restart and opens the same chapter. When the items per row are changed in the same visit to the settings, LNReader shows the button at once and the port only after the covers are drawn again. To close: draw the covers again when the library comes back from the settings, and compare both ways."
   },
   {
     "id": "SET-26",
@@ -283,7 +283,7 @@
     "proof": "same-flow",
     "check": "Pick each sort twice and compare library order.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its order under each choice in both apps."
+    "reason": "The control shows, starts and saves as in LNReader (recorded in measure/parts/settings.jsonl). LNReader's order under 13 of the 14 choices was read from an Android 15 emulator and is recorded there; the port was compared for the name both ways, and matches. To close: compare the port with the other recorded orders."
   },
   {
     "id": "SET-27",
@@ -293,8 +293,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap and compare destination and count.",
-    "status": "blocked",
-    "reason": "The row shows the same count as LNReader. It opens the page for categories, which was built apart from these settings and has not been compared from here. To close: open it in both apps on an emulator and compare it."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: the row shows the same count of categories, and opens Edit categories with the same categories in the same order (measure/parts/settings.jsonl)."
   },
   {
     "id": "SET-28",
@@ -326,8 +326,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare the library screen.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The library reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare it with the button off and on in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: with the switch on, the library shows the round Resume button, which opens the chapter read last; with it off, there is none (measure/parts/settings.jsonl)."
   },
   {
     "id": "SET-31",
@@ -425,8 +425,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and compare the Updates screen header.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The page for updates reads it, but it was built apart from these settings, and the two have not been compared with LNReader together. To close: on an emulator, compare its header with the switch off and on in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, with both apps on the same made-up library: Updates shows Library last updated with the switch on and leaves the line out with it off. LNReader sets the line in italics, which the port does not (measure/parts/settings.jsonl)."
   },
   {
     "id": "SET-40",
@@ -668,7 +668,7 @@
     "proof": "same-flow",
     "check": "Tap each row and compare destination.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Statistics, Settings and About open, and the queue's count comes from the saved tasks. Task Queue and Downloads open empty pages of those names. Categories opens its page, which was built apart from More and has not been compared from here. To close: compare Categories on an emulator, and the other two when they are built."
+    "reason": "Same steps in both apps on an Android 15 emulator (recorded in measure/parts/settings.jsonl): Categories, Statistics, Settings and About open the same pages, and the row shows the count from the saved tasks. Task Queue and Downloads open empty pages of those names. To close: compare those two when they are built."
   },
   {
     "id": "MORE-04",

@@ -1008,8 +1008,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Read a chapter incognito and confirm no history or progress change.",
-    "status": "blocked",
-    "reason": "The library shows its banner while the mode is on. With it on, the reader saves no history, progress, read mark or reading time, as seen on an emulator. The switch is on the More page. Cure: turn it on there and read a chapter on the emulator."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: turned on under More, a chapter read for about ten seconds left no reading time, no new date in the history and no change of progress or read mark, and the library showed the banner (measure/parts/library.jsonl)."
   },
   {
     "id": "CAT-01",
