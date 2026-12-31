@@ -1,0 +1,54 @@
+name: Blood's SQLite
+
+on:
+  pull_request:
+    paths:
+      - blood/experiments/sqlite/**
+      - .github/workflows/blood-sqlite.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare with C SQLite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: blood
+    env:
+      BLOOD_TOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Blood
+        run: |
+          . ./versions.env
+          file=blood-$BLOOD_VERSION-linux-x86_64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/$file"
+          echo "$BLOOD_LINUX_X86_64_SHA256  $RUNNER_TEMP/$file" | sha256sum -c
+          mkdir "$RUNNER_TEMP/blood"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/blood"
+          found=$(find "$RUNNER_TEMP/blood" -type f -name blood -perm -u+x | head -n 1)
+          dirname "$found" >> "$GITHUB_PATH"
+
+      # Blood hands its C library to clang as LLVM 23 text, which Ubuntu's older clang cannot read.
+      - name: Install clang 23
+        run: |
+          curl -fsSL --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-23 main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update -q
+          sudo apt-get install -qy clang-23 lld-23
+
+      # Not `speed`: times on a shared runner say nothing about either engine.
+      - name: Compare
+        run: python3 experiments/sqlite/compare.py recorded port cuts threads broken

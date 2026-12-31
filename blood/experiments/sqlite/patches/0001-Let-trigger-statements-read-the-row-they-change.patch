@@ -1,0 +1,312 @@
+Subject: [PATCH 1/7] Let trigger statements read the row they change
+
+---
+ pkg/bsqlite/write/subquery.blood     | 33 ++++++++++++------
+ pkg/bsqlite/write/trigger/bind.blood | 21 +++++++-----
+ pkg/bsqlite/write/trigger/run.blood  | 51 ++++++++++++++++++++++++++--
+ 3 files changed, 83 insertions(+), 22 deletions(-)
+
+diff --git a/pkg/bsqlite/write/subquery.blood b/pkg/bsqlite/write/subquery.blood
+index b737918..74b6b69 100644
+--- a/pkg/bsqlite/write/subquery.blood
++++ b/pkg/bsqlite/write/subquery.blood
+@@ -22,6 +22,8 @@ priv struct SubCacheEntry {
+     priv compound_rhs: bool = false,
+     priv deferred_err: Option<Error> = .None,
+     priv template: Option<Query> = .None,
++    /// NEW or OLD of the trigger this statement runs in, visible only by those names.
++    priv event_row: Vec<OuterScope> = [],
+     priv resolved_write: Option<Query> = .None,
+     priv meta_ready: bool = false,
+     priv is_empty_in: bool = false,
+@@ -35,6 +37,11 @@ priv fn empty_sub_entry() -> SubCacheEntry {
+     }
+ }
+ 
++/// A child that reads no column of the changed row still reads its trigger's NEW or OLD.
++priv fn uncorrelated_outer(entry: SubCacheEntry) -> Option<OuterScope> {
++    if entry.event_row.len() == 0 { .None } else { .Some(entry.event_row[0].clone()) }
++}
++
+ priv fn parse_deferred_parts(sql: str, base: Option<u64>, uses: [SlotUse]) -> Query fails { Error } {
+     if base is .Some(b) {
+         let parsed = parse_read(sql, [], .Some(SlotSource { uses, base: .Some(b) }))?
+@@ -100,7 +107,7 @@ priv fn prepare_child_template(sql: str, base: Option<u64>, uses: [SlotUse], val
+     parsed
+ }
+ 
+-priv fn exec_child_query(mut p: Pager, cat: Catalog, move parsed: Query, values: [OwnedVal], outer: Option<OuterScope>,
++priv fn exec_child_query(mut p: Pager, cat: Catalog, move parsed: Query, values: [OwnedVal], outer: Option<OuterScope>, event_row: [OuterScope],
+                          kind: SubqueryKind, opts: ChildRun, hash_key: std.crypto.SipKey, mut rel: Relation) needs { std.sys.Fs } fails { Error } {
+     if parsed.bounds.len() > 0 && !opts.describe_only {
+         apply_limit_plan(mut parsed, parsed.bounds[0], values, live_sql(p))?
+@@ -108,10 +115,12 @@ priv fn exec_child_query(mut p: Pager, cat: Catalog, move parsed: Query, values:
+         if kind is .Exists || kind is .ScalarValue { clamp_single_row(mut parsed) }
+     }
+     parsed.outer = outer.clone()
++    let extra: Vec<OuterScope> = [o.clone() for o in event_row]
++    parsed.outer_extra = extra.clone()
+     let env = Scope {
+         tables: [], retained: 0, statements: 0, params: [],
+         describe_only: opts.describe_only, no_values_merge: opts.no_values_merge,
+-        outer: outer.clone(), hash_key,
++        outer: outer.clone(), outer_extra: move extra, hash_key,
+     }
+     let sink = Output.memory()
+     let exists_only: bool = kind is .Exists
+@@ -124,20 +133,20 @@ priv fn ensure_child_template(sub: Subquery, fetch_kind: SubqueryKind, mut tmpl:
+     }
+ }
+ 
+-priv fn run_cached_child(mut p: Pager, cat: Catalog, sub: Subquery, outer: Option<OuterScope>,
++priv fn run_cached_child(mut p: Pager, cat: Catalog, sub: Subquery, outer: Option<OuterScope>, event_row: [OuterScope],
+                          fetch_kind: SubqueryKind, opts: ChildRun, hash_key: std.crypto.SipKey, mut tmpl: Option<Query>,
+                          mut rel: Relation) needs { std.sys.Fs } fails { Error } {
+     ensure_child_template(sub, fetch_kind, mut tmpl)?
+     let .Some(tq) = tmpl else { fail Error.Corrupt }
+-    exec_child_query(mut p, cat, tq.clone(), sub.values.view_of(), outer, fetch_kind, opts, hash_key, mut rel)?
++    exec_child_query(mut p, cat, tq.clone(), sub.values.view_of(), outer, event_row, fetch_kind, opts, hash_key, mut rel)?
+ }
+ 
+-priv fn deferred_plain_entry_cached(mut p: Pager, cat: Catalog, sub: Subquery, outer: Option<OuterScope>,
++priv fn deferred_plain_entry_cached(mut p: Pager, cat: Catalog, sub: Subquery, outer: Option<OuterScope>, event_row: [OuterScope],
+                                     fetch_kind: SubqueryKind, can_defer: bool, hash_key: std.crypto.SipKey,
+                                     mut tmpl: Option<Query>) -> SubCacheEntry needs { std.sys.Fs } fails { Error } {
+     let rel = relation()
+     let res = try {
+-        run_cached_child(mut p, cat, sub, outer, fetch_kind, ChildRun { no_values_merge: sub.after_with }, hash_key, mut tmpl, mut rel)?
++        run_cached_child(mut p, cat, sub, outer, event_row, fetch_kind, ChildRun { no_values_merge: sub.after_with }, hash_key, mut tmpl, mut rel)?
+     }
+     match res {
+         .Ok(_) => entry_from_relation(sub.kind, mut rel)?,
+@@ -145,7 +154,7 @@ priv fn deferred_plain_entry_cached(mut p: Pager, cat: Catalog, sub: Subquery, o
+             if can_defer && is_deferrable_sub_err(err) {
+                 if rel.cols.len() == 0 {
+                     let drel = relation()
+-                    run_cached_child(mut p, cat, sub, outer, fetch_kind, ChildRun { describe_only: true, no_values_merge: sub.after_with }, hash_key, mut tmpl, mut drel)?
++                    run_cached_child(mut p, cat, sub, outer, event_row, fetch_kind, ChildRun { describe_only: true, no_values_merge: sub.after_with }, hash_key, mut tmpl, mut drel)?
+                     rel = move drel
+                 }
+                 if rel.cols.len() > 0 {
+@@ -490,12 +499,14 @@ priv fn store_cached_entry(mut dst: SubCacheEntry, move src: SubCacheEntry) {
+     let saved_meta: bool = dst.meta_ready
+     let saved_empty: bool = dst.is_empty_in
+     let saved_defer: bool = dst.can_defer
++    let saved_event: Vec<OuterScope> = std.mem.replace(mut dst.event_row, [])
+     dst = move src
+     dst.resolved_write = move saved_write
+     dst.correlated = saved_corr
+     dst.meta_ready = saved_meta
+     dst.is_empty_in = saved_empty
+     dst.can_defer = saved_defer
++    dst.event_row = move saved_event
+ }
+ 
+ priv fn resolve_dml_subset_with_key(mut p: Pager, cat: Catalog, t: Table, alias: Option<str>, base_q: Query, row: WriteRow,
+@@ -532,12 +543,12 @@ priv fn resolve_dml_subset_with_key(mut p: Pager, cat: Catalog, t: Table, alias:
+         if cache[i].correlated {
+             if is_row {
+                 let rel = relation()
+-                run_cached_child(mut p, cat, sub, .Some(make_outer(t, alias, row)), fetch_kind,
++                run_cached_child(mut p, cat, sub, .Some(make_outer(t, alias, row)), cache[i].event_row.clone().view_of(), fetch_kind,
+                     ChildRun { no_values_merge: sub.after_with }, hash_key, mut cache[i].template, mut rel)?
+                 let entry = row_entry_from_relation(sub, mut rel)?
+                 apply_row_entry(mut q, sub, target, entry)?
+             } else {
+-                let entry = deferred_plain_entry_cached(mut p, cat, sub, .Some(make_outer(t, alias, row)),
++                let entry = deferred_plain_entry_cached(mut p, cat, sub, .Some(make_outer(t, alias, row)), cache[i].event_row.clone().view_of(),
+                     fetch_kind, can_defer, hash_key, mut cache[i].template)?
+                 apply_entry(mut q, target, sub.probe, kind, entry)?
+             }
+@@ -546,12 +557,12 @@ priv fn resolve_dml_subset_with_key(mut p: Pager, cat: Catalog, t: Table, alias:
+                 let entry = if is_row {
+                     let rel = relation()
+                     let parsed = prepare_child_template(sub.sql, sub.base, sub.uses.view_of(), sub.values.view_of(), fetch_kind)?
+-                    exec_child_query(mut p, cat, move parsed, sub.values.view_of(), .None, fetch_kind,
++                    exec_child_query(mut p, cat, move parsed, sub.values.view_of(), uncorrelated_outer(cache[i]), [], fetch_kind,
+                         ChildRun { no_values_merge: sub.after_with }, hash_key, mut rel)?
+                     row_entry_from_relation(sub, mut rel)?
+                 } else {
+                     let tmpl: Option<Query> = .None
+-                    deferred_plain_entry_cached(mut p, cat, sub, .None, fetch_kind, can_defer, hash_key, mut tmpl)?
++                    deferred_plain_entry_cached(mut p, cat, sub, uncorrelated_outer(cache[i]), [], fetch_kind, can_defer, hash_key, mut tmpl)?
+                 }
+                 store_cached_entry(mut cache[i], move entry)
+             }
+diff --git a/pkg/bsqlite/write/trigger/bind.blood b/pkg/bsqlite/write/trigger/bind.blood
+index e94bf08..8ba5dad 100644
+--- a/pkg/bsqlite/write/trigger/bind.blood
++++ b/pkg/bsqlite/write/trigger/bind.blood
+@@ -6,6 +6,9 @@ priv struct TriggerStep {
+     priv verb: TriggerVerb, priv target: Option<ChangeTarget>, priv mode: Option<ConflictPolicy>, priv targets: Vec<Target>,
+     priv mentioned: Vec<str>, priv arena: Query, priv reads: Vec<RegisterRead>, priv fragments: Vec<ReadFragment>,
+     priv action: Option<RaiseSpec>, priv width: u64,
++    /// Per subquery of an UPDATE or DELETE: whether it reads a column of the row being changed.
++    /// Empty when none does.
++    priv correlated: Vec<bool>,
+ }
+ priv struct TriggerUnit { priv line: ObjectRef, priv condition: Option<BoundTerms>, priv steps: Vec<TriggerStep>, priv uses_untrusted: bool }
+ priv struct TriggerCache {
+@@ -515,7 +518,7 @@ priv fn trigger_source_outers(mut p: Pager, schema: Schema, q: Query) -> Vec<Out
+ }
+ 
+ priv fn trigger_validate_scoped_subqueries(mut p: Pager, cat: Catalog, owner: Table,
+-    verb: RowVerb, move initial: Option<Vec<OuterScope>>, q: Query) -> bool
++    verb: RowVerb, move initial: Option<Vec<OuterScope>>, q: Query, per_row: bool, mut correlated: Vec<bool>) -> bool
+     needs { std.sys.Fs } fails { Error } {
+     let loaded = move initial
+     let untrusted = false
+@@ -535,6 +538,7 @@ priv fn trigger_validate_scoped_subqueries(mut p: Pager, cat: Catalog, owner: Ta
+                     }
+                 }
+                 if saw { untrusted = true }
++                correlated.push(false)
+             }
+             // Report target- or source-correlated subqueries as Unsupported rather than NotFound.
+             .Err(Error.NotFound) => {
+@@ -542,10 +546,9 @@ priv fn trigger_validate_scoped_subqueries(mut p: Pager, cat: Catalog, owner: Ta
+                     loaded = .Some(trigger_source_outers(mut p, cat.schema, q)?)
+                 }
+                 let .Some(outers) = loaded else { fail Error.Corrupt }
+-                if trigger_sub_matches_outers(mut p, cat, owner, side, outers.view_of(), sub)? {
+-                    fail Error.Unsupported
+-                }
+-                fail Error.NotFound
++                if !trigger_sub_matches_outers(mut p, cat, owner, side, outers.view_of(), sub)? { fail Error.NotFound }
++                if !per_row { fail Error.Unsupported }
++                correlated.push(true)
+             }
+             .Err(e) => fail e,
+         }
+@@ -613,6 +616,7 @@ priv fn compile_trigger_step(mut p: Pager, cat: Catalog, rule: TriggerRule, mut
+     let target: Option<ChangeTarget> = .None
+     let fragments: Vec<ReadFragment> = []
+     let width = 0u64
++    let correlated: Vec<bool> = []
+     if verb == .Insert || verb == .Update || verb == .Delete {
+         let dest = resolve_target(cat, syntax.table)?
+         if dest is .Virtual(vid) && verb == .Update { fts_require_updatable(cat, vid)? }
+@@ -624,9 +628,10 @@ priv fn compile_trigger_step(mut p: Pager, cat: Catalog, rule: TriggerRule, mut
+             if q.subqueries.len() != 0 {
+                 let initial: Option<Vec<OuterScope>> = .Some([validation_outer(t, .None)])
+                 if trigger_validate_scoped_subqueries(mut p, cat, owner, rule.verb,
+-                    move initial, q)? {
++                    move initial, q, dest is .Table, mut correlated)? {
+                     q.has_untrusted = true
+                 }
++                if !correlated.contains(true) { correlated.clear() }
+                 let chk = q.clone()
+                 bind_write_resolved(mut chk, t, .None)?
+             } else {
+@@ -638,7 +643,7 @@ priv fn compile_trigger_step(mut p: Pager, cat: Catalog, rule: TriggerRule, mut
+         let cols = if verb == .Insert && q.subqueries.len() != 0 {
+             let initial: Option<Vec<OuterScope>> = .None
+             if trigger_validate_scoped_subqueries(mut p, cat, owner, rule.verb,
+-                move initial, q)? {
++                move initial, q, false, mut correlated)? {
+                 q.has_untrusted = true
+             }
+             // Subqueries are validated above and resolved per firing before mu_source;
+@@ -660,7 +665,7 @@ priv fn compile_trigger_step(mut p: Pager, cat: Catalog, rule: TriggerRule, mut
+         bind_trigger_terms(mut p, cat, owner, rule.verb, mut q)?
+     }
+     TriggerStep { verb, target, mode: syntax.mode, targets, mentioned: move syntax.fields,
+-        arena: q, reads, fragments, width, action: move syntax.action }
++        arena: q, reads, fragments, width, action: move syntax.action, correlated }
+ }
+ 
+ priv fn bind_trigger(mut p: Pager, cat: Catalog, rule: TriggerRule, mut cache: TriggerCache) needs { std.sys.Fs } fails { Error } {
+diff --git a/pkg/bsqlite/write/trigger/run.blood b/pkg/bsqlite/write/trigger/run.blood
+index f40488d..441cb85 100644
+--- a/pkg/bsqlite/write/trigger/run.blood
++++ b/pkg/bsqlite/write/trigger/run.blood
+@@ -12,6 +12,18 @@ priv struct TriggerCursor {
+     priv retained: u64,
+     priv sql: SqlState,
+     priv resolved: Option<Box<Query>> = .None,
++    /// Set for a step whose subqueries read the row being changed; `resolved` then
++    /// holds the step with NEW and OLD filled in and these two its subquery state.
++    priv per_row: bool = false,
++    priv sub_cache: Vec<SubCacheEntry> = [],
++    priv in_filter: Vec<bool> = [],
++}
++
++priv struct PerRowStep {
++    /// The step with NEW and OLD filled in.
++    priv query: Query,
++    priv cache: Vec<SubCacheEntry>,
++    priv in_filter: Vec<bool>,
+ }
+ 
+ /// Releases post-bind `q.subqueries` and `q.sources` buffers and returns a retained byte
+@@ -31,6 +43,21 @@ priv fn resolved_query_bytes(mut q: Query) -> u64 fails { Error } {
+     n
+ }
+ 
++/// A step is then an ordinary UPDATE or DELETE whose subqueries can also see NEW or OLD.
++priv fn per_row_step(mut p: Pager, cat: Catalog, owner: Table, event: EventFrame, step: TriggerStep,
++                     values: [OwnedVal]) -> PerRowStep needs { std.sys.Fs } fails { Error } {
++    let query = step.arena.clone()
++    resolve_operands(mut query, values)?
++    let cache = init_sub_cache(step.correlated.view_of())
++    for i in 0..query.subqueries.len() {
++        let (side, used) = trigger_sub_outer_side(mut p, cat.schema, owner, query.subqueries[i].sql, event.verb)?
++        let row: Option<WriteRow> = if side == 1u8 { event.new } else if side == 2u8 { event.old } else { .None }
++        if trigger_outer_scope(owner, side, row, used.view_of())? is .Some(o) { cache[i].event_row.push(move o) }
++    }
++    let in_filter = filter_mask(query)
++    PerRowStep { query, cache, in_filter }
++}
++
+ priv enum TriggerStepFlow { Complete, Submit(EventFrame, Option<ConflictPolicy>), Raise(RaiseAction) }
+ 
+ @inline
+@@ -330,7 +357,7 @@ priv fn trigger_resolve_subqueries(mut p: Pager, cat: Catalog, owner: Table, eve
+             .Insert => sub_in_row_test(base_q, sub.target) || sub_in_tvf_arg(base_q, sub.target),
+         }
+         let tmpl: Option<Query> = .None
+-        let entry = deferred_plain_entry_cached(mut p, cat, sub, outer, sub.kind, can_defer, hash_key, mut tmpl)?
++        let entry = deferred_plain_entry_cached(mut p, cat, sub, outer, [], sub.kind, can_defer, hash_key, mut tmpl)?
+         apply_entry(mut q, sub.target, sub.probe, sub.kind, entry)?
+     }
+     for set in mut q.sets { set.hash_key = hash_key }
+@@ -451,8 +478,21 @@ priv fn open_command(mut p: Pager, cat: Catalog, cache: TriggerCache, owner: Tab
+         }
+     } else {
+         let .Some(dest) = step.target else { fail Error.Corrupt }
+-        let q = step.arena.clone()
+         let dest_t = target_meta(cat, cache.views.view_of(), dest)?
++        if step.correlated.len() != 0 {
++            let .Table(ti) = dest else { fail Error.Corrupt }
++            let state = per_row_step(mut p, cat, owner, event, step, values)?
++            let w = statement_work()
++            collect_deferred_targets(mut p, cat, ti, .None, state.query, mut facts, mut tmp, mut state.cache,
++                state.in_filter.view_of(), mut e, mut w)?
++            rows = move w.targets
++            let retained = spool_retained(rows)
++            charge(mut retained, ss_query_bytes(state.query))?
++            charge(mut budget.bytes, retained)?
++            return TriggerCursor { rows, floor, retained, sql: live_sql(p), per_row: true,
++                resolved: .Some(Box.new(move state.query)), sub_cache: move state.cache, in_filter: move state.in_filter }
++        }
++        let q = step.arena.clone()
+         if q.subqueries.len() != 0 {
+             resolve_operands(mut q, values)?
+             if step.verb == .Update {
+@@ -579,7 +619,12 @@ priv fn command_row(mut p: Pager, cat: Catalog, cache: TriggerCache, owner: Tabl
+             } else {
+                 (RowidMode.Table, live_sql(p))
+             }
+-            let next = if step.arena.subqueries.len() != 0 {
++            let next = if cursor.per_row {
++                let .Some(filled) = cursor.resolved else { fail Error.Corrupt }
++                let q = resolve_dml_subset_with_key(mut p, cat, t, .None, filled.view(), old, mut cursor.sub_cache,
++                    false, cursor.in_filter.view_of(), cache.hash_key)?
++                assign_terms(t, q, step.targets.view_of(), old, true, rowid_mode, mut e.result, sql)?
++            } else if step.arena.subqueries.len() != 0 {
+                 if cursor.resolved is .None {
+                     let q = step.arena.clone()
+                     resolve_operands(mut q, values)?
+-- 
+2.56.1
+

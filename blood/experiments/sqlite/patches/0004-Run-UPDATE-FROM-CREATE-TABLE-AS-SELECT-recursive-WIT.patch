@@ -1,0 +1,379 @@
+Subject: [PATCH 4/7] Run UPDATE FROM, CREATE TABLE AS SELECT, recursive WITH
+ and WITH before INSERT
+
+---
+ pkg/bsqlite/query/ctes.blood          |  55 ++++++++-
+ pkg/bsqlite/session/restate.blood     | 163 ++++++++++++++++++++++++++
+ pkg/bsqlite/session/schema_exec.blood |  35 +++++-
+ pkg/bsqlite/session/statement.blood   |   5 +
+ pkg/bsqlite/session/writer.blood      |   3 +-
+ pkg/bsqlite/sql/clauses.blood         |   2 +-
+ 6 files changed, 254 insertions(+), 9 deletions(-)
+ create mode 100644 pkg/bsqlite/session/restate.blood
+
+diff --git a/pkg/bsqlite/query/ctes.blood b/pkg/bsqlite/query/ctes.blood
+index b24912a..06fb61f 100644
+--- a/pkg/bsqlite/query/ctes.blood
++++ b/pkg/bsqlite/query/ctes.blood
+@@ -127,7 +127,52 @@ priv fn eval_derived_with_outer(mut p: Pager, s: Schema, mut env: Scope, move ch
+     child_result(mut p, s, mut env, depth, move c, pushed)?
+ }
+ 
+-priv fn eval_cte_body(mut p: Pager, s: Schema, mut env: Scope, body: CteBody, depth: u64) -> (Result<Relation, Error>, CteOuterMeta) needs { std.sys.Fs } {
++/// Whether the last arm of `child` reads the WITH name being defined.
++priv fn reads_itself(child: Query, name: str) -> bool {
++    if child.arms.len() < 2 { return false }
++    let b: [u8] = child.arms[child.arms.len() - 1].sql
++    let t = lex_at(b, 0)
++    while t.kind != TK_END && t.kind != TK_BAD {
++        if is_ident_token(t) && name_eq(span_text(b, t), name) { return true }
++        t = lex_at(b, tok_after(t))
++    }
++    false
++}
++
++/// `WITH RECURSIVE n AS (first UNION ALL next)`: `next` sees only the rows its last run added.
++priv fn recursive_rows(mut p: Pager, s: Schema, mut env: Scope, body: CteBody, move child: Query, id: CteId, depth: u64) -> Relation needs { std.sys.Fs } fails { Error } {
++    let c = move child
++    let .Some(step) = (try c.arms.pop()).ok() else { fail Error.Corrupt }
++    if !(step.op is .UnionAll) || c.order.len() != 0 || c.limit is .Some || c.offset != 0 { fail Error.Unsupported }
++    let table = env.bindings[id.raw].table
++    let describe = env.describe_only || env.pass is .Describe
++    let all = eval_derived_with_outer(mut p, s, mut env, move c, depth, .Absent)?
++    name_relation(mut all, body.columns.view_of(), env.hash_key)?
++    env.tables[table] = all.clone()
++    let statements = env.statements
++    loop {
++        env.statements = statements
++        env.bindings[id.raw].state = .Ready
++        let ran = try {
++            let q = child_query(mut env, step.sql, step.base)?
++            eval_derived_with_outer(mut p, s, mut env, move q, depth, .Absent)?
++        }
++        env.bindings[id.raw].state = .Resolving
++        match move ran {
++            .Ok(next) => {
++                if next.rows.len() == 0 || describe { break }
++                name_relation(mut next, body.columns.view_of(), env.hash_key)?
++                env.tables[table] = next.clone()
++                combine_rows(mut all, move next, .UnionAll, false)?
++            }
++            .Err(e) => fail e,
++        }
++    }
++    env.tables[table] = relation()
++    all
++}
++
++priv fn eval_cte_body(mut p: Pager, s: Schema, mut env: Scope, id: CteId, body: CteBody, depth: u64) -> (Result<Relation, Error>, CteOuterMeta) needs { std.sys.Fs } {
+     let caller = env.visible
+     let saved_used: bool = env.used_outer
+     let saved_min_nt: u32 = env.min_non_trig_depth
+@@ -142,7 +187,9 @@ priv fn eval_cte_body(mut p: Pager, s: Schema, mut env: Scope, body: CteBody, de
+     env.min_outer_depth = std.u32.MAX
+     let res = try {
+         let child = child_query(mut env, body.sql, body.base)?
+-        let rel = eval_derived_with_outer(mut p, s, mut env, move child, depth, .Absent)?
++        let rel = if reads_itself(child, env.bindings[id.raw].name) {
++            recursive_rows(mut p, s, mut env, body, move child, id, depth)?
++        } else { eval_derived_with_outer(mut p, s, mut env, move child, depth, .Absent)? }
+         name_relation(mut rel, body.columns.view_of(), env.hash_key)?
+         rel
+     }
+@@ -224,7 +271,7 @@ priv fn materialize_cte(mut p: Pager, s: Schema, mut env: Scope, id: CteId, dept
+     let body = enter_cte(mut env.bindings[id.raw])?
+     let saved_nondet: bool = env.used_nondet
+     env.used_nondet = false
+-    let (res, meta) = eval_cte_body(mut p, s, mut env, body, depth)
++    let (res, meta) = eval_cte_body(mut p, s, mut env, id, body, depth)
+     let cte_nondet: bool = env.used_nondet
+     // An uncorrelated CTE cached as .Ready freezes its rows across reuses, so
+     // only an uncached outer-dependent volatile CTE propagates nondeterminism.
+@@ -279,7 +326,7 @@ priv fn describe_cte(mut p: Pager, s: Schema, mut env: Scope, id: CteId, depth:
+         return table
+     }
+     let body = enter_cte(mut env.bindings[id.raw])?
+-    let (res, meta) = eval_cte_body(mut p, s, mut env, body, depth)
++    let (res, meta) = eval_cte_body(mut p, s, mut env, id, body, depth)
+     match move res {
+         .Ok(rel) => {
+             if env.lexical_probe is .Active { env.bindings[id.raw].syntax_checked = true }
+diff --git a/pkg/bsqlite/session/restate.blood b/pkg/bsqlite/session/restate.blood
+new file mode 100644
+index 0000000..c365a77
+--- /dev/null
++++ b/pkg/bsqlite/session/restate.blood
+@@ -0,0 +1,163 @@
++/// Statements SQLite has and this engine restates as ones it already runs.
++namespace bsqlite
++
++/// The offset of the first token at depth zero from `at` that `hit` accepts, or the end.
++priv fn find_top(b: [u8], at: u64, hit: |Token| -> bool) -> u64 {
++    let depth = 0u64
++    let t = lex_at(b, at)
++    while t.kind != TK_END && t.kind != TK_BAD {
++        if depth == 0 && hit(t) { return t.off }
++        if tok_punct(b, t, '(') { depth += 1 }
++        else if tok_punct(b, t, ')') && depth > 0 { depth -= 1 }
++        t = lex_at(b, tok_after(t))
++    }
++    b.len
++}
++
++/// Copy `b[from..to]`, giving each bare `?` the number it has in the whole
++/// statement, because a restated clause can appear twice.
++priv fn copy_numbered(b: [u8], uses: [SlotUse], from: u64, to: u64, mut out: std.bytes.Bytes) {
++    let at = from
++    let k = slot_lower_bound(uses, from)
++    while k < uses.len && uses[k].at < to {
++        let u = uses[k]
++        out.push_bytes(b[at..u.at])
++        if b[u.at] == '?' { out.push_str("?${u.slot.raw + 1}") } else { out.push_bytes(b[u.at..u.end]) }
++        at = u.end
++        k += 1
++    }
++    out.push_bytes(b[at..to])
++}
++
++/// `UPDATE t SET a = x FROM m WHERE w` becomes
++/// `UPDATE t SET (a) = (SELECT x FROM m WHERE w) WHERE t.rowid IN (SELECT t.rowid FROM m, t WHERE w)`.
++/// `WITH ... INSERT INTO t SELECT ...` moves its WITH in front of the SELECT.
++/// Returns `.None` for every other statement.
++priv fn restate(b: [u8], hash_key: std.crypto.SipKey) -> Option<str> fails { Error } {
++    let first = lex_at(b, 0)
++    let with_end = first.off
++    let verb = first
++    if tok_is(b, first, "WITH") {
++        with_end = find_top(b, tok_after(first), |t: Token| -> bool { is_dml(b, t) || tok_is(b, t, "SELECT") || tok_is(b, t, "VALUES") })
++        verb = lex_at(b, with_end)
++    }
++    let out = std.bytes.Bytes.new()
++    if tok_is(b, verb, "INSERT") || tok_is(b, verb, "REPLACE") {
++        if with_end == first.off { return .None }
++        let source = ss_source(b[verb.off..b.len])
++        let at = verb.off + source.off
++        if !tok_is(b, lex_at(b, at), "SELECT") { return .None }
++        let uses = number_slots_with_key(b, hash_key)?
++        copy_numbered(b, uses.uses.view_of(), verb.off, at, mut out)
++        copy_numbered(b, uses.uses.view_of(), first.off, with_end, mut out)
++        copy_numbered(b, uses.uses.view_of(), at, b.len, mut out)
++        return .Some(raw_utf8(out.view_of())?)
++    }
++    if !tok_is(b, verb, "UPDATE") { return .None }
++    let set_at = find_top(b, verb.off, |t: Token| -> bool { tok_is(b, t, "SET") })
++    let from = find_top(b, set_at, |t: Token| -> bool { tok_is(b, t, "FROM") && !tok_is(b, token_before(b, set_at, t.off), "DISTINCT") })
++    if from == b.len { return .None }
++    let body = tok_after(lex_at(b, from))
++    let end = find_top(b, body, |t: Token| -> bool { tok_is(b, t, "RETURNING") || tok_punct(b, t, ';') })
++    let filter = std.num.min(find_top(b, body, |t: Token| -> bool { tok_is(b, t, "WHERE") }), end)
++
++    // These would end up inside the restated SELECT, where they are allowed.
++    let clause = find_top(b, body, |t: Token| -> bool { tok_is(b, t, "GROUP") || tok_is(b, t, "ORDER") || tok_is(b, t, "LIMIT") })
++    if clause < end { fail Error.Sql { at: clause } }
++
++    let name_at = tok_after(verb)
++    if tok_is(b, lex_at(b, name_at), "OR") { name_at = tok_after(lex_at(b, tok_after(lex_at(b, name_at)))) }
++    let shown = token_before(b, name_at, set_at)
++    if !is_ident_token(shown) { fail Error.Sql { at: set_at } }
++
++    let names = std.bytes.Bytes.new()
++    let values = std.bytes.Bytes.new()
++    let plan = number_slots_with_key(b, hash_key)?
++    let uses = plan.uses.view_of()
++    let at = tok_after(lex_at(b, set_at))
++    while at < from {
++        let column = lex_at(b, at)
++        let eq = lex_at(b, tok_after(column))
++        if !is_ident_token(column) { fail Error.Unsupported }
++        if !tok_punct(b, eq, '=') { fail Error.Sql { at: eq.off } }
++        let start = tok_after(eq)
++        let stop = std.num.min(find_top(b, start, |t: Token| -> bool { tok_punct(b, t, ',') }), from)
++        if names.len() != 0 { names.push_byte(','); values.push_byte(',') }
++        names.push_bytes(b[column.off..tok_after(column)])
++        copy_numbered(b, uses, start, stop, mut values)
++        at = stop + 1
++    }
++    copy_numbered(b, uses, verb.off, set_at, mut out)
++    out.push_str("SET (")
++    out.push_bytes(names.view_of())
++    out.push_str(")=(")
++    copy_numbered(b, uses, first.off, with_end, mut out)
++    out.push_str("SELECT ")
++    out.push_bytes(values.view_of())
++    out.push_str(" FROM")
++    copy_numbered(b, uses, body, end, mut out)
++    out.push_str(") WHERE ")
++    let target = raw_text(b, shown)
++    out.push_str("$target.rowid IN (")
++    copy_numbered(b, uses, first.off, with_end, mut out)
++    // The joined rows come first, so each finds its target row by key.
++    out.push_str("SELECT $target.rowid FROM")
++    copy_numbered(b, uses, body, filter, mut out)
++    out.push_byte(',')
++    out.push_bytes(b[name_at..set_at])
++    copy_numbered(b, uses, filter, end, mut out)
++    out.push_str(") ")
++    copy_numbered(b, uses, end, b.len, mut out)
++    .Some(raw_utf8(out.view_of())?)
++}
++
++priv fn raw_utf8(b: [u8]) -> str fails { Error } {
++    let s = std.text.from_utf8_slice(b) catch { _ => fail Error.Sql { at: 0 } }
++    s.clone()
++}
++
++/// The last token that starts in `b[from..to]`.
++priv fn token_before(b: [u8], from: u64, to: u64) -> Token {
++    let last = lex_at(b, from)
++    loop {
++        let next = lex_at(b, tok_after(last))
++        if next.kind == TK_END || next.kind == TK_BAD || next.off >= to { return last }
++        last = next
++    }
++}
++
++/// What `CREATE TABLE name AS SELECT ...` asks for.
++priv struct TableCopy { priv name: str, priv optional: bool, priv select: str }
++
++priv fn table_copy(sql: str) -> Option<TableCopy> fails { Error } {
++    let d = Ddl { b: sql, at: 0 }
++    if !d.accept("CREATE") || !d.accept("TABLE") { return .None }
++    let optional = d.is_word("IF")
++    ddl_if_clause(mut d, true)?
++    let at = ddl_qualified(mut d)?
++    if !d.accept("AS") { return .None }
++    if at.schema is .Some(s) && !name_eq(span_text(sql, s), "main") { fail Error.Unsupported }
++    let end = sql_extent(sql, d.at)?.end
++    .Some(TableCopy { name: span_text(sql, at.name), optional, select: ddl_slice(sql, d.at, end)? })
++}
++
++/// The definition SQLite stores for such a table: each column's name and the
++/// plain type of its affinity, one column per line once the text is long.
++priv fn copied_definition(name: str, cols: [ColSpec]) -> str {
++    let width = name.len + 2
++    for c in cols { width += c.name.len + 2 + 5 }
++    let (open, sep, close) = if width < 50 { ("", ",", ")") } else { ("\n  ", ",\n  ", "\n)") }
++    let out = "CREATE TABLE ${plain_name(name)}("
++    for i in 0..cols.len {
++        let kind = match cols[i].affinity { .Text => " TEXT", .Numeric => " NUM", .Integer => " INT", .Real => " REAL", _ => "" }
++        out = "$out${if i == 0 { open } else { sep }}${plain_name(cols[i].name)}$kind"
++    }
++    "$out$close"
++}
++
++priv fn plain_name(name: str) -> str {
++    let b: [u8] = name
++    let t = lex_at(b, 0)
++    if t.kind == TK_IDENT && t.len == b.len && !ddl_word_in(b, t, DDL_TYPE_WORDS) { return name.clone() }
++    quoted_name(name)
++}
+diff --git a/pkg/bsqlite/session/schema_exec.blood b/pkg/bsqlite/session/schema_exec.blood
+index ea75ff4..f164d4a 100644
+--- a/pkg/bsqlite/session/schema_exec.blood
++++ b/pkg/bsqlite/session/schema_exec.blood
+@@ -614,12 +614,30 @@ priv fn ddl_is_optional(sql: str) -> bool {
+ 
+ /// Plan a DDL statement against the session's current catalog without running
+ /// writer admission on read-only connections.
+-priv fn plan_schema_edit(mut s: Session, sql: str) -> SchemaEdit fails { Error } {
++priv fn plan_schema_edit(mut s: Session, sql: str) -> SchemaEdit needs { std.sys.Fs } fails { Error } {
+     let .Some(cat) = s.catalog else { fail Error.Corrupt }
+     let is_writer = writer_access(s.pager.lease.access)
+     if cat.objects is .None && is_writer { fail Error.Corrupt }
+-    let res = try schema_edit(cat, s.layout, sql, schema_trust(s.pager))
++    let copy = table_copy(sql)?
++    let definition: Option<str> = if copy is .Some(c) {
++        // The rows are read only if the name is free, so an existing table stays a no-op.
++        if schema_has_table(cat.schema, c.name) || schema_has_view(cat.schema, c.name) {
++            if c.optional { return .NoChange }
++            fail Error.Sql { at: 0 }
++        }
++        let fragments: Vec<ReadFragment> = []
++        let cols = describe_read(mut s.pager, cat.schema, parse_select(c.select)?, [], mut fragments)?
++        relation_names(mut cols, s.hash_key)
++        .Some(copied_definition(c.name, cols.view_of()))
++    } else { .None }
++    let text: str = if definition is .Some(own) { own } else { sql }
++    let res = try schema_edit(cat, s.layout, text, schema_trust(s.pager))
+     match move res {
++        .Ok(.CreateTable { def, untrusted_check, .. }) if copy is .Some => {
++            let .Some(c) = move copy else { fail Error.Corrupt }
++            let fill = "INSERT INTO ${quoted_name(c.name)} ${c.select}"
++            .CreateTable { def: move def, untrusted_check, fill }
++        }
+         .Ok(edit) => move edit,
+         .Err(e) => {
+             if e is .Constraint { s.pager.err_ext = EXT_CONSTRAINT_UNIQUE }
+@@ -704,6 +722,13 @@ priv fn run_schema_edit(mut s: Session, edit: SchemaEdit) needs { std.sys.Fs } f
+             }
+         } else { s.facts.current = .Unavailable }
+         s.catalog = .Some(move next)
++        if edit is .CreateTable { fill, .. } && fill.len != 0 {
++            // Copied rows are not counted as changes of the connection.
++            let counters = s.pager.sql
++            let sink = Output.memory()
++            let _ = cached_change(mut s, fill, false, mut sink, .None)?
++            s.pager.sql = counters
++        }
+         check_session(mut s, .Statement)?
+     }
+     reset_work_to(mut s.pager.work, mut s.work, floor)
+@@ -1108,7 +1133,11 @@ priv fn run_statements_in(
+         let end = extent.end
+         clear_pager_err(mut s.pager)
+         let tail: Option<InsertTail> = .Some(insert_tail(extent, start.off))
+-        let result = try ss_execute(mut s, sql[start.off..end], header, mut out, tail, maps)
++        let result = try {
++            if restate(b[start.off..end], s.hash_key)? is .Some(text) {
++                ss_execute(mut s, text, header, mut out, .None, maps)?
++            } else { ss_execute(mut s, sql[start.off..end], header, mut out, tail, maps)? }
++        }
+         res = staged_outcome(result, mut out)?
+         at = end + 1
+     }
+diff --git a/pkg/bsqlite/session/statement.blood b/pkg/bsqlite/session/statement.blood
+index 52f4407..1c5dfb8 100644
+--- a/pkg/bsqlite/session/statement.blood
++++ b/pkg/bsqlite/session/statement.blood
+@@ -590,6 +590,11 @@ priv fn select_program_body(epoch: Epoch, arity: u32, move query: Query) -> Prep
+ }
+ 
+ priv fn prepare_sql_checked(mut s: Session, text: str, form: ReadForm) -> PreparedSql needs { std.sys.Fs } fails { Error } {
++    if restate(text, s.hash_key)? is .Some(same) { return prepare_restated(mut s, same, form)? }
++    prepare_restated(mut s, text, form)?
++}
++
++priv fn prepare_restated(mut s: Session, text: str, form: ReadForm) -> PreparedSql needs { std.sys.Fs } fails { Error } {
+     let saved_real_clock = s.pager.real_clock
+     s.pager.real_clock = false
+     defer { s.pager.real_clock = saved_real_clock }
+diff --git a/pkg/bsqlite/session/writer.blood b/pkg/bsqlite/session/writer.blood
+index 616213c..d8d299a 100644
+--- a/pkg/bsqlite/session/writer.blood
++++ b/pkg/bsqlite/session/writer.blood
+@@ -1134,7 +1134,8 @@ priv fn eval_col_default(t: Table, rules: Rules, defaults: [OwnedVal], col: u64,
+ /// and names, never a later lookup by unqualified text before a write.
+ priv enum SchemaEdit {
+     NoChange,
+-    CreateTable { def: WriteDef, untrusted_check: bool },
++    /// `fill` copies the rows of CREATE TABLE AS SELECT into the new table.
++    CreateTable { def: WriteDef, untrusted_check: bool, fill: str = "" },
+     CreateIndex(DbIndex),
+     CreateFts(FtsTable),
+     Delta(SchemaDelta),
+diff --git a/pkg/bsqlite/sql/clauses.blood b/pkg/bsqlite/sql/clauses.blood
+index 256fd02..61143ea 100644
+--- a/pkg/bsqlite/sql/clauses.blood
++++ b/pkg/bsqlite/sql/clauses.blood
+@@ -568,7 +568,7 @@ priv fn ident_list(mut p: Parser) -> Vec<str> fails { Error } {
+ }
+ 
+ priv fn parse_ctes(mut p: Parser, mut q: Query) fails { Error } {
+-    if p.word("RECURSIVE") { fail Error.Unsupported }
++    let _ = p.consume("RECURSIVE")
+     loop {
+         let name: str = p.ident()?
+         for c in q.ctes { if name_eq(c.name, name) { fail Error.Sql { at: p.peek().off } } }
+-- 
+2.56.1
+

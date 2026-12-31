@@ -108,3 +108,103 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **What happened:** each line of a text is drawn by itself, and Android takes its direction from its first strong letter. In a right-to-left box an English line stands at the right, but its full stop is at its right end, where Android's own texts in a right-to-left view have it at the left. A paragraph can mix both when only some lines start with a Latin word.
 - **Reproduce:** draw "Hide the covers." in a box with `direction: .RightToLeft`.
 - **What we do:** `kit.list_row` puts a hidden right-to-left mark (U+200F) before a line that fits its width. Longer texts stay as they are drawn.
+
+## `bsqlite` cannot be built as a library from a release
+
+- **Blood:** 0.0.28, Linux x86_64
+- **What happened:** Blood's SQLite can stand in for `libsqlite3`, but the package inside a release leaves out the two folders that do it, `cabi/` and `compat/`. They exist only in Blood's own repository.
+- **Reproduce:** look for `pkg/bsqlite/compat/build.sh` in the installed release.
+- **What we do:** `experiments/sqlite/build.sh` downloads the package from the commit the release was made from.
+
+## A layer cannot stand in for an `extern service`
+
+- **Blood:** 0.0.28
+- **What happened:** code written against an `extern service`, such as our `Sqlite`, cannot be given a version written in Blood. The compiler refuses the layer with `layer_service_mismatch`.
+- **Reproduce:** declare an `extern service`, write a `layer` with the same functions and `provide` it.
+- **What we do:** build Blood's SQLite as a C library and link that under the same C file.
+
+## `bsqlite` refuses statements LNReader sends
+
+- **Blood:** 0.0.28
+- **What happened:** C SQLite 3.51.3 runs all of these. Blood's answers "unsupported SQLite feature" unless noted.
+- **Reproduce:** start with `CREATE TABLE a(id INTEGER PRIMARY KEY, x text, n int)` and three rows.
+  - A subquery in a trigger that reads a column of the row being updated. The trigger is created, then firing it is refused: `CREATE TABLE t(id INTEGER PRIMARY KEY, n)` and `CREATE TRIGGER g AFTER INSERT ON a BEGIN UPDATE t SET n = (SELECT count(*) FROM a WHERE a.n = t.id) WHERE id = NEW.n; END`. A subquery that reads only `NEW` works.
+  - `CREATE TABLE b AS SELECT * FROM a`
+  - `PRAGMA temp_store = MEMORY`
+  - `SELECT group_concat(x, ',' ORDER BY x DESC) FROM a` (Blood's issue 1739)
+  - `UPDATE a SET n = v.m FROM (SELECT 1 AS i, 9 AS m) v WHERE a.id = v.i`, answered with "not found" (Blood's issue 3066)
+  - `WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < 3) SELECT i FROM c`
+  - `WITH c(i) AS (SELECT 9) INSERT INTO a(id) SELECT i FROM c`
+  - `UPDATE a SET n = 5 WHERE id IN (WITH m(i) AS (VALUES(?1)) SELECT i FROM m)`, answered with "usage error"
+  - `ALTER TABLE a RENAME TO b` while any trigger exists, also one on another table
+  - `SELECT n, (SELECT count(*) FROM a b WHERE b.n = a.n) FROM a GROUP BY n`
+- **What we do:** the app keeps C SQLite. The patches in `experiments/sqlite/` add them.
+
+## `bsqlite` answers some things differently from C SQLite
+
+- **Blood:** 0.0.28
+- **What happened:** the statement runs, but the answer is not the one C SQLite 3.51.3 gives.
+- **Reproduce:** on the table above:
+  - `PRAGMA table_info(a)` gives the type as `text`; C gives `TEXT`.
+  - `SELECT datetime(0, 'unixepoch', 'localtime')` gives the time in UTC, whatever the computer's zone.
+  - `INSERT INTO q(id) SELECT id FROM a WHERE 0` into an empty `AUTOINCREMENT` table leaves no row in `sqlite_sequence`; C leaves one with 0. `sqlite_master` also lists `sqlite_sequence` before the table that caused it instead of after.
+  - Where two indexes fit a query equally well, Blood can choose the other one. Rows that no `ORDER BY` separates then come in another order.
+- **What we do:** the patches make each of these the same, except that `localtime` uses one offset for all dates.
+
+## `bsqlite` error texts say less than C SQLite's
+
+- **Blood:** 0.0.28
+- **What happened:** an app that shows or reads the text cannot tell which table or column was at fault, and the text a trigger gives to `RAISE` is lost.
+- **Reproduce:**
+
+| Statement                                    | C SQLite                                   | Blood                       |
+| -------------------------------------------- | ------------------------------------------ | --------------------------- |
+| a second row with `id` 1                     | `UNIQUE constraint failed: a.id`           | `constraint failed`         |
+| `SELECT * FROM nope`                         | `no such table: nope`                      | `not found`                 |
+| `COMMIT` with nothing open                   | `cannot commit - no transaction is active` | `invalid transaction state` |
+| a trigger with `SELECT RAISE(ABORT, 'mine')` | `mine`                                     | `constraint failed`         |
+
+- **What we do:** the patches give C SQLite's texts for these. A missing column is still "not found".
+
+## `bsqlite`'s C library lacks functions and never calls the update hook
+
+- **Blood:** 0.0.28
+- **What happened:** `sqlite3_mprintf`, `sqlite3_vmprintf`, `sqlite3_str_new` and `sqlite3_str_append` are missing, so a program that uses them does not link. `sqlite3_update_hook` accepts a callback and never calls it.
+- **Reproduce:** set an update hook and insert a row.
+- **What we do:** the patches add the functions and call the update and rollback hooks.
+
+## `bsqlite` sometimes refuses to open during a write
+
+- **Blood:** 0.0.28
+- **What happened:** while another connection wrote without a pause, 44 of 900 opens failed with "database is locked"; C SQLite refused none. Opening also reads the file: 64 MB took 17 ms, against 0.1 ms in C.
+- **Reproduce:** one thread inserts rows in a loop in WAL mode, and three others each open the same file 300 times. We have not found the cause.
+- **What we do:** nothing yet. The app opens its connections before it writes.
+
+## `bsqlite` keeps a whole transaction in memory
+
+- **Blood:** 0.0.28
+- **What happened:** nothing reaches the log before the commit. C SQLite writes pages out once its cache is full. A very large transaction therefore needs as much memory as the pages it changes.
+- **Reproduce:** write 60 MB in one transaction and look at the `-wal` file before the commit: it was 12 KB, against 15 MB in C.
+- **What we do:** nothing. The library is sound either way.
+
+## `bsqlite` refuses to open where a deleted database left its journal
+
+- **Blood:** 0.0.28
+- **What happened:** if a program is killed during a write and the database is then deleted without its `-journal` file, opening the same name fails with "unsupported SQLite feature". C SQLite removes the old journal and starts a new database. When the database file is still there, even empty, Blood recovers as C does.
+- **Reproduce:** kill a writer in the default journal mode, delete only the main file and open it again.
+- **What we do:** nothing. The app never deletes one without the other.
+
+## `bsqlite` is slower than C SQLite at writing many rows
+
+- **Blood:** 0.0.28, Linux x86_64
+- **What happened:** both engines run the same prepared statements in WAL mode. The middle of five runs, in milliseconds:
+
+| Task                                                           | C SQLite | Blood | Times |
+| -------------------------------------------------------------- | -------- | ----- | ----- |
+| mark 5,000 chapters read in one `UPDATE` (Blood's issue 12147) | 3.4      | 29.8  | 8.8   |
+| add 1,000 novels                                               | 0.7      | 3.0   | 4.1   |
+| add 5,000 chapters, each firing a trigger                      | 12.5     | 50.6  | 4.0   |
+| list 5,000 chapters                                            | 1.1      | 3.2   | 3.0   |
+
+- **Reproduce:** `python3 experiments/sqlite/compare.py speed`. It also times four tasks that take less than twice as long.
+- **What we do:** nothing. Our patches neither cause nor cure it.

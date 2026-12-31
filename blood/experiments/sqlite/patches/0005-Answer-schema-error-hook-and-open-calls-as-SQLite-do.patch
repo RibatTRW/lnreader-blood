@@ -1,0 +1,964 @@
+Subject: [PATCH 5/7] Answer schema, error, hook and open calls as SQLite does
+
+Renaming a table no longer refuses because an unrelated trigger exists; an INSERT ... SELECT without rows leaves its zero sequence row; standard type names come back in capitals; failures carry SQLite's words; opening waits while another connection commits; the C library gains sqlite3_str, the update and rollback hooks and the local time zone.
+---
+ pkg/bsqlite/cabi/abi.blood                    |   9 +
+ pkg/bsqlite/compat/bsqlite_ext.h              |   3 +
+ pkg/bsqlite/compat/sqlite3.exp                |   9 +
+ pkg/bsqlite/compat/sqlite3.h                  |   9 +
+ pkg/bsqlite/compat/sqlite3.map                |   9 +
+ pkg/bsqlite/compat/sqlite3_shim.c             | 159 +++++++++++++++++-
+ pkg/bsqlite/ffi/calls.blood                   |  12 +-
+ pkg/bsqlite/ffi/ext.blood                     |  41 ++++-
+ pkg/bsqlite/ffi/registry.blood                |   9 +-
+ pkg/bsqlite/schema/fk/schema.blood            |  35 ++++
+ pkg/bsqlite/schema/introspect.blood           |  15 +-
+ pkg/bsqlite/schema/rename.blood               |  10 +-
+ pkg/bsqlite/session/control.blood             |   1 +
+ pkg/bsqlite/session/statement.blood           |   8 +-
+ pkg/bsqlite/storage/change_log.blood          |  65 +++++++
+ pkg/bsqlite/storage/pager.blood               |   5 +
+ pkg/bsqlite/write/fast_dml.blood              |   2 +-
+ pkg/bsqlite/write/fast_dml/insert_stage.blood |   2 +-
+ pkg/bsqlite/write/mutation/apply.blood        |  22 ++-
+ pkg/bsqlite/write/mutation/exec.blood         |   9 +
+ pkg/bsqlite/write/trigger/events.blood        |  13 +-
+ pkg/bsqlite/write/upsert/apply.blood          |  10 +-
+ 22 files changed, 418 insertions(+), 39 deletions(-)
+ create mode 100644 pkg/bsqlite/storage/change_log.blood
+
+diff --git a/pkg/bsqlite/cabi/abi.blood b/pkg/bsqlite/cabi/abi.blood
+index 6e30139..4fb1598 100644
+--- a/pkg/bsqlite/cabi/abi.blood
++++ b/pkg/bsqlite/cabi/abi.blood
+@@ -255,6 +255,15 @@ pub fn c_bs_open_v2(path: [u8], flags: u32, mut db: u64, mut err_out: [u8], mut
+ @export("bsqlite_set_clock_ns")
+ pub fn c_bs_set_clock_ns(db: u64, wall_ns: i64, zone_offset_s: i32) -> i32 { bsqlite.c_bs_set_clock_ns(db, wall_ns, zone_offset_s) }
+ 
++@export("bsqlite_set_zone")
++pub fn c_bs_set_zone(db: u64, zone_offset_s: i32) -> i32 { bsqlite.c_bs_set_zone(db, zone_offset_s) }
++
++@export("bsqlite_watch")
++pub fn c_bs_watch(db: u64, on: u32) -> i32 { bsqlite.c_bs_watch(db, on) }
++
++@export("bsqlite_next_change")
++pub fn c_bs_next_change(db: u64, mut op: i32, mut row: i64, mut table: [u8], mut needed: u64) -> i32 { bsqlite.c_bs_next_change(db, mut op, mut row, mut table, mut needed) }
++
+ @export("bsqlite_set_real_clock")
+ pub fn c_bs_set_real_clock(db: u64, enabled: u32) -> i32 { bsqlite.c_bs_set_real_clock(db, enabled) }
+ 
+diff --git a/pkg/bsqlite/compat/bsqlite_ext.h b/pkg/bsqlite/compat/bsqlite_ext.h
+index 8c46991..0c160af 100644
+--- a/pkg/bsqlite/compat/bsqlite_ext.h
++++ b/pkg/bsqlite/compat/bsqlite_ext.h
+@@ -42,6 +42,9 @@ extern "C" {
+ 
+ extern int32_t bsqlite_open_v2(const uint8_t *path_ptr, size_t path_len, uint32_t flags, uint64_t *db, uint8_t *err_out_ptr, size_t err_out_len, uint64_t *err_len);
+ extern int32_t bsqlite_set_clock_ns(uint64_t db, int64_t wall_ns, int32_t zone_offset_s);
++extern int32_t bsqlite_set_zone(uint64_t db, int32_t zone_offset_s);
++extern int32_t bsqlite_watch(uint64_t db, uint32_t on);
++extern int32_t bsqlite_next_change(uint64_t db, int32_t *op, int64_t *row, uint8_t *table, uint64_t table_len, uint64_t *needed);
+ extern int32_t bsqlite_set_real_clock(uint64_t db, uint32_t enabled);
+ extern int32_t bsqlite_set_random_seed(uint64_t db, const uint8_t *seed_ptr, size_t seed_len);
+ extern int32_t bsqlite_prepare_next(uint64_t db, const uint8_t *sql_ptr, size_t sql_len, uint64_t *stmt, uint64_t *tail, uint32_t *is_empty);
+diff --git a/pkg/bsqlite/compat/sqlite3.exp b/pkg/bsqlite/compat/sqlite3.exp
+index 8dfb968..089a2ae 100644
+--- a/pkg/bsqlite/compat/sqlite3.exp
++++ b/pkg/bsqlite/compat/sqlite3.exp
+@@ -159,6 +159,15 @@ _sqlite3_stmt_busy
+ _sqlite3_stmt_isexplain
+ _sqlite3_stmt_readonly
+ _sqlite3_stmt_status
++_sqlite3_str_append
++_sqlite3_str_appendall
++_sqlite3_str_appendchar
++_sqlite3_str_errcode
++_sqlite3_str_finish
++_sqlite3_str_length
++_sqlite3_str_new
++_sqlite3_str_reset
++_sqlite3_str_value
+ _sqlite3_stricmp
+ _sqlite3_strnicmp
+ _sqlite3_system_errno
+diff --git a/pkg/bsqlite/compat/sqlite3.h b/pkg/bsqlite/compat/sqlite3.h
+index 01420a4..bdcf465 100644
+--- a/pkg/bsqlite/compat/sqlite3.h
++++ b/pkg/bsqlite/compat/sqlite3.h
+@@ -772,6 +772,15 @@ SQLITE_API int sqlite3_stmt_busy(sqlite3_stmt *stmt);
+ SQLITE_API int sqlite3_stmt_isexplain(sqlite3_stmt *pStmt);
+ SQLITE_API int sqlite3_stmt_readonly(sqlite3_stmt *stmt);
+ SQLITE_API int sqlite3_stmt_status(sqlite3_stmt *stmt, int op, int resetFlg);
++SQLITE_API sqlite3_str *sqlite3_str_new(sqlite3 *db);
++SQLITE_API void sqlite3_str_append(sqlite3_str *s, const char *z, int n);
++SQLITE_API void sqlite3_str_appendall(sqlite3_str *s, const char *z);
++SQLITE_API void sqlite3_str_appendchar(sqlite3_str *s, int n, char c);
++SQLITE_API void sqlite3_str_reset(sqlite3_str *s);
++SQLITE_API int sqlite3_str_errcode(sqlite3_str *s);
++SQLITE_API int sqlite3_str_length(sqlite3_str *s);
++SQLITE_API char *sqlite3_str_value(sqlite3_str *s);
++SQLITE_API char *sqlite3_str_finish(sqlite3_str *s);
+ SQLITE_API int sqlite3_stricmp(const char *zLeft, const char *zRight);
+ SQLITE_API int sqlite3_strnicmp(const char *zLeft, const char *zRight, int N);
+ SQLITE_API int sqlite3_system_errno(sqlite3 *db);
+diff --git a/pkg/bsqlite/compat/sqlite3.map b/pkg/bsqlite/compat/sqlite3.map
+index f192655..4959099 100644
+--- a/pkg/bsqlite/compat/sqlite3.map
++++ b/pkg/bsqlite/compat/sqlite3.map
+@@ -161,6 +161,15 @@
+     sqlite3_stmt_isexplain;
+     sqlite3_stmt_readonly;
+     sqlite3_stmt_status;
++    sqlite3_str_append;
++    sqlite3_str_appendall;
++    sqlite3_str_appendchar;
++    sqlite3_str_errcode;
++    sqlite3_str_finish;
++    sqlite3_str_length;
++    sqlite3_str_new;
++    sqlite3_str_reset;
++    sqlite3_str_value;
+     sqlite3_stricmp;
+     sqlite3_strnicmp;
+     sqlite3_system_errno;
+diff --git a/pkg/bsqlite/compat/sqlite3_shim.c b/pkg/bsqlite/compat/sqlite3_shim.c
+index 3a30414..66c2442 100644
+--- a/pkg/bsqlite/compat/sqlite3_shim.c
++++ b/pkg/bsqlite/compat/sqlite3_shim.c
+@@ -6,6 +6,11 @@
+ #define _DARWIN_C_SOURCE
+ #endif
+ 
++/* struct tm carries its offset from UTC only as an extension. */
++#ifndef _DEFAULT_SOURCE
++#define _DEFAULT_SOURCE
++#endif
++
+ #include <errno.h>
+ #include <limits.h>
+ #include <math.h>
+@@ -241,6 +246,10 @@ struct sqlite3_stmt {
+     bs_col_buf           inline_cols[BS_INLINE_COLS];
+ };
+ 
++/* Not a SQLite operation code: bsqlite reports a rollback in the same list. */
++#define BS_CHANGE_ROLLBACK (-1)
++#define BS_OPEN_WAIT_MS 5000
++
+ struct sqlite3 {
+     /* Leading cache line: hot-path fields read on every statement operation. */
+     uint64_t             handle;       /* 0 for failed-open zombie carrying errmsg */
+@@ -268,6 +277,10 @@ struct sqlite3 {
+     struct sqlite3_mutex db_mtx;
+     int                (*busy_handler)(void *, int);
+     void                *busy_arg;
++    void               (*update_fn)(void *, int, const char *, const char *, sqlite3_int64);
++    void                *update_arg;
++    void               (*rollback_fn)(void *);
++    void                *rollback_arg;
+     bs_clientdata       *clientdata;
+     void                *deser_buf;    /* owned by sqlite3_free on close/replace */
+     int                  limits[BS_LIMIT_COUNT];
+@@ -1432,6 +1445,14 @@ BS_EXPORT int sqlite3_open_v2(const char *filename, sqlite3 **ppDb, int flags, c
+     const uint8_t *path_ptr = (path_len > 0) ? (const uint8_t *)path : empty_byte;
+     int32_t rc = bsqlite_open_v2(path_ptr, path_len, bs_flags, &h,
+                                  err_buf, sizeof(err_buf) - 1, &err_len);
++    /* bsqlite reads the file as it opens it, so another connection's commit can
++     * refuse the open. SQLite reads nothing here and never does: wait it out. */
++    for (int waited_ms = 0; rc == BSQLITE_FILE_BUSY && waited_ms < BS_OPEN_WAIT_MS; waited_ms++) {
++        struct timespec ms = {0, 1000000};
++        (void)nanosleep(&ms, NULL);
++        rc = bsqlite_open_v2(path_ptr, path_len, bs_flags, &h,
++                             err_buf, sizeof(err_buf) - 1, &err_len);
++    }
+     free(owned_path);
+ 
+     if (BS_UNLIKELY(rc == BSQLITE_TRAP)) {
+@@ -1454,6 +1475,11 @@ BS_EXPORT int sqlite3_open_v2(const char *filename, sqlite3 **ppDb, int flags, c
+ 
+     db->handle = h;
+     db->readonly = (bs_flags & BSQLITE_OPEN_READONLY) ? 1 : 0;
++    /* bsqlite keeps one offset for all dates, so a date from the other side of a
++     * daylight-saving change is an hour off. */
++    time_t now = time(NULL);
++    struct tm here;
++    if (localtime_r(&now, &here)) (void)bsqlite_set_zone(h, (int32_t)here.tm_gmtoff);
+     *ppDb = db;
+     return SQLITE_OK;
+ }
+@@ -2962,7 +2988,40 @@ BS_NOINLINE static int bs_step_slow(sqlite3_stmt *stmt) {
+     return ret;
+ }
+ 
++/* bsqlite notes changes as it makes them and hands them over here, after the
++ * call that made them rather than during it. */
++BS_COLD static void bs_tell_changes(sqlite3 *db) {
++    bs_lock(db);
++    while (db->handle != 0 && !db->trapped) {
++        char inl[128];
++        char *name = inl;
++        int32_t op = 0;
++        int64_t row = 0;
++        uint64_t needed = 0;
++        if (bsqlite_next_change(db->handle, &op, &row, (uint8_t *)inl, sizeof(inl) - 1, &needed) != BSQLITE_ROW) break;
++        if (needed >= sizeof(inl)) needed = sizeof(inl) - 1;
++        name[needed] = '\0';
++        if (op == BS_CHANGE_ROLLBACK) {
++            if (db->rollback_fn) db->rollback_fn(db->rollback_arg);
++        } else if (db->update_fn) {
++            db->update_fn(db->update_arg, op, "main", name, row);
++        }
++    }
++    bs_unlock(db);
++}
++
++static int bs_step(sqlite3_stmt *stmt);
++
+ BS_EXPORT int sqlite3_step(sqlite3_stmt *stmt) {
++    if (BS_LIKELY(!stmt || (!stmt->db->update_fn && !stmt->db->rollback_fn))) return bs_step(stmt);
++    sqlite3 *db = stmt->db;
++    int writes = !stmt->readonly || stmt->ncol == 0;
++    int rc = bs_step(stmt);
++    if (writes) bs_tell_changes(db);
++    return rc;
++}
++
++static int bs_step(sqlite3_stmt *stmt) {
+     if (BS_UNLIKELY(!stmt || bs_fast_flags(stmt->db) != 0)) {
+         return bs_step_slow(stmt);
+     }
+@@ -3198,8 +3257,18 @@ BS_EXPORT int sqlite3_finalize(sqlite3_stmt *stmt) {
+     return ret;
+ }
+ 
++static int bs_exec(sqlite3 *db, const char *sql, sqlite3_callback xCallback,
++                   void *pArg, char **pzErrMsg);
++
+ BS_EXPORT int sqlite3_exec(sqlite3 *db, const char *sql, sqlite3_callback xCallback,
+                            void *pArg, char **pzErrMsg) {
++    int rc = bs_exec(db, sql, xCallback, pArg, pzErrMsg);
++    if (BS_UNLIKELY(db && (db->update_fn || db->rollback_fn))) bs_tell_changes(db);
++    return rc;
++}
++
++static int bs_exec(sqlite3 *db, const char *sql, sqlite3_callback xCallback,
++                   void *pArg, char **pzErrMsg) {
+     if (pzErrMsg) *pzErrMsg = NULL;
+     if (!db) return SQLITE_MISUSE;
+     if (!sql) return SQLITE_OK;
+@@ -7208,19 +7277,33 @@ BS_EXPORT void *sqlite3_commit_hook(sqlite3 *db, int (*xCallback)(void *), void
+     return NULL;
+ }
+ 
++static void bs_watch(sqlite3 *db) {
++    if (db->handle != 0) (void)bsqlite_watch(db->handle, db->update_fn || db->rollback_fn);
++}
++
+ BS_EXPORT void *sqlite3_rollback_hook(sqlite3 *db, void (*xCallback)(void *), void *pArg) {
+-    (void)pArg;
+-    if (xCallback) (void)bs_unsupported(db, "bsqlite: rollback hook is not supported");
+-    return NULL;
++    if (!db) return NULL;
++    bs_lock(db);
++    void *was = db->rollback_arg;
++    db->rollback_fn = xCallback;
++    db->rollback_arg = pArg;
++    bs_watch(db);
++    bs_unlock(db);
++    return was;
+ }
+ 
+ BS_EXPORT void *sqlite3_update_hook(sqlite3 *db,
+                                     void (*xCallback)(void *, int, const char *, const char *,
+                                                       sqlite3_int64),
+                                     void *pArg) {
+-    (void)pArg;
+-    if (xCallback) (void)bs_unsupported(db, "bsqlite: update hook is not supported");
+-    return NULL;
++    if (!db) return NULL;
++    bs_lock(db);
++    void *was = db->update_arg;
++    db->update_fn = xCallback;
++    db->update_arg = pArg;
++    bs_watch(db);
++    bs_unlock(db);
++    return was;
+ }
+ 
+ BS_EXPORT void *sqlite3_wal_hook(sqlite3 *db,
+@@ -7320,3 +7403,67 @@ BS_EXPORT int sqlite3_get_table(sqlite3 *db, const char *zSql, char ***pazResult
+ BS_EXPORT void sqlite3_free_table(char **result) {
+     (void)result;
+ }
++
++struct sqlite3_str {
++    char *text;
++    size_t len;
++    size_t room;
++    int err;
++};
++
++/* What sqlite3_str_new returns when it has no memory; it holds nothing, so
++ * sharing it between threads is safe. */
++static sqlite3_str bs_str_oom = {NULL, 0, 0, SQLITE_NOMEM};
++
++BS_EXPORT sqlite3_str *sqlite3_str_new(sqlite3 *db) {
++    (void)db;
++    sqlite3_str *s = (sqlite3_str *)sqlite3_malloc64(sizeof(*s));
++    if (!s) return &bs_str_oom;
++    memset(s, 0, sizeof(*s));
++    return s;
++}
++
++BS_EXPORT void sqlite3_str_append(sqlite3_str *s, const char *z, int n) {
++    if (!s || s->err || !z || n <= 0) return;
++    size_t need = s->len + (size_t)n + 1u;
++    if (need > s->room) {
++        size_t room = need * 2u;
++        char *grown = room > INT_MAX ? NULL : (char *)sqlite3_realloc64(s->text, room);
++        if (!grown) {
++            int err = room > INT_MAX ? SQLITE_TOOBIG : SQLITE_NOMEM;
++            sqlite3_str_reset(s);
++            s->err = err;
++            return;
++        }
++        s->text = grown;
++        s->room = room;
++    }
++    memcpy(s->text + s->len, z, (size_t)n);
++    s->len += (size_t)n;
++    s->text[s->len] = '\0';
++}
++
++BS_EXPORT void sqlite3_str_appendall(sqlite3_str *s, const char *z) {
++    if (z) sqlite3_str_append(s, z, (int)strlen(z));
++}
++
++BS_EXPORT void sqlite3_str_appendchar(sqlite3_str *s, int n, char c) {
++    while (n-- > 0) sqlite3_str_append(s, &c, 1);
++}
++
++BS_EXPORT void sqlite3_str_reset(sqlite3_str *s) {
++    if (!s || s == &bs_str_oom) return;
++    sqlite3_free(s->text);
++    memset(s, 0, sizeof(*s));
++}
++
++BS_EXPORT int sqlite3_str_errcode(sqlite3_str *s) { return s ? s->err : SQLITE_NOMEM; }
++BS_EXPORT int sqlite3_str_length(sqlite3_str *s) { return s ? (int)s->len : 0; }
++BS_EXPORT char *sqlite3_str_value(sqlite3_str *s) { return s && s->len ? s->text : NULL; }
++
++BS_EXPORT char *sqlite3_str_finish(sqlite3_str *s) {
++    if (!s || s == &bs_str_oom) return NULL;
++    char *text = s->text;
++    sqlite3_free(s);
++    return text;
++}
+diff --git a/pkg/bsqlite/ffi/calls.blood b/pkg/bsqlite/ffi/calls.blood
+index a68a5cc..12e8c30 100644
+--- a/pkg/bsqlite/ffi/calls.blood
++++ b/pkg/bsqlite/ffi/calls.blood
+@@ -110,16 +110,20 @@ priv fn run_child(mut c: AbiConnection, mut child: AbiPrepared, call: ChildCall)
+ 
+ priv fn record_child_err(mut c: AbiConnection, mut child: AbiPrepared, e: Error, was_failed: bool) -> i32 {
+     let meta = if was_failed && c.db.session.pager.err_primary == 0 && c.db.session.pager.err_ext == 0 {
+-        child.meta
++        child.meta.clone()
+     } else {
+-        meta_from_err(c.db.session.pager, e)
++        let now = meta_from_err(c.db.session.pager, e)
++        // A reset reports its statement's failure again, after the step that
++        // failed has already handed the words over.
++        if now.why.len == 0 && now.ext != 0 && now.ext == child.meta.ext { now.why = child.meta.why.clone() }
++        now
+     }
+     let active_busy = e is .Busy && meta.primary == ABI_BUSY
+     clear_pager_err(mut c.db.session.pager)
+     child.last = .Error(e)
+-    child.meta = meta
++    child.meta = meta.clone()
+     c.last = .Error(e)
+-    c.meta = meta
++    c.meta = move meta
+     if active_busy { ABI_BUSY } else { abi_code(e) }
+ }
+ 
+diff --git a/pkg/bsqlite/ffi/ext.blood b/pkg/bsqlite/ffi/ext.blood
+index f857f5b..5c87c07 100644
+--- a/pkg/bsqlite/ffi/ext.blood
++++ b/pkg/bsqlite/ffi/ext.blood
+@@ -139,6 +139,44 @@ pub fn c_bs_set_clock_ns(db: u64, wall_ns: i64, zone_offset_s: i32) -> i32 {
+     abi_set_clock_ns(db, wall_ns, zone_offset_s)
+ }
+ 
++priv fn abi_set_zone(db: u64, zone_offset_s: i32) -> i32 {
++    let c = match claim_db(db) { .Err(rc) => return rc, .Ok(held) => move held }
++    defer put_db(move c)
++    c.data[0].db.session.pager.zone_offset_s = .Some(zone_offset_s.to_i64())
++    ABI_OK
++}
++
++/// Set the local-time offset and leave the clock as it is.
++pub fn c_bs_set_zone(db: u64, zone_offset_s: i32) -> i32 { abi_set_zone(db, zone_offset_s) }
++
++priv fn abi_watch(db: u64, on: u32) -> i32 {
++    let c = match claim_db(db) { .Err(rc) => return rc, .Ok(held) => move held }
++    defer put_db(move c)
++    c.data[0].db.watch_changes(on != 0)
++    ABI_OK
++}
++
++/// Start or stop recording the row changes of a connection.
++pub fn c_bs_watch(db: u64, on: u32) -> i32 { abi_watch(db, on) }
++
++priv fn abi_next_change(db: u64, mut op: i32, mut row: i64, mut table: [u8], mut needed: u64) -> i32 {
++    op = 0
++    row = 0
++    needed = 0
++    let c = match claim_db(db) { .Err(rc) => return rc, .Ok(held) => move held }
++    defer put_db(move c)
++    let .Some((kind, name, id)) = c.data[0].db.next_change() else { return ABI_DONE }
++    op = kind
++    row = id
++    needed = abi_copy(name, mut table)
++    ABI_ROW
++}
++
++/// Hand over the oldest recorded change; `ABI_DONE` when none is left.
++pub fn c_bs_next_change(db: u64, mut op: i32, mut row: i64, mut table: [u8], mut needed: u64) -> i32 {
++    abi_next_change(db, mut op, mut row, mut table, mut needed)
++}
++
+ priv fn abi_set_real_clock(db: u64, enabled: u32) -> i32 {
+     let c = match claim_db(db) { .Err(rc) => return rc, .Ok(held) => move held }
+     defer put_db(move c)
+@@ -483,7 +521,8 @@ priv fn fill_errinfo(last: AbiDiagnostic, meta: AbiErrMeta, mut primary: i32, mu
+             primary = if meta.primary != 0 { meta.primary } else { abi_code(e) }
+             extended = meta.ext
+             err_offset = meta.offset
+-            let msg: str = if primary == ABI_READONLY { "attempt to write a readonly database" }
++            let msg: str = if meta.why.len != 0 { meta.why }
++                else if primary == ABI_READONLY { "attempt to write a readonly database" }
+                 else if primary == ABI_CANTOPEN { "unable to open database file" }
+                 else { error_text(e) }
+             needed = abi_copy(msg, mut out)
+diff --git a/pkg/bsqlite/ffi/registry.blood b/pkg/bsqlite/ffi/registry.blood
+index dcde47f..7435e10 100644
+--- a/pkg/bsqlite/ffi/registry.blood
++++ b/pkg/bsqlite/ffi/registry.blood
+@@ -6,8 +6,7 @@ namespace bsqlite
+ // `parent`/`last` share the leading cache line of each cell.
+ @derive(Copy)
+ priv enum AbiDiagnostic { Good, Range, Error(Error) }
+-@derive(Copy)
+-priv struct AbiErrMeta { priv primary: i32 = 0, priv ext: i32 = 0, priv offset: i32 = -1 }
++priv struct AbiErrMeta { priv primary: i32 = 0, priv ext: i32 = 0, priv offset: i32 = -1, priv why: str = "" }
+ @repr(C)
+ priv struct AbiConnection { priv last: AbiDiagnostic, priv meta: AbiErrMeta = AbiErrMeta {}, priv gate_val: u64 = GATE_BUSY, priv db: Database }
+ @repr(C)
+@@ -71,11 +70,13 @@ priv const EXT_CONSTRAINT_DATATYPE: i32 = 3091
+ priv fn clear_pager_err(mut p: Pager) {
+     if p.err_primary != 0 { p.err_primary = 0 }
+     if p.err_ext != 0 { p.err_ext = 0 }
++    if p.err_why.len != 0 { p.err_why = "" }
+ }
+ 
+ @inline
+ priv fn fail_constraint(mut p: Pager, ext: i32) fails { Error } {
+     p.err_ext = ext
++    if ext == EXT_CONSTRAINT_FOREIGNKEY { p.err_why = "FOREIGN KEY constraint failed" }
+     fail Error.Constraint
+ }
+ 
+@@ -119,13 +120,13 @@ priv fn meta_from_err(p: Pager, e: Error) -> AbiErrMeta {
+         .Busy => if p.err_ext == EXT_BUSY_SNAPSHOT { p.err_ext } else { 0 },
+         _ => 0,
+     }
+-    AbiErrMeta { primary, ext, offset: err_offset_of(e) }
++    AbiErrMeta { primary, ext, offset: err_offset_of(e), why: p.err_why.clone() }
+ }
+ 
+ @inline
+ priv fn clear_diag(mut last: AbiDiagnostic, mut meta: AbiErrMeta) {
+     if !(last is .Good) { last = .Good }
+-    if meta.primary != 0 || meta.ext != 0 || meta.offset != -1 { meta = AbiErrMeta {} }
++    if meta.primary != 0 || meta.ext != 0 || meta.offset != -1 || meta.why.len != 0 { meta = AbiErrMeta {} }
+ }
+ 
+ @inline
+diff --git a/pkg/bsqlite/schema/fk/schema.blood b/pkg/bsqlite/schema/fk/schema.blood
+index 61f159b..5f783c5 100644
+--- a/pkg/bsqlite/schema/fk/schema.blood
++++ b/pkg/bsqlite/schema/fk/schema.blood
+@@ -109,6 +109,41 @@ priv fn key_conflict_ext(cat: Catalog, table: TableId, spec: TreeSpec) -> i32 {
+     EXT_CONSTRAINT_UNIQUE
+ }
+ 
++/// The extended code of a conflict on `spec`; when the statement will fail for
++/// it, also SQLite's words for it.
++priv fn note_conflict(mut p: Pager, cat: Catalog, table: TableId, spec: TreeSpec, mode: Conflict) -> i32 {
++    if !(mode == .Ignore || mode == .Replace) { p.err_why = conflict_text(cat, table, spec) }
++    key_conflict_ext(cat, table, spec)
++}
++
++priv fn conflict_text(cat: Catalog, table: TableId, spec: TreeSpec) -> str {
++    let t = cat.schema.tables[table.raw]
++    if spec.kind is .Rowids {
++        let key: str = if t.rowid_alias is .Some(a) { t.cols[a].name } else { "rowid" }
++        return "UNIQUE constraint failed: ${t.name}.$key"
++    }
++    let slots = spec.slots.view_of()
++    let count: u64 = if spec.unique is .Terms(n) { n.to_u64() } else { spec.order.len() }
++    let text = "UNIQUE constraint failed: "
++    for i in 0..count {
++        let .Column(ci) = slots[spec.order[i].field] else {
++            let .Secondary(ix) = spec.kind else { return "UNIQUE constraint failed" }
++            return "UNIQUE constraint failed: index '${cat.schema.indexes[ix.raw].name}'"
++        }
++        text = if i == 0 { "$text${t.name}.${t.cols[ci.raw].name}" } else { "$text, ${t.name}.${t.cols[ci.raw].name}" }
++    }
++    text
++}
++
++/// SQLite's words for a row refused by `mu_accepts`.
++priv fn refusal_text(t: Table, rules: Rules, row: WriteRow, ext: i32) -> str {
++    if ext != EXT_CONSTRAINT_NOTNULL { return "" }
++    for i in 0..t.cols.len() {
++        if rules.required[i] && row.vals[i] is .Null { return "NOT NULL constraint failed: ${t.name}.${t.cols[i].name}" }
++    }
++    ""
++}
++
+ /// Emit pairs in physical parent key order. An explicit target may
+ /// permute the unique columns, but its collations come from the column
+ /// declarations. The implicit form names the PK as declared, in order.
+diff --git a/pkg/bsqlite/schema/introspect.blood b/pkg/bsqlite/schema/introspect.blood
+index 6f97169..8692af8 100644
+--- a/pkg/bsqlite/schema/introspect.blood
++++ b/pkg/bsqlite/schema/introspect.blood
+@@ -108,6 +108,15 @@ priv fn table_hidden(c: ColSpec) -> i64 {
+     0
+ }
+ 
++/// SQLite stores its six standard type names as codes, so it reports them in
++/// capitals however the table wrote them. Any other name is reported as written.
++priv fn shown_type(decl: str) -> str {
++    for known in ["ANY", "BLOB", "INT", "INTEGER", "REAL", "TEXT"] {
++        if name_eq(decl, known) { return known.clone() }
++    }
++    decl.clone()
++}
++
+ priv fn view_type_overrides(cat: Catalog, view: CommonTable, count: u64) -> Vec<str> {
+     if count == 0 { return [] }
+     let q: Query = try { parse_select(view.sql)? } catch {
+@@ -145,7 +154,7 @@ priv fn view_type_overrides(cat: Catalog, view: CommonTable, count: u64) -> Vec<
+             }
+             for tc in tcols {
+                 if tc.visibility is .Rowid { continue }
+-                out.push(tc.decl.clone())
++                out.push(shown_type(tc.decl))
+                 if out.len() >= count { break }
+             }
+         } else {
+@@ -157,7 +166,7 @@ priv fn view_type_overrides(cat: Catalog, view: CommonTable, count: u64) -> Vec<
+                 }
+                 if qok {
+                     if cat.schema.tables[ti].col_index(span_str(q.lits.view_of(), span)) is .Some(ci) {
+-                        decl = tcols[ci].decl.clone()
++                        decl = shown_type(tcols[ci].decl)
+                     }
+                 }
+             }
+@@ -193,7 +202,7 @@ priv fn intro_table_info(mut p: Pager, cat: Catalog, name: str, xinfo: bool, mut
+             if c.generated && !xinfo { continue }
+             let notnull: i64 = if table_notnull(t, def, i) { 1 } else { 0 }
+             let vals: Vec<OwnedVal> = [
+-                .Int(cid.to_i64()), ss_text(c.name), ss_text(c.decl), .Int(notnull),
++                .Int(cid.to_i64()), ss_text(c.name), ss_text(shown_type(c.decl)), .Int(notnull),
+                 default_value(c), .Int(table_pk_ord(t, def, i)),
+             ]
+             if xinfo { vals.push(.Int(table_hidden(c))) }
+diff --git a/pkg/bsqlite/schema/rename.blood b/pkg/bsqlite/schema/rename.blood
+index 8b2650d..d87fac4 100644
+--- a/pkg/bsqlite/schema/rename.blood
++++ b/pkg/bsqlite/schema/rename.blood
+@@ -350,11 +350,11 @@ priv fn resolve_objects(
+     if input.order.len() != rows.len { fail Error.Corrupt }
+     if input.state is .Deferred && cat.schema.views.len() > 0 { fail Error.Usage }
+     // Trigger bodies need a pager-backed bind pass to track token spans;
+-    // fail closed before cloning catalog objects unless this is a column rename
+-    // with no trigger referencing the target table.
++    // fail closed before cloning catalog objects when a trigger may name the
++    // target table. A trigger that cannot name it holds no span to rewrite.
+     if input.triggers.len() != 0 {
+         let target_name = cat.schema.tables[target_table.raw].name
+-        if part is .Object || triggers_may_reference(cat, target_name)? {
++        if triggers_may_reference(cat, target_name)? {
+             fail Error.Unsupported
+         }
+     }
+@@ -460,8 +460,8 @@ priv fn plan_rename(cat: Catalog, rows: [SchemaLine], table: TableId, part: RefP
+     let objects = resolve_objects(cat, rows, table, part)?
+     let ids = table_ids(objects)?
+     let target = ids[table.raw]
+-    // resolve_objects already enforced triggers_may_reference for column renames.
+-    let trigger_gate: AlterTriggerGate = if part is .Column { .Allow } else { .Refuse }
++    // resolve_objects already enforced triggers_may_reference.
++    let trigger_gate: AlterTriggerGate = .Allow
+     let rule = AlterRule {
+         table, dependencies: true, renamed: true,
+         rejected: objects.state is .InvalidView, trigger_gate,
+diff --git a/pkg/bsqlite/session/control.blood b/pkg/bsqlite/session/control.blood
+index 9bbd9bc..9803514 100644
+--- a/pkg/bsqlite/session/control.blood
++++ b/pkg/bsqlite/session/control.blood
+@@ -557,6 +557,7 @@ priv fn finish_restamp(mut s: Session, mark: RestampMark) {
+ priv fn abort_session(mut s: Session) needs { std.sys.Fs } fails { Error } {
+     s.facts.current = .Same
+     if in_transaction(s.pager) {
++        drop_changes(mut s.pager)
+         s.insert.mark = .None
+         let mark = mark_restamp(s)
+         let before = mark_snap(s.pager)
+diff --git a/pkg/bsqlite/session/statement.blood b/pkg/bsqlite/session/statement.blood
+index 1c5dfb8..ff909b4 100644
+--- a/pkg/bsqlite/session/statement.blood
++++ b/pkg/bsqlite/session/statement.blood
+@@ -366,8 +366,8 @@ priv fn point_col_label(table: Table, ci: u32) -> str {
+ 
+ priv fn point_col_decl(table: Table, ci: u32) -> str {
+     if ci == ROWID_COL {
+-        if table.rowid_alias is .Some(a) { table.cols[a].decl.clone() } else { "INTEGER" }
+-    } else { table.cols[ci].decl.clone() }
++        if table.rowid_alias is .Some(a) { shown_type(table.cols[a].decl) } else { "INTEGER" }
++    } else { shown_type(table.cols[ci].decl) }
+ }
+ 
+ /// Bind and plan a fresh [[PointSyntax]] directly into `FastSelect` or
+@@ -434,7 +434,7 @@ priv fn bind_point_syntax(pages: u64, cat: Catalog, b: [u8], syn: PointSyntax) -
+             fields[k] = .Stored { slot: fs, affinity: col.affinity }
+             if fs + 1 > need { need = fs + 1 }
+             let spec = result_column(col.name.clone(), col.affinity, col.coll, k)
+-            spec.decl = col.decl.clone()
++            spec.decl = shown_type(col.decl)
+             spec.has_coll = true
+             columns.push(move spec)
+         }
+@@ -474,7 +474,7 @@ priv fn bind_point_syntax(pages: u64, cat: Catalog, b: [u8], syn: PointSyntax) -
+             fields[k] = .Stored { slot: fs, affinity: col.affinity }
+             if fs + 1 > need { need = fs + 1 }
+             let spec = result_column(col.name.clone(), col.affinity, col.coll, k)
+-            spec.decl = col.decl.clone()
++            spec.decl = shown_type(col.decl)
+             spec.has_coll = true
+             columns.push(move spec)
+         }
+diff --git a/pkg/bsqlite/storage/change_log.blood b/pkg/bsqlite/storage/change_log.blood
+new file mode 100644
+index 0000000..2f7fd42
+--- /dev/null
++++ b/pkg/bsqlite/storage/change_log.blood
+@@ -0,0 +1,65 @@
++/// `bsqlite` record of row changes, for callers that watch a connection.
++namespace bsqlite
++
++pub const CHANGE_DELETE: i32 = 9
++pub const CHANGE_INSERT: i32 = 18
++pub const CHANGE_UPDATE: i32 = 23
++/// Every change made before it was undone by a rollback.
++pub const CHANGE_ROLLBACK: i32 = -1
++
++@derive(Copy)
++priv struct RowNote { priv op: i32, priv table: u32, priv id: i64 }
++
++priv struct ChangeLog {
++    /// While set, writes take the ordinary paths: the prepared fast paths
++    /// change rows without passing the points that note them.
++    priv on: bool = false,
++    priv undone: bool = false,
++    priv names: Vec<str> = [],
++    priv rows: Vec<RowNote> = [],
++    priv next: u64 = 0,
++}
++
++/// SQLite reports no change of a WITHOUT ROWID table.
++priv fn note_change(mut p: Pager, t: Table, op: i32, id: i64) {
++    if !p.changes.on || t.without_rowid { return }
++    let table = p.changes.names.len()
++    for i in 0..p.changes.names.len() {
++        if p.changes.names[i] == t.name { table = i; break }
++    }
++    if table == p.changes.names.len() { p.changes.names.push(t.name.clone()) }
++    p.changes.rows.push(RowNote { op, table: table.to_u32(), id })
++}
++
++priv fn drop_changes(mut p: Pager) {
++    if !p.changes.on { return }
++    p.changes.rows.clear()
++    p.changes.names.clear()
++    p.changes.next = 0
++    p.changes.undone = true
++}
++
++pub fn Database.watch_changes(mut db: Database, on: bool) {
++    db.session.pager.changes = ChangeLog { on }
++}
++
++/// The oldest change not yet handed over: its kind, table and row id.
++pub fn Database.next_change(mut db: Database) -> Option<(i32, str, i64)> {
++    let undone = db.session.pager.changes.undone
++    if undone {
++        db.session.pager.changes.undone = false
++        return .Some((CHANGE_ROLLBACK, "", 0i64))
++    }
++    let at = db.session.pager.changes.next
++    if at >= db.session.pager.changes.rows.len() {
++        if at != 0 {
++            db.session.pager.changes.rows.clear()
++            db.session.pager.changes.names.clear()
++            db.session.pager.changes.next = 0
++        }
++        return .None
++    }
++    let row = db.session.pager.changes.rows[at]
++    db.session.pager.changes.next = at + 1
++    .Some((row.op, db.session.pager.changes.names[row.table].clone(), row.id))
++}
+diff --git a/pkg/bsqlite/storage/pager.blood b/pkg/bsqlite/storage/pager.blood
+index c8b2325..7769706 100644
+--- a/pkg/bsqlite/storage/pager.blood
++++ b/pkg/bsqlite/storage/pager.blood
+@@ -296,6 +296,11 @@ pub struct Pager {
+     pub err_primary: i32 = 0,
+     /// Optional SQLite extended error code recorded right before failing (e.g. UNIQUE = 2067).
+     pub err_ext: i32 = 0,
++    /// SQLite's own words for the failure, recorded right before failing; empty
++    /// leaves the general text of the error.
++    pub err_why: str = "",
++    /// Row changes a caller asked to hear of, in the order they were made.
++    priv changes: ChangeLog = ChangeLog {},
+     /// PRAGMA busy_timeout in milliseconds (0..2^31-1).
+     pub busy_timeout_ms: i64 = 0,
+     /// The last published WAL index header this connection's snapshot follows.
+diff --git a/pkg/bsqlite/write/fast_dml.blood b/pkg/bsqlite/write/fast_dml.blood
+index ea6a021..20c94f5 100644
+--- a/pkg/bsqlite/write/fast_dml.blood
++++ b/pkg/bsqlite/write/fast_dml.blood
+@@ -420,7 +420,7 @@ priv fn fast_delete_plan(cat: Catalog, m: Mutation) -> Option<FastDml> {
+ /// error has poisoned the pager and reports no changes. No row values,
+ /// cells or oversized record stay pinned on the session afterwards.
+ priv fn fast_dml(mut s: Session, fast: FastDml, prog: Program, values: [OwnedVal]) -> bool needs { std.sys.Fs } fails { Error } {
+-    if !s.pager.fast_paths { return false }
++    if !s.pager.fast_paths || s.pager.changes.on { return false }
+     let ran = try fd_route(mut s, fast, prog, values)
+     if s.insert.row.vals.len() != 0 { s.insert.row.vals.clear() }
+     if s.insert.cells.len() != 0 { s.insert.cells.clear() }
+diff --git a/pkg/bsqlite/write/fast_dml/insert_stage.blood b/pkg/bsqlite/write/fast_dml/insert_stage.blood
+index 5bd7c51..50e7e22 100644
+--- a/pkg/bsqlite/write/fast_dml/insert_stage.blood
++++ b/pkg/bsqlite/write/fast_dml/insert_stage.blood
+@@ -5,7 +5,7 @@ namespace bsqlite
+ /// `Database.exec` or deferred/autocommit `start_change`). Leaves `s.pager.sql`
+ /// untouched so the caller publishes counts only after `accept_statement`.
+ priv fn try_bound_update_scan(mut s: Session, cat: Catalog, prog: Program, values: [OwnedVal]) -> Option<Outcome> needs { std.sys.Fs } fails { Error } {
+-    if !s.pager.fast_paths { return .None }
++    if !s.pager.fast_paths || s.pager.changes.on { return .None }
+     if s.draining.len() != 0 || !in_transaction(s.pager) || !(s.pager.phase is .Editing) { return .None }
+     if !writer_access(s.pager.lease.access) || (s.pager.lease.access is .SharedWriter && !s.pager.tx_write_lock) { return .None }
+     if s.rules.foreign_keys && s.rules.log.live.len() != 0 { return .None }
+diff --git a/pkg/bsqlite/write/mutation/apply.blood b/pkg/bsqlite/write/mutation/apply.blood
+index bf8116c..97f6cf0 100644
+--- a/pkg/bsqlite/write/mutation/apply.blood
++++ b/pkg/bsqlite/write/mutation/apply.blood
+@@ -470,13 +470,14 @@ priv fn mu_check_row(mut p: Pager, cat: Catalog, table: TableId, indexes: IndexS
+     let rej = mu_precheck_row(mut p, t, rules, row, defer_strict)?
+     if rej != 0 {
+         if mode == .Ignore { p.err_ext = rej; return .Skip }
++        p.err_why = refusal_text(t, rules, row, rej)
+         fail_constraint(mut p, rej)?
+     }
+     let d = decode_new()
+     mu_locator(primary, row, mut buf)?
+     let key = mu_key(primary, buf.view_of())?
+     if !(old is .Some(own) && mu_same(primary, key, own, mut d)?) && mu_find(mut p, primary, key, mut d)? {
+-        let pk_ext = key_conflict_ext(cat, table, primary)
++        let pk_ext = note_conflict(mut p, cat, table, primary, mode)
+         if mu_conflict(mut p, pk_ext, primary, key, old, mode, mut victims, mut d)? is .Skip { return .Skip }
+     }
+     if defer_strict { strict_row(mut p, rules, row)? }
+@@ -484,7 +485,7 @@ priv fn mu_check_row(mut p: Pager, cat: Catalog, table: TableId, indexes: IndexS
+         let ix = cat.trees[tree.raw]
+         let .Some(victim) = mu_unique_hit(mut p, cat, table, ix, facts, row, mut d, mut buf)? else { continue }
+         mu_locator(primary, victim, mut buf)?
+-        let ix_ext = key_conflict_ext(cat, table, ix)
++        let ix_ext = note_conflict(mut p, cat, table, ix, mode)
+         if mu_conflict(mut p, ix_ext, primary, mu_key(primary, buf.view_of())?, old, mode, mut victims, mut d)? is .Skip { return .Skip }
+     }
+     .Apply
+@@ -596,12 +597,13 @@ priv fn mu_check_insert_hinted(mut p: Pager, cat: Catalog, table: TableId, facts
+     let rej = mu_precheck_row(mut p, t, rules, row, defer_strict)?
+     if rej != 0 {
+         if mode == .Ignore { p.err_ext = rej; return .Skip }
++        p.err_why = refusal_text(t, rules, row, rej)
+         fail_constraint(mut p, rej)?
+     }
+     if primary.kind is .Rowids {
+         let (found, ln, lt) = tr_rowid_hit(mut p, primary, row.id, mut tmp.path)?
+         if found is .Some {
+-            let pk_ext = key_conflict_ext(cat, table, primary)
++            let pk_ext = note_conflict(mut p, cat, table, primary, mode)
+             if mu_conflict(mut p, pk_ext, primary, .Rowid(row.id), .None, mode, mut work.conflicts, mut tmp.decode)? is .Skip { return .Skip }
+         } else {
+             hint = tr_rowid_miss_hint(p, primary, row.id, ln, lt, tmp.path.view_of())
+@@ -612,7 +614,7 @@ priv fn mu_check_insert_hinted(mut p: Pager, cat: Catalog, table: TableId, facts
+         encode_record_into(row, primary.slots.view_of(), mut work.val_buf)?
+         let (hit, ln, lt) = tr_find_record(mut p, primary, work.val_buf.bytes.view_of(), terms, mut tmp)?
+         if hit {
+-            let pk_ext = key_conflict_ext(cat, table, primary)
++            let pk_ext = note_conflict(mut p, cat, table, primary, mode)
+             if mode == .Ignore { p.err_ext = pk_ext; return .Skip }
+             if mode != .Replace { fail_constraint(mut p, pk_ext)? }
+             mu_locator(primary, row, mut work.key_buf.bytes)?
+@@ -627,7 +629,7 @@ priv fn mu_check_insert_hinted(mut p: Pager, cat: Catalog, table: TableId, facts
+         let ix = cat.trees[tree.raw]
+         let .Some(victim) = mu_unique_hit(mut p, cat, table, ix, facts, row, mut tmp.decode, mut work.key_buf.bytes)? else { continue }
+         mu_locator(primary, victim, mut work.key_buf.bytes)?
+-        let ix_ext = key_conflict_ext(cat, table, ix)
++        let ix_ext = note_conflict(mut p, cat, table, ix, mode)
+         if mu_conflict(mut p, ix_ext, primary, mu_key(primary, work.key_buf.bytes.view_of())?, .None, mode, mut work.conflicts, mut tmp.decode)? is .Skip { return .Skip }
+     }
+     if work.conflicts.len() != 0 {
+@@ -819,6 +821,14 @@ priv fn apply_checked(mut p: Pager, cat: Catalog, table: TableId, indexes: Index
+         .Delete(a) => mu_write(mut p, cat, table, .All, mut facts, .Some(a), .None, mut work, mut tmp)?
+     }
+     mu_advance(mut facts, cat.epoch, revision, p.mutation)
++    if p.changes.on {
++        let (op, id): (i32, i64) = match change {
++            .Insert(r) => (CHANGE_INSERT, r.id),
++            .Update(_, r) => (CHANGE_UPDATE, r.id),
++            .Delete(r) => (CHANGE_DELETE, r.id),
++        }
++        note_change(mut p, cat.schema.tables[table.raw], op, id)
++    }
+     work.affected += 1
+     let not_without: bool = !cat.schema.tables[table.raw].without_rowid
+     if inserted && work.record_last && not_without {
+@@ -838,6 +848,7 @@ priv fn apply_checked_hinted(mut p: Pager, cat: Catalog, table: TableId, indexes
+                 let revision = p.mutation
+                 mu_write_insert_hinted(mut p, cat, table, mut facts, row, h, primary_ready, mut work, mut tmp)?
+                 mu_advance(mut facts, cat.epoch, revision, p.mutation)
++                note_change(mut p, cat.schema.tables[table.raw], CHANGE_INSERT, row.id)
+                 work.affected += 1
+                 if work.record_last && !cat.schema.tables[table.raw].without_rowid {
+                     work.last_rowid = row.id
+@@ -849,6 +860,7 @@ priv fn apply_checked_hinted(mut p: Pager, cat: Catalog, table: TableId, indexes
+                 let revision = p.mutation
+                 mu_write_update_primary_hinted(mut p, cat, table, mut facts, a, b, h, mut work, mut tmp)?
+                 mu_advance(mut facts, cat.epoch, revision, p.mutation)
++                note_change(mut p, cat.schema.tables[table.raw], CHANGE_UPDATE, b.id)
+                 work.affected += 1
+                 return
+             }
+diff --git a/pkg/bsqlite/write/mutation/exec.blood b/pkg/bsqlite/write/mutation/exec.blood
+index f1161c6..fda3f82 100644
+--- a/pkg/bsqlite/write/mutation/exec.blood
++++ b/pkg/bsqlite/write/mutation/exec.blood
+@@ -420,12 +420,14 @@ priv fn mu_insert(mut p: Pager, cat: Catalog, plan: InsertProgram, sql: [u8], sr
+                             if last_tuple { break }
+                             continue
+                         }
++                        p.err_why = refusal_text(t, rules, row, rej)
+                         fail_constraint(mut p, rej)?
+                     }
+                     encode_record_into(row, primary.slots.view_of(), mut work.val_buf)?
+                     let payload = work.val_buf.bytes.view_of()
+                     edge = tr_append(mut p, primary, tail, row.id, payload, mut image, mut tmp)?
+                     note_known_max(mut known_max, row.id)
++                    note_change(mut p, t, CHANGE_INSERT, row.id)
+                     mu_activate_untracked(mut facts)
+                     work.affected += 1
+                     work.last_rowid = row.id
+@@ -468,6 +470,13 @@ priv fn mu_insert(mut p: Pager, cat: Catalog, plan: InsertProgram, sql: [u8], sr
+         tr_flush_right(mut p, done, image)?
+         mu_advance(mut facts, cat.epoch, done.revision, p.mutation)
+     }
++    // SQLite opens the table's sequence row before it reads the source, so an
++    // INSERT ... SELECT that yields nothing still leaves one holding zero.
++    if autoinc && rows_seen == 0 {
++        let seq_rev = p.mutation
++        seq_advance_cached(mut p, cat, t.name, 0, mut seq)?
++        mu_advance_seq(mut facts, cat, seq_rev, p.mutation)
++    }
+     rows_seen == 1
+ }
+ 
+diff --git a/pkg/bsqlite/write/trigger/events.blood b/pkg/bsqlite/write/trigger/events.blood
+index 745cca0..86dfa95 100644
+--- a/pkg/bsqlite/write/trigger/events.blood
++++ b/pkg/bsqlite/write/trigger/events.blood
+@@ -243,7 +243,10 @@ priv fn check_effect(mut p: Pager, cat: Catalog, table: TableId, facts: Evidence
+         work.conflicts.clear()
+         let rules = cat.tables[table.raw]
+         let rej = mu_accepts(mut p, cat.schema.tables[table.raw], rules, row, live_sql(p))?
+-        if rej != 0 { fail_constraint(mut p, rej)? }
++        if rej != 0 {
++            p.err_why = refusal_text(cat.schema.tables[table.raw], rules, row, rej)
++            fail_constraint(mut p, rej)?
++        }
+         let primary = cat.trees[rules.primary.raw]
+         let old: Option<Key> = if frame.event.old is .Some(before) {
+             mu_locator(primary, before, mut work.key_buf.bytes)?
+@@ -265,7 +268,7 @@ priv fn check_effect(mut p: Pager, cat: Catalog, table: TableId, facts: Evidence
+             let pos = 0u64
+             while pos < order.len() && order[pos] != hit.tree { pos += 1 }
+             if pos == order.len() { fail Error.Corrupt }
+-            if pos < frame.checked_keys.to_u64() { fail_constraint(mut p, key_conflict_ext(cat, table, cat.trees[hit.tree.raw]))? }
++            if pos < frame.checked_keys.to_u64() { fail_constraint(mut p, note_conflict(mut p, cat, table, cat.trees[hit.tree.raw], .Abort))? }
+             frame.checked_keys = (pos + 1).to_u32()
+             frame.protected = frame.event.verb == .Update && !(cat.trees[hit.tree.raw].kind is .Rowids)
+                 && recursive && replacement_guard(cat, frame.event.target)
+@@ -606,7 +609,11 @@ priv fn run_event(mut p: Pager, cat: Catalog, mut facts: Evidence, mut state: Ru
+     let stack = TriggerStack {}
+     let result = drive_event(mut p, cat, mut facts, mut state, mut work, mut tmp, move event, mode, upsert, bindings,
+                              returning, header, mut out, mut stack)?
+-    if result is .Raise {
++    if result is .Raise(action) {
++        match action {
++            .Fail(text) | .Abort(text) | .Rollback(text) => { if text.len != 0 { p.err_why = text.clone() } },
++            .Ignore => (),
++        }
+         state.flow = move result
+         if p.err_ext == 0 { p.err_ext = EXT_CONSTRAINT_TRIGGER }
+         fail Error.Constraint
+diff --git a/pkg/bsqlite/write/upsert/apply.blood b/pkg/bsqlite/write/upsert/apply.blood
+index cb4e1d5..f2c9d23 100644
+--- a/pkg/bsqlite/write/upsert/apply.blood
++++ b/pkg/bsqlite/write/upsert/apply.blood
+@@ -359,7 +359,10 @@ priv fn arbitrate_upsert_inner(mut p: Pager, cat: Catalog, table: TableId, plan:
+     let defer_strict = upsert_defer_strict(t, rules, primary, plan)
+     if defer_strict && primary.id != rules.primary { fail Error.Corrupt }
+     let rej = mu_precheck_row(mut p, t, rules, row, defer_strict)?
+-    if rej != 0 { return .Rejected(rej) }
++    if rej != 0 {
++        p.err_why = refusal_text(t, rules, row, rej)
++        return .Rejected(rej)
++    }
+     // A hit, including one which suppresses a write, must not rely on a
+     // missing, extra or misdirected index entry. Prove untrusted keys once
+     // per evidence epoch; subsequent edits advance the same proof.
+@@ -645,7 +648,10 @@ priv fn mu_upsert(mut p: Pager, cat: Catalog, table: TableId, plan: UpsertPlan,
+                 work.conflicts.clear()
+                 if cat.epoch != p.schema_epoch { fail Error.Corrupt }
+                 let rej = mu_accepts(mut p, cat.schema.tables[table.raw], rules, next, live_sql(p))?
+-                if rej != 0 { fail_constraint(mut p, rej)? }
++                if rej != 0 {
++                    p.err_why = refusal_text(cat.schema.tables[table.raw], rules, next, rej)
++                    fail_constraint(mut p, rej)?
++                }
+                 submit_upsert_checked(mut p, cat, table, indexes, returning, .Update(move stored, move next), hint, mut facts, mut work, mut tmp, header, mut out)?
+             } else {
+                 // DO UPDATE always uses statement ABORT, irrespective of the enclosing INSERT.
+-- 
+2.56.1
+
