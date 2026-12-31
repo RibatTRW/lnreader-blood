@@ -92,7 +92,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 | `name`         | `arg`                                                                      | Drawn by        |
 | -------------- | -------------------------------------------------------------------------- | --------------- |
 | `novel`        | the novel's ID, or `novel.Wanted` as JSON for one the library may not have | `parts/novel`   |
-| `reader`       | the chapter's ID                                                           | `parts/reader`  |
+| `reader`       | the chapter's ID, or `kit.shortcut` of it, as "The reader" says            | `parts/reader`  |
 | `globalSearch` | what to search for                                                         | `parts/browse`  |
 | `migration`    | the novel's ID                                                             | `parts/browse`  |
 | `categories`   |                                                                            | `parts/library` |

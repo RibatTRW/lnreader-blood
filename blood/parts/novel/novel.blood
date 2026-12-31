@@ -7,7 +7,8 @@ namespace novel
 
 /// What another page may open a novel with when the library may not have it. A number is a novel's id.
 @derive(Eq, Show, std.Json)
-pub struct Wanted { pub plugin: str = "", pub path: str = "", pub name: str = "", pub cover: str = "" }
+@std.Json(rename_all: "camelCase")
+pub struct Wanted { pub plugin_id: str = "", pub path: str = "", pub name: str = "", pub cover: str = "" }
 
 @derive(Copy, Eq, Show)
 pub enum Strip { Genres, Status, Tags }
@@ -184,17 +185,17 @@ fn Page.top(p: Page, l: kit.Look) -> f32 { match l.rect(p.head()) { .Some(r) => 
 fn Page.row_id(p: Page, i: u64) -> ui.Id { p.list().child("row").index(i) }
 
 /// The novel is Android's own files, not a source's.
-fn Page.is_local(p: Page) -> bool { match p.n { .Some(n) => n.is_local ?? false, .None => p.want.plugin == "local" } }
+fn Page.is_local(p: Page) -> bool { match p.n { .Some(n) => n.is_local ?? false, .None => p.want.plugin_id == "local" } }
 fn Page.in_library(p: Page) -> bool { match p.n { .Some(n) => n.in_library ?? false, .None => false } }
 fn Page.title(p: Page) -> str { match p.n { .Some(n) => n.name.clone(), .None => p.want.name.clone() } }
 fn Page.cover(p: Page) -> str { match p.n { .Some(n) => given(n.cover), .None => p.want.cover.clone() } }
 /// The cover's address as `kit.Covers` asks for it: one on the source's site is fetched the way the plugin says.
 /// The address that means no cover stays as it is, since `kit.no_cover` knows it only by its own words.
-fn Page.picture(p: Page) -> str { if p.is_local() || kit.no_cover(p.cover()) { p.cover() } else { plugins.picture(p.want.plugin, p.cover()) } }
+fn Page.picture(p: Page) -> str { if p.is_local() || kit.no_cover(p.cover()) { p.cover() } else { plugins.picture(p.want.plugin_id, p.cover()) } }
 fn Page.has_pages(p: Page) -> bool { p.pages.len() > 1 || (match p.n { .Some(n) => n.total_pages ?? 0, .None => 0 }) > 1 }
 fn Page.page_name(p: Page) -> str { if p.page < p.pages.len() { p.pages[p.page].clone() } else { "1" } }
 fn Page.is_fetching(p: Page) -> bool { p.fetching.contains(p.page_name()) }
-fn Page.key(p: Page, start: str) -> str { "$start${p.want.plugin}_${p.want.path}" }
+fn Page.key(p: Page, start: str) -> str { "$start${p.want.plugin_id}_${p.want.path}" }
 
 fn Page.which(p: Page) -> data.chapters.Which {
     data.chapters.Which { page: .Some(p.page_name()), filter: p.set.filter.clone(), excluded: p.set.excluded.clone(), order: p.order }
@@ -206,7 +207,7 @@ fn Page.row_of(p: Page, id: i64) -> Option<u64> {
 }
 
 fn Page.job(p: Page, act: Do) -> Job {
-    Job { act, at: p.number, novel: p.id, plugin: p.want.plugin.clone(), path: p.want.path.clone(), name: p.title() }
+    Job { act, at: p.number, novel: p.id, plugin: p.want.plugin_id.clone(), path: p.want.path.clone(), name: p.title() }
 }
 
 /// Tells which novels' pages are open, the last on top if `on_top`: where each is drawn and what it was opened with.
@@ -595,7 +596,7 @@ fn Pages.load(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, files: st
     if s.all[i].why != "" { return "" }
     let db = library(files)?
     defer db.close()
-    let n = if s.all[i].id > 0 { data.novels.by_id(db, s.all[i].id)? } else { data.novels.by_path(db, s.all[i].want.path, s.all[i].want.plugin)? }
+    let n = if s.all[i].id > 0 { data.novels.by_id(db, s.all[i].id)? } else { data.novels.by_path(db, s.all[i].want.path, s.all[i].want.plugin_id)? }
     if n is .None {
         if s.all[i].want.path == "" { s.all[i].why = s.w.get(.NovelScreen_NotFound); return "" }
         if !s.all[i].opening { s.all[i].opening = true; s.jobs.push(s.all[i].job(.Open)) }
@@ -603,7 +604,7 @@ fn Pages.load(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, files: st
     }
     if n is .Some(there) {
         s.all[i].id = there.id
-        s.all[i].want = Wanted { plugin: there.plugin_id.clone(), path: there.path.clone(), name: there.name.clone(), cover: given(there.cover) }
+        s.all[i].want = Wanted { plugin_id: there.plugin_id.clone(), path: there.path.clone(), name: there.name.clone(), cover: given(there.cover) }
         if s.all[i].unfolded is .None { s.all[i].unfolded = .Some(!(there.in_library ?? false)) }
         s.all[i].due = schedule.days_left(there.next_update, given(there.status), words.day(now))
         s.all[i].source = source_name(p, there.plugin_id)

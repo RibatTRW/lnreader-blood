@@ -228,7 +228,7 @@ test "a novel the library does not have is asked of its source, and the page say
         defer dir.close_quiet()
         let files = dir.path()
         fill(files)?
-        let r = flow(files, std.json.encode(Wanted { plugin: "made-up", path: "made/new", name: "Not Seen Before" }))
+        let r = flow(files, std.json.encode(Wanted { plugin_id: "made-up", path: "made/new", name: "Not Seen Before" }))
         assert r.shows("Not Seen Before") && !r.shows("WebView")
         assert r.slow.len() == 1 && r.slow[0].act is .Open && r.slow[0].path == "made/new" && r.slow[0].plugin == "made-up"
         let job = r.slow[0].clone()
@@ -237,8 +237,13 @@ test "a novel the library does not have is asked of its source, and the page say
         r.w.invalidate()
         r.wait(45)
         assert r.shows("The site is closed for today.") && !r.shows("Not Seen Before")
-        let there = flow(files, std.json.encode(Wanted { plugin: "made-up", path: "made/lantern", name: "The Far Lantern" }))
+        let there = flow(files, std.json.encode(Wanted { plugin_id: "made-up", path: "made/lantern", name: "The Far Lantern" }))
         assert there.slow.len() == 0 && there.shows("12 chapters")
+        // A link in a chapter names only these two, as CONTRACT.md has it.
+        let linked = flow(files, r#"{"pluginId":"made-up","path":"made/lantern"}"#)
+        assert linked.slow.len() == 0 && linked.shows("The Far Lantern")
+        let unknown = flow(files, r#"{"pluginId":"made-up","path":"made/new"}"#)
+        assert unknown.slow.len() == 1 && unknown.slow[0].plugin == "made-up" && unknown.slow[0].path == "made/new"
     }
 }
 
