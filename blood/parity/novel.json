@@ -425,7 +425,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Add and remove tags; compare genres string.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: tags added and removed give the same text in the database."
   },
   {
     "id": "NOV-45",
@@ -435,7 +436,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Edit, Reset, compare row.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "LNReader and the port side by side on one Android 15 emulator, with the same made-up library: Reset after a saved edit leaves the same row. That Reset puts back words typed but not saved is shown by a test of the page over a real database."
   },
   {
     "id": "NOV-46",
