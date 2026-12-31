@@ -17,8 +17,9 @@ export default {
   readAsText: (data, encoding) =>
     later(() => {
       const bytes = dataBytes.get(data);
-      if (UTF8.includes(String(encoding).toLowerCase()))
-        {return host.decode(bytes);}
+      if (UTF8.includes(String(encoding).toLowerCase())) {
+        return host.decode(bytes);
+      }
       const text = inCharset(encoding, bytes);
       if (text === null) throw new Error(String(encoding));
       return text;

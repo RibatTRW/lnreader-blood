@@ -54,7 +54,10 @@ const need = id => {
     };
   }
   // Modules that loading a plugin only hands on; the made-up plugins ask for none of them.
-  return new Proxy({}, { get: (_, name) => (name === '__esModule' ? true : () => '') });
+  return new Proxy(
+    {},
+    { get: (_, name) => (name === '__esModule' ? true : () => '') },
+  );
 };
 
 load(path.join(ROOT, 'src/plugins/pluginManager.ts'))
