@@ -62,13 +62,19 @@ class Phone:
 
     def words(self) -> list[str]:
         """What the screen says from top to bottom, without the phone's own bars."""
-        own = [n for n in self.nodes() if n["words"] and n["package"] != "com.android.systemui"]
+        # LNReader gives the words of its banner and of Retry twice, first as the button's after a comma.
+        own = [n for n in self.nodes() if n["words"] and not n["words"].startswith(", ") and n["package"] != "com.android.systemui"]
         own.sort(key=lambda n: ((n["box"][1] + n["box"][3]) // 2 // 24, n["box"][0]))
         out = []
         for n in own:
             if n["words"] not in out[-3:]:
                 out.append(n["words"])
-        return out
+        # LNReader's bottom bar gives the name of each tab twice, for its button and for the text in it, and a badge's
+        # number on its own before them. Blood gives a tab's name and number as one.
+        if out[-5:] == out[-10:-5]:
+            return out[:-5]
+        bar = [w.split(", ") for w in out[-5:]]
+        return out[:-5] + [b[1] for b in bar if len(b) == 2] + [b[0] for b in bar]
 
     def find(self, words: str, seconds: float = 15, near: str = "") -> dict:
         end = time.time() + seconds
@@ -201,12 +207,15 @@ class Phone:
         """Has the installed plugin `tester` run its list of popular novels, from the Sources tab where there is one."""
         before = len(self.shop.told)
         if self.app == "blood":
-            through_app(self.serial, [{"id": "tester", "code": "", "flow": "popular", "args": [1, False, None], "reqs": []}])
+            said = through_app(self.serial, [{"id": "tester", "code": "", "flow": "popular", "args": [1, False, None], "reqs": []}]).done
+            if len(self.shop.told) == before:
+                raise RuntimeError(f"the plugin told nothing: {said}")
         else:
             self.tap("Sources")
             self.tap("Tester")
         if not self.shop.wait(lambda: len(self.shop.told) > before, 40):
-            raise RuntimeError("the plugin told nothing")
+            self.picture("lost")
+            raise RuntimeError(f"the plugin told nothing: {self.words()}")
         time.sleep(3)
 
 
@@ -230,7 +239,7 @@ def empty(p: Phone) -> dict:
     time.sleep(2)
     out = {"screen": p.words()}
     p.picture("empty")
-    for button in ("Repositories", "Settings"):
+    for button in ("Repositories", "Browse Settings"):
         if p.seen(button):
             p.tap(button)
             out[button] = p.words()[:4]
@@ -268,12 +277,8 @@ def install(p: Phone) -> dict:
     s, out = p.shop, {}
     s.slow["one/alpha.js"] = 6
     before = len(s.asked)
-    held = {}
-
-    def act():
-        p.tap("Install Alpha")
-        held["enabled while it installs"] = [n["on"] for n in p.nodes() if n["words"] == "Install Alpha"]
-    out["alpha"] = {"toasts": p.toasts(act, 1, 12), **held}
+    out["alpha"] = {"toasts": p.toasts(lambda: (p.tap("Install Alpha"), p.tap("Install Alpha")), 1, 12)}
+    out["alpha"]["downloads after two taps"] = s.paths(before).count("/one/alpha.js")
     s.slow.clear()
     first = next(r for r in s.asked[before:] if r["path"] == "/one/alpha.js")
     out["alpha"]["headers"] = sorted(k.lower() + ": " + v for k, v in first["headers"] if k.lower() in ("pragma", "cache-control", "user-agent"))
@@ -372,9 +377,10 @@ def settings(p: Phone) -> dict:
     time.sleep(1)
     out["text"] = values()
     p.picture("settings-after")
-    if "mInputShown=true" in p.sh("dumpsys input_method"):  # An open keyboard takes the first Back.
-        p.back()
     p.back()
+    time.sleep(2)
+    if p.seen("Server name"):  # An open keyboard took this Back.
+        p.back()
     p.tap("Open settings for Tester")
     p.tap("Toggle Groups")
     out["reopened"] = p.words()
@@ -547,15 +553,14 @@ def skeleton_and_thumb(p: Phone) -> dict:
     (p.out / "tab.mp4").write_bytes(p.raw("cat /data/local/tmp/tab.mp4 && rm /data/local/tmp/tab.mp4"))
     names = lambda: [w for w in p.words() if w.startswith("Made up")]
     out = {"at the top": names()[:3]}
-    # A short scroll brings the thumb out; it then sits near the top of the list, at the right edge.
-    p.sh("input swipe 500 1500 500 1300 200")
     for to in (1300, 2050):
-        p.sh(f"input swipe {p.edge} {p.top} {p.edge} {to} 1200")
+        # A short scroll brings the thumb out for a moment; it then sits near the top of the list, at the right edge.
+        p.sh(f"input swipe 500 1500 500 1300 200; input swipe {p.edge} {p.top} {p.edge} {to} 1200")
         time.sleep(1)
         p.picture(f"thumb-{to}")
         out[f"dragged to {to}"] = names()[:3]
-        p.sh(f"input swipe {p.edge} {to} {p.edge} {p.top - 200} 1200")
-        time.sleep(1)
+        p.stop()
+        p.plugins()
     return out
 
 

@@ -68,9 +68,14 @@ exports.default = {
       own: await seen(
         await fetchApi('SITE/echo?own=1', {
           method: 'POST',
-          headers: { 'user-agent': 'own agent', 'X-Own': 'é' },
+          headers: { 'user-agent': 'own agent', 'X-Own': 'mine' },
           body: 'a=1&b=2',
         }),
+      ),
+      accent: await caught(async () =>
+        seen(
+          await fetchApi('SITE/echo?accent=1', { headers: { 'X-Own': 'é' } }),
+        ),
       ),
       moved: await seen(await fetchApi('SITE/moved')),
       after: await seen(await fetchApi('SITE/echo?after=1')),
