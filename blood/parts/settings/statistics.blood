@@ -157,7 +157,11 @@ fn tab_bar(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, on: u64, at: f32) {
                 }
             }
         }
-        v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: at * wide, specified: true } }) { mut v => kit.block(mut v, "mark", .Fixed(wide), .Fixed(3.0), p.primary) }
+        v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: (at + 0.2) * wide, specified: true } }) { mut v =>
+            let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
+            v.rect("mark", ui.Box { w: .Fixed(wide * 0.6), h: .Fixed(3.0), style: mark })
+            v.decorative()
+        }
     }
     kit.divider(l, mut v, "under")
 }

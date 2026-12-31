@@ -208,6 +208,24 @@ fn Pages.address(_s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>, 
     kit.dialog(l, mut v, "repository", title, .Some(.Close), |mut v, _room| kit.edge(mut v) { mut v => kit.box_field(l, mut v, repository_id(sh), "url", "Repo URL") }, |mut v| buttons(l, mut v, [(w.get(.Common_Cancel), .Close), (yes.clone(), .Save)]))
 }
 
+/// The height above a field that its label sticks out by.
+const LABEL_ROOM: f32 = 6.0
+
+/// Paper's outlined field with a `label`, which moves from inside an empty field onto its border.
+fn labeled(l: kit.Look, mut v: ui.View<Msg>, key: str, id: ui.Id, own: str, name: str, room: f32, over: |mut ui.View<Msg>| -> ()) {
+    let p = l.t.p
+    v.stack(key, ui.Box {}) { mut v =>
+        v.col("area", ui.Box { pad: ui.Insets { top: LABEL_ROOM, specified: true } }) { mut v => kit.box_field(l, mut v, id, own, name, false, kit.TOUCH, room) }
+        over(mut v)
+        if l.typed(id) == "" { return }
+        v.row("label", ui.Box { pad: ui.Insets { left: 12.0, specified: true } }) { mut v =>
+            let patch = v.style(ui.Style { bg: .Some(p.background.ui()), pad: kit.pad(4.0, 0.0) })
+            v.row("patch", ui.Box { w: .Hug, style: patch }) { mut v => l.hug(mut v, "words", name, kit.Type { size: 12.0 }, p.on_surface_variant) }
+            v.decorative()
+        }
+    }
+}
+
 /// A new group's name, or a group with its genres and the library's genres that are in none.
 fn Pages.group(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
     let l = sh.look
@@ -220,7 +238,7 @@ fn Pages.group(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
     under.push((w.get(.Common_Cancel), .Close))
     under.push((w.get(.Common_Ok), .Save))
     kit.dialog(l, mut v, "group", w.get(if edits { .GenreStats_EditGenreGroup } else { .GenreStats_NewGroup }), .Some(.Close), |mut v, _room| kit.edge(mut v) { mut v =>
-        kit.box_field(l, mut v, group_id(sh), "parent", w.get(.GenreStats_ParentNamePlaceholder))
+        labeled(l, mut v, "name", group_id(sh), "parent", w.get(.GenreStats_ParentNamePlaceholder), 0.0) { mut _v => }
         if !edits { return }
         let wide = l.dialog_width()
         v.spacer("a", .Fill, .Fixed(16.0))
@@ -240,9 +258,8 @@ fn Pages.group(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
             }
         }
         v.spacer("c", .Fill, .Fixed(16.0))
-        v.stack("add", ui.Box {}) { mut v =>
-            v.col("area", ui.Box {}) { mut v => kit.box_field(l, mut v, child_id(sh), "child", w.get(.GenreStats_ChildNamePlaceholder), false, kit.TOUCH, 48.0) }
-            v.row("plus", ui.Box { h: .Fixed(kit.TOUCH), justify: .End, align: .Center, pad: ui.Insets { right: 4.0, specified: true } }) { mut v =>
+        labeled(l, mut v, "add", child_id(sh), "child", w.get(.GenreStats_ChildNamePlaceholder), 48.0) { mut v =>
+            v.row("plus", ui.Box { h: .Fixed(LABEL_ROOM + kit.TOUCH), justify: .End, align: .Center, pad: ui.Insets { top: LABEL_ROOM, right: 4.0, specified: true } }) { mut v =>
                 kit.icon_button(l, mut v, "button", kit.icons.PLUS, w.get(.Common_Add), .AddChild(.None), .None, 24.0, trimmed(l.typed(child_id(sh))) != "")
             }
         }

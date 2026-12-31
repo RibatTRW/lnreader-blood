@@ -143,7 +143,7 @@ fn field(sh: kit.Shell, ask: str, key: str, within: str = "") -> ui.Id {
 fn cooldown_id(sh: kit.Shell) -> ui.Id { field(sh, "cooldown", "seconds") }
 fn agent_id(sh: kit.Shell) -> ui.Id { field(sh, "agent", "agent") }
 fn repository_id(sh: kit.Shell) -> ui.Id { field(sh, "repository", "url") }
-fn group_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "parent") }
+fn group_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "parent", "name") }
 fn child_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "child", "add") }
 
 fn Pages.write(mut s: Pages, mut sh: kit.Shell, id: ui.Id, move words: str, keyboard: ui.android.Keyboard = .Text) {
