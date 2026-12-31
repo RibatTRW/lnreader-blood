@@ -2,7 +2,7 @@
 namespace kit
 
 /// Paper's chip that can be on. `icon` stands before the words while it is off, and always without `check`.
-pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false, check: bool = true) {
+pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false, check: bool = true, type: Type = LABEL) {
     let p = l.t.p
     let filled = on || flat
     let ink = if filled { p.on_secondary_container } else { p.on_surface_variant }
@@ -20,7 +20,7 @@ pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, m
         v.describe_label(words)
         l.switched(mut v, on)
         if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, p.primary) }
-        l.hug(mut v, "words", words, LABEL, ink)
+        l.hug(mut v, "words", words, type, ink)
         v.decorative()
     }
 }
@@ -37,12 +37,12 @@ pub fn tag<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg: Op
     }
 }
 
-/// A row of joined choices, one of them on.
-pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u64, pick: |u64| -> Msg) {
+/// A row of joined choices, one of them on. With `icons` it shows those alone, and the names are for a screen reader.
+pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u64, pick: |u64| -> Msg, icons: [str] = []) {
     let p = l.t.p
     let rule = v.style(ui.Style { bg: .Some(p.outline.ui()) })
     let edge = v.style(ui.Style { corners: .Capsule, border_w: 1.0, border: .Some(p.outline.ui()), clip_children: true, pad: ui.Insets.all(1.0) })
-    v.row(key, ui.Box { h: .Fixed(at_least(40.0, l.sp(20.0) + 16.0)), style: edge }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed(if icons.len() > 0 { 40.0 } else { at_least(40.0, l.sp(20.0) + 16.0) }), style: edge }) { mut v =>
         for i in 0..names.len() {
             if i > 0 { v.row_at("line", i, ui.Box { w: .Fixed(1.0), h: .Fill, style: rule }) { mut _v => } }
             let on = i == at
@@ -55,6 +55,7 @@ pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u
                 v.on_click(pick(i))
                 v.describe_label(names[i])
                 l.picked(mut v, on)
+                if i < icons.len() { l.icon(mut v, "icon", icons[i], 18.0, ink); return }
                 if on { l.icon(mut v, "check", kit.icons.CHECK, 18.0, ink) }
                 l.hug(mut v, "words", names[i], Type { size: 14.0, face: MEDIUM, spacing: 0.1 }, ink)
                 v.decorative()
@@ -119,7 +120,13 @@ fn tab_widths<Msg>(l: Look, mut v: ui.View<Msg>, names: [str], w: f32) -> Vec<f3
 }
 
 /// A field for words. The app opens it with `Look.edit` and reads it with `Look.typed`.
-pub struct Field { pub id: ui.Id, pub editor: ui.android.Editor, size: f32 = 16.0 }
+pub struct Field {
+    pub id: ui.Id
+    pub editor: ui.android.Editor
+    size: f32 = 16.0
+    /// Code in `CODE`, whose letters do not follow the phone's text size, and the colour of what has no colour of its own.
+    code: Option<Rgba> = .None
+}
 
 /// What the keyboard did to a field.
 @derive(Copy, Eq, Show)
@@ -133,6 +140,18 @@ pub fn Look.edit(mut l: Look, id: ui.Id, move words: str, keyboard: ui.android.K
     if high > 0.0 { e.height = high; e.max_height = high }
     e.set(move words, end, end)
     l.fields.push(Field { id, editor: move e, size })
+}
+
+/// Makes the field `id` one for code, drawn in `ink` where no span colours it, and `high` dp high.
+pub fn Look.edit_code(mut l: Look, id: ui.Id, ink: Rgba, move spans: Vec<ui.android.EditorSpan>, high: f32) {
+    for i in 0..l.fields.len() {
+        if l.fields[i].id != id { continue }
+        l.fields[i].code = .Some(ink)
+        l.fields[i].editor.spans = spans.clone()
+        l.fields[i].editor.height = high
+        l.fields[i].editor.max_height = high
+        l.fields[i].editor.follow_caret = true
+    }
 }
 
 pub fn Look.unedit(mut l: Look, id: ui.Id) { l.fields.retain(|f| f.id != id) }
@@ -171,6 +190,11 @@ pub fn Look.receive(mut l: Look, ev: ui.engine.HostEvent, data: [u8]) -> Option<
     .None
 }
 
+/// The phone's own monospaced font, and LNReader's code in it, which does not follow the phone's text size.
+pub const CODE_FACE: u8 = 4
+pub const CODE: Type = Type { size: 14.0, line: 20.0, face: 4 }
+const CODE_CARET: u32 = 0xABB2BF
+
 /// Gives the native editor the theme's ink before `main` hands it over.
 pub fn Look.ink(mut l: Look) {
     let p = l.t.p
@@ -181,15 +205,32 @@ pub fn Look.ink(mut l: Look) {
         l.fields[i].editor.caret_rgb = .Some(p.primary.rgb())
         l.fields[i].editor.size = l.sp(l.fields[i].size)
         l.fields[i].editor.line_height = l.sp(l.fields[i].size * 1.375)
+        if l.fields[i].code is .Some(ink) {
+            l.fields[i].editor.rgb = ink.rgb()
+            l.fields[i].editor.caret_rgb = .Some(CODE_CARET)
+            l.fields[i].editor.face = CODE_FACE
+            l.fields[i].editor.size = CODE.size
+            l.fields[i].editor.line_height = CODE.line
+        }
     }
 }
 
-/// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own.
+/// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own. `high` is at least how high it is.
 pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH, faint: Option<Rgba> = .None) {
     for f in l.fields {
         if f.id != id { continue }
-        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), keyboard: f.editor.keyboard, action: f.editor.action, height: at_least(high, l.sp(24.0) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), keyboard: f.editor.keyboard, action: f.editor.action, rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), height: at_least(high, l.sp(f.size * 1.5) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
         e.declare(mut v, key, name, ui.Style { pad: pad(side, 10.0), bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
+    }
+}
+
+/// The code field `id`, `high` dp high and without a frame. Its own words show only for `bare`: otherwise the page draws them in colours under it.
+pub fn code_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, high: f32, bare: bool) {
+    for f in l.fields {
+        if f.id != id { continue }
+        let ink = if bare { f.code ?? l.t.p.on_surface } else { CLEAR }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, keyboard: f.editor.keyboard, action: f.editor.action, rgb: ink.rgb(), size: CODE.size, line_height: CODE.line, face: CODE_FACE, height: high, max_height: high, revision: f.editor.revision }
+        e.declare(mut v, key, name, ui.Style { color: .Some(ink.ui()), pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 0.0, specified: true }, bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
     }
 }
 
@@ -216,6 +257,18 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
     if wrong == "" { v.spacer("$key right", .Fill, .Fixed(l.font(PLAIN).line_height)) } else {
         l.text(mut v, "$key wrong", wrong, PLAIN, Rgba { r: 255, g: 0, b: 51, a: 255 })
         v.describe_live_polite()
+    }
+}
+
+/// `box_field` under Paper's label, which stands in the frame's upper line. `behind` is the colour the field stands on.
+pub fn labelled_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, behind: Rgba, wrong: bool = false) {
+    v.stack("$key all", ui.Box {}) { mut v =>
+        v.col("$key at", ui.Box { pad: ui.Insets { top: 8.0, specified: true } }) { mut v => box_field(l, mut v, id, key, name, wrong) }
+        v.row("$key over", ui.Box { pad: ui.Insets { left: 12.0, specified: true } }) { mut v =>
+            v.decorative()
+            let s = v.style(ui.Style { bg: .Some(behind.ui()), pad: pad(4.0, 0.0) })
+            v.row("label", ui.Box { w: .Hug, style: s }) { mut v => l.hug(mut v, "words", name, Type { size: 12.0, line: 16.0 }, if wrong { l.t.p.error } else { l.t.p.on_surface_variant }) }
+        }
     }
 }
 

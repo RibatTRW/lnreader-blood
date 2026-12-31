@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader, the settings, the statistics and About. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, the statistics and About. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -45,6 +45,8 @@ python3 tools/checklist_test.py && python3 tools/checklist.py
 `parts/reader/fixtures/` holds chapters that LNReader's own code cleaned and whole reader pages it built. The tests in `parts/reader` make the same ones and compare them to the byte.
 
 `measure/parts/novel.jsonl` holds what LNReader's own screens and row text answered for the novel page. `measure/record_novel_rows.sh` records it again, and `parts/novel/recorded_tests.blood` asks the port the same.
+
+`parts/reader_settings/fixtures/flows.jsonl` holds what LNReader's own reader settings and custom code screens stored, and the page each showed, after every change a person can make there. `npx jest -c blood/parts/reader_settings/tools/jest.config.js` in the repository's root records it again. The tests in `parts/reader_settings` make the same changes and compare both to the byte.
 
 In a preview or debug build, More offers three pages a release build does not have there. "Task Queue" shows the background work; the More page itself will offer it later. "Controls" shows every shared control, and "Phone checks" tries what the app needs from Android and shows a few labels and dates in the app's language. There, "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 
@@ -97,6 +99,17 @@ The first also runs for every pull request. It asks in nine time zones, because 
 ## Background work
 
 `parts/tasks/fixtures/` holds what LNReader's own update, migration and queue code answered, and the tests in `parts/tasks` compare everything that comes of the same inputs here. Like those of `parts/data`, they need `TZ=UTC`. `parts/tasks/compare/README.md` says how to record them again, how to fill and steer the queue with adb, and how the two apps are compared on an emulator.
+
+## Custom code
+
+`parts/reader_settings/tools/code/` bundles what the snippet editor needs, Prettier and the highlighter of LNReader, into one file that the hidden page `code_tools` runs. After a change there or of one of those packages, run `pnpm install` in the repository's root and then:
+
+```bash
+node blood/parts/reader_settings/tools/code/build.mjs
+node blood/parts/reader_settings/tools/code/compare.mjs
+```
+
+The second asks the bundle and LNReader's own code to format, colour and check the same snippets, and shows every answer that differs. Every pull request runs it and checks that the file is up to date.
 
 ## Read next
 

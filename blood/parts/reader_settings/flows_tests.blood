@@ -1,0 +1,152 @@
+namespace reader_settings
+
+/// One thing a person did on LNReader's own screens, with what it stored and the page it then showed.
+/// The tool `record_flows.test.tsx` works those screens and writes these.
+@derive(std.Json)
+struct Step { do: str, look: str, ways: str, page: str }
+
+struct Desk { s: Screens = Screens {}, sh: kit.Shell }
+
+fn desk() -> Desk {
+    let l = kit.Look.new(kit.theme(kit.Choice { mode: .Light }, false, .None))
+    // The window and the status bar of the recorder.
+    l.w = 750.0
+    l.h = 1334.0
+    l.edges.top = 24.0
+    Desk { sh: kit.Shell { look: move l } }
+}
+
+fn Desk.visit(mut d: Desk, name: str, arg: str = "") {
+    d.sh.pages = [kit.Page { name: "library" }, kit.Page { name: name.clone(), arg: arg.clone() }]
+    d.s.arrive(mut d.sh)
+}
+
+fn Desk.type(mut d: Desk, id: ui.Id, text: str) {
+    d.sh.look.retype(id, text.clone())
+    d.s.typed(mut d.sh, id)
+}
+
+fn Desk.put(mut d: Desk, act: Act) { d.s.on(mut d.sh, act) }
+
+fn way_of(key: str) -> Way {
+    for w in [Way.Full, .Clock, .Percent, .Seekbar, .Bionic, .Awake, .Roll, .Swipe, .Keys, .Turned, .Paged, .Endless, .Tap, .Calm] { if w.key() == key { return w } }
+    .Tight
+}
+
+fn at(text: str) -> u64 { (std.num.parse_i64(text) ?? 0).to_u64() }
+
+/// Does what `step` names, on the page where Blood has it.
+fn Desk.work(mut d: Desk, step: str) {
+    let cut = step.split(" ")
+    let (what, first) = (cut[0].clone(), if cut.len() > 1 { step[cut[0].len() + 1..step.len()].clone() } else { "" })
+    let js = cut.len() > 1 && cut[1] == "js"
+    let last = cut[cut.len() - 1].clone()
+    if what == "old" { d.visit("library"); d.sh.prefs.set(kit.READER_LOOK, .Text(first.clone())) }
+    d.visit(if what == "new" || what == "edit" || what == "toggle" || what == "rename" || what == "drop" || what == "replace" || what == "remove" || what == "change" || what == "old" { "custom code" } else { "reader settings" })
+    match what {
+        "size" => d.put(.Slide(.Size, (std.num.parse_f64(first) ?? 0.0).to_f32(), true))
+        "line" => d.put(.Slide(.Line, (std.num.parse_f64(first) ?? 0.0).to_f32(), true))
+        // `kit.slider` keeps to its steps before anybody hears of a place.
+        "padding" => d.put(.Slide(.Padding, 8.0, true))
+        "align" => d.put(.Align(at(first)))
+        "font" => d.put(.Font(at(first)))
+        "theme" => d.put(.Theme(at(first)))
+        "paper" | "ink" => {
+            d.put(.Color(what == "ink"))
+            if first == "" { d.put(.Pick(.Reset)); return }
+            d.type(color_field(d.s.at), first)
+            d.put(.Pick(.Save))
+        }
+        "keep" => d.put(.Keep(true))
+        "forget" => d.put(.Keep(false))
+        "sheet" => d.put(.Flip(way_of(first), false))
+        "flip" => d.put(.Flip(way_of(first), true))
+        "keys" => d.type(entry_id(d.s.at, .Keys), first)
+        "every" => d.type(entry_id(d.s.at, .Every), first)
+        "step" => d.type(entry_id(d.s.at, .Step), first)
+        "reset" => d.put(.ResetRoll)
+        "new" => {
+            let code = match cut[2] { "Wide" => "p { margin: 0 2em }\n", "Hello" => "var a = \"</script>\";", _ => "throw new Error(1)" }
+            d.visit(SNIPPET, cut[1])
+            d.type(d.s.code_field(), code)
+            d.put(.Save)
+            d.type(name_field(d.s.at), " $last ")
+            d.put(.KeepName)
+        }
+        "edit" => {
+            d.visit(SNIPPET, first)
+            d.type(d.s.code_field(), "document.title = 'x';")
+            d.put(.Save)
+        }
+        "toggle" => d.put(.Toggle(js, at(last)))
+        "rename" => {
+            d.put(.Rename(js, at(last)))
+            d.type(name_field(d.s.at), "  Say \"hi\"  ")
+            d.put(.KeepName)
+        }
+        "drop" => d.put(if cut[1] == "js" || cut[1] == "css" { .Drop(js, at(last)) } else { .DropRule(cut[1] == "replace", at(last)) })
+        "replace" | "remove" => {
+            d.put(.Rule(what == "replace", .None))
+            d.type(rule_field(d.s.at, false), if first == "advert" { "An \"advert\"." } else { first })
+            if what == "replace" { d.type(rule_field(d.s.at, true), match first { "left" => "stayed", "7" => "seven", _ => "$&!" }) }
+            d.put(.KeepRule)
+        }
+        "change" => {
+            d.put(.Rule(true, .Some(at(last))))
+            d.type(rule_field(d.s.at, false), "gone")
+            d.put(.KeepRule)
+        }
+        _ => {}
+    }
+}
+
+/// The page that the settings' preview gets now.
+fn Desk.preview(mut d: Desk) -> str {
+    d.visit("library")
+    d.visit("reader settings")
+    d.s.battery = 1.0
+    d.s.show(1)
+    d.s.ops.clear()
+    d.s.settle(d.sh)
+    for (name, arg) in d.s.ops { if name == "reader.load" { return (reader.member(reader.parsed(arg), "html").as_str() ?? "").clone() } }
+    ""
+}
+
+fn parting(want: str, got: str) -> str {
+    let i: u64 = 0
+    while i < want.len() && i < got.len() && want.byte(i) == got.byte(i) { i += 1 }
+    let (a, b) = (want.floor_char_boundary(i), got.floor_char_boundary(i))
+    "want: ${want[a..want.floor_char_boundary(std.num.min<u64>(a + 160, want.len()))]}\ngot:  ${got[b..got.floor_char_boundary(std.num.min<u64>(b + 160, got.len()))]}"
+}
+
+/// Source: the port has to do what LNReader does, down to the page's final styles for every setting. After every step
+/// both stored objects and the whole page are LNReader's own, to the byte; the page's styles come from nothing else.
+test "each setting, rule and snippet stores what LNReader stores and gives the page it gives" {
+    provide { std.sys.SystemFs, std.sys.SystemStdio } {
+        let d = desk()
+        let wrong: u64 = 0
+        let seen: u64 = 0
+        for line in std.sys.Fs.read_text("parts/reader_settings/fixtures/flows.jsonl")?.lines() {
+            let c = std.json.decode<Step>(line)?
+            d.work(c.do)
+            let ways = d.sh.prefs.text(kit.READER_WAYS) ?? ""
+            if c.do == "reset" {
+                // LNReader's button gives back the distance only: its second call stores the old interval again.
+                assert ways == c.ways.replace("\"autoScrollInterval\":2.5", "\"autoScrollInterval\":10")
+                d.sh.prefs.set(kit.READER_WAYS, .Text(c.ways.clone()))
+                ways = c.ways.clone()
+            }
+            // A script's end inside a snippet ends the script of LNReader's own preview, and the sample stays unstyled.
+            // Written as an escape it is the same text to JavaScript, as in LNReader's reader.
+            let page = c.page.replace("{{chapter}}", SAMPLE).replace("</script>\\\"", "\\u003c/script>\\\"")
+            for (what, want, got) in [("look", c.look, d.sh.prefs.text(kit.READER_LOOK) ?? ""), ("ways", c.ways, ways), ("page", page, d.preview())] {
+                if want == got { continue }
+                wrong += 1
+                if wrong < 6 { std.sys.Stdio.write_out("${c.do}, $what\n${parting(want, got)}\n")? }
+            }
+            seen += 1
+        }
+        assert seen == 71
+        assert wrong == 0
+    }
+}

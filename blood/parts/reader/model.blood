@@ -159,7 +159,7 @@ pub struct Reader {
 }
 
 /// Documents and jobs of the reader `no` are numbered from here, so that news finds its reader.
-const SHARE: i64 = 1_000_000
+pub const SHARE: i64 = 1_000_000
 
 const SWAP_MS: i64 = 5000
 const SEARCH_MS: i64 = 300
@@ -172,7 +172,7 @@ const GLIDE_NS: u64 = 300_000_000
 
 /// Opens the chapter that a page's `arg` names as the page number `depth` of the pile.
 pub fn Reader.open(no: i64, depth: u64, arg: str, now: i64, mut s: kit.Shell, move w: words.Words) -> Reader {
-    if moved_snippets(s.prefs.text(kit.READER_LOOK) ?? "") is .Some(put) { s.prefs.put(kit.READER_LOOK, put.view_of()) }
+    if moved_snippets(s.prefs.text(kit.READER_LOOK) ?? "") is .Some(put) { s.prefs.set(kit.READER_LOOK, .Text(put)) }
     let (look, way) = (s.prefs.text(kit.READER_LOOK) ?? "", s.prefs.text(kit.READER_WAYS) ?? "")
     let short = arg.ends_with(kit.SHORTCUT)
     // No chapter has the number 0, so a page without one says that its chapter is not in the library.
@@ -197,7 +197,7 @@ fn rules(p: kit.Prefs) -> Rules {
     }
 }
 
-fn whole(v: std.json.Value) -> Option<i64> { match v.as_f64() { .Some(x) => .Some(x.to_i64()), .None => .None } }
+pub fn whole(v: std.json.Value) -> Option<i64> { match v.as_f64() { .Some(x) => .Some(x.to_i64()), .None => .None } }
 
 fn Reader.op(mut r: Reader, name: str, arg: str) { r.ops.push((name.clone(), arg.clone())) }
 

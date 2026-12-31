@@ -91,6 +91,7 @@ public final class Calls {
                     page = new Page(layers.activity);
                     layers.put(page.web);
                 }
+                layers.margins(o.optDouble("above", 0), o.optDouble("below", 0));
                 page.load(o.getInt("doc"), o.getString("base"), o.getString("html"), (int) o.getLong("background"));
                 break;
             case "drop": drop(layers); break;

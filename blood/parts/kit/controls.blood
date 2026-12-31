@@ -1,7 +1,7 @@
 /// LNReader's controls. Each takes the look first, then the view and its key, and sends the caller's own message.
 namespace kit
 
-const CLEAR: Rgba = Rgba { r: 0, g: 0, b: 0, a: 0 }
+pub const CLEAR: Rgba = Rgba { r: 0, g: 0, b: 0, a: 0 }
 /// The smallest thing Android asks a finger to hit.
 pub const TOUCH: f32 = 48.0
 
@@ -224,12 +224,12 @@ pub fn checkbox_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, sta
 }
 
 /// One choice of several.
-pub fn radio_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg) {
+pub fn radio_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, type: Type = PLAIN) {
     let p = l.t.p
     let g = open_pick(l, mut v, key, move msg, true)
     v.describe_label(words)
     l.picked(mut v, on)
-    pick_words(l, mut v, words, "", if on { kit.icons.RADIOBOX_MARKED } else { kit.icons.RADIOBOX_BLANK }, if on { p.primary } else { p.on_surface_variant }, true)
+    pick_words(l, mut v, words, "", if on { kit.icons.RADIOBOX_MARKED } else { kit.icons.RADIOBOX_BLANK }, if on { p.primary } else { p.on_surface_variant }, true, type)
     v.end(move g)
 }
 
@@ -242,12 +242,12 @@ fn open_pick<Msg>(l: Look, mut v: ui.View<Msg>, key: str, move msg: Msg, enabled
 }
 
 /// A glyph in 36 dp and the words beside it.
-fn pick_words<Msg>(l: Look, mut v: ui.View<Msg>, words: str, detail: str, glyph: str, ink: Rgba, enabled: bool) {
+fn pick_words<Msg>(l: Look, mut v: ui.View<Msg>, words: str, detail: str, glyph: str, ink: Rgba, enabled: bool, type: Type = PLAIN) {
     let p = l.t.p
     v.stack("box", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), pad: ui.Insets.all(6.0) }) { mut v => l.icon(mut v, "icon", glyph, 24.0, ink) }
     v.col("words", ui.Box {}) { mut v =>
         v.decorative()
-        l.text(mut v, "label", words, PLAIN, if enabled { p.on_surface } else { p.on_surface_disabled })
+        l.text(mut v, "label", words, type, if enabled { p.on_surface } else { p.on_surface_disabled })
         if detail != "" { l.text(mut v, "detail", detail, Type { size: 13.0, line: 18.0 }, if enabled { p.on_surface_variant } else { p.on_surface_disabled }) }
     }
 }

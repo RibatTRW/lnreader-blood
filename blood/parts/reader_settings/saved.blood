@@ -1,0 +1,111 @@
+/// The person's reader settings as these pages show them, and how a change is written back. LNReader keeps them in two
+/// objects; the reader reads the same two through `reader.Face` and `reader.Ways`.
+namespace reader_settings
+
+/// One piece of custom CSS or JavaScript. `whole` is its object as it is stored, with whatever else it holds.
+@derive(Eq, Show)
+pub struct Snippet { pub name: str, pub code: str, pub active: bool, whole: str }
+
+@derive(Eq, Show)
+pub struct Saved {
+    pub paper: str = ""
+    pub ink: str = ""
+    pub size: f64 = 16.0
+    pub line: f64 = 1.5
+    pub padding: f64 = 16.0
+    pub align: str = ""
+    pub font: str = ""
+    /// The person's own colours, background and text.
+    pub themes: Vec<(str, str)> = []
+    pub removed: Vec<str> = []
+    pub replaced: Vec<(str, str)> = []
+    pub css: Vec<Snippet> = []
+    pub js: Vec<Snippet> = []
+    /// The one-field code of old versions, which only the settings' own preview still runs.
+    pub old_css: str = ""
+    pub old_js: str = ""
+}
+
+pub fn Saved.read(p: kit.Prefs) -> Saved {
+    let face = reader.Face.read(p.text(kit.READER_LOOK) ?? "")
+    let all = reader.parsed(face.json)
+    let themes: Vec<(str, str)> = []
+    for t in reader.items(reader.member(all, "customThemes")) { themes.push((reader.spelled_out(reader.member(t, "backgroundColor")), reader.spelled_out(reader.member(t, "textColor")))) }
+    Saved {
+        paper: face.theme.clone(), ink: face.ink.clone(), size: face.size, line: face.line
+        padding: reader.member(all, "padding").as_f64() ?? 16.0
+        align: face.align.clone(), font: face.font.clone(), themes
+        removed: [x.clone() for x in face.removed]
+        replaced: [(a.clone(), b.clone()) for (a, b) in face.replaced]
+        css: snippets(all, "codeSnippetsCSS"), js: snippets(all, "codeSnippetsJS")
+        old_css: reader.member(all, "customCSS").as_str() ?? "", old_js: reader.member(all, "customJS").as_str() ?? ""
+    }
+}
+
+fn snippets(all: std.json.Value, field: str) -> Vec<Snippet> {
+    let out: Vec<Snippet> = []
+    for s in reader.items(reader.member(all, field)) {
+        out.push(Snippet { name: reader.spelled_out(reader.member(s, "name")), code: reader.spelled_out(reader.member(s, "code")), active: reader.yes(s, "active"), whole: s.encode() })
+    }
+    out
+}
+
+pub fn Saved.list(s: Saved, js: bool) -> Vec<Snippet> { [x.clone() for x in if js { s.js } else { s.css }] }
+
+/// Stores fields of the reader's look over a whole object, as LNReader does: the first change writes every default too.
+pub fn write_look(mut p: kit.Prefs, fields: [(str, str)]) {
+    p.set(kit.READER_LOOK, .Text(reader.Face.read(p.text(kit.READER_LOOK) ?? "").json))
+    p.put(kit.READER_LOOK, fields)
+}
+
+pub fn write_snippets(mut p: kit.Prefs, js: bool, list: [Snippet]) { write_look(mut p, [(if js { "codeSnippetsJS" } else { "codeSnippetsCSS" }, "[${std.text.join([x.whole.clone() for x in list], ",")}]")]) }
+
+/// A snippet with some of its fields replaced; the others and their order stay.
+pub fn Snippet.with(s: Snippet, fields: [(str, str)]) -> Snippet {
+    let v = reader.with(reader.parsed(s.whole), [(k.clone(), reader.parsed(x)) for (k, x) in fields])
+    Snippet { name: reader.spelled_out(reader.member(v, "name")), code: reader.spelled_out(reader.member(v, "code")), active: reader.yes(v, "active"), whole: v.encode() }
+}
+
+pub fn Snippet.new(name: str, code: str, js: bool) -> Snippet {
+    let whole = "{\"name\":${std.json.encode(name)},\"code\":${std.json.encode(code)},\"active\":true,\"lang\":\"${if js { "js" } else { "css" }}\"}"
+    Snippet { name: name.clone(), code: code.clone(), active: true, whole }
+}
+
+/// Stores the words to replace, in the order a JavaScript object keeps them: whole numbers first, then the rest as added.
+pub fn write_replaced(mut p: kit.Prefs, pairs: [(str, str)]) {
+    let numbers: Vec<(u64, u64)> = []
+    for i in 0..pairs.len() { if index_like(pairs[i].0) is .Some(n) { numbers.push((n, i)) } }
+    for i in 0..numbers.len() { for k in 0..i { if numbers[i - k].0 < numbers[i - k - 1].0 { numbers.swap(i - k, i - k - 1) } else { break } } }
+    let out: Vec<str> = []
+    for (_, i) in numbers { out.push(member_text(pairs[i])) }
+    for one in pairs { if index_like(one.0) is .None { out.push(member_text(one)) } }
+    write_look(mut p, [("replaceText", "{${std.text.join(out, ",")}}")])
+}
+
+fn member_text(one: (str, str)) -> str { "${std.json.encode(one.0)}:${std.json.encode(one.1)}" }
+
+/// A key that JavaScript takes for a place in a list.
+fn index_like(key: str) -> Option<u64> {
+    if key.is_empty() || key.len() > 10 || (key.len() > 1 && key.starts_with("0")) { return .None }
+    let n = 0u64
+    for b in std.bytes.of_str(key) {
+        if b < '0' || b > '9' { return .None }
+        n = n * 10 + (b - '0').to_u64()
+    }
+    if n < 4_294_967_295 { .Some(n) } else { .None }
+}
+
+pub fn write_removed(mut p: kit.Prefs, all: [str]) { write_look(mut p, [("removeText", std.json.encode([x.clone() for x in all]))]) }
+
+/// The number JavaScript's `Number(text)` gives, as JSON: `.None` for none, where JSON would write null.
+pub fn number(text: str) -> Option<f64> {
+    let t = text.trim()
+    if t.is_empty() { return .Some(0.0) }
+    let seen = false
+    for b in std.bytes.of_str(t) {
+        if b >= '0' && b <= '9' { seen = true } else if b != '.' && b != '-' && b != '+' && b != 'e' && b != 'E' { return .None }
+    }
+    if !seen { return .None }
+    let x = std.num.parse_f64(if t.starts_with("+") { t[1..t.len()].clone() } else { t.clone() }) catch { std.Malformed { .. } => return .None }
+    if std.f64.is_finite(x) { .Some(x) } else { .None }
+}

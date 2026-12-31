@@ -1,0 +1,144 @@
+/// The page on which the settings and custom code are tried: LNReader's own document with its sample chapter.
+/// It differs from the reader's in small things that custom code can see, so it stands here as LNReader writes it.
+namespace reader_settings
+
+const DOCUMENT: str = r##"
+            <html>
+              <head>
+                <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+                
+  <link rel="stylesheet" href="{{assets}}/css/index.css">
+  <link rel="stylesheet" href="{{assets}}/css/pageReader.css">
+  <link rel="stylesheet" href="{{assets}}/css/toolWrapper.css">
+  <link rel="stylesheet" href="{{assets}}/css/tts.css">
+    <style>
+    :root {
+      --StatusBar-currentHeight: {{statusBar}};
+      --readerSettings-theme: {{theme}};
+      --readerSettings-padding: {{padding}}px;
+      --readerSettings-textSize: {{textSize}}px;
+      --readerSettings-textColor: {{textColor}};
+      --readerSettings-textAlign: {{textAlign}};
+      --readerSettings-lineHeight: {{lineHeight}};
+      --readerSettings-fontFamily: {{fontFamily}};
+      --theme-primary: {{primary}};
+      --theme-onPrimary: {{onPrimary}};
+      --theme-secondary: {{secondary}};
+      --theme-tertiary: {{tertiary}};
+      --theme-onTertiary: {{onTertiary}};
+      --theme-onSecondary: {{onSecondary}};
+      --theme-surface: {{surface}};
+      --theme-surface-0-9: {{surface-0-9}};
+      --theme-onSurface: {{onSurface}};
+      --theme-surfaceVariant: {{surfaceVariant}};
+      --theme-onSurfaceVariant: {{onSurfaceVariant}};
+      --theme-outline: {{outline}};
+      --theme-rippleColor: {{rippleColor}};
+      }
+
+      @font-face {
+        font-family: {{fontFamily}};
+        src: url("file:///android_asset/fonts/{{fontFamily}}.ttf");
+      }
+    </style>
+
+    <style>{{customCSS}}</style>
+  
+              </head>
+              <body class="{{paged}}">
+                <div id="LNReader-chapter">
+                {{chapter}}
+                </div>
+                <div id="reader-ui"></div>
+              </body>
+              <script>
+                var initialReaderConfig = {{readerConfig}}
+              </script>
+              <script src="{{assets}}/js/icons.js"></script>
+              <script src="{{assets}}/js/van.js"></script>
+              <script src="{{assets}}/js/text-vibe.js"></script>
+              <script src="{{assets}}/js/core.js"></script>
+              <script src="{{assets}}/js/index.js"></script>
+              <script>
+                {{customJS}}
+              </script>
+            </html>
+            "##
+
+const NOVEL: str = r##"{"artist":null,"author":"LNReader-kun","cover":"file:///storage/emulated/0/Android/data/com.rajarsheechatterjee.LNReader/files/Novels/lightnovelcave/16/cover.png?1717862123181","genres":"Action,Hero","id":16,"inLibrary":1,"isLocal":0,"name":"Preview Man (LN)","path":"novel/preview-man-16091321","pluginId":"lightnovelcave","status":"Ongoing","summary":"To preview or not preview. A question that bothered humanity for a long time, until one day… Preview Man appeared.Show More","totalPages":8}"##
+const CHAPTER: str = r##"{"bookmark":0,"chapterNumber":1,"id":3722,"isDownloaded":1,"name":"Chapter 1 - The rise of Preview Man","novelId":16,"page":"2","path":"novel/preview-man/chapter-1","position":0,"progress":3,"readTime":"2100-01-01 00:00:00","releaseTime":"January 1, 2100","unread":1,"updatedTime":null}"##
+const CHAPTER_NAME: str = "Chapter 1 - The rise of Preview Man"
+
+/// What the page is made of. Another value of any of these makes a new page, as in LNReader.
+@derive(Eq)
+pub struct Trial {
+    /// The two saved objects of settings, or "".
+    pub look: str
+    pub ways: str
+    pub theme: kit.Theme
+    /// Code that stands in for the old one-field code of the settings.
+    pub css: Option<str> = .None
+    pub js: Option<str> = .None
+    /// From 0 to 1.
+    pub battery: f64 = 0.0
+    pub status_bar: f64 = 0.0
+}
+
+pub fn Trial.write(t: Trial, w: words.Words) -> str {
+    let face = reader.Face.read(t.look)
+    let all = reader.parsed(face.json)
+    // The page gets the saved object alone: what it lacks counts as off here.
+    let ways = if reader.parsed(t.ways).is_object() { t.ways.clone() } else { kit.first(kit.READER_WAYS).to_owned() }
+    let c = t.theme.p
+    reader.filled(DOCUMENT, |name| {
+        match name {
+            "assets" => reader.ASSETS.clone()
+            "statusBar" => reader.js_number(t.status_bar)
+            "theme" => face.theme.clone()
+            "padding" => face.padding.clone()
+            "textSize" => face.text_size.clone()
+            "textColor" => face.ink.clone()
+            "textAlign" => face.align.clone()
+            "lineHeight" => face.line_height.clone()
+            "fontFamily" => face.font.clone()
+            "primary" => reader.ink(t.theme, name, c.primary)
+            "onPrimary" => reader.ink(t.theme, name, c.on_primary)
+            "secondary" => reader.ink(t.theme, name, c.secondary)
+            "onSecondary" => reader.ink(t.theme, name, c.on_secondary)
+            "tertiary" => reader.ink(t.theme, name, c.tertiary)
+            "onTertiary" => reader.ink(t.theme, name, c.on_tertiary)
+            "surface" => reader.ink(t.theme, name, c.surface)
+            "surface-0-9" => reader.faint(c.surface, "0.9")
+            "onSurface" => reader.ink(t.theme, name, c.on_surface)
+            "surfaceVariant" => reader.ink(t.theme, name, c.surface_variant)
+            "onSurfaceVariant" => reader.ink(t.theme, name, c.on_surface_variant)
+            "outline" => reader.ink(t.theme, name, c.outline)
+            "rippleColor" => reader.faint(c.primary, "0.12")
+            "customCSS" => match t.css { .Some(c) => c.clone(), .None => reader.spelled_out(reader.member(all, "customCSS")) }
+            "customJS" => match t.js { .Some(c) => c.clone(), .None => reader.spelled_out(reader.member(all, "customJS")) }
+            "paged" => if reader.yes(reader.parsed(ways), "pageReader") { "page-reader" } else { "" }
+            "chapter" => SAMPLE.clone()
+            "readerConfig" => {
+                let finished = std.json.encode("${w.get(.ReaderScreen_Finished)}: $CHAPTER_NAME")
+                let next = std.json.encode(w.with(.ReaderScreen_NextChapter, [("name", CHAPTER_NAME.clone())]))
+                reader.in_script("{\"readerSettings\":${face.json},\"chapterGeneralSettings\":$ways,\"novel\":$NOVEL,\"chapter\":$CHAPTER,\"nextChapter\":$CHAPTER,\"batteryLevel\":${reader.js_number(t.battery)},\"autoSaveInterval\":2222,\"DEBUG\":false,\"strings\":{\"finished\":$finished,\"nextChapter\":$next,\"noNextChapter\":${std.json.encode(w.get(.ReaderScreen_NoNextChapter))}}}")
+            }
+            _ => ""
+        }
+    })
+}
+
+/// The web page while one of these screens shows it. It is the reader's own, which only one of them has at a time.
+@derive(Eq)
+pub struct Shown {
+    /// Numbers this user of the web page, as `reader.Reader.no` does.
+    pub no: i64
+    pub loads: i64 = 0
+    pub made: Option<Trial> = .None
+    pub ready: bool = false
+    pub battery: f64 = 0.0
+    /// The bars' colours and the covered places, as Java last heard them.
+    bars: str = ""
+}
+
+fn Shown.doc(w: Shown) -> i64 { w.no * reader.SHARE + w.loads }

@@ -52,6 +52,8 @@ The build picks up `shell/` by itself. Name resources and assets `<part>_...`, s
 
 `parts/reader` draws no page of its own: LNReader's files in `assets/reader` stand in a WebView under Blood, and `app/readers.blood` lets the open readers share it.
 
+`parts/reader_settings` draws the settings page, the sheet over the reader and custom code. Its preview is the reader's own page with LNReader's sample chapter, in the same WebView.
+
 `parts/network/rules` holds what that part decides, apart from its Java, as a package of its own with its tests.
 
 ## Files several parts touch

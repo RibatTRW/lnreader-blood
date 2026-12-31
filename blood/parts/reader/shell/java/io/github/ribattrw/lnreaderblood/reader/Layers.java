@@ -72,6 +72,26 @@ public final class Layers extends FrameLayout {
         if (findFocus() == null) blood.requestFocus();
     }
 
+    /** Leaves {@code above} and {@code below}, in dp, to Blood: a preview fills only part of the screen. */
+    void margins(double above, double below) {
+        if (page == null) return;
+        LayoutParams at = (LayoutParams) page.getLayoutParams();
+        int top = (int) Math.round(above * density), bottom = (int) Math.round(below * density);
+        if (at.topMargin == top && at.bottomMargin == bottom) return;
+        at.topMargin = top;
+        at.bottomMargin = bottom;
+        page.setLayoutParams(at);
+    }
+
+    /** Hands {@code e} on with its place counted from the corner of {@code to}. */
+    private static boolean pass(MotionEvent e, View to, boolean hover) {
+        float x = -to.getLeft(), y = -to.getTop();
+        e.offsetLocation(x, y);
+        boolean took = hover ? to.dispatchGenericMotionEvent(e) : to.dispatchTouchEvent(e);
+        e.offsetLocation(-x, -y);
+        return took;
+    }
+
     /** {@code rects} are left, top, right and bottom in dp. */
     void cover(boolean all, float[] rects, String drawer, boolean turned) {
         this.all = all;
@@ -115,12 +135,12 @@ public final class Layers extends FrameLayout {
             pulling = true;
             MotionEvent end = MotionEvent.obtain(e);
             end.setAction(MotionEvent.ACTION_CANCEL);
-            if (target != null) target.dispatchTouchEvent(end);
+            if (target != null) pass(end, target, false);
             end.recycle();
             pull(e, action);
             return true;
         }
-        return target != null && target.dispatchTouchEvent(e);
+        return target != null && pass(e, target, false);
     }
 
     /**
@@ -161,7 +181,7 @@ public final class Layers extends FrameLayout {
     }
 
     @Override public boolean dispatchHoverEvent(MotionEvent e) {
-        return open ? under(e).dispatchGenericMotionEvent(e) : super.dispatchHoverEvent(e);
+        return open ? pass(e, under(e), true) : super.dispatchHoverEvent(e);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {

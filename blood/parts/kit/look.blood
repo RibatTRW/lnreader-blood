@@ -170,12 +170,12 @@ fn Look.say<Msg>(l: Look, mut v: ui.View<Msg>, s: Said) {
     if i < l.says.len() { v.describe(0, l.says[i]) }
 }
 
-fn Look.switched<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
+pub fn Look.switched<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
     v.describe_switch(on)
     l.say(mut v, if on { .On } else { .Off })
 }
 
-fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
+pub fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
     v.describe_radio(on)
     l.say(mut v, if on { .Checked } else { .Unchecked })
 }

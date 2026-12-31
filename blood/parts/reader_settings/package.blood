@@ -1,8 +1,18 @@
 Package {
     name: "reader_settings"
     caps: [.Clock, .Fs, .Random]
+    test_caps: [.Env, .Stdio]
     deps: [
         Dep { name: "bridge", allow_ffi: true },
         Dep { name: "data", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "kit", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "network", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "network.rules" },
+        Dep { name: "plugins", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "reader", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.android", source: .Blood, allow_ffi: true },
+        Dep { name: "motion", source: .Blood },
+        Dep { name: "words", caps: [.Clock, .Fs, .Random], allow_ffi: true },
     ]
 }

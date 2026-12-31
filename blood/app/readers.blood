@@ -9,10 +9,11 @@ fn App.front(s: App) -> Option<u64> {
 }
 
 /// Whether the web page is in sight, so that Blood's root has to leave its place clear.
-fn App.sees_page(s: App) -> bool { match s.front() { .Some(i) => s.readers[i].clear(), .None => false } }
+fn App.sees_page(s: App) -> bool { match s.front() { .Some(i) => s.readers[i].clear(), .None => s.adjust.sees_page() } }
 
 /// Opens, covers, uncovers and closes readers after the pile of pages changed.
 fn App.pile(mut s: App) {
+    s.adjust.arrive(mut s.shell)
     let shell = s.shell.pages.len()
     for i in 0..s.readers.len() {
         let here = s.readers[i].depth
@@ -38,9 +39,34 @@ fn App.pile(mut s: App) {
         s.page_lost = false
     }
     s.gather()
+    s.settle_page()
+}
+
+/// Gives the web page to the settings' preview when they want it, and gives the screen back when nobody does.
+fn App.settle_page(mut s: App) {
+    if s.adjust.wants_page {
+        s.made += 1
+        s.page_lost = s.readers.len() > 0
+        s.adjust.show(s.made)
+        s.adjust.settle(s.shell)
+    }
+    for op in std.mem.take(mut s.adjust.ops) { s.outbox.push(op.clone()) }
+    let on = s.shell.top().name == "reader" || s.adjust.web is .Some(_)
     if s.shell.look.above && !on { s.outbox.push((if s.readers.len() == 0 { "reader.close" } else { "reader.aside" }, "")) }
     s.shell.look.above = on
     s.shell.clear = s.sees_page()
+}
+
+/// A message of the reader's settings. A change shows in the page behind the sheet at once.
+fn App.change_look(mut s: App, act: reader_settings.Act) {
+    s.adjust.on(mut s.shell, act)
+    s.follow_look()
+}
+
+fn App.follow_look(mut s: App) {
+    s.settle_reader()
+    for words in std.mem.take(mut s.adjust.says) { s.shell.wants.push(.Toast(words.clone())) }
+    for g in std.mem.take(mut s.adjust.goes) { s.move_to(g) }
 }
 
 /// Takes over what the readers want of Java, and the pages they open.
@@ -51,7 +77,8 @@ fn App.gather(mut s: App) {
         if std.mem.take(mut s.readers[i].opens) is .Some(p) { opens = .Some(p) }
     }
     s.shell.clear = s.sees_page()
-    if opens is .Some(p) { s.go(.Open(p.clone())) }
+    // LNReader's own settings are a sheet over the chapter, not a page.
+    if opens is .Some(p) { if p.name == "reader_settings" { s.adjust.open_over(mut s.shell) } else { s.go(.Open(p.clone())) } }
 }
 
 /// Gives the readers the time before anything reaches them.
@@ -68,6 +95,7 @@ fn App.read(mut s: App, act: reader.Act) {
 
 /// Whether the reader on top had something of its own to close.
 fn App.reader_back(mut s: App) -> bool {
+    if s.adjust.back(mut s.shell.look) { return true }
     let shut = match s.front() { .Some(i) => s.readers[i].back(mut s.shell.look), .None => false }
     s.gather()
     shut
@@ -77,6 +105,12 @@ fn App.reader_back(mut s: App) -> bool {
 fn App.told_reader(mut s: App, text: str) {
     let to = reader.addressed(text)
     let front = s.front()
+    let preview = match (s.adjust.web, to) { (.Some(w), .Some(no)) => w.no == no, (.Some(_), .None) => true, _ => false }
+    if preview {
+        s.adjust.told_by_page(text)
+        s.adjust.settle(s.shell)
+        s.settle_page()
+    }
     if to is .None && front is .None && text.contains("\"gone\"") { s.page_lost = true }
     for i in 0..s.readers.len() {
         let mine = match to { .Some(no) => s.readers[i].no == no, .None => front == .Some(i) || text.contains("\"battery\"") }
@@ -94,6 +128,8 @@ fn App.typed(mut s: App, t: kit.Typed) {
         }
     }
     s.gather()
+    s.adjust.typed(mut s.shell, match t { .Changed(id) => id, .Sent(id) => id })
+    s.follow_look()
 }
 
 fn App.searches_chapter(s: App, id: ui.Id) -> bool { if s.front() is .Some(i) { s.readers[i].search_field() == id } else { false } }
@@ -103,6 +139,9 @@ fn App.settle_reader(mut s: App) {
     for i in 0..s.readers.len() { s.readers[i].measure(s.shell) }
     if s.front() is .Some(i) { s.readers[i].settled(s.shell) }
     s.gather()
+    s.adjust.settle(s.shell)
+    s.adjust.relay(mut s.shell.look)
+    s.settle_page()
 }
 
 /// Draws the page if it is the one on top. While pages slide the other one stays empty: the web page cannot slide.
@@ -111,4 +150,5 @@ fn App.draw_reader(s: App, mut v: ui.View<Msg>, page: kit.Page) {
     let .Some(i) = s.front() else { return }
     let l = s.shell.look
     v.scope("reader", |move a: reader.Act| -> Msg { .Read(move a) }) { mut v => s.readers[i].draw(l, mut v) }
+    v.scope("adjust", |move a: reader_settings.Act| -> Msg { .Adjust(move a) }) { mut v => s.adjust.draw_over(l, mut v, s.shell.prefs) }
 }
