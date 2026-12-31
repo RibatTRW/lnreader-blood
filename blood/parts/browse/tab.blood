@@ -1,0 +1,139 @@
+/// The first list of the Browse tab: the sources, sorted under heads, and LNReader's two trackers.
+namespace browse
+
+const ICON: f32 = 44.0
+const NAME: kit.Type = kit.Type { size: 14.0, line: 20.0 }
+const DETAIL: kit.Type = kit.Type { size: 12.0, line: 18.0 }
+const HEAD: kit.Type = kit.Type { size: 14.0, face: kit.SEMIBOLD }
+const STRONG: kit.Type = kit.Type { size: 14.0, face: kit.SEMIBOLD }
+/// Rows drawn above and below the screen, so that a fling meets no gap.
+const NEAR: f32 = 400.0
+
+fn Pages.height(_s: Pages, l: kit.Look, e: Entry) -> f32 {
+    match e {
+        .Head { .. } => std.num.max<f32>(48.0, 20.0 + l.font(HEAD).line_height)
+        .Tracker(_) => std.num.max<f32>(64.0, 24.0 + l.font(NAME).line_height)
+        .Source { .. } => std.num.max<f32>(64.0, 20.0 + l.font(NAME).line_height + l.font(DETAIL).line_height)
+        .Nothing => 240.0
+    }
+}
+
+/// The rows to draw, and the space the ones before and after them take.
+fn Pages.span(s: Pages, l: kit.Look, i: u64) -> (u64, u64, f32, f32) {
+    let place = l.place(s.spots[i].rows_id())
+    let (from, to) = (place.y - NEAR, place.y + std.num.max<f32>(place.view, l.h) + NEAR)
+    let (y, before, after): (f32, f32, f32) = (0.0, 0.0, 0.0)
+    let (first, end) = (s.rows.len(), s.rows.len())
+    for k in 0..s.rows.len() {
+        let h = s.height(l, s.rows[k])
+        if y + h < from { before += h } else if y > to { after += h; if end == s.rows.len() { end = k } } else if first == s.rows.len() { first = k }
+        y += h
+    }
+    (first, end, before, after)
+}
+
+fn Pages.source_icons(s: Pages, l: kit.Look, i: u64, scale: f32) -> Vec<kit.Shown> {
+    let out: Vec<kit.Shown> = []
+    let (first, end, _, _) = s.span(l, i)
+    for k in first..end {
+        match s.rows[k] {
+            .Source { at, .. } => out.push(sized(s.sources[at].item.icon, ICON, ICON, scale))
+            .Tracker(name) => out.push(sized(tracker_icon(name), 40.0, 40.0, scale))
+            _ => {}
+        }
+    }
+    out
+}
+
+fn tracker_icon(name: str) -> str { if name == ANILIST { "asset:anilist.png" } else { "asset:mal.png" } }
+
+/// LNReader translates only "Multi"; the other names stand as the repository writes them.
+fn Pages.language(s: Pages, lang: str) -> str { if lang == "Multi" { s.w.get(.BrowseSettingsScreen_Multi) } else { lang.clone() } }
+
+fn Pages.draw_sources(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    v.stack("area", ui.Box { h: .Fill }) { mut v =>
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            if s.rows.len() == 0 {
+                v.col("none", ui.Box { h: .Fixed(std.num.max<f32>(l.place(s.spots[i].rows_id()).view, 240.0)) }) { mut v => kit.empty_view(l, mut v, "empty", "", w.get(.BrowseScreen_NoSearchResults), []) }
+                return
+            }
+            let (first, end, before, after) = s.span(l, i)
+            v.spacer("before", .Fill, .Fixed(before))
+            for k in first..end {
+                match s.rows[k] {
+                    .Head { of, lang } => s.draw_head(l, mut v, match of { .Results => w.get(.BrowseScreen_SearchResults), .Discover => w.get(.BrowseScreen_Discover), .LastUsed => w.get(.BrowseScreen_LastUsed), .Pinned => w.get(.BrowseScreen_PinnedPlugins), .Language => s.language(lang) }, s.height(l, s.rows[k]))
+                    .Tracker(name) => s.draw_tracker(l, covers, mut v, name)
+                    .Source { at, pinned } => s.draw_plugin(l, covers, mut v, s.sources[at].item, pinned)
+                    .Nothing => v.col("nothing", ui.Box { h: .Fixed(240.0) }) { mut v => kit.empty_view(l, mut v, "empty", "", w.get(.BrowseScreen_NoSources), [(w.get(.BrowseScreen_Plugins), kit.icons.PUZZLE_OUTLINE, .Plugins)]) }
+                }
+            }
+            v.spacer("after", .Fill, .Fixed(after))
+        }
+    }
+}
+
+fn Pages.draw_head(_s: Pages, l: kit.Look, mut v: ui.View<Msg>, words: str, h: f32) {
+    v.row("head $words", ui.Box { h: .Fixed(h), align: .Center, pad: kit.pad(16.0, 0.0) }) { mut v =>
+        l.text(mut v, "in", words, HEAD, l.t.p.on_surface_variant)
+        v.describe_heading()
+    }
+}
+
+/// A plugin's or a tracker's picture, a plain tile until it is here.
+fn picture(l: kit.Look, mut v: ui.View<Msg>, covers: kit.Covers, uri: str, side: f32) {
+    let tile = v.style(ui.Style { radius: 4.0, clip_children: true, bg: .Some(l.t.surface_container_high.ui()) })
+    v.stack("icon", ui.Box { w: .Fixed(side), h: .Fixed(side), style: tile }) { mut v =>
+        v.decorative()
+        let id = covers.of(uri)
+        if id.is_none() { return }
+        v.image_styled("picture", ui.Size { w: side, h: side }, id, v.style(ui.Style { radius: 4.0 }))
+        v.decorative()
+    }
+}
+
+/// The words at the end of a row that are a button of their own.
+fn words_button(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, name: str, move msg: Msg) {
+    let skin = v.style(ui.Style { radius: 24.0, pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 10.0) })
+    v.row(key, ui.Box { w: .Hug, align: .Center, style: skin }) { mut v =>
+        v.on_click(move msg)
+        v.describe_label(name)
+        l.hug(mut v, "words", words, STRONG, l.t.p.primary)
+        v.decorative()
+    }
+}
+
+fn Pages.draw_tracker(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, name: str) {
+    let go = Msg.Open(kit.Page { name: if name == ANILIST { "BrowseAL" } else { "BrowseMal" } })
+    let words = s.w.get(.Browse)
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 0.0) })
+    v.row("tracker $name", ui.Box { h: .Fixed(s.height(l, .Tracker(name.clone()))), align: .Center, style: press }) { mut v =>
+        v.on_click(go.clone())
+        v.describe_label("$words $name")
+        picture(l, mut v, covers, tracker_icon(name), 40.0)
+        v.col("words", ui.Box { pad: ui.Insets { left: 16.0, specified: true } }) { mut v => l.text(mut v, "name", name, NAME, l.t.p.on_surface); v.decorative() }
+        l.hug(mut v, "browse", words, STRONG, l.t.p.primary)
+        v.decorative()
+    }
+}
+
+fn Pages.draw_plugin(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, p: plugins.PluginItem, pinned: bool) {
+    let w = s.w
+    let c = l.t.p
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 0.0) })
+    v.row("source ${p.id}", ui.Box { h: .Fixed(s.height(l, .Source { at: 0, pinned })), align: .Center, style: press }) { mut v =>
+        v.on_click(.Source { id: p.id.clone(), latest: false })
+        v.describe_label("${w.get(.Browse)} ${p.name}")
+        picture(l, mut v, covers, p.icon, ICON)
+        let latest = w.get(.BrowseScreen_Latest)
+        let room = l.w - 32.0 - ICON - 16.0 - 40.0 - 24.0 - v.measure_text(latest, l.font(STRONG))
+        v.col("words", ui.Box { pad: ui.Insets { left: 16.0, specified: true } }) { mut v =>
+            l.line(mut v, "name", p.name, NAME, c.on_surface, room)
+            v.decorative()
+            l.line(mut v, "detail", s.language(p.lang), DETAIL, c.on_surface_variant, room)
+            v.decorative()
+        }
+        words_button(l, mut v, "latest", latest, "$latest ${p.name}", .Source { id: p.id.clone(), latest: true })
+        kit.icon_button(l, mut v, "pin", if pinned { kit.icons.PIN } else { kit.icons.PIN_OUTLINE }, w.with(if pinned { .BrowseScreen_UnpinSource } else { .BrowseScreen_PinSource }, [("name", p.name.clone())]), .Pin(p.id.clone()), .Some(if pinned { c.primary } else { c.on_surface_variant }))
+    }
+}

@@ -1,12 +1,12 @@
 /// Controls that take a choice, a value or words.
 namespace kit
 
-/// Paper's chip that can be on. `icon` stands before the words while it is off.
-pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false) {
+/// Paper's chip that can be on. `icon` stands before the words while it is off, and always without `check`.
+pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false, check: bool = true) {
     let p = l.t.p
     let filled = on || flat
     let ink = if filled { p.on_secondary_container } else { p.on_surface_variant }
-    let glyph = if on { kit.icons.CHECK } else { icon }
+    let glyph = if on && check { kit.icons.CHECK } else { icon }
     let s = v.style(ui.Style {
         radius: 8.0
         bg: if filled { .Some(p.secondary_container.ui()) } else { .None }

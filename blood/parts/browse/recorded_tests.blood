@@ -1,0 +1,337 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for the lists, pages, searches, suggestions and
+/// filters of Browse. Each test plays the steps that LNReader's own code was given and compares with what it answered,
+/// as `measure/record_browse_rows.test.tsx` and `measure/record_baseline.py` recorded it.
+namespace browse
+
+priv fn at(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? std.json.Value.Null }
+priv fn nth(v: std.json.Value, i: u64) -> std.json.Value { v.at(i) ?? std.json.Value.Null }
+priv fn all(v: std.json.Value) -> Vec<std.json.Value> { [nth(v, i) for i in 0..v.len()] }
+priv fn word(v: std.json.Value) -> str { (v.as_str() ?? "").clone() }
+priv fn words(v: std.json.Value) -> Vec<str> { [word(x) for x in all(v)] }
+priv fn count(v: std.json.Value) -> u64 { v.as_u64() ?? 0 }
+
+priv fn row(id: str, file: str = "measure/parts/browse.jsonl") -> (std.json.Value, std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, NotFound } {
+    for l in std.sys.Fs.read_text(file)?.lines() {
+        if !l.contains("\"id\":\"$id\"") && !l.contains("\"id\": \"$id\"") { continue }
+        let r = std.json.Value.parse(l)?
+        return (at(r, "inputs"), at(r, "expected"))
+    }
+    fail NotFound {}
+}
+
+priv fn plugin(v: std.json.Value) -> plugins.PluginItem {
+    plugins.PluginItem { id: word(at(v, "id")), name: word(at(v, "name")), site: word(at(v, "site")), lang: word(at(v, "lang")), version: word(at(v, "version")), url: "", icon: "" }
+}
+
+/// These lists sort the same by their letters as by the phone's rules.
+priv fn sources(v: std.json.Value) -> Vec<Source> { [Source { item: plugin(p), by_name: word(at(p, "name")), by_lang: word(at(p, "lang")) } for p in all(v)] }
+
+priv fn keys(from: std.json.Value) -> Vec<str> {
+    let every = in_order(sources(at(from, "installedPlugins")))
+    let last = at(from, "lastUsedPluginId")
+    let shown = Shown { anilist: at(from, "showAniList").as_bool() ?? false, mal: at(from, "showMyAnimeList").as_bool() ?? false }
+    let out: Vec<str> = []
+    let under = "source"
+    for e in entries(every, if last.is_str() { .Some(word(last)) } else { .None }, words(at(from, "pinnedPluginIds")), word(at(from, "searchText")), shown) {
+        match e {
+            .Head { of, lang } => {
+                let (key, group) = match of {
+                    .Results => ("search-results-header", "search"), .Discover => ("discover-header", ""), .LastUsed => ("last-used-header", "last-used")
+                    .Pinned => ("pinned-header", "pinned"), .Language => ("language-$lang", "source")
+                }
+                under = group.clone()
+                out.push(key.clone())
+            }
+            .Tracker(name) => out.push(if name == ANILIST { "discover-anilist" } else { "discover-mal" })
+            .Source { at: i, pinned } => out.push("$under-${every[i].item.id}${if pinned { " pinned" } else { "" }}")
+            .Nothing => out.push("no-sources")
+        }
+    }
+    out
+}
+
+priv fn wanted(v: std.json.Value) -> Vec<str> { ["${word(at(e, "key"))}${if at(e, "isPinned").as_bool() ?? false { " pinned" } else { "" }}" for e in all(v)] }
+
+/// Rows BRW-04 and BRW-06.
+test "sources are searched, grouped and sorted as LNReader does" {
+    provide { std.sys.SystemFs } {
+        let file = "measure/baseline/rows.jsonl"
+        let (from, want) = row("BRW-04", file)?
+        assert keys(at(from, "matched")) == wanted(at(want, "matched"))
+        assert keys(at(from, "no_match")) == wanted(at(want, "no_match"))
+        let (list, order) = row("BRW-06", file)?
+        assert keys(list) == wanted(order)
+    }
+}
+
+/// Row BRW-07.
+test "only sources in the chosen languages are listed" {
+    provide { std.sys.SystemFs } {
+        let (from, want) = row("BRW-07", "measure/baseline/rows.jsonl")?
+        assert [s.item.id.clone() for s in in_languages(sources(at(from, "installedPlugins")), words(at(from, "languagesFilter")))] == [word(at(p, "id")) for p in all(want)]
+    }
+}
+
+priv fn novels(names: std.json.Value) -> Vec<plugins.NovelItem> { [plugins.NovelItem { name: n.clone(), path: "/$n" } for n in words(names)] }
+
+/// One run as the recording writes it.
+priv fn page_says(calls: [Ask], run: Option<Run>) -> str {
+    let asked = std.text.join(["[${std.json.encode(if a.asked == "" { "own" } else { a.asked.clone() })},${a.page}]" for a in calls], ",")
+    let page = match run {
+        .Some(r) => "{\"novels\":${std.json.encode([n.name.clone() for n in r.novels])},\"next\":${std.json.encode(r.next)},\"loading\":${r.loading},\"error\":${std.json.encode(r.error)}}"
+        .None => "null"
+    }
+    "{\"calls\":[$asked],\"page\":$page}"
+}
+
+priv fn play_pages(steps: std.json.Value, browse: bool) -> Vec<str> {
+    let p = Paging {}
+    let calls: Vec<Ask> = []
+    let seen: Vec<str> = []
+    if browse { if p.start("") is .Some(a) { calls.push(a) } }
+    seen.push(page_says(calls, p.run))
+    for s in all(steps) {
+        let one = nth(s, 1)
+        let asks: Vec<Option<Ask>> = []
+        match word(nth(s, 0)) {
+            "more" => asks.push(p.more())
+            "more twice" => { asks.push(p.more()); asks.push(p.more()) }
+            "retry" => asks.push(p.retry())
+            "filter" => asks.push(p.start(if one.as_bool() ?? false { "chosen" } else { "" }))
+            "reset" => asks.push(p.reset())
+            "search" => asks.push(p.search(word(one)))
+            "clear" => p.clear()
+            "came" => { let a = calls[count(one)].clone(); let _ = p.came(a.id, a.page, novels(nth(s, 2)), .None) }
+            "failed" => { let a = calls[count(one)].clone(); let _ = p.came(a.id, a.page, [], .Some(word(nth(s, 2)))) }
+            _ => {}
+        }
+        for a in asks { if a is .Some(x) { calls.push(x.clone()) } }
+        seen.push(page_says(calls, p.run))
+    }
+    seen
+}
+
+/// Row BRW-28, with the errors of BRW-29 and the search of BRW-30.
+test "a source's pages are asked for once each until one is empty" {
+    provide { std.sys.SystemFs } {
+        let (from, want) = row("BRW-28")?
+        for kind in ["browse", "search"] {
+            let got = play_pages(at(from, kind), kind == "browse")
+            let expected = [e.encode() for e in all(at(want, kind))]
+            for i in 0..expected.len() { assert "$kind $i ${got[i]}" == "$kind $i ${expected[i]}" }
+        }
+    }
+}
+
+/// Row BRW-45.
+test "suggestions are asked for after a pause, kept, and given up after five seconds" {
+    provide { std.sys.SystemFs } {
+        let (from, want) = row("BRW-45")?
+        let known = Known {}
+        let field = Suggest { plugin: "p", filter: "k" }
+        let calls: Vec<(u64, str, u64)> = []
+        let now: u64 = 0
+        for i in 0..from.len() {
+            let s = nth(from, i)
+            let one = nth(s, 1)
+            match word(nth(s, 0)) {
+                "type" => { field.closed = false; field.typed(known, word(one), now) }
+                "focus" => { field.focused = true; field.closed = false }
+                "blur" => field.focused = false
+                "dismiss" => field.closed = true
+                "failed" => field.failed(calls[count(one)].0)
+                "came" => {
+                    let c = calls[count(one)].clone()
+                    field.answered(mut known, c.0, [plugins.Suggestion { label: "${c.1} $n", value: "$n" } for n in 0..count(nth(s, 2))])
+                }
+                _ => for _ in 0..count(one) { now += 1; if field.tick(now) is .Some(a) { calls.push((a.0, a.1.clone(), now)) } }
+            }
+            let asked = std.text.join(["[${std.json.encode(c.1)},${c.2}]" for c in calls], ",")
+            let got = "{\"calls\":[$asked],\"shown\":${std.json.encode([o.label.clone() for o in field.shown(known)])}}"
+            assert "$i $got" == "$i ${nth(want, i).encode()}"
+        }
+    }
+}
+
+/// Rows SRC-02 and SRC-04, with the pause and the late answers of SRC-03 and the chip of SRC-06.
+test "a search asks as many sources at once as it may and puts those with novels first" {
+    provide { std.sys.SystemFs } {
+        for id in ["SRC-02", "SRC-03", "SRC-04", "SRC-06"] {
+            let (from, want) = row(id)?
+            let every = [Source { item: plugins.PluginItem { id: std.text.lower(n), name: n.clone(), site: "", lang: "English", version: "", url: "", icon: "" }, by_name: n.clone() } for n in words(at(from, "names"))]
+            let steps = at(from, "steps")
+            let limit = at(from, "limit").as_u64() ?? 1
+            let (search, typing) = (Search {}, Typing {})
+            let calls: Vec<(str, str, u64)> = []
+            let (now, here, only): (u64, bool, bool) = (0, true, false)
+            for i in 0..steps.len() {
+                let s = nth(steps, i)
+                let one = nth(s, 1)
+                match word(nth(s, 0)) {
+                    "type" => typing.typed(word(one), now)
+                    "wait" => now += count(one)
+                    "leave" => here = false
+                    "return" => here = true
+                    "only" => only = one.as_bool() ?? false
+                    "came" => { let c = calls[count(one)].clone(); search.came(c.2, c.0, novels(nth(s, 2)), .None) }
+                    "failed" => { let c = calls[count(one)].clone(); search.came(c.2, c.0, [], .Some(word(nth(s, 2)))) }
+                    _ => {}
+                }
+                if typing.tick(now) { search.start(typing.text, every, limit) }
+                while here && search.ask() is .Some(a) { calls.push((a.0.clone(), search.words.clone(), a.1)) }
+                let asked = std.text.join(["[${std.json.encode(c.0)},${std.json.encode(c.1)},1]" for c in calls], ",")
+                let rows = std.text.join(["[${std.json.encode(f.source.item.id)},\"${if f.loading { "loading" } else { "done" }}\",${std.json.encode([n.name.clone() for n in f.novels])},${std.json.encode(f.error)}]" for f in search.shown(only)], ",")
+                assert "$id $i {\"calls\":[$asked],\"progress\":${search.done},\"rows\":[$rows]}" == "$id $i ${nth(want, i).encode()}"
+            }
+        }
+    }
+}
+
+/// Row SRC-11: "ensure 1:1 parity" for addresses, whose rules are LNReader's resolveSharedUrl.
+test "a web address means the novel of the one source it belongs to" {
+    provide { std.sys.SystemFs } {
+        let (from, want) = row("SRC-11")?
+        for i in 0..from.len() {
+            let one = nth(from, i)
+            let text = word(nth(one, 0))
+            let got = match address(text, [plugin(p) for p in all(nth(one, 1))]) {
+                .None => "null"
+                .Some((.Unknown, _)) => "\"search\""
+                // The library's longer path is looked up where the novel is opened.
+                .Some((.Novel { plugin, path }, kept)) => "[\"$plugin\",${std.json.encode(if kept && nth(one, 2).is_str() { word(nth(one, 2)) } else { path.clone() })}]"
+            }
+            assert "$text $got" == "$text ${nth(want, i).encode()}"
+        }
+    }
+}
+
+/// An object with its members in the order of their names.
+priv fn sorted(v: std.json.Value) -> str {
+    match v {
+        .Object { keys, values } => {
+            let parts = ["${std.json.encode(keys[i])}:${sorted(values[i])}" for i in 0..keys.len()]
+            parts.sort_by(|a, b| a.cmp(b))
+            "{${std.text.join(parts, ",")}}"
+        }
+        .List { .. } => "[${std.text.join([sorted(i) for i in all(v)], ",")}]"
+        _ => v.encode()
+    }
+}
+
+/// Rows BRW-37 to BRW-44.
+test "what is chosen in every kind of filter reaches the plugin as LNReader sends it" {
+    provide { std.sys.SystemFs } {
+        for id in ["BRW-37", "BRW-38", "BRW-39", "BRW-40", "BRW-41", "BRW-42", "BRW-43", "BRW-44"] {
+            let (from, want) = row(id)?
+            let f = Filters.read(word(at(from, "filters")))
+            let said: Vec<str> = []
+            let steps = at(from, "steps")
+            let (open, input): (Vec<u64>, str) = ([], "")
+            for i in 0..steps.len() {
+                let s = nth(steps, i)
+                let (one, two) = (word(nth(s, 1)), word(nth(s, 2)))
+                match word(nth(s, 0)) {
+                    "text" => f.choose(f.at(one), std.json.encode(two))
+                    "pick" => for o in f.all[f.at(one)].options.clone() { if o.label == two { f.choose(f.at(one), o.value) } }
+                    "open" => open.push(f.at(one))
+                    "tick" => for k in open.clone() { for j in 0..f.all[k].options.len() { if f.all[k].options[j].label == one { if f.all[k].kind == .Checkbox { f.tick(k, j) } else { f.turn(k, j) } } } }
+                    "switch" => { let k = f.at("done"); f.choose(k, if f.on(k) { "false" } else { "true" }) }
+                    "add" | "paste" => { let _ = f.add(f.at("words"), one) }
+                    "drop" => f.drop(f.at("words"), one)
+                    "edit" => { f.drop(f.at("words"), one); input = one }
+                    "filter" => said.push("[\"filter\",${f.asked() ?? "\"own\""}]")
+                    "reset" => { f.reset(); input = ""; said.push("[\"reset\",\"own\"]") }
+                    _ => {}
+                }
+                let ticks: Vec<str> = []
+                for k in open {
+                    for j in 0..f.all[k].options.len() {
+                        let on = if f.all[k].kind == .Checkbox { f.ticked(k, j) } else { f.side(k, j) == .Some(true) }
+                        ticks.push("${f.all[k].options[j].label}=${if on { "true" } else if f.all[k].kind == .XCheckbox && f.side(k, j) == .Some(false) { "indeterminate" } else { "false" }}")
+                    }
+                }
+                let got = "{\"author\":${std.json.encode(f.text(f.at("author")))},\"order\":${std.json.encode(f.picked(f.at("order")))},\"ticks\":${std.json.encode(ticks)},\"input\":${std.json.encode(input)},\"chips\":${std.json.encode(f.words(f.at("words")))}}"
+                assert "$id $i $got" == "$id $i ${nth(at(want, "seen"), i).encode()}"
+            }
+            let told = all(at(want, "said"))
+            assert said.len() == told.len()
+            for i in 0..said.len() { assert "$id ${sorted(std.json.Value.parse(said[i])?)}" == "$id ${sorted(told[i])}" }
+        }
+    }
+}
+
+priv fn Filters.at(f: Filters, key: str) -> u64 {
+    for i in 0..f.all.len() { if f.all[i].key == key { return i } }
+    0
+}
+
+/// Another program's rows, such as those of every public plugin, take the place of the made-up ones with LNB_BROWSE_ROWS.
+priv fn rows_file() -> str needs { std.sys.Env } { std.sys.Env.var("LNB_BROWSE_ROWS") ?? "measure/parts/browse.jsonl" }
+
+/// Rows BRW-27, BRW-10 and BRW-30: what the screen shows is the source's own list, in its order, with its names.
+test "a source's list is shown whole and in order, whatever its novels are called" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let (from, want) = row("BRW-27", rows_file())?
+        assert from.len() > 0 && from.len() == want.len()
+        for i in 0..from.len() {
+            let told = std.json.decode<Vec<plugins.NovelItem>>(nth(from, i).encode())?
+            let expected = all(nth(want, i))
+            let dir = std.r#test.TempDir.new()?
+            defer dir.close_quiet()
+            // High enough that every row is drawn.
+            let r = flow(dir.path(), source("harbor"), [], 400.0, 300.0 * (told.len() / 3 + 2).to_f32())?
+            let _ = r.answer(.Popular, "harbor", told)
+            let o = r.top()
+            let got = o.novels()
+            assert "$i ${got.len()}" == "$i ${expected.len()}"
+            let g = r.d.s.grid(r.d.look)
+            let heard = r.heard()
+            for k in 0..got.len() {
+                let cover = nth(expected[k], 2)
+                assert "$i $k ${got[k].name} ${got[k].path} ${got[k].cover}" == "$i $k ${word(nth(expected[k], 0))} ${word(nth(expected[k], 1))} ${if cover.is_str() { Option.Some(word(cover)) } else { Option<str>.None }}"
+                let said = [h.words.clone() for h in heard if h.id == o.cell(g, k)]
+                assert said.len() == 1 && said[0] == got[k].name
+            }
+        }
+    }
+}
+
+/// Rows BRW-36 to BRW-42.
+test "each filter shows what LNReader shows and is sent as LNReader sends it, first as it comes and then changed" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let (from, want) = row("BRW-36", rows_file())?
+        assert from.len() > 0 && from.len() == want.len()
+        for i in 0..from.len() {
+            let json = word(nth(from, i))
+            let f = Filters.read(json)
+            assert f.all.len() == 1
+            let seen = at(nth(want, i), "seen")
+            assert "$json ${f.looks()}" == "$json ${nth(seen, 0).encode()}"
+            let last = std.num.max(f.all[0].options.len(), 1) - 1
+            match f.all[0].kind {
+                .Text => f.choose(0, std.json.encode("a \"b\""))
+                .Picker => if f.all[0].options.len() > 0 { f.choose(0, f.all[0].options[last].value.clone()) }
+                .Checkbox => if f.all[0].options.len() > 0 { f.tick(0, 0); f.tick(0, last) }
+                .XCheckbox => if f.all[0].options.len() > 0 { f.turn(0, 0); f.turn(0, last); f.turn(0, 0) }
+                .Switch => f.choose(0, if f.on(0) { "false" } else { "true" })
+                .MultiText => { let _ = f.add(0, "one more") }
+                .Other => {}
+            }
+            assert "$json ${f.looks()}" == "$json ${nth(seen, 1).encode()}"
+            let sent = at(std.json.Value.parse(f.asked() ?? json)?, "f")
+            assert "$json ${sorted(sent)}" == "$json ${sorted(at(nth(want, i), "sent"))}"
+        }
+    }
+}
+
+/// What the only filter of `f` shows, as the recording writes it.
+priv fn Filters.looks(f: Filters) -> str {
+    match f.all[0].kind {
+        .Switch => "null"
+        .Text => "[${std.json.encode(f.text(0))},[]]"
+        .Picker => "[${std.json.encode(f.picked(0))},[]]"
+        .MultiText => "[\"\",${std.json.encode(f.words(0))}]"
+        .Other => "[]"
+        _ => std.json.encode(["${f.all[0].options[j].label}=${match (f.all[0].kind, f.ticked(0, j), f.side(0, j)) { (.Checkbox, on, _) => "$on", (_, _, .Some(true)) => "true", (_, _, .Some(false)) => "indeterminate", _ => "false" }}" for j in 0..f.all[0].options.len()])
+    }
+}

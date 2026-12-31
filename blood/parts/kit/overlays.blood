@@ -104,14 +104,14 @@ pub fn menu_place(l: Look, anchor: ui.Rect, w: f32, h: f32) -> (f32, f32) {
 /// A menu at `anchor`, a rectangle on the screen, and as wide as it for `full`. LNReader takes its place from the left
 /// and uses it as one from where a line starts, so in a right-to-left language the menu opens at the other side of the
 /// screen.
-pub fn menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, anchor: ui.Rect, items: [(str, Msg)], move close: Msg, full: bool = false, bg: Option<Rgba> = .None) {
+pub fn menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, anchor: ui.Rect, items: [(str, Msg)], move close: Msg, full: bool = false, bg: Option<Rgba> = .None, ink: Option<Rgba> = .None, seen: Option<Place> = .None) {
     let widest: f32 = 0.0
-    for i in items { widest = at_least(v.measure_text(i.0, l.font(LABEL)), widest) }
+    if !full { for i in items { widest = at_least(v.measure_text(i.0, l.font(LABEL)), widest) } }
     let w = if full { anchor.w } else { within(widest + 25.0, 112.0, std.num.min<f32>(280.0, l.w - l.edges.left - l.edges.right - 32.0)) }
     let h = std.num.min<f32>(items.len().to_f32() * MENU_ROW + 16.0, l.h * 0.6)
     let (x, y) = menu_place(l, anchor, w, h)
     let skin = v.style(ui.Style { shadow_blur: 6.0, shadow_dy: 2.0, shadow_alpha: 0.25, ..face(l, bg ?? l.t.surface_container_low, 4.0) })
-    menu_box(l, mut v, key, ui.Rect { x, y, w, h }, skin, 8.0, 12.0, LABEL, l.t.p.on_surface, items, move close)
+    menu_box(l, mut v, key, ui.Rect { x, y, w, h }, skin, 8.0, 12.0, LABEL, ink ?? l.t.p.on_surface, items, move close, seen)
 }
 
 /// Android's own popup menu, which LNReader's native lists open at a row's button: at least 196 dp wide, up to the
@@ -130,7 +130,7 @@ pub fn phone_menu<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, k
 }
 
 /// The box of a menu at `at`, whose `x` counts from where a line starts.
-fn menu_box<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, at: ui.Rect, skin: ui.StyleId, above: f32, beside: f32, t: Type, ink: Rgba, items: [(str, Msg)], move close: Msg) {
+fn menu_box<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, at: ui.Rect, skin: ui.StyleId, above: f32, beside: f32, t: Type, ink: Rgba, items: [(str, Msg)], move close: Msg, seen: Option<Place> = .None) {
     let over = v.style(layer(l, 0.0, 0.15))
     v.stack(key, ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over }) { mut v =>
         backdrop(mut v, close.clone())
@@ -140,7 +140,9 @@ fn menu_box<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: st
                 v.key(.Escape, ui.Mods {}, move close)
                 v.scroll("items", ui.Box { h: .Fill, pad: pad(0.0, above) }) { mut v =>
                     let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
-                    for i in 0..items.len() {
+                    let (from, to) = if seen is .Some(p) { rows_near(Place { view: at_least(p.view, at.h), ..p }, above, MENU_ROW, items.len(), 6) } else { (0u64, items.len()) }
+                    v.spacer("before", .Fill, .Fixed(from.to_f32() * MENU_ROW))
+                    for i in from..to {
                         v.row_at("item", i, ui.Box { h: .Fixed(MENU_ROW), pad: pad(beside, 0.0), align: .Center, style: press }) { mut v =>
                             v.on_click(items[i].1.clone())
                             v.describe_label(items[i].0)
@@ -148,11 +150,16 @@ fn menu_box<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: st
                             v.decorative()
                         }
                     }
+                    v.spacer("after", .Fill, .Fixed((items.len() - to).to_f32() * MENU_ROW))
                 }
             }
         }
     }
 }
+
+/// The scrolled part of the menu `key` drawn in `scope`: with its place, `menu` draws only the items in sight, which
+/// a menu of thousands needs.
+pub fn menu_items(scope: ui.Id, key: str) -> ui.Id { scope.child(key).child("at").child("face").child("items") }
 
 const MENU_ROW: f32 = 48.0
 

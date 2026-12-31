@@ -2,7 +2,7 @@
 namespace data
 
 /// What JavaScript's `trim` and `\s` count as space.
-const SPACE: str = "\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}"
+pub const SPACE: str = "\t\n\u{b}\u{c}\r \u{a0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}"
 
 fn digit(b: u8) -> bool { b >= '0' && b <= '9' }
 fn small(b: u8) -> bool { b >= 'a' && b <= 'z' }

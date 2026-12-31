@@ -2,7 +2,7 @@
 namespace plugins
 
 /// The pages of other parts that this one opens.
-const GLOBAL_SEARCH: str = "global search"
+const GLOBAL_SEARCH: str = "globalSearch"
 const MIGRATION: str = "migration"
 const REPOSITORIES: str = "repositories"
 const BROWSE_SETTINGS: str = "browse_settings"
@@ -13,6 +13,9 @@ pub enum Act {
     TabsX(f32)
     Menu(bool)
     Open(str)
+    /// The first list is another part's, so `main` hands these on to it.
+    Source { id: str, latest: bool }
+    Pin(str)
     Focus
     Clear
     Tug(kit.Tug)
@@ -65,6 +68,8 @@ pub struct Screens {
     pub focus: bool = false
 }
 
+/// Where the closure given to `Screens.draw` draws, for the ids of what it draws.
+pub fn sources_at() -> ui.Id { tab_at() }
 fn tab_at() -> ui.Id { ui.key("root").child("frame").child("tab browse").child("plugins").child("browse") }
 /// The search field, for `Look.edit`.
 pub fn search_at() -> ui.Id { kit.search_id(tab_at().child("search")) }
@@ -235,8 +240,11 @@ fn Screens.near(s: Screens, l: kit.Look) -> (u64, u64, f32, f32) {
     (first, end, before, after)
 }
 
-/// The Browse tab. `sources` draws the first of its tabs, which another part owns, and tells whether it did.
-pub fn Screens.draw(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>) {
+/// Whether the first of the two lists is open.
+pub fn Screens.at_sources(s: Screens) -> bool { s.tab == 0 }
+
+/// The Browse tab. `sources` draws the first of its lists, which another part owns.
+pub fn Screens.draw(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>, sources: |mut ui.View<Act>|) {
     let names = [l.tr(.BrowseScreen_Sources), l.tr(.BrowseScreen_Plugins)]
     v.col("browse", ui.Box { h: .Fill }) { mut v =>
         kit.search_bar(l, mut v, "search", search_at(), l.tr(.BrowseScreen_Searchbar), kit.icons.MAGNIFY, l.tr(.Common_Search), .Focus, .Clear) { mut v =>
@@ -245,9 +253,7 @@ pub fn Screens.draw(s: Screens, l: kit.Look, covers: kit.Covers, mut v: ui.View<
         }
         let at = kit.pager_at(l, mut v, "pages", kit.Pager { at: s.tab }, l.w)
         kit.tabs(l, mut v, "tabs", names, s.tab, at, l.w, s.tabs_x, |x| .TabsX(x), |i| .Tab(i))
-        if s.tab == 0 {
-            kit.empty_view(l, mut v, "sources", "(˘･_･˘)", "This page is not in the app yet.", [])
-        } else { v.col("list", ui.Box { h: .Fill }) { mut v => s.draw_list(l, covers, mut v) } }
+        if s.tab == 0 { sources(mut v) } else { v.col("list", ui.Box { h: .Fill }) { mut v => s.draw_list(l, covers, mut v) } }
     }
     if s.menu {
         let options = [(l.tr(.NovelScreen_Migrate), Act.Open(MIGRATION.clone())), (l.tr(.BrowseScreen_Repositories), Act.Open(REPOSITORIES.clone())), (l.tr(.BrowseSettings), Act.Open(BROWSE_SETTINGS.clone()))]

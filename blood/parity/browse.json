@@ -37,7 +37,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Feed same plugin list and query; compare resulting entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` compares the entries with those recorded from LNReader for the same plugins and words."
   },
   {
     "id": "BRW-05",
@@ -57,7 +58,8 @@
     "needs": ["i18n"],
     "proof": "same-input",
     "check": "Same installed list; compare order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` compares the order with LNReader's for the same installed plugins."
   },
   {
     "id": "BRW-07",
@@ -67,7 +69,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Same list and language filter; compare output.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` compares the list with LNReader's for the same plugins and languages."
   },
   {
     "id": "BRW-08",
@@ -177,7 +180,8 @@
     "needs": ["plugin-js", "network", "ui", "gestures"],
     "proof": "same-input",
     "check": "Stub plugin pages; compare page calls and stop.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` plays the same pages through both and compares every request and the list after each step."
   },
   {
     "id": "BRW-29",
@@ -347,7 +351,8 @@
     "needs": ["ui", "plugin-js", "network"],
     "proof": "same-input",
     "check": "Stub getFilterSuggestions; compare calls, delays, 5s timeout, shown list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` plays the same typing and answers through both and compares requests, waits, the five-second limit and the list shown."
   },
   {
     "id": "SRC-01",
@@ -367,7 +372,8 @@
     "needs": ["network", "plugin-js"],
     "proof": "same-input",
     "check": "Slow stub plugins; count in-flight requests.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` plays the same slow sources through both and compares which ones are asked side by side."
   },
   {
     "id": "SRC-03",
@@ -387,7 +393,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Stub results; compare order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`parts/browse/recorded_tests.blood` compares the order after each answer with LNReader's."
   },
   {
     "id": "SRC-05",
@@ -537,7 +544,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Migrate with each option; compare cover.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: migrate with each choice and compare the cover."
   },
   {
     "id": "MIG-07",
@@ -547,7 +555,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Migrate with each; compare summary, author, artist, status, genres.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: migrate with each choice and compare the details."
   },
   {
     "id": "MIG-08",
@@ -557,7 +566,8 @@
     "needs": ["ui", "sqlite", "network", "files"],
     "proof": "same-flow",
     "check": "Migrate with downloads, on and off; compare queue.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: migrate with downloaded chapters, on and off, and compare the queue."
   },
   {
     "id": "MIG-09",
@@ -567,7 +577,8 @@
     "needs": ["background-schedule", "notification", "foreground-service"],
     "proof": "same-flow",
     "check": "Start migration and watch task queue.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: start a migration and watch its progress."
   },
   {
     "id": "MIG-10",
@@ -577,7 +588,8 @@
     "needs": ["network", "plugin-js", "sqlite"],
     "proof": "same-input",
     "check": "Paged source, one failing page: nothing changes.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: let one page of a paged source fail and compare that nothing changed."
   },
   {
     "id": "MIG-11",
@@ -587,7 +599,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Same chapter lists; compare pairs.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the matched chapters over the same two lists."
   },
   {
     "id": "MIG-12",
@@ -597,7 +610,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Same starting DB; compare resulting DB.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the database after a migration from the same start."
   },
   {
     "id": "MIG-13",
@@ -607,7 +621,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare DB after success and injected failure.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the database after a success and after an injected failure."
   },
   {
     "id": "MIG-14",
@@ -617,7 +632,8 @@
     "needs": ["settings-store"],
     "proof": "same-flow",
     "check": "Set sort and filter, migrate, check destination.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: set a sort and a filter, migrate and look at the new novel's."
   },
   {
     "id": "MIG-15",
@@ -627,6 +643,7 @@
     "needs": ["notification", "i18n"],
     "proof": "same-input",
     "check": "Destination missing a read chapter; compare message.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the closing message when a read chapter has no match."
   }
 ]

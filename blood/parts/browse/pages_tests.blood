@@ -1,0 +1,614 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for what a finger does on the pages of Browse,
+/// the search through all sources and a migration. The checklist rows are named at each test. The sources, novels and
+/// filters are made up; what a source answers is given by the test, since no page of a real site may be kept here.
+namespace browse
+
+/// The open pages, the last one on top: what `main` does around them, without Android.
+struct Desk { s: Pages, look: kit.Look, prefs: kit.Prefs, covers: kit.Covers, open: Vec<kit.Page>, asks_plugins: bool = false }
+
+impl ui.App<Msg> for Desk {
+    fn draw(d: Desk, mut v: ui.View<Msg>) {
+        v.stack("root", ui.Box { h: .Fill, style: v.style(ui.Style { direction: if d.look.rtl() { .RightToLeft } else { .LeftToRight } }) }) { mut v =>
+            let i = d.open.len() - 1
+            v.scope("open$i", |move m: Msg| -> Msg { move m }) { mut v => let _ = d.s.draw(d.look, d.covers, mut v, d.open[i]) }
+            v.scope(OVER, |move m: Msg| -> Msg { move m }) { mut v => d.s.draw_over(d.look, mut v) }
+        }
+    }
+    fn on(mut d: Desk, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        // The Plugins tab is another part's, so `main` opens it.
+        if msg is .Plugins { d.asks_plugins = true; return }
+        d.s.on(mut d.look, mut d.prefs, msg)
+        if std.mem.take(mut d.s.wants_keys) is .Some(id) { cmds.focus(id) }
+    }
+}
+
+struct Flow {
+    d: Desk, w: ui.Scene<Msg>, sh: ui.FakeShell, files: str, t: u64 = 1_000_000_000
+    /// What the sources were asked and not yet answered, and what the page wanted of the app.
+    asked: Vec<Job> = []
+    went: Vec<kit.Go> = []
+    said: Vec<str> = []
+    /// The words in the Browse tab's search bar, and the field with the keyboard.
+    tab: str = ""
+    focus: ui.Id = ui.key("nothing")
+}
+
+const PLUGINS: str = r#"[{"id":"harbor","name":"Harbor Tales","site":"https://harbor.example/","lang":"English","version":"1.0.0","url":"","iconUrl":""},
+{"id":"cedar","name":"Cedar Shelf","site":"https://cedar.example/novels/","lang":"English","version":"1.2.0","url":"","iconUrl":""},
+{"id":"lantern","name":"Lantern Library","site":"https://lantern.example/","lang":"English","version":"2.0.1","url":"","iconUrl":""},
+{"id":"tokei","name":"時計店","site":"https://tokei.example/","lang":"日本語","version":"1.0.0","url":"","iconUrl":""}]"#
+
+/// Two novels of Harbor Tales and one of Cedar Shelf in the library, one more that was only opened.
+const NOVELS: str = "INSERT INTO Novel (id, path, pluginId, name, author, status, inLibrary, cover) VALUES
+    (1, 'n/the-clockmaker', 'harbor', 'The Clockmaker', 'A. Writer', 'Ongoing', 1, ''),
+    (2, 'n/salt-road', 'harbor', 'Salt Road', 'B. Writer', 'Completed', 1, ''),
+    (3, 'orchard', 'cedar', 'Orchard in Winter', 'C. Writer', 'Ongoing', 1, ''),
+    (4, 'n/harbor-4', 'harbor', 'Harbor 4', 'D. Writer', 'Unknown', 0, '');
+INSERT INTO NovelCategory (novelId, categoryId) VALUES (1, 1), (2, 1), (3, 1)"
+
+fn sql(files: str, words: str) -> str needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = library(files)?
+    defer db.close()
+    db.run(words)?
+}
+
+/// Opens `page` over the library above. `saved` are settings as LNReader keeps them.
+fn flow(files: str, page: kit.Page, saved: [(str, str)] = [], w: f32 = 400.0, h: f32 = 800.0) -> Flow
+    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { data.SqlError, std.sys.IoError } {
+    let _ = sql(files, NOVELS)?
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = w
+    look.h = h
+    let all: Vec<(str, kit.Kept)> = [(plugins.INSTALLED.clone(), .Text(PLUGINS))]
+    for (key, value) in saved { all.push((key.clone(), .Text(value.clone()))) }
+    let r = Flow { d: Desk { s: Pages.open(words.Words.open("en", "en-US")), look, prefs: kit.Prefs.of(all), covers: kit.Covers.new(), open: [page.clone()] }, w: ui.Scene.open<Msg>(8192, w, h), sh: ui.FakeShell {}, files: files.clone() }
+    r.wait(4)
+    r
+}
+
+fn Flow.wait(mut r: Flow, frames: u64) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.look.now_ns = r.t
+        let open = [(ui.key("root").child("open$i"), r.d.open[i].clone()) for i in 0..r.d.open.len()]
+        r.d.s.follow(mut r.d.look, open)
+        if r.d.s.refresh(mut r.d.look, r.d.prefs, r.files, r.tab, r.focus, r.t) { r.w.invalidate() }
+        r.d.look.follow(mut r.w, r.t)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+        for job in std.mem.take(mut r.d.s.jobs) {
+            if !job.act.in_turn() { r.asked.push(job.clone()); continue }
+            let mine = job.clone()
+            work(mut mine, r.files)
+            r.d.s.done(mut r.d.look, mine)
+        }
+        for one in std.mem.take(mut r.d.s.says) { r.said.push(one.clone()) }
+        for go in std.mem.take(mut r.d.s.goes) {
+            r.went.push(go.clone())
+            if go is .Open(p) && is_ours(p.name) { r.d.open.push(p.clone()) }
+            if go is .Back && r.d.open.len() > 1 { let _ = try r.d.open.pop() }
+        }
+    }
+}
+
+/// Answers the oldest question of this kind to this source.
+fn Flow.answer(mut r: Flow, act: Do, plugin: str, novels: [plugins.NovelItem], why: Option<str> = .None) -> Job needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+    for i in 0..r.asked.len() {
+        if r.asked[i].act != act || r.asked[i].plugin != plugin { continue }
+        let job = r.asked[i].clone()
+        r.asked = [r.asked[k].clone() for k in 0..r.asked.len() if k != i]
+        job.novels = [n.clone() for n in novels]
+        job.why = why.clone()
+        r.d.s.done(mut r.d.look, job)
+        r.w.invalidate()
+        r.wait(35)
+        return job
+    }
+    std.test.fail_msg("$plugin was not asked for $act")
+    Job { act }
+}
+
+/// A page of a source: `count` novels from number `from` on.
+fn some(from: u64, count: u64) -> Vec<plugins.NovelItem> { [plugins.NovelItem { name: "Harbor $i", path: "n/harbor-$i" } for i in from..from + count] }
+
+struct Heard { id: ui.Id, words: str, flags: u8 }
+
+fn Flow.heard(r: Flow) -> Vec<Heard> {
+    let (nodes, gone, bytes): (Vec<ui.engine.A11yNode>, Vec<u64>, Vec<u8>) = ([], [], [])
+    let _ = r.w.a11y.pack_full(mut nodes, mut gone, mut bytes)
+    let out: Vec<Heard> = []
+    for n in nodes {
+        let a = n.label_at.to_u64()
+        out.push(Heard { id: ui.Id { bits: n.id }, words: bytes[a..a + n.label_len.to_u64()].to_vec().to_str() ?? "", flags: n.flags })
+    }
+    out
+}
+
+/// The control with these words; the last one drawn, which lies over the others.
+fn Flow.named(r: Flow, words: str) -> Option<ui.Id> {
+    let found: Option<ui.Id> = .None
+    for h in r.heard() { if h.words == words { found = .Some(h.id) } }
+    found
+}
+
+fn Flow.shows(r: Flow, words: str) -> bool { r.named(words) is .Some(_) }
+
+/// Which of `all` are on the page, in the page's order.
+fn Flow.order(r: Flow, all: [str]) -> Vec<str> { [h.words.clone() for h in r.heard() if has(all, h.words)] }
+
+fn Flow.touch(mut r: Flow, id: ui.Id) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(35)
+}
+
+fn Flow.press(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+    let id = r.named(words)
+    if id is .None { std.test.fail_msg("nothing is called $words") }
+    if id is .Some(one) { r.touch(one) }
+}
+
+/// What `main` makes of a finger that rests on a control.
+fn Flow.hold(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } {
+    let .Some(id) = r.named(words) else { std.test.fail_msg("nothing is called $words"); return }
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    let (a, b) = (((at.x + at.w / 2.0) * 16.0).to_i32(), ((at.y + at.h / 2.0) * 16.0).to_i32())
+    let rest = kit.Rest {}
+    let down = ui.engine.HostEvent { kind: ui.engine.EV_DOWN, mods: 0, a, b, t_ns: r.t }
+    rest.on(down)
+    ui.android.route<Desk, Msg>(mut r.w, mut r.d, down)
+    r.wait(35)
+    if rest.take(r.t) is .Some(press) { ui.android.route<Desk, Msg>(mut r.w, mut r.d, press) }
+    r.w.input(mut r.d, .Cancel)
+    ui.android.route<Desk, Msg>(mut r.w, mut r.d, ui.engine.HostEvent { kind: ui.engine.EV_UP, mods: 0, a, b, t_ns: r.t })
+    r.wait(35)
+}
+
+fn Flow.top(r: Flow) -> Spot { r.d.s.spots[r.d.s.top() ?? 0].clone() }
+
+fn Flow.type(mut r: Flow, words: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let field = r.top().search_field()
+    r.d.look.retype(field, words.clone())
+    r.wait(35)
+}
+
+fn Flow.send(mut r: Flow) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    let field = r.top().search_field()
+    r.d.s.sent(mut r.d.look, field)
+    r.wait(35)
+}
+
+fn Flow.scroll(mut r: Flow, dy: f32) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    r.w.input(mut r.d, .Wheel { x: r.d.look.w / 2.0, y: r.d.look.h / 2.0, dx: 0.0, dy, precise: true })
+    r.wait(12)
+}
+
+fn source(plugin: str, latest: bool = false) -> kit.Page { kit.Page { name: SOURCE_PAGE, arg: std.json.encode(SourceArg { plugin: plugin.clone(), latest }) } }
+
+fn asks(r: Flow, act: Do) -> Vec<str> { [j.plugin.clone() for j in r.asked if j.act == act] }
+
+/// Checklist BRW-08 to BRW-12, BRW-14, BRW-15.
+test "the sources open, are pinned and are remembered, and the trackers go with their settings" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        let r = flow(files, kit.Page { name: SOURCES })?
+        let all = ["Discover", "Last used", "Pinned", "English", "Browse AniList", "Browse MyAnimeList", "Browse Cedar Shelf", "Browse Harbor Tales", "Browse Lantern Library", "Browse 時計店"]
+        assert r.order(all) == ["Discover", "Browse AniList", "Browse MyAnimeList", "English", "Browse Cedar Shelf", "Browse Harbor Tales", "Browse Lantern Library"]
+        r.press("Browse AniList")
+        r.press("Browse MyAnimeList")
+        assert r.went == [.Open(kit.Page { name: "BrowseAL" }), .Open(kit.Page { name: "BrowseMal" })]
+        r.press(r.d.s.w.with(.BrowseScreen_PinSource, [("name", "Lantern Library")]))
+        assert r.d.prefs.text(plugins.PINNED) == .Some(r#"["lantern"]"#)
+        r.press("Browse Harbor Tales")
+        assert r.d.open.len() == 2 && r.top().plugin == "harbor" && !r.top().latest
+        let _ = r.d.open.pop()?
+        r.wait(35)
+        assert r.order(all) == ["Discover", "Browse AniList", "Browse MyAnimeList", "Last used", "Browse Harbor Tales", "Pinned", "Browse Lantern Library", "English", "Browse Cedar Shelf"]
+        r.press(r.d.s.w.with(.BrowseScreen_UnpinSource, [("name", "Lantern Library")]))
+        assert r.d.prefs.text(plugins.PINNED) == .Some("[]")
+        r.press("Latest Cedar Shelf")
+        assert r.top().plugin == "cedar" && r.top().latest
+        assert r.d.prefs.text(plugins.LAST_USED) == .Some("\"cedar\"")
+
+        let other = std.r#test.TempDir.new()?
+        defer other.close_quiet()
+        let less = flow(other.path(), kit.Page { name: SOURCES }, [(SETTINGS, r#"{"showMyAnimeList":false,"showAniList":true,"globalSearchConcurrency":3}"#), (plugins.LANGUAGES_FILTER, r#"["日本語"]"#)])?
+        assert less.order(all) == ["Discover", "Browse AniList", "Browse 時計店"]
+    }
+}
+
+/// Checklist BRW-12, BRW-13, BRW-16.
+test "the settings choose the languages, the trackers and how many sources a search asks" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = flow(dir.path(), kit.Page { name: SETTINGS_PAGE }, [], 400.0, 2000.0)?
+        r.press("Show AniList")
+        assert !Shown.of(r.d.prefs.text(SETTINGS)).anilist && Shown.of(r.d.prefs.text(SETTINGS)).mal
+        r.press("Show MyAnimeList")
+        assert Shown.of(r.d.prefs.text(SETTINGS)) == Shown { anilist: false, mal: false, limit: 3 }
+        r.press("Show AniList")
+        assert Shown.of(r.d.prefs.text(SETTINGS)).anilist
+        r.press("日本語")
+        assert r.d.prefs.text(plugins.LANGUAGES_FILTER) == .Some(r#"["English","日本語"]"#)
+        r.press("English")
+        assert r.d.prefs.text(plugins.LANGUAGES_FILTER) == .Some(r#"["日本語"]"#)
+        assert [s.item.id.clone() for s in r.d.s.sources] == ["tokei"]
+        r.d.s.on(mut r.d.look, mut r.d.prefs, .Limit)
+        r.w.invalidate()
+        r.wait(35)
+        r.press("10")
+        assert Shown.of(r.d.prefs.text(SETTINGS)).limit == 10
+        assert r.d.s.inner_back()
+        r.press("1")
+        assert Shown.of(r.d.prefs.text(SETTINGS)).limit == 1
+
+        let bare = std.r#test.TempDir.new()?
+        defer bare.close_quiet()
+        let none = flow(bare.path(), kit.Page { name: SOURCES }, [(plugins.INSTALLED, "[]")])?
+        assert none.shows(none.d.s.w.get(.BrowseScreen_NoSources))
+        none.press("Plugins")
+        assert none.d.asks_plugins
+    }
+}
+
+/// Checklist BRW-27, BRW-29 to BRW-32, BRW-35.
+test "a source lists page after page, keeps them when one fails, and is searched" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = flow(dir.path(), source("harbor"))?
+        assert r.shows("Loading ...")
+        let first = r.answer(.Popular, "harbor", some(1, 30))
+        assert first.page == 1 && first.filters is .None && !first.latest
+        assert r.order(["Harbor 1", "Harbor 2", "Harbor 3"]) == ["Harbor 1", "Harbor 2", "Harbor 3"]
+        assert asks(r, .Popular).len() == 0
+        r.scroll(1500.0)
+        let lost = r.answer(.Popular, "harbor", [], .Some("The connection was lost."))
+        assert lost.page == 2
+        r.scroll(3000.0)
+        assert r.shows("The connection was lost.") && r.top().novels().len() == 30
+        r.press("Retry")
+        assert r.answer(.Popular, "harbor", some(31, 30)).page == 2
+        assert r.top().novels().len() == 60
+
+        r.type("clock")
+        assert asks(r, .Search).len() == 0
+        r.send()
+        let found = r.answer(.Search, "harbor", [plugins.NovelItem { name: "Clockwork Bay", path: "n/clockwork-bay" }])
+        assert found.words == "clock" && found.page == 1
+        assert r.shows("Clockwork Bay") && !r.shows("Harbor 1")
+        // The list is shorter than the screen, so the next page is asked for at once.
+        assert r.answer(.Search, "harbor", []).page == 2
+        assert asks(r, .Search).len() == 0
+        r.press("Clockwork Bay")
+        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":null}"# })]
+        r.type("")
+        assert r.top().novels().len() == 60 && asks(r, .Popular).len() == 0
+        r.press(r.d.s.w.with(.BrowseScreen_OpenWebsite, [("name", "Harbor Tales")]))
+        assert asks(r, .Site) == ["harbor"]
+
+        let other = std.r#test.TempDir.new()?
+        defer other.close_quiet()
+        let wide = flow(other.path(), source("harbor"), [(LIBRARY_SETTINGS, r#"{"displayMode":3}"#)])?
+        let _ = wide.answer(.Popular, "harbor", some(1, 5))
+        let (a, b) = (wide.w.rect_of(wide.named("Harbor 1") ?? wide.focus), wide.w.rect_of(wide.named("Harbor 2") ?? wide.focus))
+        assert a is .Some(_) && b is .Some(_)
+        if a is .Some(one) && b is .Some(two) { assert one.x == two.x && two.y >= one.y + one.h }
+        // An empty source says so and has nothing to try again.
+        let bare = std.r#test.TempDir.new()?
+        defer bare.close_quiet()
+        let none = flow(bare.path(), source("cedar"))?
+        let _ = none.answer(.Popular, "cedar", [])
+        assert none.shows("No results found") && !none.shows("Retry")
+    }
+}
+
+const FILTERS: str = r#"{"title":{"label":"Title","type":"Text","value":"","autocomplete":true},
+"sort":{"label":"Order","type":"Picker","value":"new","options":[{"label":"Newest","value":"new"},{"label":"Most read","value":"read"}]},
+"genres":{"label":"Genres","type":"Checkbox","value":[],"options":[{"label":"Mystery","value":7},{"label":"Voyage","value":"v"}]},
+"done":{"label":"Completed only","type":"Switch","value":false},
+"tags":{"label":"Tags","type":"XCheckbox","value":{"include":[],"exclude":[]},"options":[{"label":"Ghosts","value":"g"},{"label":"Trains","value":"t"}]},
+"words":{"label":"Authors","type":"MultiText","value":[]}}"#
+
+/// A source's page with its filters open and pulled to their full height.
+fn filtering(files: str, filters: str = FILTERS) -> Flow needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, std.test.Asserts } fails { data.SqlError, std.sys.IoError } {
+    let r = flow(files, source("harbor"), [], 400.0, 1400.0)?
+    let _ = r.answer(.Popular, "harbor", some(1, 60))
+    for i in 0..r.asked.len() { if r.asked[i].act is .About { let job = r.asked[i].clone(); job.filters = .Some(filters.clone()); r.d.s.done(mut r.d.look, job) } }
+    r.w.invalidate()
+    r.wait(35)
+    r.press("Filter")
+    r.wait(60)
+    for p in [kit.Pulled.Move(150.0), kit.Pulled.Lift(0.0)] { r.d.s.on(mut r.d.look, mut r.d.prefs, .Sheet(p)) }
+    r.w.invalidate()
+    r.wait(60)
+    r
+}
+
+/// Checklist BRW-11, BRW-36 to BRW-44.
+test "every kind of filter is sent as LNReader sends it, and Reset asks for the plugin's own again" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = filtering(dir.path())?
+        let page = r.top()
+        r.d.look.retype(page.field_id(0), "bay")
+        r.wait(5)
+        r.press("Order, Newest")
+        r.press("Most read")
+        assert r.shows("Order, Most read")
+        r.press("Genres")
+        r.press("Mystery")
+        r.press("Voyage")
+        r.press("Voyage")
+        r.press("Genres")
+        r.press("Completed only")
+        r.press("Tags")
+        r.press("Ghosts")
+        r.press("Trains")
+        r.press("Trains")
+        r.press("Tags")
+        r.d.look.retype(page.field_id(5), "A. Writer")
+        r.wait(35)
+        r.press("Add")
+        r.d.look.retype(page.field_id(5), "B. Writer")
+        r.d.s.sent(mut r.d.look, page.field_id(5))
+        r.wait(35)
+        r.press("Remove A. Writer")
+        assert asks(r, .Popular).len() == 0
+        r.touch(over_id(page.sheet_key()).child("at").child("face").child("top").child("apply"))
+        assert !r.top().sheet.open
+        let sent = r.answer(.Popular, "harbor", some(1, 60))
+        assert sent.page == 1
+        assert sent.filters == .Some(r#"{"title":{"value":"bay","type":"Text"},"sort":{"value":"read","type":"Picker"},"genres":{"value":[7],"type":"Checkbox"},"done":{"value":true,"type":"Switch"},"tags":{"value":{"include":["g"],"exclude":["t"]},"type":"XCheckbox"},"words":{"value":["B. Writer"],"type":"MultiText"}}"#)
+        r.press("Filter")
+        r.wait(60)
+        r.press("Reset")
+        assert r.answer(.Popular, "harbor", some(1, 60)).filters is .None
+        assert r.shows("Order, Newest") && !r.shows("Remove B. Writer") && r.d.look.typed(page.field_id(0)) == ""
+
+        // The newest novels have no filters.
+        let other = std.r#test.TempDir.new()?
+        defer other.close_quiet()
+        let late = flow(other.path(), source("harbor", true))?
+        assert late.answer(.Popular, "harbor", some(1, 60)).latest
+        for i in 0..late.asked.len() { if late.asked[i].act is .About { let job = late.asked[i].clone(); job.filters = .Some(FILTERS); late.d.s.done(mut late.d.look, job) } }
+        late.w.invalidate()
+        late.wait(35)
+        assert !late.shows("Filter")
+    }
+}
+
+/// Checklist BRW-45, on the page.
+test "suggestions show under their field while it has the keyboard, and one that is pressed fills it" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = filtering(dir.path())?
+        let field = r.top().field_id(0)
+        r.focus = field
+        r.d.look.retype(field, "cl")
+        r.wait(12)
+        assert asks(r, .Suggest).len() == 0
+        r.wait(10)
+        assert asks(r, .Suggest) == ["harbor"]
+        for j in r.asked { if j.act is .Suggest { assert j.filter == "title" && j.words == "cl"; let job = j.clone(); job.found = [plugins.Suggestion { label: "Clockwork Bay (2)", value: "Clockwork Bay" }]; r.d.s.done(mut r.d.look, job) } }
+        r.w.invalidate()
+        r.wait(35)
+        let (box, hint) = (r.w.rect_of(r.top().filter_box(0)), r.w.rect_of(r.named("Clockwork Bay (2)") ?? field))
+        assert box is .Some(_) && hint is .Some(_)
+        if box is .Some(b) && hint is .Some(h) { assert h.y >= b.y + b.h }
+        r.press("Clockwork Bay (2)")
+        assert r.d.look.typed(field) == "Clockwork Bay" && !r.shows("Clockwork Bay (2)")
+        if r.top().filters is .Some(f) { assert f.text(0) == "Clockwork Bay" }
+    }
+}
+
+fn field_at(x: f32, y: f32, w: f32) -> ui.Rect { ui.Rect { x, y, w, h: 56.0 } }
+
+/// Checklist BRW-45. The places are those of LNReader's own test, `BrowseSourceScreen/__tests__/filterUtils.test.ts`;
+/// its room is the window without the bars, and four suggestions are 162 high.
+test "the list of suggestions goes where LNReader puts it" {
+    let window = ui.Rect { x: 0.0, y: 24.0, w: 400.0, h: 728.0 }
+    assert list_place(field_at(24.0, 200.0, 352.0), window, 4) == ui.Rect { x: 24.0, y: 260.0, w: 352.0, h: 162.0 }
+    // Six would be 242 high, but LNReader stops at 240.
+    assert list_place(field_at(24.0, 200.0, 352.0), window, 6) == ui.Rect { x: 24.0, y: 260.0, w: 352.0, h: 240.0 }
+    assert list_place(field_at(24.0, 580.0, 352.0), window, 4) == ui.Rect { x: 24.0, y: 414.0, w: 352.0, h: 162.0 }
+    assert list_place(field_at(24.0, 108.0, 352.0), ui.Rect { x: 0.0, y: 24.0, w: 400.0, h: 276.0 }, 4) == ui.Rect { x: 24.0, y: 168.0, w: 352.0, h: 124.0 }
+    assert list_place(field_at(24.0, 250.0, 352.0), ui.Rect { x: 0.0, y: 24.0, w: 400.0, h: 276.0 }, 6) == ui.Rect { x: 24.0, y: 32.0, w: 352.0, h: 214.0 }
+    assert list_place(field_at(350.0, 200.0, 200.0), window, 4) == ui.Rect { x: 184.0, y: 260.0, w: 200.0, h: 162.0 }
+    assert list_place(field_at(0.0, 200.0, 900.0), ui.Rect { x: 0.0, y: 0.0, w: 752.0, h: 800.0 }, 4) == ui.Rect { x: 16.0, y: 260.0, w: 720.0, h: 162.0 }
+    assert list_place(field_at(24.0, 600.0, 352.0), ui.Rect { x: 0.0, y: 0.0, w: 400.0, h: 500.0 }, 4) == ui.Rect { x: 24.0, y: 330.0, w: 352.0, h: 162.0 }
+}
+
+fn in_library(files: str) -> str needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } { sql(files, "SELECT group_concat(n.id || ':' || coalesce((SELECT group_concat(categoryId) FROM NovelCategory WHERE novelId = n.id), '')) FROM (SELECT id FROM Novel WHERE inLibrary = 1 ORDER BY id) n")? }
+
+/// Checklist BRW-33, BRW-34.
+test "a held novel goes into the library and out again, and its categories are asked for when that is wanted" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = flow(dir.path(), source("harbor"))?
+        let _ = r.answer(.Popular, "harbor", [plugins.NovelItem { name: "The Clockmaker", path: "n/the-clockmaker" }, plugins.NovelItem { name: "Harbor 4", path: "n/harbor-4" }])
+        assert r.shows("The Clockmaker, In library") && r.shows("Harbor 4")
+        r.hold("Harbor 4")
+        assert r.said == ["Added to library"] && r.shows("Harbor 4, In library")
+        assert in_library(r.files)?.contains("4:1")
+        r.hold("Harbor 4, In library")
+        assert r.said == ["Added to library", "Removed from library"] && r.shows("Harbor 4")
+        assert !in_library(r.files)?.contains("4:")
+
+        let other = std.r#test.TempDir.new()?
+        defer other.close_quiet()
+        let q = flow(other.path(), source("harbor"), [(LIBRARY_SETTINGS, r#"{"promptForCategoryOnAdd":true}"#)])?
+        let _ = sql(q.files, "INSERT INTO Category (id, name, sort) VALUES (3, 'Reading Now', 3), (4, 'Long Runs', 4)")?
+        let _ = q.answer(.Popular, "harbor", some(4, 1))
+        q.hold("Harbor 4")
+        assert q.shows("Set categories") && q.said.len() == 0
+        q.press("Cancel")
+        assert !in_library(q.files)?.contains("4:") && !q.top().is_moving("harbor", "n/harbor-4")
+        q.hold("Harbor 4")
+        q.press("Long Runs")
+        q.press("Ok")
+        assert q.said == ["Added to library"] && in_library(q.files)?.contains("4:4")
+    }
+}
+
+const CLOCKWORK: str = "Clockwork Bay"
+fn clockwork() -> Vec<plugins.NovelItem> { [plugins.NovelItem { name: CLOCKWORK, path: "n/clockwork-bay" }, plugins.NovelItem { name: "The Clockmaker", path: "n/the-clockmaker" }] }
+
+/// Checklist SRC-01, SRC-03, SRC-05 to SRC-10, with the limit of SRC-02 and BRW-16.
+test "words are searched for in every source, a few at a time, and each source shows what came of it" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = flow(dir.path(), kit.Page { name: GLOBAL_PAGE }, [(SETTINGS, r#"{"showMyAnimeList":true,"showAniList":true,"globalSearchConcurrency":2}"#)])?
+        assert r.shows("Search a novel in all sources")
+        let field = r.top().search_field()
+        r.d.look.retype(field, "clo")
+        r.wait(10)
+        r.d.look.retype(field, "clock")
+        r.wait(15)
+        assert asks(r, .Search).len() == 0
+        r.wait(10)
+        assert asks(r, .Search) == ["cedar", "harbor"]
+        assert r.shows("Loading ...")
+        assert r.answer(.Search, "harbor", clockwork()).words == "clock"
+        assert asks(r, .Search) == ["cedar", "lantern"] && r.shows("33%")
+        let heads = ["Cedar Shelf, English", "Harbor Tales, English", "Lantern Library, English"]
+        assert r.order(heads) == ["Harbor Tales, English", "Cedar Shelf, English", "Lantern Library, English"]
+        r.press("Has results")
+        assert r.order(heads) == ["Harbor Tales, English"]
+        r.press("Has results")
+        let _ = r.answer(.Search, "cedar", [], .Some("Cedar Shelf did not answer."))
+        assert r.shows("Cedar Shelf did not answer.") && r.shows("66%")
+        let _ = r.answer(.Search, "lantern", [])
+        assert r.shows("No results found") && r.shows("100%") && !r.shows("Loading ...")
+
+        assert r.shows("The Clockmaker, In library")
+        r.hold("The Clockmaker, In library")
+        assert r.said == ["Removed from library"] && r.shows("The Clockmaker")
+        r.press(CLOCKWORK)
+        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":null}"# })]
+
+        // Other words start over, and wait while a source's page lies over the search.
+        r.type("orchard")
+        assert asks(r, .Search) == ["cedar", "harbor"]
+        r.press("Cedar Shelf, English")
+        assert r.top().page == SOURCE_PAGE && r.top().plugin == "cedar" && !r.top().latest
+        let _ = r.answer(.Search, "harbor", [])
+        assert asks(r, .Search) == ["cedar"]
+        let _ = r.d.open.pop()?
+        r.wait(35)
+        assert asks(r, .Search) == ["cedar", "lantern"]
+        assert r.d.prefs.text(plugins.LAST_USED) is .None
+    }
+}
+
+/// Checklist SRC-11 to SRC-13.
+test "an address in the search or among what was copied leads to its novel, and one of no source is told of" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = flow(dir.path(), kit.Page { name: GLOBAL_PAGE, arg: "https://harbor.example/n/salt-road" })?
+        let novel = kit.Go.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/salt-road","name":"","cover":null}"# })
+        assert r.shows("Open novel")
+        r.press("Open novel")
+        assert r.went == [novel.clone()]
+        r.send()
+        assert r.went == [novel.clone(), novel.clone()]
+        assert asks(r, .Search).len() == 0
+        r.type("https://nobody.example/n/salt-road")
+        assert !r.shows("Open novel") && r.said.len() == 0
+        r.send()
+        assert r.said == [r.d.s.w.get(.GlobalSearch_NoSourceForUrl)] && r.went.len() == 2
+
+        r.type("")
+        let i = r.d.s.top() ?? 0
+        // What Android has copied is read by Java, which is not here.
+        r.d.s.spots[i].copied = r.d.s.resolve("https://harbor.example/n/salt-road", r.files)
+        r.w.invalidate()
+        r.wait(35)
+        r.press(r.d.s.w.get(.GlobalSearch_OpenCopiedNovel))
+        assert r.went.len() == 3 && r.went[2] == novel
+        r.type("salt")
+        assert !r.shows(r.d.s.w.get(.GlobalSearch_OpenCopiedNovel))
+    }
+}
+
+/// Checklist MIG-01 to MIG-08, up to the task that the migration waits in.
+test "a novel migrates from its source to a candidate of another, with what the review says to keep" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let r = flow(dir.path(), kit.Page { name: MIGRATION_PAGE })?
+        assert r.order(["Cedar Shelf (1), English", "Harbor Tales (2), English", "Lantern Library (0), English"]).len() == 2
+        r.press("Harbor Tales (2), English")
+        assert r.shows("Salt Road") && r.shows("The Clockmaker") && !r.shows("Orchard in Winter")
+        r.press("The Clockmaker")
+        assert r.went[1] == .Open(kit.Page { name: MIGRATION_PAGE, arg: "1" })
+        let asked = asks(r, .Search)
+        asked.sort()
+        assert asked == ["cedar", "harbor", "lantern"]
+        let _ = r.answer(.Search, "harbor", [plugins.NovelItem { name: "Salt Road", path: "n/salt-road" }])
+        assert r.answer(.Search, "cedar", [plugins.NovelItem { name: "Clockmaker, The", path: "clockmaker" }]).words == "The Clockmaker"
+        assert r.shows("66%")
+        let _ = r.answer(.Search, "lantern", [], .Some("Lantern Library did not answer."))
+        assert r.shows("Lantern Library did not answer.")
+        r.press("Salt Road, In library")
+        assert r.said == ["Novel already in library"] && !r.shows("Review migration")
+        r.hold("Clockmaker, The")
+        assert r.went[2] == .Open(kit.Page { name: "novel", arg: r#"{"plugin":"cedar","path":"clockmaker","name":"Clockmaker, The","cover":null}"# })
+
+        r.press("Clockmaker, The")
+        assert r.shows("Choose what to keep when migrating to Clockmaker, The.")
+        assert r.top().review == Review { own_cover: false, own_details: false, again: true }
+        r.press("Cancel")
+        assert !r.shows("Review migration") && r.said.len() == 1
+        r.press("Clockmaker, The")
+        r.touch(over_id("review").child("viewport").child("face").child("body").child("part2").child("own"))
+        assert r.top().review == Review { own_cover: false, own_details: true, again: true }
+        r.press("Re-download matching downloaded chapters")
+        r.press("Migrate")
+        assert !r.shows("Review migration") && r.said.len() == 1
+        let db = data.tasks.open(r.files, 0)?
+        defer db.close()
+        let all = data.tasks.active(db)?
+        assert all.len() == 1 && all[0].type == "MIGRATE_NOVEL"
+        let sent = std.json.Value.parse(all[0].payload)?
+        assert at(sent, "name").as_str() == .Some("MIGRATE_NOVEL")
+        let told = at(sent, "data")
+        assert at(told, "pluginId").as_str() == .Some("cedar") && at(told, "toNovelPath").as_str() == .Some("clockmaker")
+        assert at(at(told, "fromNovel"), "id").as_u64() == .Some(1) && at(at(told, "fromNovel"), "pluginId").as_str() == .Some("harbor")
+        assert at(told, "options").encode() == r#"{"cover":"destination","metadata":"current","redownloadChapters":false}"#
+    }
+}
+
+/// Checklist BRW-38, BRW-41. The sizes are the largest among the public plugins at the time: a menu of 6,150 and a
+/// group of 835.
+test "a filter with thousands of options opens, and its last option can be reached and chosen" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let (tags, events) = (std.text.join(["{\"label\":\"Tag $i\",\"value\":\"t$i\"}" for i in 0..6150u64], ","), std.text.join(["{\"label\":\"Event $i\",\"value\":$i}" for i in 0..835u64], ","))
+        let r = filtering(dir.path(), "{\"tags\":{\"label\":\"Tags\",\"type\":\"Picker\",\"value\":\"t0\",\"options\":[$tags]},\"events\":{\"label\":\"Events\",\"type\":\"XCheckbox\",\"value\":{},\"options\":[$events]}}")?
+        r.press("Tags, Tag 0")
+        assert r.shows("Tag 3") && !r.shows("Tag 3000")
+        r.scroll(400_000.0)
+        r.press("Tag 6149")
+        assert r.shows("Tags, Tag 6149")
+        r.press("Events")
+        assert r.shows("Event 1") && !r.shows("Event 500")
+        // The pointer lies over the sheet, under the middle of the window.
+        r.w.input(mut r.d, .Wheel { x: 200.0, y: 1200.0, dx: 0.0, dy: 60_000.0, precise: true })
+        r.wait(20)
+        r.press("Event 834")
+        if r.top().filters is .Some(f) { assert f.value(0) == "\"t6149\"" && f.side(1, 834) == .Some(true) }
+    }
+}

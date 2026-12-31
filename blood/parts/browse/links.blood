@@ -1,0 +1,92 @@
+/// Web addresses in a search: which installed source an address belongs to, and the novel it means there.
+namespace browse
+
+/// `Novel` is a page of the one source at this address, `Unknown` any other web address.
+@derive(Eq, Show, std.Json)
+pub enum Address { Novel { plugin: str, path: str }, Unknown }
+
+/// An address in the form a browser gives it: `host` in small letters without the usual port.
+@derive(Eq, Show)
+struct Web { host: str, path: str }
+
+/// Reads an address as `new URL()` does, and answers only for http and https.
+fn web(text: str) -> Option<Web> {
+    let t = std.text.trim_matches(text, data.SPACE).replace("\t", "").replace("\n", "").replace("\r", "").replace("\\", "/")
+    let low = std.text.lower(t)
+    let (rest, port) = if low.starts_with("https:") { (t[6..].clone(), "443") } else if low.starts_with("http:") { (t[5..].clone(), "80") } else { return .None }
+    while rest.starts_with("/") { rest = rest[1..].clone() }
+    let end = rest.len()
+    for mark in ["/", "?", "#"] { if (try rest.find(mark)) is .Ok(at) && at < end { end = at } }
+    let place = rest[..end].clone()
+    while (try place.find("@")) is .Ok(at) { place = place[at + 1..].clone() }
+    let host = std.text.lower(place)
+    if !host.starts_with("[") && (try host.find(":")) is .Ok(at) {
+        let own = host[at + 1..].clone()
+        for b in std.bytes.of_str(own) { if b < 48 || b > 57 { return .None } }
+        host = if own == "" || own == port { host[..at].clone() } else { host }
+    }
+    if host == "" || host.starts_with(":") { return .None }
+    for bad in [" ", "<", ">", "^", "|", "%"] { if host.contains(bad) { return .None } }
+    let path = rest[end..].clone()
+    for mark in ["?", "#"] { if (try path.find(mark)) is .Ok(at) { path = path[..at].clone() } }
+    .Some(Web { host, path: walked(path) })
+}
+
+/// The path without its dots, every sign that a browser writes in percents written so.
+fn walked(path: str) -> str {
+    let parts: Vec<str> = []
+    let all = path.split("/")
+    for i in 1..all.len() {
+        let low = std.text.lower(all[i]).replace("%2e", ".")
+        let last = i + 1 == all.len()
+        if low == ".." {
+            if parts.len() > 0 { let _ = try parts.pop() }
+            if last { parts.push("") }
+        } else if low == "." { if last { parts.push("") } } else { parts.push(all[i].clone()) }
+    }
+    let out = ""
+    for b in std.bytes.of_str("/${std.text.join(parts, "/")}") {
+        // A space, quotes, angle brackets, the backtick, braces and all beyond ASCII.
+        if b <= 32 || b >= 127 || b == 34 || b == 60 || b == 62 || b == 94 || b == 96 || b == 123 || b == 125 { out.push("%${hex(b >> 4)}${hex(b & 15)}") } else { out.push_byte(b) }
+    }
+    out
+}
+
+fn hex(n: u8) -> str { let i = n.to_u64(); "0123456789ABCDEF"[i..i + 1].clone() }
+
+fn without_www(host: str) -> str { if host.starts_with("www.") { host[4..].clone() } else { host.clone() } }
+fn bare(path: str) -> str { std.text.trim_matches(path, "/") }
+
+/// The part of the address below the site, when it is on that site.
+fn below(url: Web, site: str) -> Option<str> {
+    let .Some(home) = web(site) else { return .None }
+    if without_www(home.host) != without_www(url.host) { return .None }
+    let (top, path) = (bare(home.path), bare(url.path))
+    if top == "" { return .Some(path) }
+    if path == top { return .Some("") }
+    if path.starts_with("$top/") { .Some(path[top.len() + 1..].clone()) } else { .None }
+}
+
+/// Royal Road's browsing gives "fiction/1" where its pages say "fiction/1/title/chapter/2".
+fn royal_road(path: str) -> Option<str> {
+    if !path.starts_with("fiction/") { return .None }
+    let end: u64 = 8
+    let b = std.bytes.of_str(path)
+    while end < b.len() && b[end] >= 48 && b[end] <= 57 { end += 1 }
+    if end == 8 || end < b.len() && b[end] != 47 { .None } else { .Some(path[..end].clone()) }
+}
+
+/// What the words of a search mean as an address; `.None` when they are none. A site that two sources share
+/// stays unknown, so that the app never picks one of them. `short` marks a path that the library may hold in
+/// its long form.
+fn address(text: str, all: [plugins.PluginItem]) -> Option<(Address, bool)> {
+    let .Some(url) = web(text) else { return .None }
+    let found: Vec<(str, str)> = []
+    for p in all { if below(url, p.site) is .Some(path) { found.push((p.id.clone(), path.clone())) } }
+    if found.len() != 1 { return .Some((.Unknown, false)) }
+    let (plugin, path) = found[0].clone()
+    if plugin == "royalroad" {
+        return .Some(match royal_road(path) { .Some(short) => (.Novel { plugin, path: short.clone() }, true), .None => (.Unknown, false) })
+    }
+    .Some((if path == "" { .Unknown } else { .Novel { plugin, path } }, false))
+}

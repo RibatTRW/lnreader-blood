@@ -1,0 +1,226 @@
+/// Moving a novel of the library to another source: which source, which novel, what it becomes, and how.
+namespace browse
+
+const FAINT: kit.Type = kit.Type { size: 12.0 }
+
+/// The library's novels of one source.
+fn Pages.novels_of(s: Pages, plugin: str) -> Vec<data.Novel> { [n.clone() for n in s.owned if n.plugin_id == plugin] }
+
+/// The sources that have novels in the library.
+fn Pages.origins(s: Pages) -> Vec<(plugins.PluginItem, u64)> {
+    let out: Vec<(plugins.PluginItem, u64)> = []
+    for p in s.all {
+        if !has(s.languages, p.lang) { continue }
+        let n = s.novels_of(p.id).len()
+        if n > 0 { out.push((p.clone(), n)) }
+    }
+    out
+}
+
+fn Pages.origin_icons(s: Pages, _l: kit.Look, _i: u64, scale: f32) -> Vec<kit.Shown> { [sized(p.icon, 40.0, 40.0, scale) for (p, _) in s.origins()] }
+
+fn Pages.draw_origins(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, _i: u64) {
+    let w = s.w
+    let p = l.t.p
+    kit.app_bar(l, mut v, w.get(.BrowseScreen_Migration_SelectSource), .Some(.Back), .Small) { mut _v => }
+    v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+        v.col("what", ui.Box { pad: ui.Insets { left: 20.0, right: 20.0, top: 20.0, bottom: 10.0, specified: true } }) { mut v => l.text(mut v, "words", std.text.upper(w.get(.BrowseScreen_Migration_SelectSourceDesc)), kit.PLAIN, p.on_surface_variant) }
+        for (plugin, n) in s.origins() {
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(20.0, 8.0) })
+            v.spacer("above ${plugin.id}", .Fill, .Fixed(4.0))
+            v.row("source ${plugin.id}", ui.Box { align: .Center, style: press }) { mut v =>
+                v.on_click(.Open(kit.Page { name: NOVELS_PAGE.clone(), arg: plugin.id.clone() }))
+                v.describe_label("${plugin.name} ($n), ${plugin.lang}")
+                picture(l, mut v, covers, plugin.icon, 40.0)
+                let lang = v.measure_text(plugin.lang, l.font(FAINT))
+                v.col("words", ui.Box { pad: ui.Insets { left: 16.0, right: 8.0, specified: true } }) { mut v => l.line(mut v, "name", "${plugin.name}  ($n)", kit.PLAIN, p.on_surface, l.w - 40.0 - 40.0 - 24.0 - lang); v.decorative() }
+                l.hug(mut v, "lang", plugin.lang, FAINT, p.on_surface_variant)
+                v.decorative()
+            }
+            v.spacer("below ${plugin.id}", .Fill, .Fixed(4.0))
+        }
+        v.spacer("end", .Fill, .Fixed(48.0 + l.edges.bottom))
+    }
+}
+
+fn row_height(l: kit.Look) -> f32 { std.num.max<f32>(40.0, l.font(ROW_TITLE).line_height) + 16.0 }
+
+fn Pages.novel_rows(s: Pages, l: kit.Look, i: u64, count: u64) -> (u64, u64) {
+    let place = l.place(s.spots[i].rows_id())
+    kit.rows_near(kit.Place { view: std.num.max<f32>(place.view, l.h), ..place }, 0.0, row_height(l), count, 6)
+}
+
+fn Pages.novel_covers(s: Pages, l: kit.Look, i: u64, scale: f32) -> Vec<kit.Shown> {
+    let all = s.novels_of(s.spots[i].arg)
+    let (from, to) = s.novel_rows(l, i, all.len())
+    [sized(all[k].cover.clone() ?? "", 40.0, 40.0, scale) for k in from..to]
+}
+
+fn Pages.draw_novels(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let p = l.t.p
+    let all = s.novels_of(s.spots[i].arg)
+    kit.app_bar(l, mut v, w.get(.BrowseScreen_SelectNovel), .Some(.Back), .Small) { mut _v => }
+    v.stack("area", ui.Box { h: .Fill }) { mut v =>
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            if all.len() == 0 {
+                v.col("none", ui.Box { pad: ui.Insets.all(20.0) }) { mut v => l.centered(mut v, "words", w.get(.BrowseScreen_NoSource), kit.PLAIN, p.on_surface_variant) }
+                return
+            }
+            let (from, to) = s.novel_rows(l, i, all.len())
+            v.spacer("before", .Fill, .Fixed(from.to_f32() * row_height(l)))
+            for k in from..to {
+                let n = all[k]
+                let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 8.0) })
+                v.row("novel ${n.id}", ui.Box { h: .Fixed(row_height(l)), align: .Center, style: press }) { mut v =>
+                    v.on_click(.Open(kit.Page { name: MIGRATION_PAGE.clone(), arg: "${n.id}" }))
+                    v.describe_label(n.name)
+                    kit.cover(l, mut v, "cover", covers, n.cover.clone() ?? "", 40.0, 40.0, 4.0, 20.0)
+                    v.col("name", ui.Box { pad: ui.Insets { left: 16.0, right: 8.0, specified: true } }) { mut v => l.line(mut v, "words", n.name, ROW_TITLE, p.on_surface, l.w - 88.0); v.decorative() }
+                }
+            }
+            v.spacer("after", .Fill, .Fixed((all.len() - to).to_f32() * row_height(l) + l.edges.bottom))
+        }
+    }
+}
+
+/// Asks every source for the novel's name as soon as the novel is known. LNReader asks them all at once.
+fn Pages.tend_candidates(mut s: Pages, i: u64) -> bool {
+    let .Some(from) = s.spots[i].from.clone() else { return false }
+    if s.spots[i].asked { return false }
+    s.spots[i].asked = true
+    for p in s.all {
+        if !has(s.languages, p.lang) { continue }
+        s.spots[i].hunt.push(Found { source: Source { item: p.clone() } })
+        s.jobs.push(Job { act: .Search, at: s.spots[i].no, plugin: p.id.clone(), words: from.name.clone() })
+    }
+    true
+}
+
+fn Spot.hunted(mut s: Spot, plugin: str, novels: [plugins.NovelItem], why: Option<str>) {
+    for k in 0..s.hunt.len() { if s.hunt[k].source.item.id == plugin { s.hunt[k] = Found { source: s.hunt[k].source.clone(), loading: false, novels: [n.clone() for n in novels], error: why.clone() } } }
+}
+
+fn Pages.choose_target(mut s: Pages, i: u64, plugin: str, n: plugins.NovelItem) {
+    if s.has_kept(plugin, n.path) { s.says.push(s.w.get(.BrowseScreen_Migration_NovelAlreadyInLibrary)); return }
+    s.spots[i].review = Review {}
+    s.spots[i].to = .Some((plugin.clone(), n.clone()))
+}
+
+const CARD_W: f32 = 125.0
+
+fn card_height(l: kit.Look) -> f32 { 150.0 + 8.0 + 2.0 * l.font(CARD_NAME).line_height + 8.0 }
+const CARD_NAME: kit.Type = kit.Type { size: 14.0, face: kit.NARROW }
+
+/// The candidates on or near the screen.
+fn Pages.cards(s: Pages, l: kit.Look, i: u64) -> Vec<(Found, u64)> {
+    let o = s.spots[i]
+    let place = l.place(o.rows_id())
+    let out: Vec<(Found, u64)> = []
+    let y: f32 = 4.0
+    for r in o.hunt {
+        let h = 32.0 + l.font(kit.PLAIN).line_height + l.font(FAINT).line_height + if r.novels.len() > 0 { card_height(l) + 16.0 } else { 0.0 }
+        if y + h > place.y - NEAR && y < place.y + std.num.max<f32>(place.view, l.h) + NEAR {
+            for k in 0..r.novels.len() {
+                let from = 4.0 + k.to_f32() * CARD_W - o.slide_of(r.source.item.id)
+                if from < l.w * 1.5 && from + CARD_W > -l.w * 0.5 { out.push((r.clone(), k)) }
+            }
+        }
+        y += h
+    }
+    out
+}
+
+fn Pages.candidate_covers(s: Pages, l: kit.Look, i: u64, scale: f32) -> Vec<kit.Shown> { [sized(plugins.picture(r.source.item.id, r.novels[k].cover.clone() ?? ""), 115.0, 150.0, scale) for (r, k) in s.cards(l, i)] }
+
+fn Pages.candidate_holds(s: Pages, l: kit.Look, i: u64) -> Vec<(ui.Id, Msg)> {
+    let list = s.spots[i].rows_id()
+    [(novel_id(l, list.child("source ${r.source.item.id}"), r.novels.len().to_f32() * CARD_W + 8.0, l.w - 8.0, k), .Hold(r.source.item.id.clone(), r.novels[k].clone())) for (r, k) in s.cards(l, i)]
+}
+
+fn Pages.draw_candidates(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let p = l.t.p
+    let o = s.spots[i]
+    kit.app_bar(l, mut v, if o.from is .Some(n) { n.name.clone() } else { "" }, .Some(.Back), .Small) { mut _v => }
+    let done: u64 = 0
+    for r in o.hunt { if !r.loading { done += 1 } }
+    if done > 0 { progress_bar(l, mut v, done.to_f32() / o.hunt.len().to_f32()) }
+    v.stack("area", ui.Box { h: .Fill }) { mut v =>
+        if o.hunt.len() == 0 {
+            if o.asked { kit.empty_view(l, mut v, "empty", FACE, "Search a novel in your pinned plugins (No plugins pinned)", []) }
+            return
+        }
+        v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets.all(4.0) }) { mut v =>
+            for r in o.hunt {
+                let plugin = r.source.item
+                v.col("source ${plugin.id}", ui.Box {}) { mut v =>
+                    v.col("head", ui.Box { pad: kit.pad(8.0, 16.0) }) { mut v =>
+                        l.line(mut v, "name", plugin.name, kit.PLAIN, p.on_surface, l.w - 24.0)
+                        l.line(mut v, "lang", plugin.lang, FAINT, p.on_surface_variant, l.w - 24.0)
+                    }
+                    if r.error is .Some(why) { v.col("failed", ui.Box { pad: kit.pad(8.0, 16.0) }) { mut v => l.text(mut v, "why", why, kit.PLAIN, kit.Rgba.of(if l.t.dark { PALE } else { RED })) }; return }
+                    if r.loading { draw_row_wait(l, mut v, w.get(.Common_Loading)); return }
+                    if r.novels.len() == 0 { v.col("none", ui.Box { pad: ui.Insets { left: 12.0, right: 12.0, top: 12.0, bottom: 12.0, specified: true } }) { mut v => l.text(mut v, "words", w.get(.SourceScreen_NoResultsFound), kit.PLAIN, p.on_surface_variant) }; return }
+                    let x = o.slide_of(plugin.id)
+                    kit.across(l, mut v, "novels", x, r.novels.len().to_f32() * CARD_W + 8.0, l.w - 8.0, card_height(l) + 16.0, |to| .Slide(plugin.id.clone(), to)) { mut v =>
+                        v.row("in", ui.Box { pad: kit.pad(4.0, 8.0) }) { mut v =>
+                            for k in 0..r.novels.len() {
+                                let from = 4.0 + k.to_f32() * CARD_W - x
+                                if from > l.w * 1.5 || from + CARD_W < -l.w * 0.5 { v.spacer("gap$k", .Fixed(CARD_W), .Fixed(1.0)); continue }
+                                s.draw_card(l, covers, mut v, plugin.id, r.novels[k], k)
+                            }
+                        }
+                    }
+                }
+            }
+            v.spacer("end", .Fill, .Fixed(l.edges.bottom))
+        }
+    }
+}
+
+fn Pages.draw_card(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, plugin: str, n: plugins.NovelItem, k: u64) {
+    v.col_at("cell", k, ui.Box { w: .Fixed(CARD_W), h: .Fixed(card_height(l)) }) { mut v =>
+        let press = v.style(ui.Style { radius: 4.0, clip_children: true, pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(5.0, 4.0) })
+        v.col("face", ui.Box { style: press }) { mut v =>
+            s.answers(mut v, plugin, n)
+            let faded = v.style(ui.Style { opacity: if s.has_kept(plugin, n.path) { 0.5 } else { 1.0 } })
+            v.stack("faded", ui.Box { w: .Hug, h: .Hug, style: faded }) { mut v => kit.cover(l, mut v, "cover", covers, plugins.picture(plugin, n.cover.clone() ?? ""), 115.0, 150.0, 4.0, 34.0) }
+            v.col("name", ui.Box { pad: ui.Insets.all(4.0) }) { mut v =>
+                let (one, two) = card_lines(l, mut v, n.name)
+                l.hug(mut v, "one", one, CARD_NAME, l.t.p.on_surface)
+                v.decorative()
+                if two != "" { l.hug(mut v, "two", two, CARD_NAME, l.t.p.on_surface); v.decorative() }
+            }
+        }
+    }
+}
+
+fn card_lines(l: kit.Look, mut v: ui.View<Msg>, name: str) -> (str, str) {
+    let font = l.font(CARD_NAME)
+    kit.two_lines(name, CARD_NAME.size, 107.0, |part| v.measure_text(part, font))
+}
+
+/// What to keep of the novel and what to take from its new source.
+fn Pages.draw_review(s: Pages, l: kit.Look, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let p = l.t.p
+    let o = s.spots[i]
+    let .Some((_, to)) = o.to else { return }
+    let r = o.review
+    kit.dialog(l, mut v, "review", w.get(.BrowseScreen_Migration_ReviewTitle), .Some(.Close), |mut v, _room| {
+        kit.edge(mut v) { mut v => l.text(mut v, "what", w.with(.BrowseScreen_Migration_ReviewDescription, [("name", to.name.clone())]), kit.SUPPORT, p.on_surface_variant) }
+        for (n, head, own) in [(0u64, w.get(.BrowseScreen_Migration_Cover), r.own_cover), (2u64, w.get(.BrowseScreen_Migration_Metadata), r.own_details)] {
+            v.col("part$n", ui.Box { gap: 2.0 }) { mut v =>
+                v.col("head", ui.Box { pad: kit.pad(24.0, 0.0) }) { mut v => l.text(mut v, "words", head, HEAD, p.on_surface); v.describe_heading() }
+                kit.radio_row(l, mut v, "new", w.get(.BrowseScreen_Migration_UseDestination), !own, .Choice(n))
+                kit.radio_row(l, mut v, "own", w.get(.BrowseScreen_Migration_KeepCurrent), own, .Choice(n + 1))
+            }
+        }
+        kit.checkbox_row(l, mut v, "again", w.get(.BrowseScreen_Migration_RedownloadChapters), if r.again { .On } else { .Off }, .Choice(4))
+        v.col("kept", ui.Box { pad: kit.pad(24.0, 0.0) }) { mut v => l.text(mut v, "words", w.get(.BrowseScreen_Migration_PreservedState), kit.SUPPORT, p.on_surface_variant) }
+    }) { mut v =>
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", w.get(.NovelScreen_Migrate), .Migrate)
+    }
+}

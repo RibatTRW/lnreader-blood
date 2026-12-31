@@ -1,0 +1,167 @@
+/// The filters a plugin offers, what is chosen in them, and what of that a plugin is sent.
+/// Values stay in the JSON that the plugin wrote: a plugin may give a number where another gives a word, and
+/// gets back exactly what it gave.
+namespace browse
+
+@derive(Copy, Eq, Show)
+enum Kind { Text, Picker, Checkbox, Switch, XCheckbox, MultiText, Other }
+
+@derive(Eq, Show)
+struct Choice { label: str, value: str }
+
+/// `raw` is the whole definition and `value` its default, both in JSON.
+@derive(Eq, Show)
+struct Filter { key: str, label: str = "", kind: Kind = .Other, options: Vec<Choice> = [], complete: bool = false, raw: str = "", value: str = "null" }
+
+/// `chosen` has a value for every filter that was touched since the last Reset.
+@derive(Eq, Show)
+struct Filters { all: Vec<Filter> = [], chosen: Vec<Option<str>> = [], touched: bool = false }
+
+/// The two lists of an excludable group; a plugin may leave one out.
+@derive(Eq, Show)
+struct Sides { include: Option<Vec<str>> = .None, exclude: Option<Vec<str>> = .None }
+
+fn text_of(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes) }
+
+fn kind_of(name: str) -> Kind {
+    match name {
+        "Text" => .Text, "Picker" => .Picker, "Checkbox" => .Checkbox, "Switch" => .Switch, "XCheckbox" => .XCheckbox
+        "MultiText" => .MultiText, _ => .Other
+    }
+}
+
+fn member(c: std.json.Cursor, key: str) -> Option<str> {
+    match try c.opt_field(key) { .Ok(.Some(f)) => match try f.raw() { .Ok(b) => .Some(text_of(b)), .Err(_) => .None }, _ => .None }
+}
+
+/// The parts of a JSON list, each still in JSON; none for anything else.
+fn items(json: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let c = std.json.Cursor.new(std.bytes.of_str(json))
+    if !json.starts_with("[") { return out }
+    while (try c.next_elem()) is .Ok(.Some(e)) { if (try e.raw()) is .Ok(b) { out.push(text_of(b)) } }
+    out
+}
+
+fn list(all: Vec<str>) -> str { "[${std.text.join(all, ",")}]" }
+
+/// A JSON value as JavaScript's `String()` writes it.
+fn plain(json: str) -> str {
+    if json.starts_with("\"") { std.json.decode<str>(json) ?? "" } else if json.starts_with("[") { std.text.join([plain(i) for i in items(json)], ",") } else { json.clone() }
+}
+
+/// `json` is the plugin's own filters, in its order.
+fn Filters.read(json: str) -> Filters {
+    let all: Vec<Filter> = []
+    let c = std.json.Cursor.new(std.bytes.of_str(json))
+    if !json.starts_with("{") { return Filters {} }
+    while (try c.next_field()) is .Ok(.Some(f)) {
+        let key = f.key_str() ?? ""
+        let raw = match try f.value.raw() { .Ok(b) => text_of(b), .Err(_) => "" }
+        if !raw.starts_with("{") { all.push(Filter { key, raw }); continue }
+        let options: Vec<Choice> = []
+        for o in items(member(f.value, "options") ?? "") {
+            let one = std.json.Cursor.new(std.bytes.of_str(o))
+            options.push(Choice { label: plain(member(one, "label") ?? "\"\""), value: member(one, "value") ?? "null" })
+        }
+        all.push(Filter {
+            key, label: plain(member(f.value, "label") ?? "\"\""), kind: kind_of(plain(member(f.value, "type") ?? "")), options
+            complete: member(f.value, "autocomplete") == .Some("true"), raw, value: member(f.value, "value") ?? "null"
+        })
+    }
+    Filters { chosen: [.None for _ in all], all }
+}
+
+/// Whether LNReader takes a chosen value as one of the filter's kind; it shows the default in place of others.
+fn fits(kind: Kind, json: str) -> bool {
+    let first = if json == "" { "" } else { json[..1].clone() }
+    match kind { .Text | .Picker => first == "\"", .Switch => json == "true" || json == "false", .Checkbox | .MultiText => first == "[", .XCheckbox => first == "{", .Other => false }
+}
+
+fn Filters.value(s: Filters, i: u64) -> str {
+    if s.chosen[i] is .Some(v) { if fits(s.all[i].kind, v) { return v.clone() } }
+    s.all[i].value.clone()
+}
+
+fn Filters.choose(mut s: Filters, i: u64, json: str) { s.chosen[i] = .Some(json.clone()); s.touched = true }
+
+fn Filters.reset(mut s: Filters) { s.chosen = [.None for _ in s.all]; s.touched = false }
+
+/// What `popularNovels` is given: none when nothing was touched, which gives the plugin its own filters.
+fn Filters.asked(s: Filters) -> Option<str> {
+    if !s.touched { return .None }
+    let parts: Vec<str> = []
+    for i in 0..s.all.len() {
+        let f = s.all[i]
+        let v = if s.chosen[i] is .Some(json) { "{\"value\":$json,\"type\":${std.json.encode(name_of(f.kind))}}" } else { f.raw.clone() }
+        parts.push("${std.json.encode(f.key)}:$v")
+    }
+    .Some("{${std.text.join(parts, ",")}}")
+}
+
+fn name_of(k: Kind) -> str {
+    match k { .Text => "Text", .Picker => "Picker", .Checkbox => "Checkbox", .Switch => "Switch", .XCheckbox => "XCheckbox", .MultiText => "MultiText", .Other => "" }
+}
+
+fn Filters.text(s: Filters, i: u64) -> str { plain(s.value(i)) }
+
+/// The label of the picked option. A value that is no option shows LNReader's own word for that.
+fn Filters.picked(s: Filters, i: u64) -> str {
+    let v = s.value(i)
+    for o in s.all[i].options { if o.value == v { return if o.label == "" { "whatever" } else { o.label.clone() } } }
+    "whatever"
+}
+
+fn without(all: [str], one: str) -> Vec<str> { [v.clone() for v in all if v != one] }
+
+fn Filters.ticked(s: Filters, i: u64, at: u64) -> bool { has(items(s.value(i)), s.all[i].options[at].value) }
+
+fn Filters.tick(mut s: Filters, i: u64, at: u64) {
+    let (all, v) = (items(s.value(i)), s.all[i].options[at].value.clone())
+    if has(all, v) { s.choose(i, list(without(all, v))) } else { all.push(v); s.choose(i, list(all)) }
+}
+
+fn sides(json: str) -> Sides {
+    let c = std.json.Cursor.new(std.bytes.of_str(json))
+    if json.starts_with("{") { Sides { include: side(c, "include"), exclude: side(c, "exclude") } } else { Sides {} }
+}
+
+fn side(c: std.json.Cursor, key: str) -> Option<Vec<str>> {
+    if member(c, key) is .Some(l) { if l.starts_with("[") { return .Some(items(l)) } }
+    .None
+}
+
+/// `.Some(true)` for an included option, `.Some(false)` for an excluded one.
+fn Filters.side(s: Filters, i: u64, at: u64) -> Option<bool> {
+    let (now, v) = (sides(s.value(i)), s.all[i].options[at].value.clone())
+    if has(now.include ?? [], v) { .Some(true) } else if has(now.exclude ?? [], v) { .Some(false) } else { .None }
+}
+
+/// The next of included, excluded and neither.
+fn Filters.turn(mut s: Filters, i: u64, at: u64) {
+    let (now, v) = (sides(s.value(i)), s.all[i].options[at].value.clone())
+    let yes: Vec<str> = now.include.clone() ?? []
+    let no: Vec<str> = now.exclude.clone() ?? []
+    if has(no, v) { no = without(no, v); now.exclude = .Some([]) } else if has(yes, v) { yes = without(yes, v); no.push(v); now.exclude = .Some([]) } else { yes.push(v) }
+    let rest = if now.exclude is .Some(_) { ",\"exclude\":${list(no)}" } else { "" }
+    s.choose(i, "{\"include\":${list(yes)}$rest}")
+}
+
+fn Filters.on(s: Filters, i: u64) -> bool { let v = s.value(i); v != "false" && v != "null" && v != "0" && v != "\"\"" }
+
+fn Filters.words(s: Filters, i: u64) -> Vec<str> { [plain(v) for v in items(s.value(i))] }
+
+/// Adds the lines of `text` as entries of their own, without repeats. True when any was new.
+fn Filters.add(mut s: Filters, i: u64, text: str) -> bool {
+    let all = s.words(i)
+    let was = all.len()
+    for line in text.split("\n") {
+        let one = std.text.trim_matches(line, data.SPACE)
+        if one != "" && !has(all, one) { all.push(one) }
+    }
+    if all.len() == was { return false }
+    s.choose(i, list([std.json.encode(w) for w in all]))
+    true
+}
+
+fn Filters.drop(mut s: Filters, i: u64, word: str) { s.choose(i, list([std.json.encode(w) for w in without(s.words(i), word)])) }

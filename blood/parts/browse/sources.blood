@@ -1,0 +1,95 @@
+/// The rows of the Browse tab's first list, in LNReader's order.
+namespace browse
+
+/// An installed plugin with its place among the others: `by_name` and `by_lang` sort as the phone's language does.
+@derive(std.Json, Eq, Show)
+pub struct Source { pub item: plugins.PluginItem, pub by_name: str = "", pub by_lang: str = "" }
+
+@derive(Copy, Eq, Show)
+pub enum Head { Results, Discover, LastUsed, Pinned, Language }
+
+@derive(Eq, Show)
+pub enum Entry {
+    /// `lang` names the language of a `Head.Language`.
+    Head { of: Head, lang: str }
+    /// The card of a tracker's most popular novels.
+    Tracker(str)
+    Source { at: u64, pinned: bool }
+    Nothing
+}
+
+const ANILIST: str = "AniList"
+const MAL: str = "MyAnimeList"
+
+/// What `BROWSE_SETTINGS` says. `limit` is how many sources a global search asks at once.
+@derive(Copy, Eq, Show)
+pub struct Shown { pub anilist: bool = true, pub mal: bool = true, pub limit: u64 = 3 }
+
+const SETTINGS: str = "BROWSE_SETTINGS"
+/// What LNReader stores with the first change of one of them.
+const FIRST: [(str, str); 3] = [("showMyAnimeList", "true"), ("showAniList", "true"), ("globalSearchConcurrency", "3")]
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+struct Kept { show_my_anime_list: bool = false, show_ani_list: bool = false, global_search_concurrency: f64 = 1.0 }
+
+/// Settings that were saved without one of the switches have it off, and without a number search one at a time.
+fn Shown.of(saved: Option<str>) -> Shown {
+    if saved is .Some(json) && (try std.json.decode<Kept>(json)) is .Ok(k) {
+        return Shown { anilist: k.show_ani_list, mal: k.show_my_anime_list, limit: if k.global_search_concurrency > 1.0 { k.global_search_concurrency.to_u64() } else { 1 } }
+    }
+    Shown {}
+}
+
+/// The sources by language and then name.
+fn in_order(move all: Vec<Source>) -> Vec<Source> {
+    let at = [("${all[i].by_lang} ${all[i].by_name}", i) for i in 0..all.len()]
+    at.sort_by(|a, b| a.0.cmp(b.0).then(a.1.cmp(b.1)))
+    [all[i].clone() for (_, i) in at]
+}
+
+/// The sources whose language is one of those chosen.
+fn in_languages(all: [Source], chosen: [str]) -> Vec<Source> { [s.clone() for s in all if has(chosen, s.item.lang)] }
+
+fn has(all: [str], one: str) -> bool {
+    for s in all { if s == one { return true } }
+    false
+}
+
+fn matches(p: plugins.PluginItem, low: str) -> bool { std.text.lower(p.name).contains(low) || std.text.lower(p.id).contains(low) }
+
+/// The rows for `all`, which `in_order` sorted.
+fn entries(all: [Source], last: Option<str>, pinned: [str], search: str, shown: Shown) -> Vec<Entry> {
+    let low = std.text.lower(std.text.trim_matches(search, data.SPACE))
+    let out: Vec<Entry> = []
+    if low != "" {
+        out.push(.Head { of: .Results, lang: "" })
+        for i in 0..all.len() { if matches(all[i].item, low) { out.push(.Source { at: i, pinned: has(pinned, all[i].item.id) }) } }
+        return if out.len() == 1 { [] } else { out }
+    }
+    if shown.anilist || shown.mal { out.push(.Head { of: .Discover, lang: "" }) }
+    if shown.anilist { out.push(.Tracker(ANILIST.clone())) }
+    if shown.mal { out.push(.Tracker(MAL.clone())) }
+    let used = all.len()
+    for i in 0..all.len() { if used == all.len() && last == .Some(all[i].item.id.clone()) { used = i } }
+    if used < all.len() {
+        out.push(.Head { of: .LastUsed, lang: "" })
+        out.push(.Source { at: used, pinned: has(pinned, all[used].item.id) })
+    }
+    let some = false
+    for i in 0..all.len() {
+        if i == used || !has(pinned, all[i].item.id) { continue }
+        if !some { out.push(.Head { of: .Pinned, lang: "" }) }
+        some = true
+        out.push(.Source { at: i, pinned: true })
+    }
+    let before: Option<str> = .None
+    for i in 0..all.len() {
+        if i == used || has(pinned, all[i].item.id) { continue }
+        if before != .Some(all[i].item.lang.clone()) { out.push(.Head { of: .Language, lang: all[i].item.lang.clone() }) }
+        before = .Some(all[i].item.lang.clone())
+        out.push(.Source { at: i, pinned: false })
+    }
+    if all.len() == 0 { out.push(.Nothing) }
+    out
+}

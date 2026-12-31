@@ -1,0 +1,81 @@
+/// The pages of a source's list or search as they come in, one request at a time.
+namespace browse
+
+/// What was asked for and what came of it. `next` is the page to ask for, none after an empty one. `made` is the
+/// request that last changed `novels`.
+@derive(Eq, Show)
+struct Run { asked: str, novels: Vec<plugins.NovelItem> = [], next: Option<u64> = .Some(1), loading: bool = false, error: Option<str> = .None, id: u64 = 0, made: u64 = 0 }
+
+/// A page to fetch; the answer comes back with `id`, which tells whether the list still wants it.
+@derive(Eq, Show)
+struct Ask { asked: str, page: u64, id: u64 }
+
+@derive(Eq, Show)
+struct Paging { run: Option<Run> = .None, count: u64 = 0 }
+
+fn Paging.fetch(mut s: Paging, move r: Run) -> Option<Ask> {
+    let page = r.next ?? 1
+    s.count += 1
+    let asked = r.asked.clone()
+    s.run = .Some(Run { loading: true, error: .None, id: s.count, ..r })
+    .Some(Ask { asked, page, id: s.count })
+}
+
+/// Starts over; a request that is still out counts no more.
+fn Paging.start(mut s: Paging, asked: str) -> Option<Ask> { s.fetch(Run { asked: asked.clone(), made: s.count + 1 }) }
+
+fn Paging.clear(mut s: Paging) { s.run = .None }
+
+/// The plugin's own filters again, unless they are what the list has.
+fn Paging.reset(mut s: Paging) -> Option<Ask> {
+    if s.run is .Some(r) { if r.asked == "" { return .None } }
+    s.start("")
+}
+
+fn Paging.can_go_on(s: Paging) -> bool { if s.run is .Some(r) { r.next.is_some() && !r.loading && r.error is .None } else { false } }
+
+fn Paging.more(mut s: Paging) -> Option<Ask> {
+    if !s.can_go_on() { return .None }
+    if s.run.clone() is .Some(r) { s.fetch(r.clone()) } else { .None }
+}
+
+fn Paging.retry(mut s: Paging) -> Option<Ask> {
+    if s.run.clone() is .Some(r) { if r.next.is_some() && !r.loading && r.error.is_some() { return s.fetch(r.clone()) } }
+    .None
+}
+
+/// Searches for `words`: the same ones again only when they failed, and none clear the list.
+fn Paging.search(mut s: Paging, words: str) -> Option<Ask> {
+    if s.run is .Some(r) && r.asked == words {
+        if r.loading { return .None }
+        if r.error.is_some() { return s.retry() }
+    }
+    if std.text.trim_matches(words, data.SPACE) == "" { s.clear(); return .None }
+    s.start(words)
+}
+
+/// Takes a page. False for one that came too late.
+fn Paging.came(mut s: Paging, id: u64, page: u64, novels: [plugins.NovelItem], error: Option<str>) -> bool {
+    let .Some(r) = s.run.clone() else { return false }
+    if r.id != id || !r.loading { return false }
+    if error is .Some(_) { s.run = .Some(Run { loading: false, error: error.clone(), ..r }); return true }
+    let all = r.novels.clone()
+    for n in novels { all.push(n.clone()) }
+    s.run = .Some(Run { novels: move all, next: if novels.len() > 0 { .Some(page + 1) } else { .None }, loading: false, made: id, ..r })
+    true
+}
+
+/// When a scroll asks for the next page: only one that moved, near the end, and nearer than the last that asked.
+/// More novels let it ask again.
+@derive(Copy, Eq, Show)
+struct Gate { y: f32 = -1.0, made: Option<u64> = .None, last: Option<f32> = .None }
+
+fn Gate.asks(mut g: Gate, y: f32, left: f32, view: f32, made: u64, ready: bool) -> bool {
+    if y == g.y { return false }
+    g.y = y
+    if g.made != .Some(made) { g.made = .Some(made); g.last = .None }
+    if !ready || left >= view * 1.5 { return false }
+    if g.last is .Some(was) { if left >= was { return false } }
+    g.last = .Some(left)
+    true
+}
