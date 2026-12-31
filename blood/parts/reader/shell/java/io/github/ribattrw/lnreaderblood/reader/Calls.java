@@ -47,6 +47,8 @@ public final class Calls {
 
     private static final Map<String, Runnable> timers = new HashMap<>();
     private static Page page;
+    /** Android ended the process of {@link #page}, which only shows its last picture now. */
+    private static boolean lost;
     private static BroadcastReceiver battery;
     private static Application.ActivityLifecycleCallbacks life;
     private static double level = -1;
@@ -84,6 +86,7 @@ public final class Calls {
             case "aside": uncover(layers); break;
             case "close": close(layers); break;
             case "load":
+                if (lost) drop(layers);
                 if (page == null) {
                     page = new Page(layers.activity);
                     layers.put(page.web);
@@ -91,7 +94,7 @@ public final class Calls {
                 page.load(o.getInt("doc"), o.getString("base"), o.getString("html"), (int) o.getLong("background"));
                 break;
             case "drop": drop(layers); break;
-            case "run": if (page != null) page.run(o.getInt("doc"), o.getString("script")); break;
+            case "run": if (page != null && !lost) page.run(o.getInt("doc"), o.getString("script")); break;
             case "cover": {
                 JSONArray given4 = o.getJSONArray("rects");
                 float[] rects = new float[given4.length()];
@@ -167,16 +170,19 @@ public final class Calls {
         layers.put(null);
         page.end();
         page = null;
+        lost = false;
     }
 
-    /** Android ended the page's process, so this WebView is of no more use. */
+    /**
+     * Android ended the page's process, so this WebView is of no more use. Its last picture stays in sight until a
+     * new page takes its place, and for good when the reader gives up, as in LNReader.
+     */
     static void lost(Page was) {
         if (page != was) {
             was.end();
             return;
         }
-        Layers layers = Layers.shown();
-        if (layers != null) drop(layers);
+        lost = true;
         Page.tell("gone");
     }
 
