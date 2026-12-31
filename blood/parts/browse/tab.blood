@@ -94,8 +94,8 @@ fn picture(l: kit.Look, mut v: ui.View<Msg>, covers: kit.Covers, uri: str, side:
 
 /// The words at the end of a row that are a button of their own.
 fn words_button(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, name: str, move msg: Msg) {
-    let skin = v.style(ui.Style { radius: 24.0, pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 10.0) })
-    v.row(key, ui.Box { w: .Hug, align: .Center, style: skin }) { mut v =>
+    // As in LNReader, a finger may land 8 over or under the button, and nothing is tinted.
+    v.row(key, ui.Box { w: .Hug, align: .Center, pad: kit.pad(12.0, 18.0) }) { mut v =>
         v.on_click(move msg)
         v.describe_label(name)
         l.hug(mut v, "words", words, STRONG, l.t.p.primary)

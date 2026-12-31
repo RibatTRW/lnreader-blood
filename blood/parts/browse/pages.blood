@@ -41,9 +41,9 @@ pub enum Msg {
 @derive(std.Json)
 struct SourceArg { plugin: str, latest: bool = false }
 
-/// What the novel's page is given for a novel that may not be stored.
+/// What the novel's page is given for a novel that may not be stored. `cover` is empty for one without a picture.
 @derive(std.Json)
-struct Wanted { plugin: str, path: str, name: str, cover: Option<str> }
+struct Wanted { plugin: str, path: str, name: str, cover: str }
 
 /// One open page. It is kept while others lie over it, and once more after it was left, since it is still seen
 /// going away.
@@ -292,7 +292,7 @@ fn Pages.put(mut s: Pages, mut p: kit.Prefs, field: str, json: str) {
 }
 
 fn Pages.open_novel(mut s: Pages, plugin: str, n: plugins.NovelItem) {
-    s.goes.push(.Open(kit.Page { name: "novel", arg: std.json.encode(Wanted { plugin: plugin.clone(), path: n.path.clone(), name: n.name.clone(), cover: n.cover.clone() }) }))
+    s.goes.push(.Open(kit.Page { name: "novel", arg: std.json.encode(Wanted { plugin: plugin.clone(), path: n.path.clone(), name: n.name.clone(), cover: given(n.cover) }) }))
 }
 
 fn Pages.open_address(mut s: Pages, a: Address) { if a is .Novel { plugin, path } { s.open_novel(plugin, plugins.NovelItem { name: "", path: path.clone() }) } }
@@ -436,9 +436,8 @@ fn Pages.load(mut s: Pages, files: str) needs { data.Sqlite, std.sys.Fs, std.sys
     defer db.close()
     if s.over.clone() is .Sets { at, plugin, path } && s.ticks.len() == 0 {
         if data.categories.has_own(db)? {
-            let all = data.categories.all(db)?
-            // Default is only offered while it has novels, as in the library.
-            for c in all { if all.len() <= 2 || c.id != 1 || c.novel_ids.len() > 0 { s.ticks.push((c.id, c.name.clone(), false)) } }
+            // Every one but Local, and Default even while it is empty, unlike the library's tabs.
+            for c in data.categories.counting(db, [])? { s.ticks.push((c.id, c.name.clone(), false)) }
         } else {
             // With only the app's own categories there is nothing to ask.
             let job = Job { act: .Toggle, at, plugin: plugin.clone(), words: path.clone(), categories: .Some([]), preferred: s.set.default_category_id }
@@ -553,8 +552,13 @@ fn Pages.holds(s: Pages, l: kit.Look) -> Vec<(ui.Id, Msg)> {
 
 /// What a long press does, for a screen reader, which has a gesture of its own for it.
 pub fn Pages.reader_actions(s: Pages, l: kit.Look) -> Vec<ui.android.ReaderAction> {
-    let does = s.w.get(if s.page == MIGRATION_PAGE { .GlobalSearch_OpenNovel } else { .BrowseScreen_AddedToLibrary })
-    [ui.android.ReaderAction { id, label: does.clone(), kind: .LongClick } for (id, _) in s.holds(l)]
+    let out: Vec<ui.android.ReaderAction> = []
+    for (id, m) in s.holds(l) {
+        let .Hold(plugin, n) = m else { continue }
+        let does: words.Text = if s.page == MIGRATION_PAGE { .GlobalSearch_OpenNovel } else if s.kept.contains((plugin.clone(), n.path.clone())) { .Common_Remove } else { .NovelScreen_AddToLibaray }
+        out.push(ui.android.ReaderAction { id, label: s.w.get(does), kind: .LongClick })
+    }
+    out
 }
 
 /// The message for a screen reader's long press on `id`.

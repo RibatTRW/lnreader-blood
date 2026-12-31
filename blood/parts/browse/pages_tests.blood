@@ -131,6 +131,12 @@ fn Flow.named(r: Flow, words: str) -> Option<ui.Id> {
     found
 }
 
+/// What a screen reader says a long press on this control does.
+fn Flow.long(r: Flow, words: str) -> str {
+    for a in r.d.s.reader_actions(r.d.look) { if r.named(words) == .Some(a.id) { return a.label.clone() } }
+    ""
+}
+
 fn Flow.shows(r: Flow, words: str) -> bool { r.named(words) is .Some(_) }
 
 /// Which of `all` are on the page, in the page's order.
@@ -211,6 +217,9 @@ test "the sources open, are pinned and are remembered, and the trackers go with 
         assert r.order(all) == ["Discover", "Browse AniList", "Browse MyAnimeList", "Last used", "Browse Harbor Tales", "Pinned", "Browse Lantern Library", "English", "Browse Cedar Shelf"]
         r.press(r.d.s.w.with(.BrowseScreen_UnpinSource, [("name", "Lantern Library")]))
         assert r.d.prefs.text(plugins.PINNED) == .Some("[]")
+        // LNReader's button is 10 over and under its words, and takes a finger 8 beyond that.
+        let latest = r.w.rect_of(r.named("Latest Cedar Shelf") ?? ui.key("nothing")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert latest.h >= 36.0 + 14.0
         r.press("Latest Cedar Shelf")
         assert r.top().plugin == "cedar" && r.top().latest
         assert r.d.prefs.text(plugins.LAST_USED) == .Some("\"cedar\"")
@@ -287,7 +296,7 @@ test "a source lists page after page, keeps them when one fails, and is searched
         assert r.answer(.Search, "harbor", []).page == 2
         assert asks(r, .Search).len() == 0
         r.press("Clockwork Bay")
-        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":null}"# })]
+        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
         r.type("")
         assert r.top().novels().len() == 60 && asks(r, .Popular).len() == 0
         r.press(r.d.s.w.with(.BrowseScreen_OpenWebsite, [("name", "Harbor Tales")]))
@@ -360,6 +369,9 @@ test "every kind of filter is sent as LNReader sends it, and Reset asks for the 
         r.d.look.retype(page.field_id(5), "B. Writer")
         r.d.s.sent(mut r.d.look, page.field_id(5))
         r.wait(35)
+        // LNReader's cross is 16 wide and takes a finger 8 beyond each edge.
+        let cross = r.w.rect_of(r.named("Remove A. Writer") ?? ui.key("nothing")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        assert cross.w >= 32.0 && cross.h >= 32.0
         r.press("Remove A. Writer")
         assert asks(r, .Popular).len() == 0
         r.touch(over_id(page.sheet_key()).child("at").child("face").child("top").child("apply"))
@@ -372,6 +384,10 @@ test "every kind of filter is sent as LNReader sends it, and Reset asks for the 
         r.press("Reset")
         assert r.answer(.Popular, "harbor", some(1, 60)).filters is .None
         assert r.shows("Order, Newest") && !r.shows("Remove B. Writer") && r.d.look.typed(page.field_id(0)) == ""
+        r.d.s.w = words.Words.open("de", "de-DE")
+        r.w.invalidate()
+        r.wait(35)
+        assert r.shows("Hinzufügen") && !r.shows("Add")
 
         // The newest novels have no filters.
         let other = std.r#test.TempDir.new()?
@@ -437,6 +453,8 @@ test "a held novel goes into the library and out again, and its categories are a
         let r = flow(dir.path(), source("harbor"))?
         let _ = r.answer(.Popular, "harbor", [plugins.NovelItem { name: "The Clockmaker", path: "n/the-clockmaker" }, plugins.NovelItem { name: "Harbor 4", path: "n/harbor-4" }])
         assert r.shows("The Clockmaker, In library") && r.shows("Harbor 4")
+        // A screen reader says what its long press will do.
+        assert r.long("The Clockmaker, In library") == "Remove" && r.long("Harbor 4") == "Add to library"
         r.hold("Harbor 4")
         assert r.said == ["Added to library"] && r.shows("Harbor 4, In library")
         assert in_library(r.files)?.contains("4:1")
@@ -447,10 +465,12 @@ test "a held novel goes into the library and out again, and its categories are a
         let other = std.r#test.TempDir.new()?
         defer other.close_quiet()
         let q = flow(other.path(), source("harbor"), [(LIBRARY_SETTINGS, r#"{"promptForCategoryOnAdd":true}"#)])?
-        let _ = sql(q.files, "INSERT INTO Category (id, name, sort) VALUES (3, 'Reading Now', 3), (4, 'Long Runs', 4)")?
+        let _ = sql(q.files, "INSERT INTO Category (id, name, sort) VALUES (3, 'Reading Now', 3), (4, 'Long Runs', 4); DELETE FROM NovelCategory WHERE categoryId = 1")?
         let _ = q.answer(.Popular, "harbor", some(4, 1))
         q.hold("Harbor 4")
         assert q.shows("Set categories") && q.said.len() == 0
+        // Default has no novel yet and is offered all the same; Local is not. The words are those of LNReader's `getCategoriesWithCount`.
+        assert q.order(["Default", "Local", "Reading Now", "Long Runs"]) == ["Default", "Reading Now", "Long Runs"]
         q.press("Cancel")
         assert !in_library(q.files)?.contains("4:") && !q.top().is_moving("harbor", "n/harbor-4")
         q.hold("Harbor 4")
@@ -495,7 +515,7 @@ test "words are searched for in every source, a few at a time, and each source s
         r.hold("The Clockmaker, In library")
         assert r.said == ["Removed from library"] && r.shows("The Clockmaker")
         r.press(CLOCKWORK)
-        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":null}"# })]
+        assert r.went == [.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/clockwork-bay","name":"Clockwork Bay","cover":""}"# })]
 
         // Other words start over, and wait while a source's page lies over the search.
         r.type("orchard")
@@ -517,7 +537,7 @@ test "an address in the search or among what was copied leads to its novel, and 
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let r = flow(dir.path(), kit.Page { name: GLOBAL_PAGE, arg: "https://harbor.example/n/salt-road" })?
-        let novel = kit.Go.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/salt-road","name":"","cover":null}"# })
+        let novel = kit.Go.Open(kit.Page { name: "novel", arg: r#"{"plugin":"harbor","path":"n/salt-road","name":"","cover":""}"# })
         assert r.shows("Open novel")
         r.press("Open novel")
         assert r.went == [novel.clone()]
@@ -564,7 +584,7 @@ test "a novel migrates from its source to a candidate of another, with what the 
         r.press("Salt Road, In library")
         assert r.said == ["Novel already in library"] && !r.shows("Review migration")
         r.hold("Clockmaker, The")
-        assert r.went[2] == .Open(kit.Page { name: "novel", arg: r#"{"plugin":"cedar","path":"clockmaker","name":"Clockmaker, The","cover":null}"# })
+        assert r.went[2] == .Open(kit.Page { name: "novel", arg: r#"{"plugin":"cedar","path":"clockmaker","name":"Clockmaker, The","cover":""}"# })
 
         r.press("Clockmaker, The")
         assert r.shows("Choose what to keep when migrating to Clockmaker, The.")

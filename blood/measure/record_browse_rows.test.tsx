@@ -1,5 +1,5 @@
 /**
- * Records what LNReader's own hooks and filter sheet answer to the steps below, for the Browse rows BRW-28, 37 to 45,
+ * Records what LNReader's own hooks and filter sheet answer to the steps below, for the Browse rows BRW-27, 28, 36 to 45,
  * SRC-02, 03, 04, 06 and 11, into the file LNB_BROWSE_ROWS names. `parts/browse` plays the same steps in Blood.
  * Run it with: LNB_BROWSE_ROWS=blood/measure/parts/browse.jsonl npx jest -c blood/measure/jest.browse.config.js
  */

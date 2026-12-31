@@ -385,15 +385,16 @@ fn Pages.draw_values(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, f: Fil
         }
         v.col("values", ui.Box { gap: 8.0 }) { mut v =>
             for n in 0..lines.len() { v.row_at("line", n, ui.Box { gap: 8.0 }) { mut v => for word in lines[n] {
-                let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.secondary_container.ui()), pad: kit.pad(10.0, 7.0) })
-                v.row("value $word", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: skin }) { mut v =>
-                    v.row("edit", ui.Box { w: .Hug }) { mut v =>
+                let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.secondary_container.ui()), pad: ui.Insets { left: 10.0, top: 1.0, bottom: 1.0, specified: true } })
+                v.row("value $word", ui.Box { w: .Hug, align: .Center, style: skin }) { mut v =>
+                    v.row("edit", ui.Box { w: .Hug, pad: kit.pad(0.0, 6.0) }) { mut v =>
                         v.on_click(.Edit(k, word.clone()))
                         v.describe_label("${w.get(.Common_Edit)} $word")
                         l.line(mut v, "words", word, kit.PLAIN, p.on_secondary_container, l.w - 90.0)
                         v.decorative()
                     }
-                    v.stack("remove", ui.Box { w: .Fixed(16.0), h: .Fixed(16.0) }) { mut v =>
+                    // A finger has 32 by 32, as in LNReader, of which the chip's own edge is part.
+                    v.stack("remove", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), pad: ui.Insets { left: 6.0, top: 8.0, right: 10.0, bottom: 8.0, specified: true } }) { mut v =>
                         v.on_click(.Drop(k, word.clone()))
                         v.describe_label("${w.get(.Common_Remove)} $word")
                         l.icon(mut v, "icon", kit.icons.CLOSE, 16.0, p.on_secondary_container)
@@ -405,7 +406,7 @@ fn Pages.draw_values(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, f: Fil
     }
     let typed = l.typed(o.field_id(k))
     framed(l, mut v, o.field_id(k), f.all[k].label, p.on_surface, typed != "") { mut v =>
-        kit.icon_button(l, mut v, "add", kit.icons.PLUS, "Add", .Add(k), .None, 24.0, std.text.trim_matches(typed, data.SPACE) != "")
+        kit.icon_button(l, mut v, "add", kit.icons.PLUS, w.get(.Common_Add), .Add(k), .None, 24.0, std.text.trim_matches(typed, data.SPACE) != "")
     }
 }
 
