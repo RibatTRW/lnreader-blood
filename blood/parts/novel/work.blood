@@ -1,0 +1,484 @@
+/// What the novel's page has done beside it: changes to the library one after the other, and what waits for a
+/// source or a file each on a thread of its own. Java runs `work` for both and brings the job back with how it went.
+namespace novel
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Do {
+    // From the source, or to and from a file.
+    Open, Page, Refresh, Cover, SaveCover, SetCover, Site, Share, Pick, Folder
+    // In the library.
+    Read, Reset, Bookmark, Previous, Queue, Delete, DeleteAll, Follow, Sets, Info, Schedule
+}
+
+/// Whether other work may go on before this one is done.
+pub fn Do.is_slow(d: Do) -> bool {
+    match d { .Open | .Page | .Refresh | .Cover | .SaveCover | .SetCover | .Site | .Share | .Pick | .Folder => true, _ => false }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Named { pub id: i64, pub name: str }
+
+/// Which chapters `Do.Queue` takes. The page keeps only what its rows show, so the library is asked.
+@derive(Eq, Show, std.Json)
+pub enum Take { Given, All, Unread, Next { count: i64, only_unread: bool } }
+
+@derive(Eq, Show, std.Json)
+pub struct Info {
+    pub name: str = ""
+    pub author: str = ""
+    pub artist: str = ""
+    pub summary: str = ""
+    pub status: str = ""
+    pub genres: str = ""
+}
+
+/// One piece of work, sent to its thread as JSON and back.
+@derive(Eq, Show, std.Json)
+pub struct Job {
+    pub act: Do
+    /// The page that asked.
+    pub at: u64 = 0
+    pub novel: i64 = 0
+    pub plugin: str = ""
+    pub path: str = ""
+    pub name: str = ""
+    pub ids: Vec<i64> = []
+    pub on: bool = false
+    /// The page of the source's chapter list.
+    pub page: str = ""
+    /// A cover's address, or the address of what the person picked.
+    pub uri: str = ""
+    pub folder: str = ""
+    pub categories: Option<Vec<i64>> = .None
+    pub preferred: Option<i64> = .None
+    pub days: i64 = 0
+    pub info: Info = Info {}
+    /// For `Refresh`: download the chapters that are new, and take the source's details over.
+    pub downloads: bool = false
+    pub details: bool = false
+    pub take: Take = .Given
+    pub arranged: str = ""
+    pub sort: data.chapters.Order = .PositionAsc
+    /// What a download is called, in the person's language.
+    pub label: str = ""
+
+    /// Why it failed; empty when it did not.
+    pub why: str = ""
+    /// The source has no such novel.
+    pub missing: bool = false
+    /// Downloaded chapters that a novel taken out of the library left.
+    pub count: i64 = 0
+    /// The queued download has to wait for others.
+    pub waits: bool = false
+}
+
+/// Everything that can go wrong has words, which LNReader shows as they are.
+struct Wrong { why: str }
+
+fn sql(e: data.SqlError) -> Wrong { Wrong { why: e.why.clone() } }
+
+pub fn work(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
+    job.why = ""
+    if (try carry_out(mut job, files)) is .Err(e) { job.why = if e.why.trim() == "" { "Unknown error" } else { e.why.trim().clone() } }
+}
+
+fn carry_out(mut job: Job, files: str)
+    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
+    match job.act {
+        .Open => open_new(mut job, files)?
+        .Page => add_page(job, files)?
+        .Refresh => update(mut job, files)?
+        .Cover => first_cover(job, files)?
+        .SaveCover => save_cover(job)?
+        .SetCover => set_cover(job, files)?
+        .Site => network.open_web_page(plugins.resolve_url(job.plugin, job.path, true), job.name, if keeps_pages(job.plugin) { job.plugin } else { "" }) catch { network.Failed { why } => fail Wrong { why } }
+        .Share => { let _ = bridge.call("look.share", std.bytes.of_str(plugins.resolve_url(job.plugin, job.path, true))) catch { bridge.Refused { why } => fail Wrong { why } } }
+        // The answer comes from the picker's own screen, so these two never get here.
+        .Pick | .Folder => {}
+        .Queue => queue_chosen(mut job, files)?
+        _ => change(mut job, files)?
+    }
+}
+
+fn keeps_pages(plugin: str) -> bool needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    match try plugins.about(plugin) { .Ok(a) => a.web_storage, .Err(_) => false }
+}
+
+/// Opens the library the app's first step created, so the names for a new one are never used.
+fn library(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    data.open_library(files, data.BuiltIn { default: "Default", local: "Local" })?
+}
+
+/// `library` for the jobs, whose errors are words.
+fn opened(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    library(files) catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" }
+    }
+}
+
+fn folder() -> str needs { bridge.Java } fails { Wrong } {
+    let f = data.storage.folders() catch { bridge.Refused { why } => fail Wrong { why } }
+    f.novels()
+}
+
+// ---- the library ----
+
+fn change(mut job: Job, files: str) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
+    let from = if job.act is .Delete | .DeleteAll { folder()? } else { "" }
+    let db = opened(files)?
+    defer db.close()
+    store(mut job, db, from) catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        data.chapters.FilesStay { path, why } => fail Wrong { why: "$path: $why" }
+        data.novels.Unknown {} => job.missing = true
+    }
+}
+
+fn store(mut job: Job, db: data.Db, from: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone }
+    fails { data.SqlError, data.chapters.FilesStay, data.novels.Unknown } {
+    match job.act {
+        .Read => data.chapters.mark_read(db, job.ids, true)?
+        .Reset => {
+            data.chapters.mark_read(db, job.ids, false)?
+            data.chapters.set_progress(db, job.ids, 0)?
+        }
+        .Bookmark => data.chapters.toggle_bookmark(db, job.ids)?
+        .Previous => data.chapters.mark_previous_read(db, if job.ids.len() > 0 { job.ids[0] } else { 0 }, job.novel, job.on)?
+        .Delete | .DeleteAll => {
+            // What is on the phone is asked for now: a download may have ended since the person chose.
+            let have = data.chapters.downloaded_ids(db, job.novel)?
+            if job.act is .Delete { let marks = Marks.of(job.ids); have.retain(|id| marks.has(id)) }
+            data.chapters.delete_novel_downloads(db, from, job.plugin, job.novel, have)?
+            job.count = have.len().to_i64()
+        }
+        .Follow => {
+            let n = data.novels.toggle(db, job.path, job.plugin, job.categories, job.preferred)?
+            job.on = n.in_library ?? false
+            if job.on { schedule.update(db, n.id, false, false)? } else { job.count = data.chapters.downloaded_ids(db, n.id)?.len().to_i64() }
+        }
+        .Sets => {
+            let was = match data.novels.by_id(db, job.novel)? { .Some(n) => n.in_library ?? false, .None => fail data.novels.Unknown {} }
+            data.novels.set_categories(db, [job.novel], job.categories ?? [], job.preferred)?
+            if !was { schedule.update(db, job.novel, false, false)? }
+        }
+        .Info => match data.novels.by_id(db, job.novel)? {
+            .Some(n) => data.novels.update_info(db, data.Novel {
+                name: job.info.name.clone(), author: .Some(job.info.author.clone()), artist: .Some(job.info.artist.clone())
+                summary: .Some(job.info.summary.clone()), status: .Some(job.info.status.clone()), genres: .Some(job.info.genres.clone())
+                ..n.clone()
+            })?
+            .None => fail data.novels.Unknown {}
+        }
+        .Schedule => schedule.set(db, job.novel, job.days)?
+        _ => {}
+    }
+}
+
+// ---- downloads ----
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ToDownload { chapter_id: i64, chapter_name: str }
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Download { novel_name: str, novel_id: Option<i64>, plugin_id: Option<str>, chapters: Vec<ToDownload> }
+@derive(std.Json)
+struct DownloadTask { name: str, data: Download }
+
+/// Downloads that run at once, one for each source.
+const LANES: u64 = 3
+
+fn queue_chosen(mut job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Wrong } {
+    let db = opened(files)?
+    let all = try chosen(job, db)
+    db.close()
+    match all { .Ok(c) => if c.len() > 0 { queue(mut job, files, c)? }, .Err(e) => fail sql(e) }
+}
+
+fn chosen(job: Job, db: data.Db) -> Vec<Named> needs { data.Sqlite } fails { data.SqlError } {
+    let found = match job.take {
+        .Given => [c.clone() for c in data.chapters.by_ids(db, job.ids)? if !(c.is_downloaded ?? false)]
+        .All => data.chapters.undownloaded(db, job.novel)?
+        .Unread => data.chapters.undownloaded(db, job.novel, true)?
+        .Next { count, only_unread } => data.chapters.list(db, job.novel, next_ones(Arranged.of(job.arranged), job.sort, job.page, count, only_unread))?
+    }
+    [Named { id: c.id, name: c.name.clone() } for c in found]
+}
+
+/// The chapters of the page as it is arranged now, but only ones that are not downloaded.
+pub fn next_ones(a: Arranged, order: data.chapters.Order, page: str, count: i64, only_unread: bool) -> data.chapters.Which {
+    let unread = only_unread || a.filter.contains(.NotRead)
+    let filter = a.filter.clone()
+    filter.retain(|f| !(f is .NotDownloaded | .NotRead))
+    filter.push(.NotDownloaded)
+    if unread { filter.push(.NotRead) }
+    data.chapters.Which { page: .Some(page.clone()), filter, excluded: a.excluded.clone(), order, limit: count }
+}
+
+/// Puts one download in the queue for all of `chapters`.
+fn queue(mut job: Job, files: str, chapters: [Named]) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Wrong } {
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    let db = data.tasks.open(files, now) catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" }
+    }
+    defer db.close()
+    let raw = std.sys.Random.bytes(16) catch { std.os.Errno { .. } => fail Wrong { why: "Android gave no random numbers." } }
+    let lane = "lnreader-background-task:download:${if job.plugin == "" { "legacy" } else { job.plugin }}"
+    let work = DownloadTask { name: data.tasks.DOWNLOAD, data: Download {
+        novel_name: job.name.clone(), novel_id: .Some(job.novel), plugin_id: .Some(job.plugin.clone())
+        chapters: [ToDownload { chapter_id: c.id, chapter_name: c.name.clone() } for c in chapters]
+    } }
+    let t = data.tasks.Task {
+        id: std.enc.hex_str(raw), type: data.tasks.DOWNLOAD, payload: std.json.encode(work)
+        title: "${job.label}: ${job.name}", description: chapters[0].name.clone(), queue_name: lane.clone(), created_at: now, updated_at: now
+    }
+    match try data.tasks.active(db) { .Ok(all) => job.waits = has_to_wait(all, lane), .Err(e) => fail sql(e) }
+    if (try data.tasks.add(db, t, false)) is .Err(e) { fail sql(e) }
+}
+
+/// Whether the downloads of `lane` wait behind others, which LNReader then says.
+fn has_to_wait(active: [data.tasks.Task], lane: str) -> bool {
+    let lanes: Vec<str> = []
+    for t in active {
+        if t.queue_name == lane { return true }
+        if t.type == data.tasks.DOWNLOAD && t.state != "paused" && !lanes.contains(t.queue_name) { lanes.push(t.queue_name.clone()) }
+    }
+    lanes.len() >= LANES
+}
+
+/// The chapters that wait for their download or are on it.
+fn downloading(files: str) -> Vec<i64> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = data.tasks.open(files, std.sys.Clock.wall().ns / 1_000_000)?
+    defer db.close()
+    let out: Vec<i64> = []
+    for t in data.tasks.active(db)? {
+        if t.type != data.tasks.DOWNLOAD { continue }
+        // A task that does not say what it downloads marks nothing.
+        if (try std.json.decode<DownloadTask>(t.payload)) is .Ok(d) { for c in d.data.chapters { out.push(c.chapter_id) } }
+    }
+    out
+}
+
+// ---- the source ----
+
+fn found(c: plugins.ChapterItem, page: Option<str>) -> data.chapters.Found {
+    data.chapters.Found {
+        path: c.path.clone(), name: c.name.clone(), release_time: c.release_time.clone(), chapter_number: c.chapter_number
+        page: if page is .Some(_) { page.clone() } else { c.page.clone() }
+        scanlators: match c.scanlator { .Some(by) => .Some([by.clone()]), .None => .None }
+    }
+}
+
+fn given(s: Option<str>) -> str { match s { .Some(t) => t.clone(), .None => "" } }
+
+fn details(n: plugins.SourceNovel) -> data.novels.Found {
+    data.novels.Found {
+        path: n.path.clone(), name: n.name.clone(), cover: given(n.cover), summary: given(n.summary), author: given(n.author), artist: given(n.artist)
+        status: given(n.status), genres: given(n.genres), total_pages: (n.total_pages ?? 0.0).to_i64()
+    }
+}
+
+fn fetched(plugin: str, path: str) -> Option<plugins.SourceNovel> needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    plugins.novel(plugin, path) catch { plugins.Failed { why } => fail Wrong { why } }
+}
+
+/// The first look at a novel: it and its chapters go into the library's tables, but not into the library.
+fn open_new(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let n = match fetched(job.plugin, job.path)? { .Some(n) => n.clone(), .None => { job.missing = true; return } }
+    let chapters = [found(c, .None) for c in n.chapters ?? []]
+    let db = opened(files)?
+    defer db.close()
+    let _ = data.novels.insert(db, job.plugin, details(n), chapters) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+    match try data.novels.by_path(db, job.path, job.plugin) {
+        .Ok(.Some(there)) => { job.novel = there.id; job.uri = given(n.cover) }
+        .Ok(.None) => job.missing = true
+        .Err(e) => fail sql(e)
+    }
+}
+
+/// Fetches the chapters of a page nobody opened before.
+fn add_page(job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let said = plugins.novel_page(job.plugin, job.path, job.page) catch { plugins.Failed { why } => fail Wrong { why } }
+    let chapters = [found(c, .Some(job.page.clone())) for c in said.chapters ?? []]
+    let db = opened(files)?
+    defer db.close()
+    data.chapters.insert(db, job.novel, chapters) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+/// Reads the source again, and downloads what is new when the person wants that.
+fn update(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
+    if job.plugin == "local" { return }
+    let was: (i64, i64) = {
+        let db = opened(files)?
+        defer db.close()
+        match try data.novels.by_id(db, job.novel) { .Ok(.Some(n)) => (n.total_pages ?? 0, n.total_chapters ?? 0), .Ok(.None) => (0, 0), .Err(e) => fail sql(e) }
+    }
+    let n = match fetched(job.plugin, job.path)? { .Some(n) => n.clone(), .None => { job.missing = true; return } }
+    let pages = (n.total_pages ?? 0.0).to_i64()
+    let d = details(n)
+    if job.details && d.cover != "" {
+        let kept = try download_cover(job.plugin, job.novel, d.cover)
+        // Without a new picture LNReader drops the old one's address as well.
+        d.cover = match kept { .Ok(uri) => "$uri?${std.sys.Clock.wall().ns / 1_000_000}", .Err(_) => "" }
+    }
+    let new: i64 = 0
+    {
+        let db = opened(files)?
+        defer db.close()
+        if job.details { data.novels.refresh(db, job.novel, d) catch { data.SqlError { code: _, why } => fail Wrong { why } } } else if pages != 0 {
+            data.novels.set_total_pages(db, job.novel, pages) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+        }
+    }
+    new += add_new(mut job, files, n.name, n.chapters ?? [], .None)?
+    if pages > 1 && has_pages(job.plugin) {
+        if was.0 > 1 { new += page_again(mut job, files, n.name, was.0) }
+        for page in was.0 + 1..pages + 1 { new += page_again(mut job, files, n.name, page) }
+    }
+    let db = opened(files)?
+    defer db.close()
+    schedule.update(db, job.novel, was.1 > 0 && new > 0, true) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+fn has_pages(plugin: str) -> bool needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    match try plugins.about(plugin) { .Ok(a) => a.pages, .Err(_) => false }
+}
+
+/// The new chapters of one page. LNReader goes on when a page cannot be read.
+fn page_again(mut job: Job, files: str, name: str, page: i64) -> i64 needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } {
+    match try plugins.novel_page(job.plugin, job.path, "$page") {
+        .Ok(said) => match try add_new(mut job, files, name, said.chapters ?? [], .Some("$page")) { .Ok(n) => n, .Err(_) => 0 }
+        .Err(_) => 0
+    }
+}
+
+fn add_new(mut job: Job, files: str, name: str, all: [plugins.ChapterItem], page: Option<str>) -> i64
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Wrong } {
+    if all.len() == 0 { return 0 }
+    let db = opened(files)?
+    let done = try data.chapters.insert_new(db, job.novel, [found(c, .None) for c in all], page)
+    db.close()
+    let new = match done { .Ok(n) => n.clone(), .Err(e) => fail sql(e) }
+    if job.downloads && new.len() > 0 {
+        // The source's name for the novel, which the person may have changed here.
+        let own = job.name.clone()
+        job.name = name.clone()
+        let queued = try queue(mut job, files, [Named { id, name: called.clone() } for (id, called) in new])
+        job.name = own
+        if queued is .Err(e) { fail e }
+    }
+    new.len().to_i64()
+}
+
+// ---- covers ----
+
+/// Fetches a cover the way its plugin asks for and answers its address on the phone.
+fn download_cover(plugin: str, novel: i64, from: str) -> str needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let novels = folder()?
+    make_folder(data.storage.novel(novels, plugin, novel))?
+    let path = data.storage.cover(novels, plugin, novel)
+    let ask = match try plugins.about(plugin) { .Ok(a) => a.image.clone(), .Err(_) => plugins.ImageRequest {} }
+    let body: network.Body = match ask.body { .Some(b) => .Text(b.clone()), .None => .Absent }
+    network.download_file(from, path, network.Init { method: ask.method.clone(), headers: .Plain(ask.headers.clone()), body }) catch { network.Failed { why } => fail Wrong { why } }
+    "file://$path"
+}
+
+fn make_folder(path: str) needs { std.sys.Fs } fails { Wrong } {
+    std.sys.Fs.make_dir_all(path) catch { e => fail Wrong { why: "$e" } }
+}
+
+/// The cover of a novel that was just stored. Without it the source's own address stays.
+fn first_cover(job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let uri = download_cover(job.plugin, job.novel, job.uri)?
+    let db = opened(files)?
+    defer db.close()
+    data.novels.set_cover(db, job.novel, uri) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+/// The status a failed download names, for the words that tell of it.
+pub fn http_status(why: str) -> Option<str> {
+    let start = "Failed to download: "
+    if !why.starts_with(start) || why.len != start.len + 3 { return .None }
+    let n = why[start.len..].parse_u64() ?? 0
+    if n >= 100 && n < 600 { .Some("$n") } else { .None }
+}
+
+/// Copies the picture the person picked beside the novel's chapters and makes it the cover.
+fn set_cover(job: Job, files: str) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let novels = folder()?
+    make_folder(data.storage.novel(novels, job.plugin, job.novel))?
+    let path = data.storage.cover(novels, job.plugin, job.novel)
+    let _ = bridge.ask("novel.copy_in", std.json.encode(Copy { from: job.uri.clone(), to: path.clone() })) catch { bridge.Refused { why } => fail Wrong { why } }
+    let db = opened(files)?
+    defer db.close()
+    data.novels.set_cover(db, job.novel, "file://$path?${std.sys.Clock.wall().ns / 1_000_000}") catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+@derive(std.Json)
+struct Copy { from: str, to: str }
+
+const HEAD_BYTES: u64 = 256
+
+/// Puts the cover into the folder the person picked, named after the novel and what its bytes are.
+fn save_cover(job: Job) needs { bridge.Java, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Wrong } {
+    let base = "${file_name(job.name)}_${job.novel}"
+    // Every save has a file of its own: two at once would write over each other.
+    let part = "${bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Wrong { why } }}/cover-${std.sys.Clock.wall().ns}.part"
+    defer { let _ = try std.sys.Fs.remove(part) }
+    if job.uri.starts_with("data:") {
+        let (bytes, ending) = data_picture(job.uri)?
+        std.sys.Fs.write(part, bytes) catch { e => fail Wrong { why: "$e" } }
+        put(part, job.folder, "$base.$ending", mime_of(ending))?
+        return
+    }
+    let web = std.text.lower(job.uri[0..std.num.min<u64>(job.uri.len, 8)])
+    let from = part.clone()
+    if web.starts_with("http:") || web.starts_with("https:") {
+        network.download_file(job.uri, part, network.Init {}) catch { network.Failed { why } => fail Wrong { why } }
+    } else { from = file_path(job.uri) }
+    let ending = match try head(from) { .Ok(b) => picture_kind(b) ?? ending_of(job.uri), .Err(_) => ending_of(job.uri) }
+    put(from, job.folder, "$base.$ending", mime_of(ending))?
+}
+
+fn put(source: str, folder: str, name: str, type: str) needs { bridge.Java } fails { Wrong } {
+    let _ = data.storage.put_file(data.storage.Put { source: source.clone(), folder: folder.clone(), name: name.clone(), type: type.clone(), replace: false }) catch { bridge.Refused { why } => fail Wrong { why } }
+}
+
+/// The path of a file's address, without the "?…" that tells versions of a cover apart.
+pub fn file_path(uri: str) -> str {
+    let path = if uri.starts_with("file://") { uri[7..uri.len].clone() } else { uri.clone() }
+    match try path.find("?") { .Ok(at) => path[0..at].clone(), .Err(_) => path.clone() }
+}
+
+fn head(path: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let f = std.sys.Fs.open(path, .Read)?
+    let out = std.bytes.Bytes.new()
+    // The file is closed whatever the read answers.
+    let read = try std.sys.Fs.read_at(f, 0, HEAD_BYTES, mut out)
+    std.sys.Fs.close(move f)?
+    if read is .Err(e) { fail move e }
+    out.view_of().to_vec()
+}
+
+/// The bytes and the file ending of a picture that is written out in its address.
+pub fn data_picture(uri: str) -> (Vec<u8>, str) fails { Wrong } {
+    let cut = uri.find(",") catch { std.NotFound { .. } => fail Wrong { why: "The cover's address is broken." } }
+    let parts: Vec<str> = []
+    let kind = uri[5..cut].clone()
+    for p in kind.split(";") { parts.push(p.clone()) }
+    let subtype = match try parts[0].find("/") { .Ok(at) => parts[0][at + 1..].clone(), .Err(_) => "" }
+    let coded = false
+    for i in 1..parts.len() { if std.text.lower(parts[i]) == "base64" { coded = true } }
+    let said = std.bytes.of_str(uri[cut + 1..uri.len])
+    let bytes = if coded { std.enc.base64_decode_vec(said, .Standard) catch { _ => fail Wrong { why: "The cover's address is broken." } } } else { std.enc.percent_decode_bytes(said) catch { _ => fail Wrong { why: "The cover's address is broken." } } }
+    (bytes, ending_for(subtype))
+}
+
+/// Answers `novel.name` calls from Java. `.None` means this part has no such operation.
+pub fn call(name: str, arg: [u8]) -> Option<Vec<u8>> needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
+    if name != "work" { return .None }
+    let job = std.json.decode<Job>(arg.to_vec().to_str() ?? "") catch { std.json.Bad { .. } => return .None }
+    match try bridge.ask("app.files_dir", "") { .Ok(files) => work(mut job, files), .Err(e) => job.why = e.why.clone() }
+    .Some(std.bytes.of_str(std.json.encode(job)))
+}
