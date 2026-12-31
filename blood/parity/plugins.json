@@ -7,7 +7,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-input",
     "check": "Same installed and available lists; compare entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-02",
@@ -17,7 +18,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Compare filtered output.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-03",
@@ -27,7 +29,8 @@
     "needs": ["network", "sqlite"],
     "proof": "same-input",
     "check": "Two repositories with shared ids; compare merged list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: two repositories that share a plugin; the later one's entry is offered."
   },
   {
     "id": "PLG-04",
@@ -37,7 +40,8 @@
     "needs": ["network", "settings-store"],
     "proof": "same-input",
     "check": "Refresh, block one repo, refresh; compare list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: with one repository away, and with one that was never reached, both offer the same plugins from the last answer."
   },
   {
     "id": "PLG-05",
@@ -47,7 +51,8 @@
     "needs": ["ui", "gestures", "network"],
     "proof": "same-flow",
     "check": "Pull down on Plugins tab.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: a pull on the list asks every repository again."
   },
   {
     "id": "PLG-06",
@@ -57,7 +62,8 @@
     "needs": ["ui", "network"],
     "proof": "same-flow",
     "check": "Refresh offline; tap banner.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the banner shows the same words, and a tap on it asks again."
   },
   {
     "id": "PLG-07",
@@ -67,7 +73,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Fresh install with no repository.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The empty page and its two buttons are the same as LNReader's on an Android 15 emulator, and each button opens its page's place. The pages Repositories and Browse Settings themselves are not in the app yet. To close: when they are, tap both buttons again; LNReader's answers are in measure/parts/plugins.jsonl."
   },
   {
     "id": "PLG-08",
@@ -77,7 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open Plugins tab.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the first rows of a list of 400 plugins, and what is asked on opening. The list is there in the first filmed frame after the tap in both, so neither film catches the placeholder; parts/plugins/screens_tests.blood shows it here until the list is read."
   },
   {
     "id": "PLG-09",
@@ -87,7 +95,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Tap globe.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the site opens under the same title and address."
   },
   {
     "id": "PLG-10",
@@ -97,7 +106,8 @@
     "needs": ["network", "files", "plugin-js"],
     "proof": "same-flow",
     "check": "Install; compare files and installed list; test stalled URL.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the same file, the same installed list and the same request headers; a download that stalls is given up after 15 seconds in both."
   },
   {
     "id": "PLG-11",
@@ -107,7 +117,8 @@
     "needs": ["network", "files"],
     "proof": "same-flow",
     "check": "Install a plugin with both; inspect plugin folder.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: both files arrive in the plugin's folder with the same content."
   },
   {
     "id": "PLG-12",
@@ -117,7 +128,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Install good and broken plugins.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the same words for a good and a broken plugin. A second quick tap on Install downloads once here and twice in LNReader, whose button is late to switch off."
   },
   {
     "id": "PLG-13",
@@ -127,7 +139,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Version pairs; compare hasUpdate flags.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-14",
@@ -137,7 +150,8 @@
     "needs": ["network", "files", "ui"],
     "proof": "same-flow",
     "check": "Bump repo version, update, compare toast and files.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the same mark, words, file and version."
   },
   {
     "id": "PLG-15",
@@ -147,7 +161,8 @@
     "needs": ["ui", "network"],
     "proof": "same-flow",
     "check": "Two pending updates; tap Update all.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: every waiting plugin is updated and the list looks the same after."
   },
   {
     "id": "PLG-16",
@@ -157,7 +172,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open details of an installed plugin.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the page says the same, to a screen reader too, before and after an update."
   },
   {
     "id": "PLG-17",
@@ -167,7 +183,8 @@
     "needs": ["ui", "files", "settings-store"],
     "proof": "same-flow",
     "check": "Uninstall; inspect storage and Browse.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The question, the words, the code, the stored values, the pin and the last used place go as in LNReader, also while an update downloads. LNReader also deletes the stored values of every plugin whose id only begins the same, such as linovelib with linovel; this app keeps them. The last used place is checked by a test, as the Sources page that sets it is not in the app yet."
   },
   {
     "id": "PLG-18",
@@ -177,7 +194,8 @@
     "needs": ["ui", "plugin-js", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle, reopen, check plugin reads value.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the switch is stored at once, shows after a restart, and the plugin reads it."
   },
   {
     "id": "PLG-19",
@@ -187,7 +205,8 @@
     "needs": ["ui", "plugin-js", "settings-store"],
     "proof": "same-flow",
     "check": "Choose option; reopen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the choice is stored and shows after a restart."
   },
   {
     "id": "PLG-20",
@@ -197,7 +216,8 @@
     "needs": ["ui", "plugin-js", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle options; reopen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the ticks are stored and show after a restart."
   },
   {
     "id": "PLG-21",
@@ -207,7 +227,8 @@
     "needs": ["ui", "plugin-js", "settings-store"],
     "proof": "same-flow",
     "check": "Type value, leave field, reopen.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: Enter ends editing in both; the text is stored and shows after a restart. A test also leaves the field without Enter."
   },
   {
     "id": "PLG-22",
@@ -217,7 +238,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Load every repository plugin in both; compare exported metadata.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "All 393 plugins of the public list load in the installed app on an Android 15 emulator, and all their fields equal those in Node with LNReader's modules (parts/plugins/compare/replay_android.py and compare.py). measure/parts/plugins.jsonl holds a digest of them. 405 recorded calls also give the same results."
   },
   {
     "id": "PLG-23",
@@ -227,7 +249,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling htmlparser2; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-24",
@@ -237,7 +260,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling cheerio; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-25",
@@ -247,7 +271,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling dayjs; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-26",
@@ -257,7 +282,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling urlencode; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-27",
@@ -267,7 +293,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/novelStatus; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-28",
@@ -277,7 +304,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/pluginError; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-29",
@@ -287,7 +315,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/isAbsoluteUrl; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-30",
@@ -297,7 +326,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/filterInputs; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-31",
@@ -307,7 +337,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/defaultCover; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-32",
@@ -317,7 +348,8 @@
     "needs": ["plugin-js", "crypto"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/aes; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-33",
@@ -327,7 +359,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Run a test plugin calling @libs/utils; compare outputs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-34",
@@ -337,7 +370,8 @@
     "needs": ["plugin-js", "network", "cookies"],
     "proof": "same-input",
     "check": "Echo server; compare headers, redirects, cookies.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: a plugin's requests reach the server with the same headers, after a redirect and with the cookie it set, and a header the system refuses fails with the same words."
   },
   {
     "id": "PLG-35",
@@ -347,7 +381,8 @@
     "needs": ["plugin-js", "network"],
     "proof": "same-input",
     "check": "Fetch GBK/Shift-JIS pages and a 500; compare strings.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the GBK and Shift-JIS pages, a page in the wrong encoding and a page with an error status give the same texts."
   },
   {
     "id": "PLG-36",
@@ -357,7 +392,8 @@
     "needs": ["plugin-js", "network"],
     "proof": "same-input",
     "check": "Same proto and server bytes; compare request bytes and decoded object.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: the request has the same bytes and the answer decodes to the same object."
   },
   {
     "id": "PLG-41",
@@ -367,7 +403,8 @@
     "needs": ["plugin-js", "settings-store"],
     "proof": "same-input",
     "check": "Script all operations including expiry; compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-42",
@@ -377,7 +414,8 @@
     "needs": ["plugin-js", "settings-store", "webview"],
     "proof": "same-flow",
     "check": "Log in via WebView screen, then read from plugin.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: a page opened from the plugin's page stores values, and the plugin reads them."
   },
   {
     "id": "PLG-43",
@@ -387,7 +425,8 @@
     "needs": ["network", "image-decode", "plugin-js"],
     "proof": "same-input",
     "check": "Image server requiring Referer; compare requests.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The address, Referer, cookie and default user agent are the same. A plugin may also ask for its pictures with a method and a body: LNReader ignores them for pictures on the screen, and this app sends them. It also accepts zstd and brotli answers beside gzip, and leaves out the Cache-Control header LNReader's picture library adds to requests with headers of the plugin's own."
   },
   {
     "id": "PLG-44",
@@ -397,7 +436,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Table of paths; compare resolved URLs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-45",
@@ -407,7 +447,8 @@
     "needs": ["plugin-js"],
     "proof": "same-input",
     "check": "Stub parseNovel with array; compare stored value.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The recorded row of measure/baseline/rows.jsonl gives the same answer in the installed app on an Android 15 emulator (parts/plugins/compare/rows_android.py)."
   },
   {
     "id": "PLG-46",
@@ -417,7 +458,8 @@
     "needs": ["files", "network"],
     "proof": "same-flow",
     "check": "Delete a plugin index.js, relaunch.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: at the next start the code is fetched again; a stalled download does not hold up the first screen."
   },
   {
     "id": "PLG-47",
@@ -427,7 +469,8 @@
     "needs": ["files"],
     "proof": "same-flow",
     "check": "Seed legacy folder (upgrade from 2.1.0), launch.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: files put in version 2.1.0's folder are moved at the next start. The folder was made up; no old version was upgraded."
   },
   {
     "id": "PLG-48",
@@ -437,7 +480,8 @@
     "needs": ["files", "settings-store"],
     "proof": "same-input",
     "check": "Restore backup with one missing plugin; compare installed list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "A list with one plugin whose code is missing drops that one in both: LNReader's own function in Node, this app's on an Android 15 emulator. A whole backup is not restored yet, as that is another part."
   },
   {
     "id": "PLG-52",
@@ -447,6 +491,7 @@
     "needs": ["ui", "gestures"],
     "proof": "same-flow",
     "check": "With a long plugin list, drag the thumb in both apps and compare the scrolled position.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator (parts/plugins/compare/drive.py), with LNReader's answers in measure/parts/plugins.jsonl: on 400 plugins, the list moves the same distance for each pixel of the thumb."
   }
 ]
