@@ -9,10 +9,10 @@ struct Desk { shell: kit.Shell, page: Page = Page {} }
 impl ui.App<Did> for Desk {
     fn draw(s: Desk, mut v: ui.View<Did>) {
         s.shell.draw(mut v, |m| Did.Went(m.clone()), |mut v, p| {
-            if p.name != "task queue" { return false }
+            if p.name != "taskQueue" { return false }
             v.scope("tasks", |move m: Press| -> Did { .Pressed(move m) }) { mut v => s.page.draw(s.shell.look, mut v) }
             true
-        })
+        }, |_| {})
     }
     fn on(mut s: Desk, msg: Did, mut _cmds: ui.Cmds<Did>) {
         match msg { .Went(m) => s.shell.on(m), .Pressed(m) => s.page.on(s.shell.look, m) }
@@ -27,7 +27,7 @@ fn hand(rows: [Notice]) -> Hand {
     shell.look.h = 800.0
     shell.prefs.set("IS_ONBOARDED", .Flag(true))
     shell.settle()
-    shell.on(.Open(kit.Page { name: "task queue" }))
+    shell.on(.Open(kit.Page { name: "taskQueue" }))
     let r = Hand { d: Desk { shell }, w: ui.Scene.open<Did>(4096, 400.0, 800.0) }
     r.d.page.enter(mut r.d.shell.look, 1)
     let _ = r.asked()

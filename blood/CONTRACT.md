@@ -68,7 +68,7 @@
 - A task cut off by a kill goes back into the queue when several of its kind may wait. One that runs alone, such as an update or a backup, is marked failed and says so, as in LNReader.
 - `tasks.downloading` names the chapters that wait or are at work, for the marks in chapter lists. While the app is open, the news code `TASKS` brings the whole list at every change, and once more after `bridge.ask("tasks.watch", "")`. `app/main.blood` hands it to the Task Queue page only; a page that wants it too adds itself there.
 - `bridge.ask("tasks.schedule", "<hours>")` sets the updates by the clock: 12, 24, 48, 72 or 168, and 0 for none. The app sets it again when it starts, because a force stop takes it away. The settings page stores `automaticLibraryUpdateIntervalHours` itself. It also adds `UPDATE_LIBRARY` when a person switches on `updateLibraryOnLaunch`, as LNReader does.
-- The Task Queue page is `kit.Page { name: "task queue" }`.
+- The Task Queue page is `kit.Page { name: "taskQueue" }`.
 - `schedule.update` predicts a novel's next release and stores it; call it after its chapters changed. `schedule.set_interval` stores the days a person chose, and 0 gives the prediction back.
 
 ## The screen
@@ -86,7 +86,7 @@
 - A control that a finger drags up or down sets `Look.grab` while it handles the touch down, so that the page under it does not scroll.
 - Pages list the covers in sight with `Covers.show` every frame. The host holds 16 MiB of pictures; covers get 13.
 - Open a page with `kit.Go.Open`, and answer Back in the topmost layer as the Escape key.
-- A page of a part is drawn and fed in `app/main.blood`, as those of `parts/library` are, and its dialogs and sheets in the last argument of `Shell.draw`, which stands above the page and the bar. It may not call out either: it lists what it wants (`jobs`, `goes`, `says`), and the host carries that out after each event. What it shows it reads in `refresh`, when `data.version`, its settings or the day changed.
+- A page of a part is drawn and fed in `app/main.blood`, as those of `parts/library` are, and its dialogs and sheets in the last argument of `Shell.draw`, which stands above the page and the bar. It may not call out either: it lists what it wants (`jobs`, `tasks`, `goes`, `says`), and the host carries that out after each event. What it shows it reads in `refresh`, when `data.version`, its settings or the day changed.
 - A page with something for Back to leave first, such as a selection, sets `Shell.inner_back` and hears `Want.Left`. A tab pressed again arrives as `Want.Again`.
 - A long press is a press of the right button: answer it with `on_right_click`. `kit.Rest` makes it from the resting finger, and the page says so in `App.held`, so that the lift is no press.
 - `MainActivity` is `singleTop`, so the app's icon brings back the screen the person left, such as a site check. `singleTask` would close every screen above the main one. An intent that must reach `MainActivity` needs `FLAG_ACTIVITY_CLEAR_TOP`, and closes those screens.

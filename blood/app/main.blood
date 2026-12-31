@@ -122,8 +122,8 @@ fn App.arrive(mut s: App, was: str) {
     if now == "browse" { s.plugins.enter(mut s.shell.look) }
     if now == "plugin" { s.plugins.open(top.arg, s.shell.pages.len()) } else if was == "plugin" && !s.has("plugin") { s.plugins.shut(mut s.shell.look) }
     s.settings.opened(mut s.shell, was, now)
-    if was == "task queue" { s.tasks.leave(mut s.shell.look) }
-    if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
+    if was == "taskQueue" { s.tasks.leave(mut s.shell.look) }
+    if now == "taskQueue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
@@ -196,7 +196,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             }
             "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
             "novel" => v.scope("novel", |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw(l, mut v, s.covers) }
-            "task queue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
+            "taskQueue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
             _ => {
                 if settings.owns(page.name) {
                     v.scope("settings", |move m: settings.Msg| -> Msg { .Settings(move m) }) { mut v => s.settings.draw(s.shell, s.covers, mut v, page.name) }
@@ -289,7 +289,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
             .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })
         }
         if (bridge.ask("look.test_build", "") ?? "0") == "1" {
-            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }, kit.Page { name: "task queue", arg: "Task Queue" }]
+            shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }, kit.Page { name: "taskQueue", arg: "Task Queue" }]
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
@@ -627,6 +627,8 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     for job in std.mem.take(mut h.app.browse.jobs) {
         if (try bridge.call(if job.act.in_turn() { "browse.change" } else { "browse.start" }, std.bytes.of_str(std.json.encode(job)))) is .Err(e) { h.toast(e.why) }
     }
+    let queued = std.mem.take(mut h.app.library.tasks)
+    if queued.len() > 0 { tasks.add(queued) }
     if std.mem.take(mut h.app.gallery.said) is .Some(words) { h.toast(words) }
     for w in std.mem.take(mut h.app.shell.wants) {
         match w {

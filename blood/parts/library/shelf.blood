@@ -151,7 +151,7 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
         .Extra(i) => {
             s.shut(mut l)
             match i {
-                0 => s.jobs.push(update_job(s.w, .None))
+                0 => s.tasks.push(update_payload(.None))
                 1 => s.update_shelf(at)
                 2 => s.says.push(NOT_YET.clone())
                 _ => if at < s.shelf.all.len() && s.shelf.all[at].rows.len() > 0 {
@@ -191,7 +191,7 @@ fn Pages.on_shelf(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
 
 /// Updates the category of the tab `at`; nothing is to be fetched for Local.
 fn Pages.update_shelf(mut s: Pages, at: u64) {
-    if at < s.shelf.all.len() && s.shelf.all[at].id != LOCAL { s.jobs.push(update_job(s.w, .Some((s.shelf.all[at].id, s.shelf.all[at].name.clone())))) }
+    if at < s.shelf.all.len() && s.shelf.all[at].id != LOCAL { s.tasks.push(update_payload(.Some((s.shelf.all[at].id, s.shelf.all[at].name.clone())))) }
 }
 
 /// Keeps the open tab for the next start.

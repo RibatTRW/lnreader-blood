@@ -95,8 +95,8 @@ fn Pages.file_button(s: Pages, row: u64) -> ui.Id { s.list().child("row").index(
 fn Pages.on_news(mut s: Pages, mut l: kit.Look, msg: Msg) {
     match msg {
         .Upcoming => s.goes.push(.Open(kit.Page { name: "upcoming" }))
-        .Update => s.jobs.push(update_job(s.w, .None))
-        .Tug(t) => if s.news.pull.on(t) { s.jobs.push(update_job(s.w, .None)) }
+        .Update => s.tasks.push(update_payload(.None))
+        .Tug(t) => if s.news.pull.on(t) { s.tasks.push(update_payload(.None)) }
         .Fold(i) => {
             if i >= s.news.days.len() { return }
             let novel = s.news.days[i].novel_id
@@ -106,7 +106,7 @@ fn Pages.on_news(mut s: Pages, mut l: kit.Look, msg: Msg) {
         }
         .Download(id) => if s.news.of(id) is .Some(u) {
             let c = u.chapter.chapter
-            s.jobs.push(download_job(s.w, c.novel_id, u.chapter.plugin_id, u.chapter.novel_name, c.id, c.name))
+            s.tasks.push(download_payload(c.novel_id, u.chapter.plugin_id, u.chapter.novel_name, c.id, c.name))
             // The button turns at once, before the queue is read again.
             s.news.busy.push(c.id)
         }

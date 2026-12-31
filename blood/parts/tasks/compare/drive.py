@@ -6,8 +6,8 @@
 Needs a rooted emulator with the app installed; the app's own data is wiped. LNReader is its x86_64 release build of
 the reference commit, this app its debug build. The site and its four sources are made up and run on this computer.
 Every step gives one entry of steps.json; pictures of the screens go beside it. LNReader's work is started on its
-screens. This app's is started through its debug build's receiver, as the screens that will start it belong to other
-parts, and a stand-in takes the place of downloads, EPUB files and backups until those parts exist.
+screens. So are this app's updates; the rest goes through its debug build's receiver, as the screens that will start it
+belong to parts that do not exist yet, and a stand-in takes the place of downloads, EPUB files and backups until those parts exist.
 """
 
 import argparse
@@ -223,10 +223,13 @@ class Crew(Phone):
     def add(self, *payloads: dict) -> None:
         self.probe("--es add", base64.b64encode(json.dumps([json.dumps(p) for p in payloads]).encode()).decode())
 
-    def update(self) -> None:
-        if self.app == "blood":
-            return self.add({"name": "UPDATE_LIBRARY"})
+    def library_tab(self) -> None:
+        """By way of another tab: a press on the open one opens the library's filters."""
+        self.tap("More")
         self.tap("Library*")
+
+    def update(self) -> None:
+        self.library_tab()
         self.tap("More options")
         self.tap("Update Library")
 
@@ -234,7 +237,7 @@ class Crew(Phone):
         """LNReader's page of a novel in the library."""
         if not self.seen(name):
             self.back()
-            self.tap("Library*")
+            self.library_tab()
         self.tap(name)
         time.sleep(1)
 
@@ -330,6 +333,21 @@ def update(p: Crew) -> dict:
     time.sleep(1)
     out["after"] = [{**n, "text": re.sub(r"\d+s", "", n["text"])} for n in p.notices()]
     return out | {"library": p.library()}
+
+
+@step
+def from_updates(p: Crew) -> dict:
+    """The Updates page starts an update, tells when the last one was, and opens the queue when its tab is pressed again."""
+    p.tap("Updates*")
+    p.tap("Update Library")
+    p.until(lambda: loaded(p), 20, "the first request")
+    p.idle()
+    time.sleep(2)
+    page = p.words()
+    p.picture("updates")
+    p.tap("Updates*")
+    time.sleep(1)
+    return {"updates": page, "pressed again": p.words(), "asked": sorted(loaded(p))}
 
 
 @step

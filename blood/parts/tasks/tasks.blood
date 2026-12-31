@@ -153,9 +153,10 @@ pub fn call(name: str, arg: [u8], language: str) -> Option<Vec<u8>> needs { plug
     if said is .Some(s) { .Some(raw(s)) } else { .None }
 }
 
-fn why_of(name: str, why: str) -> Option<str> needs { bridge.Java } {
+fn why_of(name: str, why: str) -> Option<str> needs { bridge.Java, Phone } {
     if name == "work" || name == "practice" { return .Some(std.json.encode(Ended.Failed { why: why.clone() })) }
     let _ = bridge.ask("app.log", "tasks.$name: $why") ?? ""
+    if name == "enqueue" { Phone.toast(why) }
     .Some(if name == "lane" { why.clone() } else { "" })
 }
 
