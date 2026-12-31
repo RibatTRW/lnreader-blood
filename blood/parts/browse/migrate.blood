@@ -22,7 +22,7 @@ fn Pages.origin_icons(s: Pages, _l: kit.Look, _i: u64, scale: f32) -> Vec<kit.Sh
 fn Pages.draw_origins(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
     let w = s.w
     let p = l.t.p
-    kit.app_bar(l, mut v, w.get(.BrowseScreen_Migration_SelectSource), .Some(.Back), .Small) { mut _v => }
+    kit.app_bar(l, mut v, w.get(.BrowseScreen_Migration_SelectSource), .Some(.Back), .Large) { mut _v => }
     v.scroll(s.spots[i].list_key(), ui.Box { h: .Fill }) { mut v =>
         v.col("what", ui.Box { pad: ui.Insets { left: 20.0, right: 20.0, top: 20.0, bottom: 10.0, specified: true } }) { mut v => l.text(mut v, "words", std.text.upper(w.get(.BrowseScreen_Migration_SelectSourceDesc)), kit.PLAIN, p.on_surface_variant) }
         for (plugin, n) in s.origins() {
@@ -60,7 +60,7 @@ fn Pages.draw_novels(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<M
     let w = s.w
     let p = l.t.p
     let all = s.novels_of(s.spots[i].arg)
-    kit.app_bar(l, mut v, w.get(.BrowseScreen_SelectNovel), .Some(.Back), .Small) { mut _v => }
+    kit.app_bar(l, mut v, w.get(.BrowseScreen_SelectNovel), .Some(.Back), .Large) { mut _v => }
     v.stack("area", ui.Box { h: .Fill }) { mut v =>
         v.scroll(s.spots[i].list_key(), ui.Box { h: .Fill }) { mut v =>
             if all.len() == 0 {
@@ -142,7 +142,7 @@ fn Pages.draw_candidates(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.Vi
     let w = s.w
     let p = l.t.p
     let o = s.spots[i]
-    kit.app_bar(l, mut v, if o.from is .Some(n) { n.name.clone() } else { "" }, .Some(.Back), .Small) { mut _v => }
+    kit.app_bar(l, mut v, if o.from is .Some(n) { n.name.clone() } else { "" }, .Some(.Back), .Large) { mut _v => }
     let done: u64 = 0
     for r in o.hunt { if !r.loading { done += 1 } }
     if done > 0 { progress_bar(l, mut v, done.to_f32() / o.hunt.len().to_f32()) }

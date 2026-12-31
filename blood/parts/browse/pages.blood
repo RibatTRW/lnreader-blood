@@ -58,9 +58,10 @@ struct Spot {
     /// The plugin's filters, none until it told of them or when it has none.
     filters: Option<Filters> = .None
     sheet: kit.Sheet = kit.Sheet {}
-    /// The filters whose options show, the one whose menu is open, what each field held when it was last looked at,
-    /// and the suggestions, all by the filter's number.
-    unfolded: Vec<u64> = [], menu: Option<u64> = .None, drafts: Vec<str> = [], hints: Vec<Suggest> = []
+    /// The filters whose options show, the one whose menu is open, the one whose field has the keyboard, what each field
+    /// held when it was last looked at, and the suggestions, all by the filter's number. `took` keeps the suggestions
+    /// shut when the keyboard comes back after one was picked.
+    unfolded: Vec<u64> = [], menu: Option<u64> = .None, busy: Option<u64> = .None, took: bool = false, drafts: Vec<str> = [], hints: Vec<Suggest> = []
     /// Novels on their way into or out of the library, as source and path.
     moving: Vec<(str, str)> = []
     typing: Typing = Typing {}, search: Search = Search {}, only_found: bool = false

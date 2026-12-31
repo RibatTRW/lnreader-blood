@@ -56,6 +56,12 @@ fn Pages.on_source(mut s: Pages, mut l: kit.Look, i: u64, msg: Msg) {
             s.fetch(i, .Popular, ask)
             s.spots[i].shut_sheet()
         }
+        .Take(k, _) => {
+            s.spots[i].on_filter(mut l, msg)
+            // A touch on the list takes the keyboard from the field, and LNReader leaves it there.
+            s.spots[i].took = true
+            s.wants_keys = .Some(s.spots[i].field_id(k))
+        }
         _ => s.spots[i].on_filter(mut l, msg)
     }
 }
@@ -142,6 +148,9 @@ fn Pages.tend_fields(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now:
     let .Some(f) = s.spots[i].filters.clone() else { return false }
     if !s.spots[i].sheet.open { return false }
     let anew = false
+    let busy: Option<u64> = .None
+    for k in 0..f.all.len() { if focused == s.spots[i].field_id(k) { busy = .Some(k) } }
+    if busy != s.spots[i].busy { s.spots[i].busy = busy; anew = true }
     let filters = f.clone()
     for k in 0..f.all.len() {
         let kind = f.all[k].kind
@@ -162,7 +171,7 @@ fn Pages.tend_fields(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now:
         if here != s.spots[i].hints[k].focused {
             anew = true
             s.spots[i].hints[k].focused = here
-            if here { s.spots[i].hints[k].closed = false; l.watch(s.spots[i].filter_box(k)) }
+            if here { s.spots[i].hints[k].closed = std.mem.take(mut s.spots[i].took); l.watch(s.spots[i].filter_box(k)) }
         }
         let was = s.spots[i].hints[k].clone()
         s.spots[i].hints[k].typed(s.known, s.spots[i].drafts[k], now)
@@ -172,6 +181,7 @@ fn Pages.tend_fields(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now:
         if was != s.spots[i].hints[k] { anew = true }
         if s.spots[i].hints[k].wakes() is .Some(at) { s.wake(at * 1_000_000) }
     }
+    if busy.is_some() { s.spots[i].took = false }
     if anew { s.spots[i].filters = .Some(filters) }
     anew
 }
@@ -281,7 +291,7 @@ fn Pages.draw_filter(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, f: Fil
     let one = f.all[k]
     let key = "filter$k"
     match one.kind {
-        .Text => v.col(key, ui.Box { pad: kit.pad(24.0, 8.0) }) { mut v => framed(l, mut v, o.field_id(k), one.label, p.on_surface, l.typed(o.field_id(k)) != "") { mut _v => } }
+        .Text => v.col(key, ui.Box { pad: kit.pad(24.0, 8.0) }) { mut v => framed(l, mut v, o.field_id(k), one.label, o.busy == .Some(k), l.typed(o.field_id(k)) != "") { mut _v => } }
         .Picker => v.col(key, ui.Box { pad: kit.pad(24.0, 8.0) }) { mut v =>
             let ink = if o.menu == .Some(k) { p.primary } else { p.on_surface }
             v.stack("box", ui.Box { h: .Fixed(frame_height(l)) }) { mut v =>
@@ -339,9 +349,9 @@ fn draw_option(l: kit.Look, mut v: ui.View<Msg>, f: Filters, k: u64, n: u64) {
 fn frame_height(l: kit.Look) -> f32 { std.num.max<f32>(48.0, l.sp(24.0) + 20.0) + 8.0 }
 
 /// Paper's outline, under the half of its label that stands above it.
-fn frame(_l: kit.Look, mut v: ui.View<Msg>, ink: kit.Rgba) {
+fn frame(_l: kit.Look, mut v: ui.View<Msg>, ink: kit.Rgba, wide: f32 = 1.0) {
     v.col("frame", ui.Box { h: .Fill, pad: ui.Insets { top: 8.0, specified: true } }) { mut v =>
-        let line = v.style(ui.Style { radius: 4.0, border_w: 1.0, border: .Some(ink.ui()) })
+        let line = v.style(ui.Style { radius: 4.0, border_w: wide, border: .Some(ink.ui()) })
         v.rect("line", ui.Box { h: .Fill, style: line })
         v.decorative()
     }
@@ -355,15 +365,16 @@ fn floating(l: kit.Look, mut v: ui.View<Msg>, words: str, ink: kit.Rgba) {
     }
 }
 
-/// A field in Paper's outline, whose label is its hint until there are words. `ends` draws what stands after them.
-fn framed(l: kit.Look, mut v: ui.View<Msg>, id: ui.Id, label: str, ink: kit.Rgba, filled: bool, ends: |mut ui.View<Msg>| -> ()) {
+/// A field in Paper's outline, whose label is its hint until there are words or the keyboard. `ends` draws what stands after them.
+fn framed(l: kit.Look, mut v: ui.View<Msg>, id: ui.Id, label: str, busy: bool, filled: bool, ends: |mut ui.View<Msg>| -> ()) {
     v.stack("box", ui.Box { h: .Fixed(frame_height(l)) }) { mut v =>
-        frame(l, mut v, ink)
+        let ink = l.t.p.on_surface
+        frame(l, mut v, if busy { l.t.p.primary } else { ink }, if busy { 2.0 } else { 1.0 })
         v.row("inner", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: 8.0, right: 4.0, specified: true } }) { mut v =>
-            kit.field(l, mut v, id, "words", label, label, 16.0)
+            kit.field(l, mut v, id, "words", label, if busy { "" } else { label }, 16.0, .Some(ink))
             ends(mut v)
         }
-        if filled { floating(l, mut v, label, ink) }
+        if filled || busy { floating(l, mut v, label, ink) }
     }
 }
 
@@ -405,7 +416,7 @@ fn Pages.draw_values(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, f: Fil
         v.spacer("values gap", .Fill, .Fixed(8.0))
     }
     let typed = l.typed(o.field_id(k))
-    framed(l, mut v, o.field_id(k), f.all[k].label, p.on_surface, typed != "") { mut v =>
+    framed(l, mut v, o.field_id(k), f.all[k].label, o.busy == .Some(k), typed != "") { mut v =>
         kit.icon_button(l, mut v, "add", kit.icons.PLUS, w.get(.Common_Add), .Add(k), .None, 24.0, std.text.trim_matches(typed, data.SPACE) != "")
     }
 }

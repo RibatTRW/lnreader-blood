@@ -185,10 +185,10 @@ pub fn Look.ink(mut l: Look) {
 }
 
 /// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own.
-pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH) {
+pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH, faint: Option<Rgba> = .None) {
     for f in l.fields {
         if f.id != id { continue }
-        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { l.t.p.on_surface_variant.rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), keyboard: f.editor.keyboard, action: f.editor.action, height: at_least(high, l.sp(24.0) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), keyboard: f.editor.keyboard, action: f.editor.action, height: at_least(high, l.sp(24.0) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
         e.declare(mut v, key, name, ui.Style { pad: pad(side, 10.0), bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
     }
 }
