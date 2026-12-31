@@ -152,14 +152,14 @@ fn Pages.draw_bar(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
 fn Pages.draw_chosen(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let p = s.all[i]
     let on = p.picked.len() > 0
-    let high = 56.0 + l.edges.top
+    let high = 60.0 + l.edges.top
     let down = v.spring("chosen", if on { 1.0 } else { 0.0 }, l.pace(motion.SWIFT))
     if down < 0.01 { return }
     let (row, col) = kit.open_shifted(mut v, "chosen top", 0.0, -(1.0 - down) * high, l.w, high)
     let bg = v.style(ui.Style { bg: .Some(l.t.surface2.ui()), shadow_blur: 4.0, shadow_dy: 1.0, shadow_alpha: 0.2 })
-    v.row("chosen", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 4.0 + l.edges.left, right: 4.0 + l.edges.right, top: l.edges.top, bottom: 8.0, specified: true }, style: bg }) { mut v =>
+    v.row("chosen", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 6.0 + l.edges.left, right: 6.0 + l.edges.right, top: l.edges.top, bottom: 8.0, specified: true }, style: bg }) { mut v =>
         kit.icon_button(l, mut v, "clear", kit.icons.CLOSE, l.tr(.Common_Cancel), .Clear, .Some(l.t.p.on_background))
-        v.col("count", ui.Box { pad: kit.pad(12.0, 0.0) }) { mut v =>
+        v.col("count", ui.Box { pad: kit.pad(6.0, 0.0) }) { mut v =>
             l.hug(mut v, "words", "${p.picked.len()}", kit.TITLE, l.t.p.on_surface)
             v.describe_live_polite()
         }

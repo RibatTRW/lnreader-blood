@@ -35,6 +35,12 @@ impl ui.App<Hit> for Desk {
                         v.col("name${s.items[i]}", ui.Box { h: .Fill }) { mut v => v.on_click(.Tap(s.items[i])) }
                     }
                 }
+                4 => v.stack("frame", ui.Box { w: .Fixed(200.0), h: .Fixed(120.0) }) { mut v =>
+                    let (row, col) = open_shifted(mut v, "row", 0.0, 40.0, 200.0, 40.0)
+                    v.col("tap", ui.Box { h: .Fill }) { mut v => v.on_click(.Tap(0)) }
+                    v.end(move col)
+                    v.end(move row)
+                }
                 _ => v.stack("over", ui.Box { h: .Fill }) { mut v =>
                     v.scroll("list", ui.Box { h: .Fill }) { mut v => v.spacer("long", .Fill, .Fixed(6000.0)) }
                     fast_scroll(s.look, mut v, "fast", ui.key("root").child("over").child("list"), 0.0, 600.0, |x| .Fast(x))
@@ -234,4 +240,11 @@ test "a finger that rests is a long press, and one that moves away or lifts is n
     assert press is .Some(ev) && ev.kind == ui.engine.EV_DOWN && ev.mods != 0 && ev.a == 160
     assert still.take(1_600_000_000) is .None
     assert away.take(1_600_000_000) is .None && lifted.take(1_600_000_000) is .None
+}
+
+/// The wheel of days in LNReader's Smart update dialog: its chosen row fills the middle one of three.
+test "a box moved down keeps its height" {
+    let r = rig(4)
+    let at = r.w.rect_of(ui.key("root").child("frame").child("row").child("in").child("tap")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert (at.y, at.h) == (40.0, 40.0)
 }

@@ -113,9 +113,9 @@ fn Pages.draw_due(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let interval = match s.all[i].n { .Some(n) => n.fetch_interval ?? 0, .None => 0 }
     kit.dialog(l, mut v, "due", l.tr(.GeneralSettingsScreen_SmartUpdate), .Some(Act.Close), |mut v, _room| kit.edge(mut v, |mut v| {
         l.text(mut v, "about", expected(l.words, s.all[i].due, interval), kit.SUPPORT, l.t.p.on_surface_variant)
-        v.spacer("gap", .Fill, .Fixed(16.0))
+        v.spacer("gap", .Fill, .Fixed(32.0))
         l.text(mut v, "label", l.tr(.NovelScreen_NextUpdate_CustomInterval), kit.PLAIN, l.t.p.on_surface_variant)
-        v.spacer("gap 2", .Fill, .Fixed(8.0))
+        v.spacer("gap 2", .Fill, .Fixed(24.0))
         s.wheel.draw(l, mut v, l.dialog_width())
     }), |mut v| {
         kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
@@ -315,13 +315,18 @@ fn switch_row(l: kit.Look, mut v: ui.View<Act>, key: str, title: str, detail: st
 }
 
 fn Pages.draw_amount(_s: Pages, l: kit.Look, mut v: ui.View<Act>) {
-    kit.dialog(l, mut v, "amount", l.tr(.NovelScreen_Download_CustomAmount), .Some(Act.Close), |mut v, _room| v.row("row", ui.Box { justify: .Center, align: .Center }) { mut v =>
+    kit.dialog(l, mut v, "amount", l.tr(.NovelScreen_Download_CustomAmount), .Some(Act.Close), |mut v, _room| v.row("row", ui.Box { h: .Fixed(52.0), justify: .Center, align: .Center }) { mut v =>
         let ink = Option<kit.Rgba>.Some(l.t.p.primary)
         let (back, on) = if l.rtl() { ("+", "-") } else { ("-", "+") }
         kit.icon_button(l, mut v, "less 10", kit.icons.CHEVRON_DOUBLE_LEFT, "${back}10", Act.Amount(-10), ink)
+        v.spacer("gap", .Fixed(12.0), .Fixed(1.0))
         kit.icon_button(l, mut v, "less", kit.icons.CHEVRON_LEFT, "${back}1", Act.Amount(-1), ink)
-        v.col("amount box", ui.Box { w: .Fixed(64.0) }) { mut v => kit.field(l, mut v, amount_id(), "amount", l.tr(.NovelScreen_Download_CustomAmount), "", 8.0) }
+        v.spacer("gap 2", .Fixed(8.0), .Fixed(1.0))
+        let wide = v.measure_text(l.typed(amount_id()), l.font(kit.BODY)) + 12.0
+        v.col("amount box", ui.Box { w: .Fixed(wide) }) { mut v => kit.field(l, mut v, amount_id(), "amount", l.tr(.NovelScreen_Download_CustomAmount), "", 4.0) }
+        v.spacer("gap 3", .Fixed(8.0), .Fixed(1.0))
         kit.icon_button(l, mut v, "more", kit.icons.CHEVRON_RIGHT, "${on}1", Act.Amount(1), ink)
+        v.spacer("gap 4", .Fixed(12.0), .Fixed(1.0))
         kit.icon_button(l, mut v, "more 10", kit.icons.CHEVRON_DOUBLE_RIGHT, "${on}10", Act.Amount(10), ink)
     }, |mut v| {
         kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), Act.Close)
