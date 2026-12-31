@@ -238,13 +238,13 @@ pub fn Pages.follow(mut s: Pages, mut l: kit.Look, open: [(ui.Id, str)], on_top:
 
 /// Whether Back has something of ours to leave before the page itself.
 pub fn Pages.inner_back(s: Pages) -> bool {
-    match s.top() { .Some(i) => !(s.over is .None) || s.sheet.open || s.all[i].picked.len() > 0, .None => false }
+    s.top().is_some() && (!(s.over is .None) || s.sheet.open)
 }
 
-/// Back, for what `inner_back` tells of.
+/// Back, for what `inner_back` tells of. A selection is not among it: as in LNReader, Back then leaves the page.
 pub fn Pages.left(mut s: Pages, mut l: kit.Look) {
-    let .Some(i) = s.top() else { return }
-    if !(s.over is .None) { s.shut(mut l) } else if s.sheet.open { s.sheet = kit.Sheet {} } else { s.all[i].pick([]) }
+    if s.top().is_none() { return }
+    if !(s.over is .None) { s.shut(mut l) } else { s.sheet = kit.Sheet {} }
 }
 
 fn Pages.shut(mut s: Pages, mut l: kit.Look) {
@@ -435,6 +435,8 @@ fn Pages.turn(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, i: u64, k: u64) {
 
 /// Keeps how the chapters are arranged.
 fn Pages.arrange(mut s: Pages, mut p: kit.Prefs, i: u64) {
+    // LNReader keeps the order in use with any change, so the novel no longer follows the setting for new ones.
+    if s.all[i].set.sort is .None { s.all[i].set.sort = .Some(s.all[i].order) }
     p.set(s.all[i].key("NOVEL_SETTINGS_"), .Text(s.all[i].set.json()))
     s.all[i].pick([])
     // LNReader loads the page anew with every change, and asks the source again for one that has no chapters.

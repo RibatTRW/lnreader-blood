@@ -393,6 +393,12 @@ test "filters, order, titles and left out translators are each novel's own and s
         r.press("Filter")
         r.press("Downloaded")
         assert r.ids() == [1, 2, 7]
+        // As LNReader, which keeps the order in use with a filter: another default later leaves this novel alone.
+        let kept = r.d.prefs.text("NOVEL_SETTINGS_made-up_made/lantern") ?? ""
+        let later = flow(files, "1", r#"{"defaultChapterSort":"positionDesc"}"#)
+        later.d.prefs = kit.Prefs.of([(kit.APP, .Text(r#"{"defaultChapterSort":"positionDesc"}"#)), ("NOVEL_SETTINGS_made-up_made/lantern", .Text(kept))])
+        later.wait(45)
+        assert later.ids() == [1, 2, 7]
         r.press("Downloaded")
         assert r.ids() == [3, 4, 5, 6, 8, 9, 10, 11, 12]
         r.press("Unread")
@@ -500,13 +506,14 @@ test "picked chapters are bookmarked, marked read and marked unread together" {
         let r = flow(files, "1")
         r.scroll(400.0)
         r.hold(r.row(3))
-        assert r.called == [("novel.buzz", "")] && r.d.s.all[0].picked == [4] && r.d.s.inner_back()
+        assert r.called == [("novel.buzz", "")] && r.d.s.all[0].picked == [4]
+        // LNReader's page has no answer to Back for a selection, so Back leaves the page.
+        assert !r.d.s.inner_back()
         r.hold(r.row(6))
         r.touch(r.row(4))
         assert r.d.s.all[0].picked == [4, 6, 7] && r.went.len() == 0
         r.press("Bookmarked")
-        assert run(files, "SELECT group_concat(id) FROM Chapter WHERE bookmark = 1 AND novelId = 1")? == "4,5,6,7"
-        assert !r.d.s.inner_back()
+        assert run(files, "SELECT group_concat(id) FROM Chapter WHERE bookmark = 1 AND novelId = 1")? == "4,5,6,7" && r.d.s.all[0].picked.len() == 0
         r.hold(r.row(3))
         r.touch(r.row(1))
         r.press("Mark as read")
@@ -523,7 +530,7 @@ test "picked chapters are bookmarked, marked read and marked unread together" {
         r.hold(r.row(5))
         r.press("Select all")
         assert r.d.s.all[0].picked.len() == 12
-        r.back()
+        r.press("Cancel")
         assert r.d.s.all[0].picked.len() == 0
         r.touch(r.row(5))
         assert r.went == [kit.Page { name: "reader", arg: "6" }]
@@ -657,14 +664,13 @@ test "a long summary is folded for a novel of the library, open for another, and
         r.press(words)
         assert r.height(words) == 76.0
         assert flow(files, "3").height(words) == open
-        // LNReader's NovelSummary has nothing to unfold without one.
+        // LNReader hands "No summary" to the same view, so it unfolds as any other: 16 more under its one line.
         let _ = run(files, "UPDATE Novel SET summary = ''")?
         let none = flow(files, "1")
         let said = "No summary"
-        let high = none.height(said)
+        assert none.height(said) == 36.0
         none.press(said)
-        assert none.height(said) == high && none.d.s.all[0].unfolded == .Some(false)
-        assert none.w.rect_of(none.d.s.all[0].head().child("summary").child("fold")) is .None && r.w.rect_of(r.d.s.all[0].head().child("summary").child("fold")) is .Some(_)
+        assert none.height(said) == 52.0
     }
 }
 

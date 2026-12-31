@@ -135,14 +135,13 @@ fn info_row(l: kit.Look, mut v: ui.View<Act>, key: str, icon: str, words: str, w
 
 fn draw_waiting(l: kit.Look, mut v: ui.View<Act>) {
     let wide = inner_width(l)
-    v.col("waiting", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, specified: true }, gap: 16.0 }) { mut v =>
+    v.col("waiting", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, specified: true } }) { mut v =>
         v.row("buttons", ui.Box { gap: 8.0 }) { mut v => for k in 0..2u64 { kit.skeleton(l, mut v, "button$k", (wide - 40.0) / 2.0, 52.0, 8.0) } }
-        v.col("about", ui.Box { h: .Fixed(110.0), gap: 8.0 }) { mut v =>
+        v.col("about", ui.Box { h: .Fixed(120.5), gap: 5.0, pad: ui.Insets { top: 13.0, specified: true } }) { mut v =>
             for k in 0..2u64 { kit.skeleton(l, mut v, "line$k", wide - 32.0, 20.0, 4.0) }
-            v.row("genres", ui.Box { gap: 8.0, pad: ui.Insets { top: 8.0, specified: true } }) { mut v => for k in 0..4u64 { kit.skeleton(l, mut v, "genre$k", std.num.min<f32>(80.0, (wide - 56.0) / 4.0), 30.0, 8.0) } }
+            v.row("genres", ui.Box { gap: 8.0, pad: ui.Insets { top: 22.0, specified: true } }) { mut v => for k in 0..4u64 { kit.skeleton(l, mut v, "genre$k", std.num.min<f32>(80.0, (wide - 56.0) / 4.0), 30.0, 8.0) } }
         }
-        kit.skeleton(l, mut v, "bar", wide - 32.0, 24.0, 4.0)
-        v.spacer("gap", .Fill, .Fixed(1.0))
+        v.col("count", ui.Box { pad: kit.pad(0.0, 16.0) }) { mut v => kit.skeleton(l, mut v, "bar", wide - 32.0, 24.0, 4.0) }
     }
 }
 
@@ -182,7 +181,7 @@ fn Pages.draw_summary(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let t = kit.Type { size: 14.0, line: 20.0 }
     let ink = l.t.p.on_surface_variant
     v.stack("summary", ui.Box {}) { mut v =>
-        if stored != "" { v.on_click(.Unfold) }
+        v.on_click(.Unfold)
         v.describe_label(words)
         v.col("words", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 8.0, bottom: if open { 24.0 } else { 8.0 }, specified: true } }) { mut v =>
             v.decorative()
@@ -190,7 +189,6 @@ fn Pages.draw_summary(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
                 for k in 0..p.summary.lines.len() { l.hug(mut v, "line$k", p.summary.lines[k], t, ink) }
             }
         }
-        if stored == "" { return }
         v.col("fold", ui.Box { h: .Fill, justify: .End, pad: ui.Insets { bottom: if open { 0.0 } else { 4.0 }, specified: true } }) { mut v =>
             v.decorative()
             let strip = v.style(ui.Style { bg: .Some(l.t.p.background.ui()), opacity: if open { 1.0 } else { 0.7 } })
@@ -224,7 +222,7 @@ fn Pages.draw_read(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
 fn Pages.draw_count(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let p = s.all[i]
     let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
-    v.row("count", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 12.0 + l.edges.right, top: 8.0, bottom: 8.0, specified: true }, style: press }) { mut v =>
+    v.row("count", ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 18.0 + l.edges.right, top: 14.0, bottom: 14.0, specified: true }, style: press }) { mut v =>
         v.on_click(.Rows)
         let waits = !p.loaded || (p.is_fetching() && p.rows.len() == 0)
         let words = if waits { l.tr(.NovelScreen_Chapters) } else { "${p.rows.len()} ${l.tr(.NovelScreen_Chapters)}" }

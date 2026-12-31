@@ -19,13 +19,13 @@ pub fn Pages.draw(s: Pages, l: kit.Look, mut v: ui.View<Act>, covers: kit.Covers
         let .Some(i) = s.number_of(at) else { return }
         let p = s.all[i]
         if p.why != "" {
-            kit.empty_view(l, mut v, "wrong", "Σ(ಠ_ಠ)", p.why, [(l.tr(.Common_Back), kit.icons.ARROW_LEFT, Act.Back)])
+            v.col("under bar", ui.Box { h: .Fill, pad: ui.Insets { top: l.edges.top + BAR, bottom: l.edges.bottom, specified: true } }) { mut v => kit.empty_view(l, mut v, "wrong", "Σ(ಠ_ಠ)", p.why, [(l.tr(.Common_Back), kit.icons.ARROW_LEFT, Act.Back)]) }
             s.draw_bar(l, mut v, i)
             return
         }
         kit.pull(l, mut v, "pull", p.pull, p.list(), p.updating, |t| Act.Tug(t), |mut v| v.scroll("list", ui.Box { h: .Fill }) { mut v =>
             s.draw_head(l, mut v, i, covers)
-            if p.n is .Some(_) { s.draw_rows(l, mut v, i) }
+            s.draw_rows(l, mut v, i)
             v.spacer("end", .Fill, .Fixed(100.0 + l.edges.bottom))
         }, l.edges.top + 32.0)
         if p.rows.len() > 0 {
@@ -55,12 +55,12 @@ fn Page.title_room(p: Page, l: kit.Look, c: data.chapters.Line) -> f32 {
 
 fn Pages.draw_rows(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
     let p = s.all[i]
-    if !p.loaded || (p.is_fetching() && p.rows.len() == 0) {
+    if p.n is .None || !p.loaded || (p.is_fetching() && p.rows.len() == 0) {
         for k in 0..7u64 {
             v.row_at("wait", k, ui.Box { h: .Fixed(56.0), align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } }) { mut v =>
                 v.col("lines", ui.Box { gap: 5.0 }) { mut v =>
-                    kit.skeleton(l, mut v, "name", inner_width(l) - 90.0, 20.0, 4.0)
-                    kit.skeleton(l, mut v, "date", (inner_width(l) - 90.0) * 0.6, 15.0, 4.0)
+                    kit.skeleton(l, mut v, "name", inner_width(l) - 82.0, 20.0, 4.0)
+                    kit.skeleton(l, mut v, "date", inner_width(l) - 82.0, 15.0, 4.0)
                 }
                 kit.skeleton(l, mut v, "file", 30.0, 30.0, 15.0)
             }
@@ -140,10 +140,11 @@ fn Pages.draw_bar(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
         kit.icon_button(l, mut v, "back", if l.rtl() { kit.icons.ARROW_RIGHT } else { kit.icons.ARROW_LEFT }, l.tr(.Common_Back), .Back)
         v.spacer("apart", .Fill, .Fixed(1.0))
         if p.why != "" { return }
-        kit.icon_button(l, mut v, "export", kit.icons.FILE_EXPORT_OUTLINE, l.tr(.NovelScreen_ExportEpubModal_Title), .Export)
-        kit.icon_button(l, mut v, "jump", kit.icons.BOOK_SEARCH_OUTLINE, l.tr(.NovelScreen_JumpToChapterModal_JumpToChapter), .Jump)
-        if !p.is_local() { kit.icon_button(l, mut v, "get", kit.icons.DOWNLOAD_OUTLINE, l.tr(.LibraryScreen_BottomSheet_Display_Download), .Downloads, .None, 26.0) }
-        kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.More), .More)
+        let ink = Option.Some(l.t.p.on_surface_variant)
+        kit.icon_button(l, mut v, "export", kit.icons.FILE_EXPORT_OUTLINE, l.tr(.NovelScreen_ExportEpubModal_Title), .Export, ink)
+        kit.icon_button(l, mut v, "jump", kit.icons.BOOK_SEARCH_OUTLINE, l.tr(.NovelScreen_JumpToChapterModal_JumpToChapter), .Jump, ink)
+        if !p.is_local() { kit.icon_button(l, mut v, "get", kit.icons.DOWNLOAD_OUTLINE, l.tr(.LibraryScreen_BottomSheet_Display_Download), .Downloads, ink, 26.0) }
+        kit.icon_button(l, mut v, "more", kit.icons.DOTS_VERTICAL, l.tr(.More), .More, ink)
     }
 }
 
