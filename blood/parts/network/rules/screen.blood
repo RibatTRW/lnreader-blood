@@ -26,7 +26,7 @@ pub struct ScreenEvent {
     progress: f64 = 0.0
 }
 
-/// `back`, `forward`, `reload`, `clear_cache`, `toast`, `share`, `browse`, `keep` and `close`.
+/// `back`, `forward`, `reload`, `clear_cache`, `data_cleared`, `share`, `browse`, `keep` and `close`.
 @derive(std.Json, Eq, Show)
 pub struct ScreenAct { act: str, text: str = "" }
 
@@ -65,7 +65,7 @@ priv fn screen_event(mut s: Screen, e: ScreenEvent) -> ScreenTurn {
             s.menu = false
             acts.push(ScreenAct { act: "clear_cache" })
             acts.push(ScreenAct { act: "reload" })
-            acts.push(ScreenAct { act: "toast", text: "WebView data cleared" })
+            acts.push(ScreenAct { act: "data_cleared" })
         }
         _ => {}
     }

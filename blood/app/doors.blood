@@ -6,7 +6,11 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
     let dot = op.find(".") catch { std.NotFound { .. } => return .None }
     let name = op[dot + 1..op.len()]
     match op[0..dot] {
-        "app" => if name == "open_library" { .Some(std.bytes.of_str(open_library())) } else { check(name, arg) }
+        "app" => match name {
+            "open_library" => .Some(std.bytes.of_str(open_library()))
+            "web_look" => .Some(web_look(std.text.from_utf8_lossy(arg)))
+            _ => check(name, arg)
+        }
         "backup" => backup.call(name, arg)
         "browse" => browse.call(name, arg)
         "cloud_backup" => cloud_backup.call(name, arg)

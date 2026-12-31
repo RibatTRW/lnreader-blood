@@ -34,7 +34,6 @@ public final class WebActivity extends PageActivity {
     private TextView address;
     private ImageView back;
     private ImageView forward;
-    private Look look;
     private Look.Bar bar;
     private View menu;
     private int top;
@@ -48,10 +47,11 @@ public final class WebActivity extends PageActivity {
             throw new IllegalStateException(e);
         }
         keeps = !asked.optString("keep_for").isEmpty();
-        show(made());
         String url = asked.optString("url");
-        tell(Desk.event("open", "url", url, "title", asked.optString("title"), "keep_for", asked.optString("keep_for")));
-        web.page.loadUrl(url);
+        show(made(), "", () -> {
+            tell(Desk.event("open", "url", url, "title", asked.optString("title"), "keep_for", asked.optString("keep_for")));
+            web.page.loadUrl(url);
+        });
     }
 
     private Web made() {
@@ -76,7 +76,7 @@ public final class WebActivity extends PageActivity {
      */
     private void renew() {
         lost = true;
-        show(made());
+        show(made(), "", null);
         tell(Desk.event("moved", "loading", true, "url", seen.optString("url")));
         tell(Desk.event("progress", "progress", 1));
     }
@@ -138,7 +138,7 @@ public final class WebActivity extends PageActivity {
             case "forward": web.page.goForward(); break;
             case "reload": reload(); break;
             case "clear_cache": web.page.clearCache(true); break;
-            case "toast": Toast.makeText(this, text, Toast.LENGTH_SHORT).show(); break;
+            case "data_cleared": Toast.makeText(this, look.dataDeleted, Toast.LENGTH_SHORT).show(); break;
             case "share":
                 startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, text), null));
@@ -151,26 +151,25 @@ public final class WebActivity extends PageActivity {
     }
 
     @Override void drawTop(LinearLayout into, Look look) {
-        this.look = look;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         int side = Look.dp(this, 4);
         row.setPadding(side, 0, side, 0);
         int size = Look.dp(this, 48);
-        row.addView(look.button(this, "close", Look.CLOSE, () -> heard("close")), size, size);
+        row.addView(look.button(this, "close", look.close, () -> heard("close")), size, size);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(Look.dp(this, 8), 0, Look.dp(this, 8), 0);
         title = line(18, look.onSurface, words);
         address = line(12, look.onSurfaceVariant, words);
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        back = look.button(this, "arrow_left", Look.BACK, () -> heard("back"));
-        forward = look.button(this, "arrow_right", Look.FORWARD, () -> heard("forward"));
+        back = look.button(this, "arrow_left", look.back, () -> heard("back"));
+        forward = look.button(this, "arrow_right", "Forward", () -> heard("forward"));
         LinearLayout.LayoutParams apart = new LinearLayout.LayoutParams(size, size);
-        apart.leftMargin = side;
+        apart.setMarginStart(side);
         row.addView(back, apart);
         row.addView(forward, size, size);
-        row.addView(look.button(this, "dots_vertical", Look.MENU, () -> heard("menu")), size, size);
+        row.addView(look.button(this, "dots_vertical", look.menu, () -> heard("menu")), size, size);
         row.setMinimumHeight(Look.dp(this, 64));
         into.setBackgroundColor(look.surface);
         into.addView(row);
@@ -181,9 +180,7 @@ public final class WebActivity extends PageActivity {
     }
 
     private TextView line(int size, int colour, LinearLayout into) {
-        TextView v = new TextView(this);
-        v.setTextSize(size);
-        v.setTextColor(colour);
+        TextView v = Look.text(this, size, colour);
         v.setSingleLine();
         v.setEllipsize(TextUtils.TruncateAt.END);
         into.addView(v);
@@ -191,6 +188,7 @@ public final class WebActivity extends PageActivity {
     }
 
     private void update() {
+        if (title == null) return;
         title.setText(seen.optString("title"));
         address.setText(seen.optString("url"));
         look.enable(back, seen.optBoolean("can_back"));
@@ -206,30 +204,45 @@ public final class WebActivity extends PageActivity {
         }
     }
 
-    @Override void inset(int top) { this.top = top; }
+    @Override void inset(int top) {
+        this.top = top;
+        if (menu != null) {
+            View list = ((FrameLayout) menu).getChildAt(0);
+            FrameLayout.LayoutParams at = (FrameLayout.LayoutParams) list.getLayoutParams();
+            if (at.topMargin != top) {
+                at.topMargin = top;
+                list.setLayoutParams(at);
+            }
+        }
+    }
 
     private void openMenu() {
         FrameLayout all = new FrameLayout(this);
+        all.setLayoutDirection(look.direction());
         all.setOnClickListener(v -> heard("menu_away"));
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        for (String[] item : Look.ITEMS) {
-            TextView v = new TextView(this);
-            v.setText(item[0]);
-            v.setTextSize(14);
-            v.setTextColor(look.onSurface);
-            v.setBackgroundColor(look.surface2);
-            int space = Look.dp(this, 15);
-            v.setPadding(space, space, space, space);
-            v.setOnClickListener(x -> heard(item[1]));
-            list.addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        list.setBackgroundColor(look.surface2);
+        menuItem(list, look.refresh, "refresh");
+        menuItem(list, look.share, "share");
+        menuItem(list, look.browse, "browse");
+        menuItem(list, look.clear, "clear");
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
         at.topMargin = top;
         all.addView(list, at);
         menu = all;
         addContentView(all, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void menuItem(LinearLayout list, String label, String event) {
+        TextView v = Look.text(this, 14, look.onSurface);
+        v.setText(label);
+        v.setGravity(Gravity.START);
+        int space = Look.dp(this, 15);
+        v.setPadding(space, space, space, space);
+        v.setOnClickListener(x -> heard(event));
+        list.addView(v, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 }

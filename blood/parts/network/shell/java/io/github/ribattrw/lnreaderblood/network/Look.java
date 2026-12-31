@@ -3,55 +3,75 @@ package io.github.ribattrw.lnreaderblood.network;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.ImageView;
+import android.widget.TextView;
+import io.github.ribattrw.lnreaderblood.Native;
 import io.github.ribattrw.lnreaderblood.Shell;
+import org.json.JSONException;
+import org.json.JSONObject;
 
-/** The colours, words and controls of this part's two screens, from LNReader's default theme. */
 final class Look {
-    static final String CLOSE = "Close";
-    static final String BACK = "Back";
-    static final String FORWARD = "Forward";
-    static final String MENU = "Menu";
-    static final String CHECK_TITLE = "Site check";
-    private static final String CHECK_HINT =
-            "%s wants to confirm you are human. Complete the check below; this page closes once the site opens.";
-    /** In the order LNReader lists them, each beside the event it sends. */
-    static final String[][] ITEMS = {
-            {"Refresh", "refresh"}, {"Share", "share"}, {"Open in browser", "browse"}, {"Clear WebView data", "clear"}};
+    final boolean rtl, dark;
+    final int background, surface, onSurface, onSurfaceVariant, onSurfaceDisabled, surfaceVariant, surface2, primary, ripple;
+    final String back, close, menu, checkTitle, checkHint, refresh, share, browse, clear, dataDeleted;
 
-    final int background, surface, onSurface, onSurfaceVariant, surfaceVariant, surface2, primary;
-
-    Look(Context c) {
-        boolean dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        background = surface = dark ? 0xff1b1b1f : 0xfffefbff;
-        onSurface = dark ? 0xffe4e2e6 : 0xff1b1b1f;
-        onSurfaceVariant = dark ? 0xffc5c6d0 : 0xff44464f;
-        surfaceVariant = dark ? 0xff44464f : 0xffe1e2ec;
-        primary = dark ? 0xffb1c5ff : 0xff0057ce;
-        surface2 = mix(surface, primary, 0.08f);
+    private Look(JSONObject app) throws JSONException {
+        rtl = app.getBoolean("rtl");
+        dark = app.getBoolean("dark");
+        background = colour(app, "background");
+        surface = colour(app, "surface");
+        onSurface = colour(app, "on_surface");
+        onSurfaceVariant = colour(app, "on_surface_variant");
+        onSurfaceDisabled = colour(app, "on_surface_disabled");
+        surfaceVariant = colour(app, "surface_variant");
+        surface2 = colour(app, "surface2");
+        primary = colour(app, "primary");
+        ripple = colour(app, "ripple");
+        back = app.getString("back");
+        close = app.getString("close");
+        menu = app.getString("menu");
+        checkTitle = app.getString("check_title");
+        checkHint = app.getString("check_hint");
+        refresh = app.getString("refresh");
+        share = app.getString("share");
+        browse = app.getString("browse");
+        clear = app.getString("clear");
+        dataDeleted = app.getString("data_deleted");
     }
 
-    private static int mix(int under, int over, float part) {
-        return Color.rgb(channel(Color.red(under), Color.red(over), part),
-                channel(Color.green(under), Color.green(over), part),
-                channel(Color.blue(under), Color.blue(over), part));
+    static Look read(String site) {
+        try {
+            return new Look(new JSONObject(Native.ask("app.web_look", site)));
+        } catch (JSONException invalid) {
+            throw new IllegalStateException("Unreadable app web appearance", invalid);
+        }
     }
 
-    private static int channel(int under, int over, float part) { return Math.round(under * (1 - part) + over * part); }
+    private static int colour(JSONObject app, String role) throws JSONException {
+        return Integer.rotateRight((int) app.getLong(role), 8); // Blood sends RGBA; Android takes ARGB.
+    }
 
-    static String hint(String site) { return String.format(CHECK_HINT, site); }
+    int direction() { return rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR; }
 
     static int dp(Context c, float n) { return Math.round(n * c.getResources().getDisplayMetrics().density); }
 
-    static int alpha(int color, float a) { return color & 0xffffff | Math.round(a * 255) << 24; }
+    static TextView text(Context c, int sp, int colour) {
+        TextView v = new TextView(c);
+        // React Native rounds scaled text up to a whole pixel before shaping. Widening the
+        // gaps by a fixed amount instead would change the metrics at other densities and font scales.
+        float pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, c.getResources().getDisplayMetrics());
+        v.setTextSize(TypedValue.COMPLEX_UNIT_PX, (float) Math.ceil(pixels));
+        v.setLetterSpacing(0);
+        v.setTextColor(colour);
+        return v;
+    }
 
     /** A round 48 dp button with a 24 dp icon. */
     ImageView button(Activity a, String icon, String words, Runnable pressed) {
@@ -63,7 +83,7 @@ final class Look {
         GradientDrawable round = new GradientDrawable();
         round.setShape(GradientDrawable.OVAL);
         round.setColor(Color.WHITE);
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(alpha(primary, 0.12f)), null, round));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), null, round));
         enable(v, true);
         v.setOnClickListener(x -> pressed.run());
         return v;
@@ -71,7 +91,7 @@ final class Look {
 
     void enable(ImageView v, boolean on) {
         v.setEnabled(on);
-        v.setImageTintList(ColorStateList.valueOf(on ? onSurface : alpha(onSurface, 0.38f)));
+        v.setImageTintList(ColorStateList.valueOf(on ? onSurface : onSurfaceDisabled));
     }
 
     /** Fills as the page loads and keeps its place, unseen, once it has. */
@@ -94,7 +114,9 @@ final class Look {
         @Override protected void onDraw(Canvas canvas) {
             canvas.drawColor(look.surfaceVariant);
             paint.setColor(look.primary);
-            canvas.drawRect(0, 0, getWidth() * done, getHeight(), paint);
+            float width = getWidth();
+            float filled = width * done;
+            canvas.drawRect(look.rtl ? width - filled : 0, 0, look.rtl ? width : filled, getHeight(), paint);
         }
     }
 }
