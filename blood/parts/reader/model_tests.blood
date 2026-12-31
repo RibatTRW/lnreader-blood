@@ -10,12 +10,12 @@ struct Desk {
     blank: i64 = 0
 }
 
-fn desk(id: i64, saved: [(str, str)] = []) -> Desk needs { std.sys.Fs } fails { std.Malformed, std.sys.IoError, std.json.Bad } {
+fn desk(id: i64, saved: [(str, str)] = [], count: i64 = 4) -> Desk needs { std.sys.Fs } fails { std.Malformed, std.sys.IoError, std.json.Bad } {
     let c = std.json.decode<Built>(std.sys.Fs.read_text("parts/reader/fixtures/pages.jsonl")?.lines()[0])?
     let s = kit.Shell { look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
     for (key, value) in saved { s.prefs.set(key, .Text(value.clone())) }
     let r = Reader.open(1, 1, id, 1000, mut s, words.Words.open("en", "en"))
-    let d = Desk { r: move r, s: move s, row: data.Chapter { page: .Some("1"), ..c.chapter.clone() }, novel: c.novel.clone() }
+    let d = Desk { r: move r, s: move s, row: data.Chapter { page: .Some("1"), ..c.chapter.clone() }, novel: c.novel.clone(), count }
     d.work()
     d
 }
@@ -232,4 +232,46 @@ fn library_picks(db: data.Db) -> Vec<str> needs { data.Sqlite, std.sys.Fs, std.s
         out.push(match same_chapter(db, w)? { .Some(c) => c.path.clone(), .None => "none" })
     }
     out
+}
+
+/// The reader as the app draws it, inside the names its page has there.
+impl ui.App<Act> for Desk {
+    fn draw(d: Desk, mut v: ui.View<Act>) {
+        v.stack("root", ui.Box { h: .Fill }) { mut v => v.stack("page1", ui.Box { h: .Fill }) { mut v => v.stack("in", ui.Box { h: .Fill }) { mut v => v.stack("reader", ui.Box { h: .Fill }) { mut v => d.r.draw(d.s.look, mut v) } } } }
+    }
+    fn on(mut d: Desk, act: Act, mut _cmds: ui.Cmds<Act>) { d.r.on(mut d.s, act) }
+}
+
+/// The drawer's rows that are whole on the screen, as `main` keeps the frames going.
+fn Desk.in_sight(mut d: Desk, mut w: ui.Scene<Act>, now: u64) -> Vec<i64> {
+    let sh = ui.FakeShell {}
+    for i in 0..60 {
+        let t = now + i * 16_000_000
+        d.r.tick(mut d.s.look, t)
+        w.invalidate()
+        d.s.look.follow(mut w, t)
+        w.input(mut d, .Tick { now_ns: t })
+        let _ = w.step(d, mut sh, ui.OutlineText {})
+    }
+    let list = ui.key("root").child("page1").child("in").child("reader").child("drawer").child("at").child("in").child("face").child("list")
+    let .Some(seen) = w.rect_of(list) else { return [] }
+    let out: Vec<i64> = []
+    for id in 1..d.count + 1 {
+        if w.rect_of(list.child("row").index(id.to_u64())) is .Some(row) && row.y >= seen.y && row.y + row.h <= seen.y + seen.h { out.push(id) }
+    }
+    out
+}
+
+/// A bug seen on an emulator: in a long novel the drawer opened at the first chapter, with six rows and nothing below.
+/// LNReader opens it two rows above the chapter being read, and fills it.
+test "the drawer of a long novel opens at the chapter being read" {
+    provide { std.sys.SystemFs } {
+        let d = desk(400, [], 1000)?
+        d.shows()
+        d.r.on(mut d.s, .Drawer(true))
+        d.work()
+        let rows = d.in_sight(mut ui.Scene.open<Act>(256, 360.0, 800.0), 1_000_000_000)
+        assert rows.len() > 7
+        assert rows[0] == 398
+    }
 }
