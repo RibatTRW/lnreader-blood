@@ -100,8 +100,9 @@ priv fn unhelped(mut c: Checks, e: Event) {
 }
 
 /// LNReader's script and `open`: it tells once a second whether the page is still a check, and for how
-/// many milliseconds it has not been one. A page without a body has no title yet, and so tells nothing.
-/// The element names are on check pages only, not on ordinary pages with a check box.
+/// many milliseconds it has not been one. That time starts with the page's body, because before it the
+/// title may still be missing. The element names are on check pages only, not on ordinary pages with a
+/// check box.
 priv fn watcher(id: u64) -> str {
     """
     (function() {
