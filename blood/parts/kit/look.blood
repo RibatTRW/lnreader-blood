@@ -110,7 +110,7 @@ pub struct Look {
     again: bool = false
     priv places: Vec<Seen> = []
     priv jumps: Vec<Jump> = []
-    /// The field that has the keyboard, and how tall the column around it was when it was last brought into sight.
+    /// The field that has the keyboard, and the height of the column around it and of the bottom edge as last seen.
     priv seen_field: ui.Id = ui.Id.none()
     priv seen_view: f32 = 0.0
     priv seen_foot: f32 = 0.0
