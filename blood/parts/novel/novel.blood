@@ -57,9 +57,9 @@ struct Tracker {
 
 /// The part of `TRACKERS` that says so.
 @derive(std.Json)
-struct SignedIn { auth: Auth = Auth {} }
+struct SignedIn { auth: Option<Auth> = .None }
 @derive(std.Json)
-struct Auth { meta: Meta = Meta {} }
+struct Auth { meta: Option<Meta> = .None }
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
 struct Meta { score_format: str = "" }
@@ -689,7 +689,8 @@ fn Pages.load_sets(mut s: Pages, p: kit.Prefs, i: u64, db: data.Db) needs { data
 const TRACKERS: [str; 4] = ["AniList", "MyAnimeList", "MangaUpdates", "Kitsu"]
 
 fn score_format(p: kit.Prefs, name: str) -> str {
-    match try std.json.decode<Map<str, SignedIn>>(p.text("TRACKERS") ?? "") { .Ok(all) => match try all.get(name) { .Ok(one) => one.auth.meta.score_format.clone(), .Err(_) => "" }, .Err(_) => "" }
+    let all = std.json.decode<Map<str, Option<SignedIn>>>(p.text("TRACKERS") ?? "") ?? Map.new<str, Option<SignedIn>>()
+    if (try all.get(name)) is .Ok(.Some(one)) && one.auth is .Some(auth) && auth.meta is .Some(meta) { meta.score_format.clone() } else { "" }
 }
 
 /// The trackers the person signed in to, and this novel's entry with each.

@@ -478,7 +478,7 @@ test "a tracker's card shows the score as that tracker counts" {
         fill(files)?
         let r = flow(files, "1")
         assert !r.shows("Tracking")
-        r.d.prefs.set("TRACKERS", .Text(r#"{"AniList":{"name":"AniList","auth":{"accessToken":"made-up","meta":{"userId":1,"scoreFormat":"POINT_5"}}},"Kitsu":{"name":"Kitsu","auth":{"accessToken":"made-up"}}}"#))
+        r.d.prefs.set("TRACKERS", .Text(r#"{"AniList":{"name":"AniList","auth":{"accessToken":"made-up","meta":{"userId":1,"scoreFormat":"POINT_5"}}},"Kitsu":{"name":"Kitsu","auth":{"accessToken":"made-up"}},"MyAnimeList":{"name":"MyAnimeList","auth":{"accessToken":"made-up","meta":null}}}"#))
         r.wait(45)
         assert r.shows("Tracking")
         for (name, score) in [("AniList", "4"), ("Kitsu", "15")] {

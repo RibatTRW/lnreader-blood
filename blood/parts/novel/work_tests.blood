@@ -26,6 +26,8 @@ test "a download waits behind its own source, or behind three other sources" {
 /// LNReader's getProcessedChapterCount.
 test "a task's progress says how many of its chapters are done, within their count" {
     assert [chapters_done(p, 3) for p in [Option<f64>.None, .Some(-1.0), .Some(0.0), .Some(1.0 / 3.0), .Some(2.0 / 3.0), .Some(1.0), .Some(2.0)]] == [0u64, 0, 0, 1, 2, 3, 3]
+    // 0.29 times 100 is a little less than 29.
+    assert chapters_done(.Some(0.29), 100) == 29
 }
 
 /// Checklist NOV-27. LNReader's renderScore, getAniListScoreFormatting and getKitsuScoreFormatting.
