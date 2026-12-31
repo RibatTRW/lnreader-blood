@@ -1,6 +1,6 @@
-// Records what LNReader's own release prediction answers, for release_tests.blood to compare with.
+// Records what LNReader's own release prediction answers, for schedule_recorded_tests.blood to compare with.
 //
-//   TZ=UTC node blood/parts/tasks/compare/record_release.mjs > blood/parts/tasks/fixtures/release.jsonl
+//   TZ=UTC node blood/parts/tasks/compare/record_release.mjs > blood/parts/novel/fixtures/release.jsonl
 //   TZ=America/New_York node blood/parts/tasks/compare/record_release.mjs --random 3000 > /tmp/more.jsonl
 //
 // It runs LNReader's releaseSchedule.test.ts and writes down every call the tests make, then the inputs of the

@@ -96,7 +96,7 @@ The first also runs for every pull request. It asks in nine time zones, because 
 
 ## Background work
 
-`parts/tasks/fixtures/` holds what LNReader's own update, migration, queue and release prediction code answered, and the tests in `parts/tasks` compare everything that comes of the same inputs here. Like those of `parts/data`, they need `TZ=UTC`. `parts/tasks/compare/README.md` says how to record them again, how to fill and steer the queue with adb, and how the two apps are compared on an emulator.
+`parts/tasks/fixtures/` holds what LNReader's own update, migration and queue code answered, and the tests in `parts/tasks` compare everything that comes of the same inputs here. Like those of `parts/data`, they need `TZ=UTC`. `parts/tasks/compare/README.md` says how to record them again, how to fill and steer the queue with adb, and how the two apps are compared on an emulator.
 
 ## Read next
 

@@ -580,6 +580,8 @@ fn Host.novels(mut h: Host, number: [u8], now_ns: u64) needs { bridge.Java } {
     let said = bridge.call("novel.take", number) catch { bridge.Refused { why } => { h.toast(why); return } }
     h.app.novels.done(mut h.app.shell.look, said.to_str() ?? "", now_ns)
     h.app.obey()
+    // The job may have put a download in the queue.
+    tasks.kick()
 }
 
 /// A job of the sources' pages ended.

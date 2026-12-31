@@ -163,6 +163,9 @@ fn why_of(name: str, why: str) -> Option<str> needs { bridge.Java, Phone } {
 
 fn raw(s: str) -> Vec<u8> { std.bytes.of_str(s) }
 
+/// Has the queue looked at again after rows were added with `data.tasks.add`.
+pub fn kick() needs { bridge.Java } { told("tasks.kick", "") }
+
 /// Adds tasks by their payloads: what a person starts, with a message when it has to wait. Java asks once
 /// whether notifications may be shown before the first one.
 pub fn add(move payloads: Vec<str>) needs { bridge.Java } { told("tasks.enqueue", std.json.encode(Asked { payloads, told: true })) }

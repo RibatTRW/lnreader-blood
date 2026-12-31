@@ -4,7 +4,7 @@ The reference is LNReader `40443a6c`. Run `pnpm install` in the repository's roo
 
 ## On a computer
 
-These run LNReader's own code and write what it answered into `../fixtures/`. `blood test` gives the same inputs to this app's code and compares every answer, table, request, message and state.
+These run LNReader's own code and write what it answered into `../fixtures/`, and those of the release prediction into `../../novel/fixtures/`. `blood test` gives the same inputs to this app's code and compares every answer, table, request, message and state.
 
 ```bash
 TZ=UTC node blood/parts/tasks/compare/record_release.mjs                                # release prediction

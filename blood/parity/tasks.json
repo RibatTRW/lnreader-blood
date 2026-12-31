@@ -466,7 +466,7 @@
     "proof": "same-input",
     "check": "Port the unit inputs and compare interval and next date.",
     "status": "passed",
-    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/release.jsonl` and compares the full answers: 90 cases of dates, intervals and clocks."
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/novel/fixtures/release.jsonl` and compares the full answers: 90 cases of dates, intervals and clocks."
   },
   {
     "id": "BG-54",
@@ -477,7 +477,7 @@
     "proof": "same-input",
     "check": "Compare detected pattern for identical date lists.",
     "status": "passed",
-    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/release.jsonl` and compares the full answers: the detected pattern of each date list."
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/novel/fixtures/release.jsonl` and compares the full answers: the detected pattern of each date list."
   },
   {
     "id": "BG-55",
@@ -488,7 +488,7 @@
     "proof": "same-input",
     "check": "Compare next check for long-silent histories.",
     "status": "passed",
-    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/release.jsonl` and compares the full answers: long-silent histories among them."
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/novel/fixtures/release.jsonl` and compares the full answers: long-silent histories among them."
   },
   {
     "id": "BG-56",

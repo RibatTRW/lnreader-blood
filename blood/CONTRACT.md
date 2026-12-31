@@ -69,7 +69,6 @@
 - `tasks.downloading` names the chapters that wait or are at work, for the marks in chapter lists. While the app is open, the news code `TASKS` brings the whole list at every change, and once more after `bridge.ask("tasks.watch", "")`. `app/main.blood` hands it to the Task Queue page only; a page that wants it too adds itself there.
 - `bridge.ask("tasks.schedule", "<hours>")` sets the updates by the clock: 12, 24, 48, 72 or 168, and 0 for none. The app sets it again when it starts, because a force stop takes it away. The settings page stores `automaticLibraryUpdateIntervalHours` itself. It also adds `UPDATE_LIBRARY` when a person switches on `updateLibraryOnLaunch`, as LNReader does.
 - The Task Queue page is `kit.Page { name: "taskQueue" }`.
-- `schedule.update` predicts a novel's next release and stores it; call it after its chapters changed. `schedule.set_interval` stores the days a person chose, and 0 gives the prediction back.
 
 ## The screen
 
@@ -118,7 +117,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 - `novel.Pages` holds every open novel page. What it wants done is in `goes`, `says`, `calls` and `jobs`; `main` empties these after each message and each reading.
 - A `Job` changes the library, a file or a source. In Java, `novel.work` runs them one after another on one thread beside the screen. `novel.start` takes those `Do.is_slow` names, which wait for a site or a file, and runs each on a thread of its own. The answer is the same `Job`, and comes back as the news `NOVEL`.
 - `schedule.update(db, id, found, manual)` works out when a novel's next chapters are expected. Call it after every check of a source, as `services/updates` does in LNReader; `schedule.is_due` says whether an update of the library looks at a novel.
-- `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `parts/tasks` runs them.
+- `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `main` calls `tasks.kick` when a job ends, and `parts/tasks` runs them.
 - `Covers` takes two prefixes before an address: `whole:` for a picture that is not cropped, and `back:` for one in the shape of the space behind the novel's details.
 
 ## Storage

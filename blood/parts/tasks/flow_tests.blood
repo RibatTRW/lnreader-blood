@@ -151,8 +151,9 @@ fn body(b: update.Books, w: words.Words, c: std.json.Value) -> Went
         return Went { raw: [download_payload(d) for d in downloads] }
     }
     if op == "interval" {
-        let kept = schedule.set_interval(b.library, num(run, "id"), num(run, "days"))?
-        return Went { result: if kept is .Some(k) { std.json.encode(k) } else { "null" } }
+        novel.schedule.set(b.library, num(run, "id"), num(run, "days"))?
+        let kept = b.library.first("SELECT json_object('fetchInterval', fetchInterval, 'nextUpdate', nextUpdate) FROM Novel WHERE id = ?", [.Int(num(run, "id"))], data.text_of)?
+        return Went { result: kept ?? "null" }
     }
     let kind = if op == "update" { UPDATE_LIBRARY } else { MIGRATE_NOVEL }
     let about = field(run, "data")

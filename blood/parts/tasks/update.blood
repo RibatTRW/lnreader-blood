@@ -93,7 +93,7 @@ pub fn novel(db: data.Db, plugin: str, path: str, id: i64, o: Options, mut downl
         }
     }
     // A novel's first fetch is its back catalogue, not a release.
-    tasks.schedule.update(db, id, tasks.schedule.Cause { found_release: old_chapters > 0 && new > 0, manual: o.manual }) catch { e => fail sql(e) }
+    novel.schedule.update(db, id, old_chapters > 0 && new > 0, o.manual) catch { e => fail sql(e) }
 }
 
 /// Fetches one page of a novel's chapters again.
@@ -247,8 +247,8 @@ fn plan(b: Books, category: Option<i64>) -> Run needs { data.Sqlite, std.sys.Clo
         let o = wanted(b.settings)?
         let some = data.library.to_update(b.library, categories(b.settings)?, o.skip)?
         if o.skip_not_due {
-            let today = tasks.release.local_day(tasks.now_ms())
-            let due = [n.clone() for n in some if tasks.release.is_due(n.next_update, today)]
+            let today = words.day(tasks.now_ms())
+            let due = [n.clone() for n in some if novel.schedule.is_due(n.next_update, today)]
             not_due = (some.len() - due.len()).to_i64()
             due
         } else { some }

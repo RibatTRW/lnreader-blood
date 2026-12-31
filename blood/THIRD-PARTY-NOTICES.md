@@ -28,10 +28,6 @@ limitations under the License.
 
 The whole licence is in `MATERIAL-COLOR-UTILITIES-LICENSE.txt`. The library comes without a NOTICE file.
 
-## Mihon
-
-`parts/tasks/release.blood` predicts when a novel's next chapter comes. It is a translation of LNReader's `releaseSchedule.ts`, which LNReader ported from `ReleaseSchedule`, `ReleasePattern` and `FetchInterval` of [Mihon](https://github.com/mihonapp/mihon) and changed. Mihon is under the Apache License 2.0, whose text is in `LICENSE-APACHE-2.0.txt`.
-
 ## Material Design Icons
 
 `parts/look/shell/assets/look_icons.ttf` is the unchanged font of [Material Design Icons](https://pictogrammers.com/library/mdi/) by the Pictogrammers group, under the Apache License 2.0, whose text is in `MATERIAL-COLOR-UTILITIES-LICENSE.txt`. It is taken from the package `@react-native-vector-icons/material-design-icons` 13.1.2, which carries this licence:

@@ -11,6 +11,7 @@ Package {
         Dep { name: "kit", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "network", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "network.rules", caps: [.Clock, .Fs, .Random], allow_ffi: true },
+        Dep { name: "novel", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "plugins", caps: [.Clock, .Fs, .Random], allow_ffi: true },
         Dep { name: "words", caps: [.Clock, .Fs, .Random], allow_ffi: true },
     ]
