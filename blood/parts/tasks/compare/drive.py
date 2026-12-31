@@ -12,6 +12,7 @@ parts, and a stand-in takes the place of downloads, EPUB files and backups until
 
 import argparse
 import base64
+import contextlib
 import json
 import re
 import subprocess
@@ -148,6 +149,15 @@ class Crew(Phone):
                 return seen
         raise RuntimeError(f"the queue stayed so: {seen[-3:]}")
 
+    @contextlib.contextmanager
+    def no_network(self):
+        self.sh("svc wifi disable; svc data disable")
+        time.sleep(3)
+        try:
+            yield
+        finally:
+            self.sh("svc wifi enable; svc data enable")
+
     def kill(self) -> None:
         self.sh(f"kill -9 $(pidof {self.package})")
 
@@ -234,7 +244,7 @@ class Crew(Phone):
         id = 11 + list(SOURCES).index(source) * 2
         if self.app == "blood":
             chapters = [{"chapterId": id * 10 + c, "chapterName": f"Chapter {c}", "novelId": id} for c in (1, 2, 3)]
-            return self.add({"name": "DOWNLOAD_CHAPTER", "data": {"novelName": name, "novelId": id, "pluginId": source, "chapters": chapters}})
+            return self.add({"name": "DOWNLOAD_CHAPTER", "data": {"novelName": name, "novelId": id, "pluginId": source, "chapters": chapters}, "seconds": self.shop.takes.get("chapter", 1)})
         self.novel(name)
         # The bar's buttons have no names; these are where a 1080 pixel wide screen has them.
         self.sh("input tap 895 220")
@@ -253,6 +263,10 @@ class Crew(Phone):
         self.tap("Migrate")
 
     # ---- the page ----
+
+    def rest(self, kind: str) -> None:
+        """Waits after a pause until the request that was out is over: LNReader refuses to resume a task before that."""
+        time.sleep(self.shop.takes[kind] + 2)
 
     def page(self) -> None:
         self.tap("More")
@@ -320,18 +334,19 @@ def update(p: Crew) -> dict:
 
 @step
 def downloads(p: Crew) -> dict:
-    p.shop.takes["chapter"] = 1
+    # Long enough that the first is still at work when LNReader's screens have started the last.
+    p.shop.takes["chapter"] = 15 if p.app == "lnreader" else 4
     toasts = p.toasts(lambda: [p.download(s) for s in SOURCES] + [p.download("river")], 2, 3)
     p.page()
     p.sh("input swipe 540 1500 540 1400 200")
-    out = {"toasts": toasts, "most at once": max(sum(s.endswith("running") for s in now) for now in p.watch(lambda now: not now, 120))}
+    out = {"toasts": toasts, "most at once": max(sum(s.endswith("running") for s in now) for now in p.watch(lambda now: not now, 240))}
     return out
 
 
 @step
 def pages(p: Crew) -> dict:
     """The page's own buttons, on work that lasts."""
-    p.shop.takes["chapter"] = 12
+    p.shop.takes["chapter"] = 20
     for s in ("river", "hill", "river"):
         p.download(s)
     p.page()
@@ -348,7 +363,7 @@ def pages(p: Crew) -> dict:
     out["paused"] = {"queue": p.states(), "page": p.words(), "notifications": p.notices()}
     p.picture("paused")
     before = len(p.shop.asked)
-    time.sleep(6)
+    p.rest("chapter")
     out["asked while paused"] = len(p.shop.asked) - before
     p.tap("Resume")
     p.until(lambda: sum(r["state"] == "running" for r in p.rows()) == 2, 20, "two at work again")
@@ -379,13 +394,13 @@ def cancel_one(p: Crew) -> dict:
 
 @step
 def buttons_of_a_notification(p: Crew) -> dict:
-    p.shop.takes["chapter"] = 2
+    p.shop.takes["chapter"] = 10
     p.download("river")
-    p.until(lambda: any(r["state"] == "running" and r["checkpoint"] for r in p.rows()), 20, "a finished chapter")
+    p.until(lambda: any(r["state"] == "running" and r["checkpoint"] for r in p.rows()), 40, "a finished chapter")
     p.shade("Pause")
     p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
     out = {"paused": p.states(), "notification": p.notices()}
-    time.sleep(3)
+    p.rest("chapter")
     p.shade("Resume")
     p.until(lambda: p.rows()[0]["state"] == "running", 20, "a running task")
     out["resumed"] = p.states()
@@ -398,13 +413,14 @@ def buttons_of_a_notification(p: Crew) -> dict:
 @step
 def resumed(p: Crew) -> dict:
     """A paused download goes on after the chapters it had. Only LNReader asks the site: this app's stand-in logs."""
-    p.shop.takes["chapter"] = 1
+    p.shop.takes["chapter"] = 8
     p.sh("logcat -c")
     p.download("river")
-    p.until(lambda: any(r["checkpoint"] for r in p.rows()), 20, "a finished chapter")
+    p.until(lambda: any(r["checkpoint"] for r in p.rows()), 40, "a finished chapter")
     p.page()
     p.tap("Pause")
     p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
+    p.rest("chapter")
     p.tap("Resume")
     p.idle()
     time.sleep(1)
@@ -415,17 +431,19 @@ def resumed(p: Crew) -> dict:
 @step
 def resumed_update(p: Crew) -> dict:
     """A paused update begins again with the first novels."""
-    p.shop.takes["novel"] = 1
+    p.shop.takes["novel"] = 8
     p.update()
-    p.until(lambda: len(loaded(p)) >= 5, 30, "five novels")
+    p.until(lambda: len(loaded(p)) >= 4, 40, "a finished novel")
     p.page()
     p.tap("Pause")
     p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused task")
-    time.sleep(4)
+    p.rest("novel")
     before = len(p.shop.asked)
+    half = len(loaded(p)) < 2 * len(SOURCES)
+    p.shop.takes["novel"] = 0
     p.tap("Resume")
     p.idle()
-    return {"asked after Resume": sorted(r["path"].strip("/") for r in p.shop.asked[before:] if r["path"].startswith("/novel"))}
+    return {"paused half-way": half, "asked after Resume": sorted(r["path"].strip("/") for r in p.shop.asked[before:] if r["path"].startswith("/novel"))}
 
 
 @step
@@ -460,14 +478,14 @@ def killed(p: Crew, start, at_work, again: float = 25) -> dict:
 
 @step
 def killed_update(p: Crew) -> dict:
-    p.shop.takes["novel"] = 1
+    p.shop.takes["novel"] = 3
     out = killed(p, p.update, lambda: len(loaded(p)) >= 5, 45)
     return out | {"asked": loaded(p), "library": p.library()["novels"]}
 
 
 @step
 def killed_download(p: Crew) -> dict:
-    p.shop.takes["chapter"] = 1
+    p.shop.takes["chapter"] = 4
     return killed(p, lambda: p.download("river"), lambda: any(r["checkpoint"] for r in p.rows()))
 
 
@@ -513,14 +531,10 @@ def force_stopped(p: Crew) -> dict:
 
 @step
 def offline(p: Crew) -> dict:
-    p.sh("svc wifi disable; svc data disable")
-    time.sleep(3)
-    try:
+    with p.no_network():
         toasts = p.toasts(p.update, 1, 3)
         time.sleep(5)
         out = {"toasts": toasts, "offline": p.states(), "notifications": p.notices()}
-    finally:
-        p.sh("svc wifi enable; svc data enable")
     p.until(lambda: loaded(p), 60, "the first request")
     p.idle()
     return out | {"asked": sorted(loaded(p))}
@@ -545,7 +559,7 @@ def swiped_away(p: Crew) -> dict:
 def launch(p: Crew) -> dict:
     p.stop()
     p.setting(updateLibraryOnLaunch=True)
-    p.shop.takes["novel"] = 2
+    p.shop.takes["novel"] = 4
     p.open()
     p.until(lambda: p.rows(), 20, "a task")
     out = {"queue": p.states()}
@@ -576,7 +590,23 @@ def queue_new(p: Crew) -> dict:
 
 @step
 def schedule(p: Crew) -> dict:
-    """The periodic job, then a run of it. LNReader's WorkManager skips a run that is not due, so its last one moves back."""
+    """The periodic job, a run of it alone, and a run while an update waits for the network, which must not add a second.
+    LNReader's WorkManager skips a run that is not due, so its last one moves back; it runs once the network is there."""
+    work = f"/data/data/{p.package}/no_backup/androidx.work.workdb"
+
+    def fire() -> str:
+        if p.app == "blood":
+            return p.sh(f"cmd jobscheduler run -f {p.package} 3").strip()
+        p.stop()
+        p.sh(f"sqlite3 {work}", "UPDATE workspec SET last_enqueue_time = last_enqueue_time - 90000000 WHERE interval_duration > 0; PRAGMA wal_checkpoint(TRUNCATE);")
+        p.sh(f"chown -R $(stat -c %u:%g {p.files}) /data/data/{p.package}/no_backup")
+        p.open()
+        return "moved back"
+
+    def runs() -> str:
+        """How often LNReader's job has run."""
+        return p.sh(f"sqlite3 {work}", "SELECT period_count FROM workspec WHERE interval_duration > 0;").strip() if p.app == "lnreader" else ""
+
     if p.app == "blood":
         out = {}
         for hours in (12, 24, 48, 72, 168, 0):
@@ -593,24 +623,37 @@ def schedule(p: Crew) -> dict:
         out["after a force stop"] = job()
         p.open()
         out["opened again"] = job()
-        out["forced"] = p.sh(f"cmd jobscheduler run -f {p.package} 3").strip()
     else:
         for name in ("More", "Settings", "Library", "Automatic updates", "Every 12 hours"):
             p.tap(name)
         time.sleep(2)
-        work = f"/data/data/{p.package}/no_backup/androidx.work.workdb"
         out = {"work": p.sh(f"sqlite3 {work}", "SELECT worker_class_name, interval_duration, initial_delay, required_network_type FROM workspec WHERE interval_duration > 0;")}
-        p.stop()
-        p.sh(f"sqlite3 {work}", "UPDATE workspec SET last_enqueue_time = last_enqueue_time - 90000000 WHERE interval_duration > 0; PRAGMA wal_checkpoint(TRUNCATE);")
-        p.sh(f"chown -R $(stat -c %u:%g {p.files}) /data/data/{p.package}/no_backup")
-        p.open()
+    out["forced"] = fire()
     p.until(lambda: loaded(p), 60, "the scheduled update")
     p.idle()
+    out["asked"] = sorted(loaded(p))
+
+    before = len(p.shop.asked)
+    p.shop.takes["novel"] = 5
+    with p.no_network():
+        p.update()
+        p.until(lambda: p.rows(), 20, "an update that waits")
+        ran = [runs()]
+        waiting = {"forced": fire()}
+        time.sleep(5)
+        waiting["queue without a network"] = p.states()
+    waiting["queue"] = p.watch(lambda now: not now, 120)
+    # A second update would begin after the first.
+    time.sleep(10)
+    p.idle()
+    ran.append(runs())
+    waiting |= {"LNReader's job had run, then": ran, "asked": sorted(r["path"].strip("/") for r in p.shop.asked[before:] if r["path"].startswith("/novel"))}
+    out["with an update waiting"] = waiting
     if p.app == "blood":
         p.probe("--ei hours 0")
         p.stop()
         p.setting(automaticLibraryUpdateIntervalHours=0)
-    return out | {"asked": sorted(loaded(p))}
+    return out
 
 
 @step

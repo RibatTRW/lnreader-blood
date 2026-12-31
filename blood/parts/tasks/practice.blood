@@ -5,20 +5,25 @@ namespace tasks
 @derive(std.Json, Copy)
 struct Done { done: u64 }
 
-/// Takes a second for each chapter, or for each of ten steps. A chapter called "Fail" ends the task so, and
+/// A payload may say how long each step takes.
+@derive(std.Json, Copy)
+struct Pace { seconds: i64 = 1 }
+
+/// Takes a second, or the payload's `seconds`, for each chapter or for each of ten steps. A chapter called "Fail" ends the task so, and
 /// one called "Warn" shows a warning.
 fn practice(db: data.Db, id: str) -> Ended needs { data.Sqlite, std.sys.Clock, bridge.Java, Phone } fails { data.SqlError, std.json.Bad, Stopped } {
     let t = match data.tasks.get(db, id)? { .Some(t) => t, .None => return .Stopped }
     let steps: Vec<str> = []
     if std.json.decode<Payload>(t.payload)?.data is .Some(d) { for c in d.chapters { steps.push(c.chapter_name.clone()) } }
     if steps.is_empty() { steps = ["Step ${i + 1}" for i in 0..10u64] }
+    let pace = std.json.decode<Pace>(t.payload)?.seconds
     let at = (std.json.decode<Done>(t.checkpoint ?? "") ?? Done { done: 0 }).done
     while at < steps.len() {
         progress(db, id, .Some(at.to_f64() / steps.len().to_f64()), .Some(steps[at].clone()))?
         let _ = bridge.ask("app.log", "practice ${t.title}: ${steps[at]}") ?? ""
         if steps[at] == "Fail" { return .Failed { why: "made to fail" } }
         if steps[at] == "Warn" { warn(db, id, t.title, "A warning beside the task.")? }
-        std.sys.Clock.sleep(std.time.seconds(1))
+        std.sys.Clock.sleep(std.time.seconds(pace))
         at += 1
         checkpoint(db, id, std.json.encode(Done { done: at }))?
     }

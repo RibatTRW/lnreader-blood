@@ -46,4 +46,4 @@ probe --ez stand_in true                # a stand-in does the work of parts that
 adb logcat -s LNReaderBlood
 ```
 
-The stand-in takes a second for each chapter and keeps a checkpoint. A chapter called `Fail` ends its task so, and one called `Warn` shows a warning.
+The stand-in takes a second for each chapter, or as many as `"seconds"` beside the payload's `"name"` says, and keeps a checkpoint. A chapter called `Fail` ends its task so, and one called `Warn` shows a warning.
