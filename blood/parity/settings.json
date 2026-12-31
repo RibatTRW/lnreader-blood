@@ -96,7 +96,7 @@
     "proof": "phone",
     "check": "Toggle and long-press a list item on a phone.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. Nothing in the app vibrates yet: LNReader does when a chapter is held to select it (NOV-71). To close: when that is built, hold a chapter on a phone with the switch off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. The novel page reads it: the phone vibrates when a chapter is held to select it (NOV-71), unless the switch is on. That page was built apart from these settings, and the two have not been compared with LNReader together. To close: hold a chapter on a phone with the switch off and on in both apps."
   },
   {
     "id": "SET-10",
@@ -118,7 +118,7 @@
     "proof": "same-flow",
     "check": "Toggle and compare loading placeholders.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. In LNReader the placeholder of the Plugins page is gone after one picture, so it cannot show the difference. To close: when the pages of a source and of a novel are built, compare their placeholders with the switch off and on."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. In LNReader the placeholder of the Plugins page is gone after one picture, so it cannot show the difference. The placeholders of the novel page follow the switch. That page was built apart from these settings, and the two have not been compared with LNReader together. The page of a source is not built yet. To close: compare the placeholders of a novel's page with the switch off and on in both apps, and those of a source's page when it is built."
   },
   {
     "id": "SET-12",
@@ -415,7 +415,7 @@
     "proof": "same-flow",
     "check": "Change source metadata, update, compare database.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, change a novel at its source, update and compare the library."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. Pulling to refresh a novel's page reads it, but library updates are not built yet. The novel page was built apart from these settings, and the two have not been compared with LNReader together. To close: change a novel at its source, pull on its page in both apps and compare the library; when library updates are built, do the same with an update."
   },
   {
     "id": "SET-39",
@@ -437,7 +437,7 @@
     "proof": "same-flow",
     "check": "Enable, update a novel with new chapters, check downloads queued.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates and downloads are built, update a novel with new chapters and compare the queue."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. Pulling to refresh a novel's page reads it and queues the new chapters, but library updates are not built yet. The novel page was built apart from these settings, and the two have not been compared with LNReader together. To close: pull on a novel with new chapters in both apps and compare the queue; when library updates are built, do the same with an update."
   },
   {
     "id": "SET-41",
@@ -503,7 +503,7 @@
     "proof": "same-flow",
     "check": "Request a challenged site with toggle on and off.",
     "status": "blocked",
-    "reason": "The switch starts on and is saved as in LNReader, and the request code reads it. To close: when a source can be opened from the Browse tab, ask a site with a check with the switch on and off."
+    "reason": "The switch starts on and is saved as in LNReader, and the request code reads it. Pulling to refresh a novel's page now asks its source, but no site with a check has been asked in both apps. To close: pull on a novel from such a site with the switch on and off in both apps."
   },
   {
     "id": "SET-47",
