@@ -86,6 +86,9 @@ fn Flow.type(mut r: Flow, id: ui.Id, words: str, frames: u64 = 4) needs { std.sy
     r.wait(frames)
 }
 
+/// LNReader's two fields for numbers ask for the `numeric` and the `decimal-pad` keyboard, and Blood's `.Number` types no point.
+fn Flow.takes_point(r: Flow, id: ui.Id) -> bool { [f.editor.keyboard for f in r.d.look.fields if f.id == id] == [.Decimal] }
+
 /// What the tracker last said of novel 7, as LNReader stores it.
 fn Flow.link(mut r: Flow, t: Tracker, e: Entry) { link(mut r.d.prefs, 7, t, Hit { id: "55", title: "Salt Road" }, e) }
 
@@ -279,6 +282,7 @@ test "a status and a count of chapters change only themselves" {
         r.press("Save")
         assert !r.d.s.inner_back()
         r.tie(.AniList, .Chapters)
+        assert r.takes_point(box_id("chapters", "count"))
         r.type(box_id("chapters", "count"), "12x")
         r.press("Save")
         assert r.said == ["Enter a valid number"] && r.asked.len() == 1
@@ -330,6 +334,7 @@ test "MangaUpdates takes a score from 0 to 10 with a point in it" {
             let r = flow("", [.MangaUpdates])
             r.link(.MangaUpdates, Entry { progress: 3.0, score: 6.0 })
             r.tie(.MangaUpdates, .Score)
+            assert r.takes_point(box_id("score", "score"))
             assert r.d.look.typed(box_id("score", "score")) == "6"
             r.type(box_id("score", "score"), typed)
             assert error == "" || r.shows(error)

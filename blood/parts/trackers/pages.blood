@@ -255,8 +255,8 @@ pub fn Pages.tie(mut s: Pages, mut l: kit.Look, p: kit.Prefs, a: novel.Tied) {
         let .Some(now) = linked(p, a.novel, t) else { return }
         s.tying.status = now.entry.status.clone()
         s.tying.score = now.entry.score
-        if a.what is .Chapters { l.edit(box_id("chapters", "count"), digits(now.entry.progress), .Number, .Done) }
-        if a.what is .Score && t is .MangaUpdates { l.edit(box_id("score", "score"), if now.entry.score == 0.0 { "" } else { digits(now.entry.score) }, .Number, .Done) }
+        if a.what is .Chapters { l.edit(box_id("chapters", "count"), digits(now.entry.progress), .Decimal, .Done) }
+        if a.what is .Score && t is .MangaUpdates { l.edit(box_id("score", "score"), if now.entry.score == 0.0 { "" } else { digits(now.entry.score) }, .Decimal, .Done) }
     }
     s.over = .Tie(a.what)
 }
