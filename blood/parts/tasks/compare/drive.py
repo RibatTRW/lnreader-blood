@@ -240,13 +240,13 @@ class Crew(Phone):
         self.tap("Update Library")
 
     def novel(self, name: str) -> None:
-        """The page of a novel in the library."""
+        """The page of a novel in the library. This app reads out what stands beside a name with it."""
         if not self.seen("Search library"):
             self.back()
-        if not self.seen(name):
+        if not any(w.startswith(name) for w in self.words()):
             self.sh("input swipe 540 1600 540 700 300")
             time.sleep(1)
-        self.tap(name)
+        self.tap(name + "*")
         time.sleep(1)
 
     def download(self, source: str) -> None:
@@ -278,7 +278,7 @@ class Crew(Phone):
 
     def page(self) -> None:
         self.tap("More")
-        self.tap("Task Queue")
+        self.tap("Task Queue*")
 
     def menu(self) -> None:
         """The page's three dots, the last button of its bar, to which LNReader gives no name."""
@@ -639,18 +639,18 @@ def by_settings(p: Crew) -> dict:
         return said.split()
 
     def picks(name):
-        p.tap("Automatic updates"), p.tap(name)
+        p.tap("Automatic updates*"), p.tap(name)
         time.sleep(2)
         return clock()
 
     p.shop.takes["novel"] = 2
     for name in ("More", "Settings", "Library"):
         p.tap(name)
-    p.tap("Update library on launch")
+    p.tap("Update library on launch*")
     p.until(lambda: loaded(p), 20, "an update")
     out = {"started": p.states()}
     p.idle()
-    p.tap("Update library on launch")
+    p.tap("Update library on launch*")
     time.sleep(3)
     out |= {"started when switched off": p.states(), "asked": sorted(loaded(p))}
     p.sh("input swipe 540 1800 540 600 300")

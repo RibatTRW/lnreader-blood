@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.service.notification.StatusBarNotification;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,6 +21,8 @@ final class Notices {
     private static final String CHANNEL = "lnreader_background_tasks";
     /** Android drops updates that come faster than about five a second, and the last one could be among them. */
     private static final long APART_MS = 300;
+    /** Android needs some milliseconds to take a notification away; a busy phone needs more. */
+    private static final long LOOK_MS = 1000;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
     /** The notices of tasks that have not ended, by ID. */
@@ -108,8 +111,19 @@ final class Notices {
         return new Shown(1, builder("").setContentTitle("Background tasks").build());
     }
 
-    /** The service took this notification away with itself. Its task may still wait or be paused. */
-    static synchronized void freed(int number) {
+    /**
+     * The service took this notification away with itself. Its task may still wait or be paused. Android takes it
+     * away on a thread of its own, sometimes only after the new one is there, and tells nobody: so look once more.
+     */
+    static void freed(int number) {
+        again(number);
+        main.postDelayed(() -> {
+            for (StatusBarNotification n : manager().getActiveNotifications()) if (n.getTag() == null && n.getId() == number) return;
+            again(number);
+        }, LOOK_MS);
+    }
+
+    private static synchronized void again(int number) {
         for (String id : active.keySet()) {
             if (number(id) == number) {
                 post(id);
