@@ -85,7 +85,7 @@ fn Flow.type(mut r: Flow, id: ui.Id, words: str) needs { std.sys.Clock } { r.d.l
 fn Flow.typed(r: Flow, key: str) -> str { r.d.look.typed(form_id(key)) }
 
 /// Checklist BAK-37, BAK-38, BAK-42, BAK-44 and BAK-54.
-test "a WebDAV server is set up, changed and left, and its password never stands in the settings" {
+test "a WebDAV server is set up, changed and left" {
     provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
         let r = flow(.WebDav, [])
         assert r.typed("path") == "/LNReader" && !r.shows("Cancel")
@@ -103,9 +103,8 @@ test "a WebDAV server is set up, changed and left, and its password never stands
         assert r.shows("Connection failed: Invalid response: 401 Unauthorized") && r.d.prefs.text(WEBDAV) is .None
         r.press("Connect")
         r.press("Connect anyway")
-        let _ = r.answer(|mut j| { j.dav.url = "http://10.0.0.5:8080/dav"; j.dav.config_version = 9; j.dav.password = "" })
-        let kept = r.d.prefs.text(WEBDAV) ?? ""
-        assert kept.contains("\"configVersion\":9") && !kept.contains("assword")
+        let _ = r.answer(|mut j| { j.dav.url = "http://10.0.0.5:8080/dav"; j.dav.config_version = 9 })
+        assert (r.d.prefs.text(WEBDAV) ?? "").contains("\"configVersion\":9")
         assert r.asked.is_empty() && r.shows("10.0.0.5:8080 · /LNReader") && r.shows("Backup") && r.shows("Restore")
 
         // The form opens again with what is kept, and a new password takes the place of the old one.
@@ -121,6 +120,77 @@ test "a WebDAV server is set up, changed and left, and its password never stands
         r.press("Disconnect")
         assert r.d.prefs.text(WEBDAV) is .None && r.typed("url") == ""
         assert r.asked.len() == 1 && r.asked[0].act is .Drop && r.asked[0].version == 10
+    }
+}
+
+/// A keystore of files. Each password is the file of its key.
+layer Kept(dir: str): Vault needs { std.sys.Fs } {
+    fn keep(key: str, value: str) fails { Failed } { std.sys.write_text("$dir/$key", value) catch { _ => fail Failed { why: "the test's folder is gone" } } }
+    fn read(key: str) -> str { std.sys.Fs.read_text("$dir/$key") ?? "" }
+    fn drop(key: str) { let _ = try std.sys.Fs.remove("$dir/$key") }
+}
+
+/// Has the app's own code answer all that was asked, with the server's answers in `replies`.
+fn Flow.served(mut r: Flow, dir: str, replies: str) needs { std.sys.Fs, std.sys.Clock, Google, words.Zone, words.ShortDates } fails { std.sys.IoError } {
+    std.sys.write_text("$dir/replies", replies)?
+    std.sys.write_text("$dir/asked", "")?
+    while r.asked.len() > 0 {
+        let job = r.asked[0].clone()
+        r.asked = [r.asked[i].clone() for i in 1..r.asked.len()]
+        provide { Played(dir), Kept(dir) } { answer(r.d.s.w, mut job) }
+        r.d.s.done(mut r.d.look, mut r.d.prefs, job)
+        r.w.invalidate()
+        r.wait(35)
+    }
+}
+
+fn Flow.opened(mut r: Flow, to: Where) needs { std.sys.Clock } { r.d.s.open(mut r.d.look, r.d.prefs, to); r.w.invalidate(); r.wait(4) }
+
+/// Checklist BAK-34, BAK-39, BAK-44, BAK-47 and BAK-53.
+test "each place keeps its own password, which goes to the keystore and never into the settings" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, std.sys.Clock.Test, SignedIn, words.Zone, NoAndroid } {
+        let d = std.r#test.TempDir.with_prefix("vault")?
+        defer d.close()?
+        let (dir, folder) = (d.path(), r#"[{"status":207,"text":"<multistatus><response><href>/LNReader/</href></response></multistatus>"}]"#)
+        let bucket = r#"[{"status":200,"text":"<ListBucketResult></ListBucketResult>"}]"#
+        let r = flow(.WebDav, [])
+        r.type(form_id("url"), "https://dav.example.com")
+        r.type(form_id("password"), "pass word✓")
+        r.press("Connect")
+        r.served(dir, folder)?
+        let dav = version_of(r.d.prefs, .WebDav)
+        assert r.shows("Backup") && dav != 0 && (std.sys.Fs.read_text("$dir/${dav_key(dav)}") ?? "") == "pass word✓"
+
+        r.opened(.S3)
+        for (key, said) in [("endpoint", "https://r2.example.com"), ("bucket", "books"), ("key id", "made-up"), ("password", "hush hush")] { r.type(form_id(key), said) }
+        r.press("Connect")
+        r.served(dir, bucket)?
+        let s3 = version_of(r.d.prefs, .S3)
+        assert r.shows("Backup") && s3 != 0 && (std.sys.Fs.read_text("$dir/${s3_key(s3)}") ?? "") == "hush hush"
+
+        r.opened(.SelfHost)
+        r.type(host_id(), HOST)
+        r.press("Ok")
+        r.served(dir, r#"[{"status":200,"text":"{\"name\":\"LNReader\"}"}]"#)?
+        assert r.shows("Backup")
+
+        for key in [WEBDAV, S3_CONFIG] {
+            let said = r.d.prefs.text(key) ?? ""
+            assert said != "" && !said.contains("pass word") && !said.contains("hush")
+        }
+        assert (std.sys.Fs.read_text("$dir/${dav_key(dav)}") ?? "") == "pass word✓" && (std.sys.Fs.read_text("$dir/${s3_key(s3)}") ?? "") == "hush hush"
+
+        // A new password for WebDAV takes the place of the old one only.
+        r.opened(.WebDav)
+        r.press("Edit configuration")
+        r.served(dir, "[]")?
+        assert r.typed("password") == "pass word✓"
+        r.type(form_id("password"), "other")
+        r.press("Connect")
+        r.served(dir, folder)?
+        let now = version_of(r.d.prefs, .WebDav)
+        assert now > dav && (std.sys.Fs.read_text("$dir/${dav_key(now)}") ?? "") == "other"
+        assert (std.sys.Fs.read_text("$dir/${dav_key(dav)}") ?? "") == "" && (std.sys.Fs.read_text("$dir/${s3_key(s3)}") ?? "") == "hush hush"
     }
 }
 
@@ -181,9 +251,9 @@ test "a bucket is set up with its key, and is set up again when the key is gone"
         r.type(form_id("region"), "")
         r.d.s.on(mut r.d.look, mut r.d.prefs, .PathStyle)
         r.press("Connect")
-        let job = r.answer(|mut j| { j.s3.config_version = 9; j.s3.secret_access_key = "" })
+        let job = r.answer(|mut j| j.s3.config_version = 9)
         assert job.act is .Connect && job.s3.zone == "us-east-1" && !job.s3.force_path_style && job.s3.secret_access_key == "secret"
-        assert !(r.d.prefs.text(S3_CONFIG) ?? "").contains("secret") && r.shows("books · LNReader/")
+        assert r.shows("books · LNReader/")
         r.press("Backup")
         r.press("Backup")
         assert r.queue.len() == 1 && r.queue[0].starts_with(r#"{"name":"S3_BACKUP","data":{"backupName":"lnreader_backup_"#) && r.queue[0].contains(r#""configVersion":9"#)

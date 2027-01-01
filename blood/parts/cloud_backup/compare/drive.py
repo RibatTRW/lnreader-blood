@@ -347,6 +347,27 @@ def secrets(p: Cloud) -> dict:
     return out
 
 
+@step
+def one_after_another(p: Cloud) -> dict:
+    """The other places are connected after WebDAV, which then still signs in with its password."""
+    s = p.servers
+    p.connected(WEB)
+    p.back()
+    p.connected(S3)
+    p.back()
+    p.dialog(OWN)
+    p.write_only(GOOD[OWN][0])
+    p.button("Ok")
+    p.find("Restore", 15)
+    p.button("Cancel")
+    out = {"sealed": p.sealed()}
+    for place, there in ((WEB, lambda: s.web("GET", "LNReader/After.zip")[0]), (S3, lambda: s.bucket("GET", f"/{servers.BUCKET}/LNReader/After.zip")[0])):
+        p.dialog(place)
+        p.back_up(place, "After")
+        out[place] = [p.task(place, "Backup"), there()]
+    return out
+
+
 def changed(p: Cloud, place: str, gate, put) -> dict:
     """A backup waits behind a slow restore while the same connection is entered again."""
     put("Slow.zip", (p.backups / "full.zip").read_bytes())

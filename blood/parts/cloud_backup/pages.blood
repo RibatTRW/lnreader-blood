@@ -100,7 +100,8 @@ fn form_of(to: Where) -> Vec<Blank> {
 fn dav_of(p: kit.Prefs) -> WebDav { decoded_as<WebDav>(p.text(WEBDAV) ?? "") ?? WebDav {} }
 fn s3_of(p: kit.Prefs) -> S3 { decoded_as<S3>(p.text(S3_CONFIG) ?? "") ?? S3 {} }
 fn configured(p: kit.Prefs, to: Where) -> bool { match to { .WebDav => dav_of(p).set(), .S3 => s3_of(p).set(), _ => false } }
-fn version_of(p: kit.Prefs, to: Where) -> i64 { if to is .S3 { s3_of(p).config_version } else { dav_of(p).config_version } }
+/// The number of the connection whose password is kept, or 0 for a place without one.
+fn version_of(p: kit.Prefs, to: Where) -> i64 { match to { .WebDav => dav_of(p).config_version, .S3 => s3_of(p).config_version, _ => 0 } }
 
 /// Opens the dialog of the place `to`.
 pub fn Pages.open(mut s: Pages, mut l: kit.Look, p: kit.Prefs, to: Where) {

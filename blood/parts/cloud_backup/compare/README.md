@@ -23,5 +23,6 @@ Each step begins in an app without data:
 | `self host`                    | two wrong hosts, a name with a question mark, backup, and a restore of both formats                                                |
 | `secrets`                      | searches every file of the app and the backups for the passwords, after connecting and after disconnecting, with a restart between |
 | `changed webdav`, `changed s3` | lets a backup wait behind a slow restore while the same connection is entered again                                                |
+| `one after another`            | connects S3 and the companion stand-in after WebDAV, then backs up to WebDAV and S3 with the kept passwords                        |
 
 For `s3` the bucket also holds 1,005 other objects, so that a list needs two requests. `steps.json` has the words on the screen, the ends of the tasks and every request. Beside it stand pictures, each backup that was made, its contents, and every table and file the app held after a restore.
