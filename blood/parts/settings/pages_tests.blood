@@ -225,6 +225,27 @@ test "a repository is named by its owner and its name" {
     assert short("http://localhost:8765/plugins.min.json") == "plugins.min.json/undefined"
 }
 
+/// Repositories height parity: LNReader centers the face and words between the FlatList's 16 dp top
+/// padding and 100 dp bottom padding, above the Android navigation inset.
+test "empty repositories center in LNReader's padded list" {
+    let r = flow("repositories")
+    let navigation_inset = 24.0f32
+    r.d.sh.look.edges = ui.Insets { bottom: navigation_inset, specified: true }
+    r.d.sh.settle()
+    r.w.invalidate()
+    r.wait(1)
+    let area = inside().child("settings").child("repositories").child("area")
+    let empty = area.child("empty area").child("empty")
+    match (r.w.rect_of(area), r.w.rect_of(empty.child("face")), r.w.rect_of(empty.child("words"))) {
+        (.Some(body), .Some(icon), .Some(words)) => {
+            let actual = (icon.y + words.y + words.h) / 2.0
+            let expected = (body.y + 16.0 + body.y + body.h - 100.0 - navigation_inset) / 2.0
+            assert std.f32.abs(actual - expected) < 0.5
+        }
+        _ => assert false
+    }
+}
+
 /// SET-33: each touch goes from left alone to taken to left out, and nothing is saved before Ok.
 test "categories are taken into updates, left out, or left alone" {
     let r = flow("library settings")
