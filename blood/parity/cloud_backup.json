@@ -13,7 +13,8 @@
     ],
     "proof": "account",
     "check": "Back up to a test Drive account and compare uploaded files.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check."
   },
   {
     "id": "BG-10",
@@ -29,7 +30,8 @@
     ],
     "proof": "account",
     "check": "Restore an old-app Drive backup in the new app.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check. A Google rule stays after that: with the scope `drive.file` an app sees only the files it made, so a backup that LNReader put on Drive cannot be listed here. Cure for a person who moves over: make a local backup in LNReader and restore that file here. The Drive check then uses LNReader's files uploaded by this app."
   },
   {
     "id": "BG-11",
@@ -39,7 +41,8 @@
     "needs": ["network", "zip", "foreground-service", "notification"],
     "proof": "same-input",
     "check": "Run against a test server and compare requests and files.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: both sent the same files to the same addresses of a stand-in for LNReader's companion server. Beside two marks of its own in the settings, which LNReader ignores, every file in the three archives is the same. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BG-12",
@@ -49,7 +52,8 @@
     "needs": ["network", "zip", "foreground-service", "notification"],
     "proof": "same-input",
     "check": "Restore the same server backup and compare the database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: after a restore into an emptied app, every table, file and last read chapter is the same. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BG-13",
@@ -65,7 +69,8 @@
     ],
     "proof": "same-input",
     "check": "Run against a test WebDAV server and compare uploaded archive.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: against the same Apache server. Beside two marks of its own in the settings, which LNReader ignores, every file in the uploaded archive is the same. `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BG-14",
@@ -81,7 +86,8 @@
     ],
     "proof": "same-input",
     "check": "Restore the same WebDAV archive and compare the database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: after a restore from Apache into an emptied app, every table, file and last read chapter is the same. `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BG-15",
@@ -98,7 +104,8 @@
     ],
     "proof": "same-input",
     "check": "Run against a MinIO server and compare uploaded object.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: against the same MinIO server. Beside two marks of its own in the settings, which LNReader ignores, every file in the uploaded object is the same. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BG-16",
@@ -115,7 +122,8 @@
     ],
     "proof": "same-input",
     "check": "Restore the same object and compare the database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: after a restore from MinIO into an emptied app, every table, file and last read chapter is the same. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-29",
@@ -125,7 +133,8 @@
     "needs": ["ui", "google-signin", "oauth", "network"],
     "proof": "account",
     "check": "Sign in, deny and grant scope, compare results.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check."
   },
   {
     "id": "BAK-30",
@@ -135,7 +144,8 @@
     "needs": ["ui", "google-signin", "clipboard"],
     "proof": "account",
     "check": "Sign out and copy email.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check."
   },
   {
     "id": "BAK-31",
@@ -151,7 +161,8 @@
     ],
     "proof": "account",
     "check": "Back up and compare Drive folder contents.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check."
   },
   {
     "id": "BAK-32",
@@ -161,7 +172,8 @@
     "needs": ["network", "google-signin", "ui"],
     "proof": "account",
     "check": "Compare list against the same Drive account.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check."
   },
   {
     "id": "BAK-33",
@@ -171,7 +183,8 @@
     "needs": ["network", "zip", "sqlite", "files", "google-signin"],
     "proof": "account",
     "check": "Restore a backup made by the old app and compare database.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Not tried against Google yet: Google lets an app in only after its package and signing certificate are registered, and that needs a person's sign-in. The requests to Drive and what is made of the answers match LNReader's own code in `measure/parts/cloud_backup.jsonl`. Cure: register the app as README.md says, then sign in once with a test account and run this check. A Google rule stays after that: with the scope `drive.file` an app sees only the files it made, so a backup that LNReader put on Drive cannot be listed here. Cure for a person who moves over: make a local backup in LNReader and restore that file here. The Drive check then uses LNReader's files uploaded by this app."
   },
   {
     "id": "BAK-34",
@@ -181,7 +194,8 @@
     "needs": ["ui", "network", "settings-store"],
     "proof": "same-flow",
     "check": "Connect to the companion server and to a wrong host.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the companion stand-in is accepted and its address is there the next time. Another web server and a closed port are refused. This app then says \"Unknown host\" and \"Network request failed\", where LNReader shows the words of its JSON reader and of Java. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BAK-35",
@@ -191,7 +205,8 @@
     "needs": ["network", "zip", "foreground-service", "notification"],
     "proof": "same-flow",
     "check": "Back up to a test server and compare uploaded files.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a name with a question mark is refused in the same words, and a backup sends the same three files to the same addresses. This app names them `application/zip`, where LNReader leaves Java's default type. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BAK-36",
@@ -201,7 +216,8 @@
     "needs": ["network", "zip", "sqlite", "files"],
     "proof": "same-flow",
     "check": "Restore from the server and compare database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the list shows the same backups, and a backup in each of LNReader's two formats leaves the same tables and files. When the list cannot be read, this app says why, where LNReader shows an empty list. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BAK-37",
@@ -211,7 +227,8 @@
     "needs": ["ui", "network", "settings-store", "secure-store"],
     "proof": "same-flow",
     "check": "Connect to a test server with good and bad credentials.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a wrong password gives the same message, the right one connects, and both sent Apache the same requests. `blood test` sends what LNReader's own code sent in `measure/parts/cloud_backup.jsonl` and makes the same of every answer, also for odd addresses and folders. A password with letters beyond Latin-1 works here; LNReader cannot sign in with one. `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BAK-38",
@@ -221,7 +238,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Enter an http URL and compare dialog.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: an http address brings the same warning, and nothing is sent before \"Connect anyway\". `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BAK-39",
@@ -231,7 +249,8 @@
     "needs": ["secure-store", "settings-store"],
     "proof": "same-flow",
     "check": "Inspect settings store and archive for the password.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: no file of the app and no backup holds the password, while the same search finds the user's name in the settings. After a restart the app still signs in. `compare/drive.py` has it in its step `secrets`."
   },
   {
     "id": "BAK-40",
@@ -241,7 +260,8 @@
     "needs": ["network", "zip", "files", "foreground-service"],
     "proof": "same-flow",
     "check": "Back up twice with one name; compare server files and error.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the folder is made, also one inside a folder that is missing. A second backup of one name gives the same message, and the file on the server stays as it was. LNReader asks once more whether a folder it just made is there. `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BAK-41",
@@ -251,7 +271,8 @@
     "needs": ["network", "ui"],
     "proof": "same-input",
     "check": "Compare list against seeded server.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` sends what LNReader's own code sent in `measure/parts/cloud_backup.jsonl` and makes the same of every answer, with files of other kinds, missing sizes and dates, and the same order. Also shown on both apps' screens on an emulator."
   },
   {
     "id": "BAK-42",
@@ -261,7 +282,8 @@
     "needs": ["network", "zip", "sqlite", "files"],
     "proof": "same-flow",
     "check": "Restore and compare database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the restore into an emptied app leaves the same tables and files. `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BAK-43",
@@ -271,7 +293,8 @@
     "needs": ["network", "ui"],
     "proof": "same-flow",
     "check": "Delete and check server.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the same question comes first, then the file is gone from Apache and the row from the list. `compare/drive.py` has it in its step `webdav`."
   },
   {
     "id": "BAK-44",
@@ -281,7 +304,8 @@
     "needs": ["ui", "secure-store", "settings-store"],
     "proof": "same-flow",
     "check": "Disconnect and inspect stores.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the form shows the stored connection with a hidden password; after disconnecting it is empty and the sealed password is deleted. `compare/drive.py` has it in its step `webdav` and `secrets`."
   },
   {
     "id": "BAK-45",
@@ -291,7 +315,8 @@
     "needs": ["ui", "network", "settings-store", "secure-store", "crypto"],
     "proof": "same-flow",
     "check": "Connect to MinIO with good and bad keys.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a wrong key gives the same message, the right one connects, and both sent MinIO the same requests. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-46",
@@ -301,7 +326,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Enter an http endpoint and compare dialog.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: an http endpoint brings the same warning, and nothing is sent before \"Connect anyway\". `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-47",
@@ -311,7 +337,8 @@
     "needs": ["secure-store", "settings-store"],
     "proof": "same-flow",
     "check": "Inspect stores and archive for the secret.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: no file of the app and no backup holds the secret key, while the same search finds the access key's name in the settings. After a restart the app still signs in. `compare/drive.py` has it in its step `secrets`."
   },
   {
     "id": "BAK-48",
@@ -321,7 +348,8 @@
     "needs": ["crypto", "network"],
     "proof": "same-input",
     "check": "Sign identical requests with fixed date and compare headers.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` sends what LNReader's own code sent in `measure/parts/cloud_backup.jsonl` and makes the same of every answer: the dates are fixed and the signatures are the same. MinIO accepts them on an emulator."
   },
   {
     "id": "BAK-49",
@@ -331,7 +359,8 @@
     "needs": ["network", "zip", "crypto", "foreground-service"],
     "proof": "same-flow",
     "check": "Back up twice with one name; compare bucket and error.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a second backup of one name gives the same message, and the object stays as it was. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-50",
@@ -341,7 +370,8 @@
     "needs": ["network", "ui"],
     "proof": "same-input",
     "check": "Seed many objects and compare list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: with 1,005 other objects in the bucket both apps ask for two pages and show the same list. `blood test` sends what LNReader's own code sent in `measure/parts/cloud_backup.jsonl` and makes the same of every answer, with the same order. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-51",
@@ -351,7 +381,8 @@
     "needs": ["network", "zip", "sqlite", "files"],
     "proof": "same-flow",
     "check": "Restore and compare database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the restore into an emptied app leaves the same tables and files. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-52",
@@ -361,7 +392,8 @@
     "needs": ["network", "ui"],
     "proof": "same-flow",
     "check": "Delete and check bucket.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the same question comes first, then the object is gone from MinIO and the row from the list. `compare/drive.py` has it in its step `s3`."
   },
   {
     "id": "BAK-53",
@@ -371,7 +403,8 @@
     "needs": ["ui", "secure-store", "settings-store"],
     "proof": "same-flow",
     "check": "Disconnect and inspect stores.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: the form shows the stored connection with a hidden key; after disconnecting it is empty and the sealed key is deleted. `compare/drive.py` has it in its step `s3` and `secrets`."
   },
   {
     "id": "BAK-54",
@@ -381,6 +414,7 @@
     "needs": ["settings-store", "network"],
     "proof": "same-flow",
     "check": "Queue a backup, change config, compare error.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a backup waits behind a slow restore while the same connection is entered again. It then fails in the same words, and the server gets nothing from it. `compare/drive.py` has it in its step `changed webdav` and `changed s3`."
   }
 ]
