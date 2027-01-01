@@ -251,20 +251,20 @@ def restore(p: Pad) -> dict:
 
 @step
 def resumed(p: Pad) -> dict:
-    """Without a network, a downloaded chapter of a novel that was there before the restore, and the one read last."""
+    """Without a network, the chapter read last before the backup was made, and then a downloaded one of a novel that was there before the restore."""
     p.restore(p.backups / "full.zip", p.restore(p.backups / "other.zip"))
     p.stop()
     p.sh("settings put secure immersive_mode_confirmations confirmed; cmd connectivity airplane-mode enable")
     out = {}
     try:
-        for name, words in (("downloaded", "Chapter 1"), ("read last", "Continue reading*")):
+        for name, words in (("read last", "Continue reading*"), ("downloaded", "Chapter 1")):
             p.open()
             p.tap("Long Runs")
             p.tap("The Synthetic 5000-Chapter Chronicle")
             time.sleep(3)
             if name == "downloaded":
-                p.sh("input swipe 540 1900 540 900 300")
-                time.sleep(1)
+                p.sh("input swipe 540 1900 540 900 1500")
+                time.sleep(4)  # A tap on a list that still moves only stops it.
             out[name] = p.find(words)["words"].split(", ")[0]
             p.tap(words)
             time.sleep(4)
