@@ -382,4 +382,6 @@ test "the cursor goes to the letter that was touched" {
 /// Source: LNReader's last preset has white letters that are seen through, #FFFFFFB3, so its sample is grey.
 test "a sample shows how far its colour is seen through" {
     assert shade("#FFFFFFB3").a == 179 && shade("#593100").a == 255
+    // LNReader's own colour box takes neither, but a backup can hold them.
+    assert shade("var(--bg)") == kit.CLEAR && shade("steelblue") == kit.CLEAR
 }

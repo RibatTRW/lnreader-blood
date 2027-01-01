@@ -86,7 +86,7 @@ const PRESETS: [(str, str); 6] = [("#f5f5fa", "#111111"), ("#FFFFFF", "#000000")
 
 /// A saved colour as it looks in a sample, seen through as far as its last pair says.
 fn shade(text: str) -> kit.Rgba {
-    let c = kit.accent(text) ?? kit.CLEAR
+    let .Some(c) = kit.accent(text) else { return kit.CLEAR }
     if text.len() != 9 { return c }
     // Both digits were read by `accent`, so the pair is a number.
     let pair: u64 = 0
