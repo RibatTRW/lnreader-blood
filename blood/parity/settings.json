@@ -18,8 +18,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open each entry and compare the screen reached.",
-    "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Advanced and Genre taxonomy open; Backup opens an empty page of that name. To close: when the backup page is built, compare it."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: Backup, Advanced and Genre taxonomy open. The Backup page has the same rows, words and order in both."
   },
   {
     "id": "SET-03",
