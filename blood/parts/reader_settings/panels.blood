@@ -269,7 +269,7 @@ fn Screens.navigation_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.P
     if on(p, .Roll, true) {
         entry(l, mut v, at, .Every, .ReaderSettings_AutoScrollInterval)
         entry(l, mut v, at, .Step, .ReaderSettings_AutoScrollOffset)
-        if !s.rolls_plainly { v.col("reset", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.button(l, mut v, "button", l.tr(.Common_Reset), .ResetRoll, .Contained, "", .None, .Fill) } }
+        if !s.rolls_plainly { v.col("reset", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.button(l, mut v, "button", l.tr(.Common_Reset), .ResetRoll, .Text, "", .None, .Fill) } }
     }
     v.spacer("after", .Fill, .Fixed(8.0))
 }
