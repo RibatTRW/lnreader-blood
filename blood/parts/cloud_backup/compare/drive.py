@@ -277,10 +277,9 @@ def self_host(p: Cloud) -> dict:
     with tempfile.TemporaryDirectory() as t:
         make_backups.build_fixture(Path(t))
         files, chapters = make_backups.read(Path(t))
-    s.host.folders["Old.backup"] = {
-        "data.zip": make_backups.packed(files | {"Version.json": {"version": "2.1.5"}}),
-        "download.zip": make_backups.packed({"Novels/" + k: v for k, v in chapters.items()})}
-    s.host.folders["Other things"] = {}
+    s.own("POST", "upload/Old.backup&&data.zip", make_backups.packed(files | {"Version.json": {"version": "2.1.5"}}))
+    s.own("POST", "upload/Old.backup&&download.zip", make_backups.packed({"Novels/" + k: v for k, v in chapters.items()}))
+    servers.docker("exec", "lnb-cloud-host", "mkdir", "/backups/Other things")
     p.restore(p.backups / "full.zip")
     p.dialog(OWN)
     p.picture("host-form")
@@ -304,8 +303,11 @@ def self_host(p: Cloud) -> dict:
     p.button("Cancel")
     offered = p.back_up(OWN, "Journey", "host-create")
     first = p.task(OWN, "Backup")
-    made = s.host.folders.get("Journey.backup", {})
+    made = {n: s.own("GET", f"download/Journey.backup&&{n}")[1] for n in servers.docker("exec", "lnb-cloud-host", "ls", "/backups/Journey.backup").split()}
     out["backup"] = {"offered": offered, "said": first, "asked": p.asked(s.host), "contents": {n: p.whole(f"host-{n[:-4]}", d) for n, d in sorted(made.items())}}
+    p.stop()
+    p.dialog(OWN)
+    out["the next time"] = [n["words"] for n in p.boxes()]
     for name in ("Journey", "Old"):
         p.fresh()
         p.dialog(OWN)

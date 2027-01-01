@@ -1,4 +1,4 @@
-"""The backup servers drive.py uses: Apache's WebDAV and MinIO in Docker, and a stand-in for LNReader's companion.
+"""The backup servers drive.py uses: Apache's WebDAV, MinIO and LNReader's companion server, each in Docker.
 
 Each answers on a port of this computer only, behind a gate that writes down every request. The emulator reaches this
 computer as 10.0.2.2. Names and passwords are made up.
@@ -46,6 +46,16 @@ DavLockDB /locks/db
   AuthUserFile /usr/local/apache2/conf/people
   Require valid-user
 </Directory>
+"""
+# LNReader's companion server, github.com/LNReader/remote-service, without the window its own image installs Qt for.
+COMPANION = """
+FROM python:3.10-slim
+RUN pip install --no-cache-dir flask==3.0.1 werkzeug==3.0.1 gunicorn==23.0.0
+ADD https://raw.githubusercontent.com/LNReader/remote-service/374f7b8619325e51b20cf94704b1e14bbd591434/src/server/server.py /app/server.py
+ADD https://raw.githubusercontent.com/LNReader/remote-service/374f7b8619325e51b20cf94704b1e14bbd591434/docker/gunicorn.conf.py /app/gunicorn.conf.py
+RUN echo "2df469384924e44643c94b96a9b50b5df81a8e0f9304b6ba46ea81aca9448542  /app/server.py" | sha256sum -c && mkdir -p /root/.LNReader && echo '{"workspace": "/backups"}' > /root/.LNReader/config.json
+WORKDIR /app
+CMD ["gunicorn", "--config", "gunicorn.conf.py", "server:app"]
 """
 
 
@@ -134,32 +144,8 @@ class Gate:
         self.server.server_close()
 
 
-class Companion(Gate):
-    """Keeps folders as LNReader's own server program does, which is no longer published in a form that runs here."""
-
-    def __init__(self, port: int):
-        self.folders = {}
-        super().__init__(port, 0)
-
-    def answer(self, h, body: bytes) -> None:
-        path = unquote(h.path)
-        status, said = 404, b"{}"
-        if h.command == "GET" and path == "/":
-            status, said = 200, b'{"name":"LNReader"}'
-        elif h.command == "GET" and path == "/list":
-            status, said = 200, json.dumps(sorted(self.folders)).encode()
-        elif m := re.fullmatch(r"/(upload|download)/(.+)&&(.+)", path):
-            if m[1] == "upload" and h.command == "POST":
-                self.folders.setdefault(m[2], {})[m[3]] = body
-                status = 200
-            elif m[3] in self.folders.get(m[2], {}):
-                status, said = 200, self.folders[m[2]][m[3]]
-        self.note(h, status)
-        h.say(status, {"Content-Type": "application/json"}, said)
-
-
-def docker(*args: str) -> str:
-    return subprocess.run(["docker", *args], check=True, capture_output=True, text=True).stdout.strip()
+def docker(*args: str, said: str = "") -> str:
+    return subprocess.run(["docker", *args], check=True, capture_output=True, text=True, input=said).stdout.strip()
 
 
 class Servers:
@@ -175,10 +161,12 @@ class Servers:
                "-v", f"{conf}/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro", "-v", f"{conf}/people:/usr/local/apache2/conf/people:ro", "httpd:2.4.62")
         docker("run", "-d", "--rm", "--name", "lnb-cloud-s3", "-p", "127.0.0.1::9000", "--memory", "1g", "--tmpfs", "/data:mode=777",
                "-e", f"MINIO_ROOT_USER={NAME}", "-e", f"MINIO_ROOT_PASSWORD={S3_SECRET}", "cgr.dev/chainguard/minio:latest", "server", "/data")
-        ports = [int(docker("port", n, p).split(":")[-1]) for n, p in (("lnb-cloud-dav", "80"), ("lnb-cloud-s3", "9000"))]
-        self.dav, self.s3, self.host = Gate(DAV, ports[0]), Gate(S3, ports[1]), Companion(HOST)
+        docker("build", "-q", "-t", "lnb-cloud-host", "-", said=COMPANION)
+        docker("run", "-d", "--rm", "--name", "lnb-cloud-host", "-p", "127.0.0.1::8000", "--memory", "512m", "--tmpfs", "/backups", "lnb-cloud-host")
+        ports = [int(docker("port", n, p).split(":")[-1]) for n, p in (("lnb-cloud-dav", "80"), ("lnb-cloud-s3", "9000"), ("lnb-cloud-host", "8000"))]
+        self.dav, self.s3, self.host = Gate(DAV, ports[0]), Gate(S3, ports[1]), Gate(HOST, ports[2])
         for _ in range(60):
-            if self.web("PROPFIND", "", ("-H", "Depth: 0"))[0] == 207 and self.bucket("GET", "/")[0] == 200:
+            if self.web("PROPFIND", "", ("-H", "Depth: 0"))[0] == 207 and self.bucket("GET", "/")[0] == 200 and self.own("GET", "")[0] == 200:
                 break
             time.sleep(0.5)
         else:
@@ -193,7 +181,7 @@ class Servers:
         self.temp.cleanup()
 
     def stop(self) -> None:
-        subprocess.run(["docker", "rm", "-f", "lnb-cloud-dav", "lnb-cloud-s3"], capture_output=True)
+        subprocess.run(["docker", "rm", "-f", "lnb-cloud-dav", "lnb-cloud-s3", "lnb-cloud-host"], capture_output=True)
 
     # ---- past the gates, for what a step needs ready or wants to see ----
 
@@ -209,6 +197,9 @@ class Servers:
     def bucket(self, method: str, path: str, data: bytes = b"") -> tuple[int, bytes]:
         sent = ("-H", "x-amz-content-sha256: " + hashlib.sha256(data).hexdigest(), "--data-binary", "@-") if data else ()
         return self.curl("-X", method, "--aws-sigv4", "aws:amz:us-east-1:s3", "-u", f"{NAME}:{S3_SECRET}", *sent, f"http://127.0.0.1:{self.s3.to}{path}", data=data)
+
+    def own(self, method: str, path: str, data: bytes = b"") -> tuple[int, bytes]:
+        return self.curl("-X", method, *(("--data-binary", "@-") if data else ()), f"http://127.0.0.1:{self.host.to}/{path}", data=data)
 
     def crowd(self, folder: str, count: int) -> None:
         """Small objects that are no backups before any backup's name, so that the first page of a list holds none."""
@@ -228,4 +219,5 @@ if __name__ == "__main__":
         print("listed", listed.count(b"<Key>"), b"<IsTruncated>true" in listed)
         for gate, how in ((DAV, ("-u", f"{NAME}:{WEB_SECRET}")), (S3, ("--aws-sigv4", "aws:amz:us-east-1:s3", "-u", f"{NAME}:{S3_SECRET}")), (HOST, ())):
             print("through the gate", s.curl(*how, "-H", "Host: 10.0.2.2:%d" % gate, f"http://127.0.0.1:{gate}/" + ("a.zip" if gate == DAV else ""))[0])
+        print("put", s.own("POST", "upload/b.backup&&data.zip", b"abc")[0], "got", s.own("GET", "download/b.backup&&data.zip"), "listed", s.own("GET", "list"))
         print(s.dav.asked, s.s3.asked, s.host.asked)
