@@ -36,7 +36,7 @@
     "proof": "phone",
     "check": "Force-run the periodic work and confirm a new backup.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: with the clock moved past six hours, the scheduled job makes a backup in both. Each interval stands in Android's job list with the same hours."
+    "evidence": "Same steps in both apps on an Android 15 emulator: with the clock moved past six hours, the scheduled job makes a backup in both. Each interval stands in Android's job list with the same hours. `drive.py` has it in its steps `frequency` and `some_contents`."
   },
   {
     "id": "BG-38",
@@ -47,7 +47,7 @@
     "proof": "phone",
     "check": "Run with and without a chosen folder and compare paths and names.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: without a chosen folder the backup goes to `Backups` in the app's own files, with one into that folder, under the same kind of name."
+    "evidence": "Same steps in both apps on an Android 15 emulator: without a chosen folder the backup goes to `Backups` in the app's own files, with one into that folder, under the same kind of name. `drive.py` has it in its steps `folder` and `some_contents`."
   },
   {
     "id": "BG-39",
@@ -216,7 +216,7 @@
     "proof": "phone",
     "check": "Restore from a cloud document provider.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: a provider that hands the file through a pipe, as a cloud service does, gives the same library in both, and neither leaves a copy behind."
+    "evidence": "Same steps in both apps on an Android 15 emulator: a provider that hands the file through a pipe, as a cloud service does, gives the same library in both, and neither leaves a copy behind. `drive.py` has it in its step `streamed`."
   },
   {
     "id": "BAK-14",
@@ -348,7 +348,7 @@
     "proof": "phone",
     "check": "Set each and inspect the scheduled job and output files.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: Off at first, then each interval gives a job with the same hours, and Off takes it away."
+    "evidence": "Same steps in both apps on an Android 15 emulator: Off at first, then each interval gives a job with the same hours, and Off takes it away. `drive.py` has it in its step `frequency`."
   },
   {
     "id": "BAK-26",
@@ -359,7 +359,7 @@
     "proof": "phone",
     "check": "Pick a folder, run backup, confirm the file location.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: the row names `Backups` in the app's own files, then the chosen folder, and the backup lands there."
+    "evidence": "Same steps in both apps on an Android 15 emulator: the row names `Backups` in the app's own files, then the chosen folder, and the backup lands there. `drive.py` has it in its step `folder`."
   },
   {
     "id": "BAK-27",
