@@ -143,7 +143,10 @@ final class Speaker {
                 Calls.tell("focus", "what", "lost");
                 break;
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT: Calls.tell("focus", "what", "away"); break;
-            case AudioManager.AUDIOFOCUS_GAIN: Calls.tell("focus", "what", "back"); break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                takeKeys();
+                Calls.tell("focus", "what", "back");
+                break;
             default: // A short sound of another app may play over the voice.
         }
     };
