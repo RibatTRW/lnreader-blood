@@ -623,8 +623,8 @@
     "needs": ["background-schedule", "notification", "foreground-service"],
     "proof": "same-flow",
     "check": "Start migration and watch task queue.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: start a migration and watch its progress."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a migration chosen on a novel's page runs as a task of its own, asks for the same pages, leaves the same rows and ends with the same notification (step `migration` of parts/tasks/compare/drive.py)."
   },
   {
     "id": "MIG-10",
