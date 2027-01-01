@@ -7,6 +7,8 @@ pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, m
     let filled = on || flat
     let ink = if filled { p.on_secondary_container } else { p.on_surface_variant }
     let glyph = if on && check { kit.icons.CHECK } else { icon }
+    // Paper gives its own check the ink of the words, and an icon the primary colour.
+    let tint = if on && check { ink } else { p.primary }
     let s = v.style(ui.Style {
         radius: 8.0
         bg: if filled { .Some(p.secondary_container.ui()) } else { .None }
@@ -19,7 +21,7 @@ pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, m
         v.on_click(move msg)
         v.describe_label(words)
         l.switched(mut v, on)
-        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, p.primary) }
+        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, tint) }
         l.hug(mut v, "words", words, type, ink)
         v.decorative()
     }
