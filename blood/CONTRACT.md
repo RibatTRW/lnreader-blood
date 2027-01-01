@@ -168,3 +168,7 @@ Every part adds the faults and gaps it meets in Blood itself to `BLOOD-ISSUES.md
 ## Versions
 
 Blood is pinned to 0.0.30 in `workspace.blood` and `versions.env`, and `build.sh` refuses any other. `jni/` is a copy from that release, which offers it only inside its own workspace.
+
+Blood 0.0.30 refuses to work in a folder pinned to an older version, such as a branch that still has 0.0.28. In a checkout you trust, put `BLOOD_TOOLCHAIN=0.0.28` before the command until the branch is rebased. An installed 0.0.28 works in both: it hands over to 0.0.30 where that is pinned and installed.
+
+Since 0.0.29 a field's `.Number` keyboard has no key for the decimal point, as with LNReader's `number-pad`. Use `.Decimal` where LNReader has `decimal-pad` or `numeric`.
