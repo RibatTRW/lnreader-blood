@@ -2,12 +2,16 @@ package io.github.ribattrw.lnreaderblood.reader;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.graphics.Rect;
 import android.os.Build;
+import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import java.lang.ref.WeakReference;
 import org.bloodlang.ui.BloodView;
@@ -36,6 +40,10 @@ public final class Layers extends FrameLayout {
     private float[] rects = {}, over = {};
     /** This finger came down on something Blood drew over Android's editor. */
     private boolean onOver;
+    /** Blood's one field of Android's, shown over whatever field has the keyboard. */
+    private final EditText field;
+    /** Where the finger came down while it may still scroll the page under a field longer than its room, or null. */
+    private MotionEvent held;
     private View target;
     private boolean mayPull, pulling;
     private float downX, downY;
@@ -46,6 +54,7 @@ public final class Layers extends FrameLayout {
         this.activity = activity;
         this.blood = blood;
         density = getResources().getDisplayMetrics().density;
+        field = fieldOf(blood);
         addView(blood, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         shown = new WeakReference<>(this);
     }
@@ -126,7 +135,21 @@ public final class Layers extends FrameLayout {
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
         int action = e.getActionMasked();
         if (!open) {
-            if (action == MotionEvent.ACTION_DOWN) onOver = within(over, e.getX() / density, e.getY() / density);
+            if (action == MotionEvent.ACTION_DOWN) {
+                onOver = within(over, e.getX() / density, e.getY() / density);
+                letGo();
+                downX = e.getX();
+                downY = e.getY();
+                if (!onOver && longer(downX, downY)) held = MotionEvent.obtain(e);
+            } else if (held != null && scrolls(e)) {
+                MotionEvent end = MotionEvent.obtain(e);
+                end.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(end);
+                end.recycle();
+                onOver = true;
+                blood.onTouchEvent(held);
+                letGo();
+            }
             // Blood's view asks its children first, and the editor among them would take the finger.
             return onOver ? blood.onTouchEvent(e) : super.dispatchTouchEvent(e);
         }
@@ -154,6 +177,35 @@ public final class Layers extends FrameLayout {
             return true;
         }
         return target != null && pass(e, target, false);
+    }
+
+    private static EditText fieldOf(BloodView blood) {
+        for (int i = 0; i < blood.getChildCount(); i++) if (blood.getChildAt(i) instanceof EditText) return (EditText) blood.getChildAt(i);
+        throw new AssertionError("Blood's view has no field");
+    }
+
+    private void letGo() {
+        if (held != null) held.recycle();
+        held = null;
+    }
+
+    /** Whether the place is in a field of several lines of which only a part is in sight. */
+    private boolean longer(float x, float y) {
+        Rect seen = field.getClipBounds();
+        return field.getVisibility() == VISIBLE && (field.getInputType() & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 && seen != null && seen.height() < field.getHeight() && seen.contains(Math.round(x - field.getX()), Math.round(y - field.getY()));
+    }
+
+    /**
+     * Whether the finger now scrolls the page under the field. Android's field takes every move up or down for
+     * itself, though one as high as its words has nothing to scroll. A finger that rested first selects words.
+     */
+    private boolean scrolls(MotionEvent e) {
+        if (e.getPointerCount() > 1 || e.getActionMasked() != MotionEvent.ACTION_MOVE || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+            letGo();
+            return false;
+        }
+        float x = Math.abs(e.getX() - downX), y = Math.abs(e.getY() - downY);
+        return y > x && y > ViewConfiguration.get(activity).getScaledTouchSlop();
     }
 
     /**

@@ -17,6 +17,8 @@ const BODY_TOP: f32 = 12.0 - UNDER_TABS
 /// Android's editor puts the space between two rows under the letters and Blood puts half of it above, so the editor
 /// starts this much lower to have its letters where Blood draws them.
 const EDITOR_DOWN: f32 = 3.0
+/// Each coloured piece is rounded up to a whole dot, and a full row without this much more room would cut one short.
+const SLACK: f32 = 24.0
 const BANNER: f32 = 43.0
 /// How long after the last letter the code is checked.
 const CHECK_NS: u64 = 500_000_000
@@ -79,48 +81,33 @@ pub struct Editor {
     dark: bool
     ink: kit.Rgba
     width: f32
+    dots: f32
     /// The revision of the field's words that Android's own editor shows, while it is in sight.
     pub native: Option<u64> = .None
 }
 
 fn next_mode(now: str) -> view str { match now { "off" => "combined", "combined" => "on", _ => "off" } }
 
-/// Where the rows of `text` begin when each holds `room` dp, as Android fills lines: it breaks after a space or a
-/// hyphen, and inside a word that is longer than a row.
-fn wrapped(text: str, room: f32, letter: f32) -> Vec<u64> {
-    let out: Vec<u64> = [0]
+/// The byte of the gap between letters that is nearest to `x` in the row from byte `from` to `to`.
+fn gap_at(text: str, from: u64, to: u64, x: f32, letter: f32) -> u64 {
     let bytes = std.bytes.of_str(text)
-    if text.len().to_f32() * letter <= room { return out }
-    let (at, start, chance): (u64, u64, u64) = (0, 0, 0)
+    let at = from
     let used: f32 = 0.0
-    while at < bytes.len() {
+    while at < to {
         let (c, size) = ui.utf8_scalar(bytes.view_of(), at, bytes.len())
-        let step = std.num.max<u64>(size, 1)
         let wide = if c >= 0x2E80 { 14.0 } else { letter }
-        // A space at the end of a row hangs over it.
-        if used + wide > room && c != ' ' && at > start {
-            let cut = if chance > start { chance } else { at }
-            out.push(cut)
-            start = cut
-            used = 0.0
-            let k = cut
-            while k < at {
-                let (d, n) = ui.utf8_scalar(bytes.view_of(), k, bytes.len())
-                used += if d >= 0x2E80 { 14.0 } else { letter }
-                k += std.num.max<u64>(n, 1)
-            }
-        }
+        let next = at + std.num.max<u64>(size, 1)
+        // The end of a row that goes on below is the start of the next one.
+        if x < used + wide / 2.0 || next >= to && to < text.len() { return at }
         used += wide
-        at += step
-        let digit = at < bytes.len() && bytes[at] >= '0' && bytes[at] <= '9'
-        if c == ' ' || c == '-' && !digit || c >= 0x2E80 { chance = at }
+        at = next
     }
-    out
+    at
 }
 
 fn Editor.line(e: Editor, text: str, letter: f32) -> Line {
     let runs: Vec<Run> = [Run { from: 0, to: text.len(), ink: e.ink }]
-    Line { text: text.clone(), runs, rows: wrapped(text, e.width, letter) }
+    Line { text: text.clone(), runs, rows: wrapped(text, e.width, letter, e.dots) }
 }
 
 /// The room for a row's letters.
@@ -144,14 +131,34 @@ fn Screens.start_editor(mut s: Screens, mut sh: kit.Shell) {
     let code = match at { .Some(i) => if i < all.len() { all[i].code.clone() } else { "" }, .None => "" }
     let e = Editor {
         js, at, code, head: [], lines: [], tail: [], mode: sh.prefs.text(MODE) ?? "combined", dark: sh.look.t.dark, ink: sh.look.t.p.on_background
-        width: letters_width(sh.look)
+        width: letters_width(sh.look), dots: sh.look.dots
     }
     s.editor = .Some(e)
     s.watch(mut sh.look, s.editor_scroll())
     sh.look.edit(s.code_field(), s.code_now(), .Message, .Newline, 14.0, sh.look.code_row())
     s.fields.push(s.code_field())
+    s.ops.push(("reader_settings.plain", ""))
     s.lay(mut sh.look)
     s.ask_colors()
+}
+
+/// The code is touched at `x` and `y` of its field. Android's editor is not there yet to find the letter, and
+/// without this the cursor would stand after the last one.
+pub fn Screens.touched(s: Screens, mut l: kit.Look, x: f32, y: f32) {
+    let .Some(e) = s.editor else { return }
+    let row = (std.num.max<f32>(y, 0.0) / l.code_row()).to_u64()
+    let start: u64 = 0
+    for line in e.lines {
+        let many = line.rows.len()
+        if row < many {
+            let to = if row + 1 < many { line.rows[row + 1] } else { line.text.len() }
+            l.point(s.code_field(), start + gap_at(line.text, line.rows[row], to, x, s.letter))
+            return
+        }
+        row -= many
+        start += line.text.len() + 1
+    }
+    l.point(s.code_field(), e.code.len())
 }
 
 fn Screens.code_now(s: Screens) -> str { match s.editor { .Some(e) => e.code.clone(), .None => "" } }
@@ -177,7 +184,7 @@ fn Screens.lay(mut s: Screens, mut l: kit.Look) {
         match from {
             .Some(k) => {
                 let runs: Vec<Run> = [r for r in old[k].runs]
-                e.lines.push(Line { text: texts[i].clone(), runs, rows: wrapped(texts[i], e.width, letter) })
+                e.lines.push(Line { text: texts[i].clone(), runs, rows: wrapped(texts[i], e.width, letter, e.dots) })
             }
             .None => e.lines.push(e.line(texts[i], letter))
         }
@@ -291,6 +298,7 @@ pub fn Screens.relay(mut s: Screens, mut l: kit.Look) {
     e.dark = l.t.dark
     e.ink = l.t.p.on_background
     e.width = letters_width(l)
+    e.dots = l.dots
     e.head.clear()
     s.editor = .Some(e)
     s.lay(mut l)
@@ -450,7 +458,7 @@ fn Editor.draw_lines(e: Editor, l: kit.Look, mut v: ui.View<Act>, lines: Vec<Lin
             if words {
                 v.col("words", ui.Box {}) { mut v =>
                     for k in 0..x.rows.len() {
-                        v.row_at("row", k, ui.Box { h: .Fixed(row) }) { mut v => e.row(l, mut v, x, x.rows[k], if k + 1 < x.rows.len() { x.rows[k + 1] } else { x.text.len() }, faint) }
+                        v.row_at("row", k, ui.Box { w: .Fixed(e.width + SLACK), h: .Fixed(row) }) { mut v => e.row(l, mut v, x, x.rows[k], if k + 1 < x.rows.len() { x.rows[k + 1] } else { x.text.len() }, faint) }
                     }
                 }
             }

@@ -282,6 +282,8 @@ test "the code and the name of an empty field each show once" {
 test "corrections are turned off again after Beautify's answer" {
     let d = desk()
     d.visit(SNIPPET, "js")
+    // Before the first letter: a field that changes while the person types loses letters.
+    assert d.s.ops[0].0 == "reader_settings.plain"
     d.type(d.s.code_field(), "a( )")
     d.sh.look.writes = d.s.code_field()
     let _ = d.s.editor_drawn(d.sh.look)
@@ -318,6 +320,7 @@ test "a row of code is as high in the page as in Android's editor" {
 test "the code has LNReader's width" {
     let d = desk()
     d.sh.look.w = 1080.0 / 2.625
+    d.sh.look.dots = 2.625
     d.s.letter = 8.4
     d.visit(SNIPPET, "js")
     let .Some(e) = d.s.editor else { assert false; return }
@@ -339,6 +342,41 @@ test "Android is told where the buttons over the code are, and when they have go
     let told = [x.1.clone() for x in s.d.s.ops if x.0 == "reader.over"]
     // Two buttons of 44 with 8 between them, 8 from the right edge and 4 under the status bar, the bar and the tabs.
     assert told == ["[646.0,141.0,742.0,185.0]", "[]"]
+}
+
+/// Source: where Android 15 broke these lines with its "high quality" strategy, in 986 dots of 22 a letter as in LNReader.
+test "long code goes on below where LNReader breaks it" {
+    let lines: Vec<(str, Vec<u64>)> = [
+        // At a space, not after a dash.
+        ("let html = qs(\"#LNReader-chapter\").innerHTML;", [0, 11])
+        ("x = \"ein zwei-drei vier fünf-sechs sieben acht-neun zehn elf\";", [0, 43])
+        // Inside a word that is longer than a row, wherever it begins.
+        ("let value = someFunction(first,second,third,fourth,fifth);", [0, 44])
+        // At a bracket that opens.
+        ("foo(bar)[baz]{qux}?yes:no;foo(bar)[baz]{qux}?yes:no;end!go;", [0, 39])
+        // Before a slash of an address.
+        ("const url = \"https://example.org/some/long/path/index.html\";", [0, 42])
+        // The last row may not begin inside a word when two even rows before it can take the word.
+        ("    jest.mocked(createBackup).mockImplementationOnce(async () => {", [0, 33, 65])
+    ]
+    for (line, rows) in lines { assert wrapped(line, 986.0 / 2.625, 8.4, 2.625) == rows }
+}
+
+/// Source: LNReader has the cursor where the code was first touched.
+test "the cursor goes to the letter that was touched" {
+    let d = desk()
+    d.sh.look.w = 1080.0 / 2.625
+    d.sh.look.dots = 2.625
+    d.s.letter = 8.4
+    d.visit(SNIPPET, "js")
+    // Two rows, "let html = " and the rest.
+    d.type(d.s.code_field(), "a;\nlet html = qs(\"#LNReader-chapter\").innerHTML;\nlast")
+    let row = d.sh.look.code_row()
+    let places: Vec<(f32, f32, u64)> = [(0.0, 0.5, 0), (300.0, 0.5, 2), (8.4 * 4.4, 1.5, 7), (8.4 * 4.6, 1.5, 8), (300.0, 1.5, 13), (8.4, 2.5, 15), (300.0, 2.9, 48), (300.0, 9.0, 53)]
+    for (x, y, at) in places {
+        d.s.touched(mut d.sh.look, x, y * row)
+        assert d.sh.look.fields[0].editor.selection.caret == at && d.sh.look.fields[0].editor.selection.anchor == at
+    }
 }
 
 /// Source: LNReader's last preset has white letters that are seen through, #FFFFFFB3, so its sample is grey.

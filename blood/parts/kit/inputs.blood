@@ -163,6 +163,16 @@ pub fn Look.typed(l: Look, id: ui.Id) -> str {
     ""
 }
 
+/// Where the cursor will be, in bytes, once a field takes the keyboard.
+pub fn Look.point(mut l: Look, id: ui.Id, at: u64) {
+    for i in 0..l.fields.len() {
+        if l.fields[i].id == id {
+            l.fields[i].editor.selection.anchor = at
+            l.fields[i].editor.selection.caret = at
+        }
+    }
+}
+
 /// Replaces the words of a field, as a clear button does.
 pub fn Look.retype(mut l: Look, id: ui.Id, move words: str) {
     let end = words.len

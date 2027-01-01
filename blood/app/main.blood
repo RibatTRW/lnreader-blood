@@ -463,7 +463,10 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
     }
     let routed = ev
     if ev.kind == ui.engine.EV_SCROLL { routed = h.pan(ev, text) }
-    if ev.kind == ui.engine.EV_DOWN { h.app.shell.look.grab = false }
+    if ev.kind == ui.engine.EV_DOWN {
+        h.app.shell.look.grab = false
+        h.touch_code(ev.a.to_f32() / 16.0, ev.b.to_f32() / 16.0)
+    }
     ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, routed)
     if ev.kind == ui.engine.EV_RESIZE {
         let size = h.surface.inner.window.vp()
@@ -776,6 +779,14 @@ fn Host.note_editor(mut h: Host) -> bool {
     let turned = writes != h.app.shell.look.writes
     h.app.shell.look.writes = writes
     h.app.adjust.editor_drawn(h.app.shell.look) || turned
+}
+
+/// Tells the code where a finger came down in it while it has no keyboard.
+fn Host.touch_code(mut h: Host, x: f32, y: f32) {
+    let id = h.app.adjust.code_field()
+    if h.surface.inner.window.focused() == id { return }
+    let .Some(r) = h.surface.inner.window.rect_of(id) else { return }
+    if x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h { h.app.adjust.touched(mut h.app.shell.look, x - r.x, y - r.y) }
 }
 
 /// Gives a field of the reader's settings the keyboard once it is drawn, or takes the keyboard away.

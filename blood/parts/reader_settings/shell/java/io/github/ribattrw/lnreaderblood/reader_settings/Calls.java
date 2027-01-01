@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.Layout;
 import android.text.TextWatcher;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -62,17 +63,20 @@ public final class Calls {
             EditText field = (EditText) view.getChildAt(i);
             // A restart loses keys that are on their way and may move the keyboard, which would bring us back here.
             if (quiet(field)) field.getContext().getSystemService(InputMethodManager.class).restartInput(field);
-            if ((field.getInputType() & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0 || quieted == field) continue;
+            if (quieted == field) return;
             unwatch();
             quieted = field;
             field.addTextChangedListener(QUIET);
+            return;
         }
     }
 
-    /** Turns corrections off in a field of several lines, and tells whether they were on. */
+    /** Makes a field of several lines one for code, and tells whether corrections were on. */
     private static boolean quiet(EditText field) {
         int type = field.getInputType();
         if ((type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) return false;
+        // The code below the field breaks its lines this way too, as all of LNReader's texts and fields do.
+        if (field.getBreakStrategy() != Layout.BREAK_STRATEGY_HIGH_QUALITY) field.setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY);
         int still = type & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         if (type == still) return false;
         field.setRawInputType(still);
@@ -80,8 +84,8 @@ public final class Calls {
     }
 
     /**
-     * Blood turns corrections on and then gives the field its new words, all in one go. Android starts checking
-     * their spelling within that, and a later plain() does not take its red lines away.
+     * Blood turns corrections on, gives the field its words and starts the keyboard, all in one go. Turned off only
+     * after that, Android has begun to check the spelling, and the restart loses what is typed meanwhile.
      */
     private static final TextWatcher QUIET = new TextWatcher() {
         @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { quiet(quieted); }
@@ -93,7 +97,10 @@ public final class Calls {
     private static EditText quieted;
 
     private static void unwatch() {
-        if (quieted != null) quieted.removeTextChangedListener(QUIET);
+        if (quieted != null) {
+            quieted.removeTextChangedListener(QUIET);
+            quieted.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        }
         quieted = null;
     }
 

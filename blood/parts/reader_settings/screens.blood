@@ -273,7 +273,7 @@ pub fn Screens.back(mut s: Screens, mut l: kit.Look) -> bool {
 }
 
 /// Takes note of whether Android's own editor covers the code, and tells whether that asks for another frame.
-/// Android's field asks for corrections again whenever it takes new words from here, so each revision has them turned off.
+/// Corrections are off in it since the code was opened; a field Android has made anew since has them turned off here.
 pub fn Screens.editor_drawn(mut s: Screens, l: kit.Look) -> bool {
     let .Some(e) = std.mem.take(mut s.editor) else { return false }
     let now: Option<u64> = .None
