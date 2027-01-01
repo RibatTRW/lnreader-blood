@@ -29,7 +29,8 @@ final class Lists {
         } catch (JSONException e) {
             throw new AssertionError(e); // Only a number that is not finite is refused.
         }
-        String phone = Shell.context().getResources().getConfiguration().getLocales().get(0).getLanguage();
+        // getLanguage() says "iw", "in" and "ji" before Android 15, where a voice's tag says "he", "id" and "yi".
+        String phone = Shell.context().getResources().getConfiguration().getLocales().get(0).toLanguageTag().split("-")[0];
         Calls.tell(on, "engine", engine, "phone", phone, "all", all);
     }
 
