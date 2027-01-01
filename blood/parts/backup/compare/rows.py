@@ -38,7 +38,7 @@ ROWS = {
 }
 # Each row with the steps of drive.py that show it.
 STEPS = {
-    "BAK-07": ["create"], "BAK-08": ["plugin"], "BAK-11": ["create"], "BAK-12": ["restore", "theirs", "paused"], "BAK-13": ["streamed"], "BAK-14": ["newer"],
+    "BAK-07": ["create"], "BAK-08": ["plugin"], "BAK-11": ["create"], "BAK-12": ["restore", "theirs"], "BAK-13": ["streamed"], "BAK-14": ["newer"],
     "BAK-15": ["legacy"], "BAK-16": ["merged"], "BAK-17": ["merged"], "BAK-19": ["resumed"], "BAK-20": ["resumed"], "BAK-22": ["broken"],
     "BAK-25": ["frequency"], "BAK-26": ["folder"], "BAK-27": ["some contents"], "BAK-28": ["some contents"],
     "BG-37": ["some contents", "frequency"], "BG-38": ["some contents", "folder"], "BG-39": ["some contents"],

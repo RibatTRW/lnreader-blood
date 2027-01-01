@@ -137,11 +137,11 @@ class Pad(tasks_drive.Crew):
         """Opens a place of Android's file picker."""
         time.sleep(2)
         self.tap("Show roots")
-        box = None
-        while box != (box := self.find(root)["box"]):  # The places move down while more of them come in.
-            time.sleep(1)
-        self.tap(root)
-        time.sleep(1)
+        self.find(root)
+        # The page behind the list may name the same place, further to the right.
+        b = min((n["box"] for n in self.nodes() if n["words"].startswith(root.rstrip("*"))), key=lambda b: b[0])
+        self.sh(f"input tap {(b[0] + b[2]) // 2} {(b[1] + b[3]) // 2}")
+        time.sleep(2)
 
     def start(self, file: Path) -> None:
         """Alone in Downloads, because the picker shows only what fits."""
@@ -316,7 +316,10 @@ def streamed(p: Pad) -> dict:
 
 @step
 def paused(p: Pad) -> dict:
-    """Resumed from the Task Queue, once the work that was under way has ended."""
+    """Resumed from the Task Queue, once the work that was under way has ended. LNReader, which runs without
+    translation on an x86_64 emulator, is done with the 200,000 chapters before its notification is open."""
+    if p.app == "lnreader":
+        return {}
     p.start(p.backups / "long.zip")
     p.until(lambda: any(r["state"] == "running" for r in p.rows()), 20, "a restore at work")
     p.shade("Pause")
