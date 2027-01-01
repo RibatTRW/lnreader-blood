@@ -40,7 +40,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap globe.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: the globe on AniList's page opened anilist.co in the browser."
   },
   {
     "id": "BRW-21",
@@ -61,7 +62,8 @@
     "needs": ["ui", "gestures", "network"],
     "proof": "same-flow",
     "check": "Scroll to bottom; compare appended entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: scrolling to about the sixtieth novel asked for the parts at 0, 50 and 50 again and added the same novels. A test holds that one end asks once."
   },
   {
     "id": "BRW-23",
@@ -82,7 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap globe.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: the globe on MyAnimeList's page opened myanimelist.net in the browser."
   },
   {
     "id": "BRW-25",
@@ -92,7 +95,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a card on both AniList and MAL screens.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: a tapped novel on each of the two pages opened the global search with its title."
   },
   {
     "id": "BRW-26",
@@ -102,7 +106,8 @@
     "needs": ["ui", "network"],
     "proof": "same-flow",
     "check": "Go offline, open, retry online.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: without a connection the page showed the same message with Retry, which loaded the list once the connection was back, and a search that finds nothing showed No results found with Retry."
   },
   {
     "id": "TRK-01",
@@ -156,7 +161,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Log out each and confirm state.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator with made-up sign-ins, each of the four was logged out after the question, Cancel kept it, and the others stayed signed in. A test plays LNReader's recorded sign-ins and sign-outs and keeps the same ones."
   },
   {
     "id": "TRK-06",
@@ -178,7 +184,7 @@
     "proof": "account",
     "check": "Expire the token and revalidate.",
     "status": "blocked",
-    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: Kitsu's renewal is the same here. MyAnimeList's fails in LNReader, which leaves out the client ID; here the ID is sent, and a failed renewal is told. No real account was used yet. To close: sign in to Kitsu and to MyAnimeList, move the stored end of each sign-in into the past and press Revalidate."
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: Kitsu's renewal is the same here. MyAnimeList's fails in LNReader, which leaves out the client ID; here the ID is sent, and a failed renewal is told. LNReader also never offers Revalidate for a sign-in kept from before a restart, since it compares the stored text with a date; here it does. No real account was used yet. To close: sign in to Kitsu and to MyAnimeList, move the stored end of each sign-in into the past and press Revalidate."
   },
   {
     "id": "TRK-08",
@@ -408,7 +414,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Unlink and confirm remote entry remains.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the services, unlinking a novel from each of the four took the link away and sent the service nothing, as LNReader's code does."
   },
   {
     "id": "TRK-30",
