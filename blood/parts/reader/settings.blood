@@ -181,3 +181,16 @@ pub fn moved_snippets(stored: str) -> Option<str> {
     }
     .Some(with(parsed(Face.read(stored).json), put).encode())
 }
+
+/// How the chapter is read aloud.
+pub fn Face.voice(f: Face) -> speech.Voice {
+    let tts = member(parsed(f.json), "tts")
+    speech.Voice {
+        engine: (member(member(tts, "engine"), "name").as_str() ?? "").clone()
+        voice: (member(member(tts, "voice"), "identifier").as_str() ?? "").clone()
+        rate: member(tts, "rate").as_f64() ?? 1.0, pitch: member(tts, "pitch").as_f64() ?? 1.0
+    }
+}
+
+/// Whether the next chapter follows by itself when one was read aloud.
+pub fn Face.goes_on(f: Face) -> bool { yes(member(parsed(f.json), "tts"), "autoPageAdvance") }

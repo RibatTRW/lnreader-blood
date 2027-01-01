@@ -339,11 +339,12 @@ pub fn Screens.draw_over(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Pr
             match s.tab {
                 0 => s.reader_tab(l, mut v)
                 1 => general_tab(l, mut v, p)
-                _ => v.col("missing", ui.Box { h: .Fixed(std.num.max<f32>(high - BAR - 1.0, 0.0)) }) { mut v => kit.empty_view(l, mut v, "empty", "(˘･_･˘)", "This page is not in the app yet.", []) }
+                _ => s.aloud_tab(l, mut v, p)
             }
         }
         swipes(l, mut v)
     }
+    s.draw_pickers(l, mut v)
 }
 
 /// How high the sheets may stand.

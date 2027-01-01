@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The next chapter loads while the screen is off and nothing sounds. -->
+  <uses-permission android:name="android.permission.WAKE_LOCK"/>
+  <queries>
+    <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+  </queries>
+  <application>
+    <service
+        android:name="io.github.ribattrw.lnreaderblood.speech.SpeechService"
+        android:foregroundServiceType="mediaPlayback"
+        android:stopWithTask="false"
+        android:exported="false"/>
+  </application>
+</manifest>

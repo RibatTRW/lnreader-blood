@@ -51,6 +51,7 @@ fn App.settle_page(mut s: App) {
         s.adjust.settle(s.shell)
     }
     for op in std.mem.take(mut s.adjust.ops) { s.outbox.push(op.clone()) }
+    s.speak()
     let on = s.shell.top().name == "reader" || s.adjust.web is .Some(_)
     if s.shell.look.above && !on { s.outbox.push((if s.readers.len() == 0 { "reader.close" } else { "reader.aside" }, "")) }
     s.shell.look.above = on
@@ -74,8 +75,12 @@ fn App.gather(mut s: App) {
     let opens: Option<kit.Page> = .None
     for i in 0..s.readers.len() {
         for op in std.mem.take(mut s.readers[i].ops) { s.outbox.push(op.clone()) }
-        for (id, name, chapter) in std.mem.take(mut s.readers[i].ended) { s.trackers.read(s.shell.prefs, id, name, chapter) }
         if std.mem.take(mut s.readers[i].opens) is .Some(p) { opens = .Some(p) }
+    }
+    s.speak()
+    // Speech reads a chapter to its end too, and no later event may come while the screen is off.
+    for i in 0..s.readers.len() {
+        for (id, name, chapter) in std.mem.take(mut s.readers[i].ended) { s.trackers.read(s.shell.prefs, id, name, chapter) }
     }
     s.shell.clear = s.sees_page()
     // LNReader's own settings are a sheet over the chapter, not a page.
@@ -86,6 +91,33 @@ fn App.gather(mut s: App) {
 fn App.clock(mut s: App, now_ns: u64) {
     s.now = (now_ns / 1_000_000).to_i64()
     for i in 0..s.readers.len() { s.readers[i].now = s.now }
+    s.voice.now = s.now
+}
+
+/// Carries what the readers and the settings' preview want to the speech, and its news back, until all is said.
+fn App.speak(mut s: App) {
+    while true {
+        for i in 0..s.readers.len() {
+            let no = s.readers[i].no
+            for w in s.readers[i].wants() { s.voice.want(no, w) }
+        }
+        for w in std.mem.take(mut s.adjust.aloud.wants) { s.voice.want(reader_settings.PREVIEW, w) }
+        for op in std.mem.take(mut s.voice.ops) { s.outbox.push(op.clone()) }
+        let news = std.mem.take(mut s.voice.news)
+        if news.len() == 0 { break }
+        for (no, n) in news {
+            if no == reader_settings.PREVIEW { s.adjust.hears(n) }
+            for i in 0..s.readers.len() { if s.readers[i].no == no { s.readers[i].hears(mut s.shell, n) } }
+        }
+    }
+    for i in 0..s.readers.len() { for op in std.mem.take(mut s.readers[i].ops) { s.outbox.push(op.clone()) } }
+    for op in std.mem.take(mut s.adjust.ops) { s.outbox.push(op.clone()) }
+}
+
+/// Java's news of the speech, or the phone's engines or voices.
+fn App.told_aloud(mut s: App, text: str) {
+    if !s.adjust.told_lists(text) { s.voice.heard(text) }
+    s.gather()
 }
 
 fn App.read(mut s: App, act: reader.Act) {

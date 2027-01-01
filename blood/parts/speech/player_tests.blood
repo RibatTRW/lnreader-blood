@@ -1,0 +1,118 @@
+namespace speech
+
+fn two_paragraphs(goes_on: bool) -> Want { .Load { all: ["One.", " ", "Two."], at: 0, title: "Chapter 1", novel: "Novel", voice: Voice {}, goes_on, plays: true } }
+
+/// Plays the engine's part: it takes the paragraph it was last given.
+fn Player.took(mut p: Player) { p.heard("{\"on\":\"taken\",\"id\":${p.turn}}") }
+fn Player.ended(mut p: Player) { p.heard("{\"on\":\"said\",\"id\":${p.turn}}") }
+fn Player.hears(mut p: Player, on: str, what: str) { p.heard("{\"on\":\"$on\",\"what\":\"$what\"}") }
+
+fn Player.asked(mut p: Player, op: str) -> bool {
+    let found = false
+    for (name, _) in std.mem.take(mut p.ops) { if name == op { found = true } }
+    found
+}
+
+fn speaking(goes_on: bool) -> Player {
+    let p = Player {}
+    p.want(1, two_paragraphs(goes_on))
+    p.took()
+    p
+}
+
+/// Source: LNReader's `TtsPlaybackStore`: the next paragraph follows the one before, and the chapter's end is told once.
+test "paragraphs follow each other to the end of the chapter" {
+    let p = speaking(false)
+    assert p.state == .Playing && p.notice.contains("Paragraph 1 of 2")
+    let first = p.turn
+    p.ended()
+    p.took()
+    assert p.at == 1
+    // The news of a paragraph that was left counts for nothing.
+    p.heard("{\"on\":\"said\",\"id\":$first}")
+    assert p.at == 1 && p.state == .Playing
+    p.ended()
+    assert p.state == .Completed && p.asked("speech.end")
+    let on = speaking(true)
+    on.want(1, .Next)
+    on.want(1, .Next)
+    assert on.state == .Loading && !on.asked("speech.end")
+}
+
+/// Source: LNReader resumes after a call, but never against the person's own pause.
+test "a call pauses the speech and its end resumes it" {
+    let p = speaking(false)
+    p.hears("focus", "away")
+    assert p.state == .Paused
+    p.hears("focus", "back")
+    p.took()
+    assert p.state == .Playing && p.at == 0
+    p.hears("focus", "away")
+    p.hears("press", "pause")
+    let _ = p.asked("")
+    p.hears("focus", "back")
+    assert p.state == .Paused && !p.asked("speech.speak")
+    p.want(1, .Play)
+    p.took()
+    p.hears("focus", "lost")
+    p.hears("focus", "back")
+    assert p.state == .Paused
+}
+
+/// Source: LNReader's sleep timer counts only the time in which something is spoken.
+test "the sleep timer pauses the speech and does not count pauses" {
+    let p = speaking(false)
+    p.want(1, .Sleep(3723))
+    assert p.notice.contains("Paragraph 1 of 2 · Timer 1:02:03")
+    p.want(1, .Sleep(60))
+    p.now = 20_000
+    p.want(1, .Pause)
+    p.now = 500_000
+    assert p.timer().seconds == .Some(40)
+    p.want(1, .Play)
+    p.took()
+    p.now = 540_000
+    p.hears("tick", "")
+    assert p.state == .Paused && !p.timer().active()
+}
+
+test "a timer of chapters ends at the end of its last chapter" {
+    let p = speaking(true)
+    p.want(1, .SleepAfter(2))
+    assert p.notice.contains("Timer 2 chapters")
+    p.want(1, .Next)
+    p.want(1, .Next)
+    assert p.state == .Loading && p.timer().chapters == .Some(1) && !p.timer().expired
+    p.want(1, two_paragraphs(true))
+    p.want(1, .Next)
+    p.want(1, .Next)
+    assert p.state == .Loading && p.timer().expired && !p.timer().active()
+}
+
+/// Source: LNReader's `useTtsSession`: a reader under another one cannot touch its speech.
+test "only the reader that speaks controls the speech" {
+    let p = speaking(false)
+    p.want(2, .Stop)
+    p.want(2, .Leave)
+    assert p.state == .Playing
+    p.news.clear()
+    p.want(2, two_paragraphs(false))
+    assert p.news.contains((1, .State(.Idle)))
+    p.want(1, .Pause)
+    p.took()
+    assert p.state == .Playing
+    p.want(2, .Leave)
+    assert p.state == .Idle && p.owner is .None
+}
+
+test "what the engine refuses is told and can be tried again" {
+    for (what, words) in [("engine", "failed to initialize"), ("focus", "audio focus"), ("text", "rejected"), ("", "while speaking")] {
+        let p = Player {}
+        p.want(1, two_paragraphs(false))
+        p.heard("{\"on\":\"failed\",\"id\":${p.turn},\"what\":\"$what\"}")
+        assert p.state == .Error && p.news.any(|n| match n.1 { .Failed(why) => why.contains(words), _ => false })
+        p.want(1, .Play)
+        p.took()
+        assert p.state == .Playing
+    }
+}

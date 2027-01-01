@@ -1,0 +1,114 @@
+namespace reader
+
+const ADVANCES: str = "{\"tts\":{\"rate\":1,\"pitch\":1,\"autoPageAdvance\":true}}"
+const QUEUE: str = "\"type\":\"tts-queue\",\"data\":{\"queue\":[\"One.\",\" \",\"Two.\"],\"startIndex\":1}"
+
+/// Carries wishes and news between the reader and the speech, as `App.speak` does. Gives what the engine was told.
+fn Desk.speak(mut d: Desk, mut p: speech.Player) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    for _ in 0..20 {
+        d.work()
+        p.now = d.r.now
+        for w in d.r.wants() { p.want(1, w) }
+        for op in std.mem.take(mut p.ops) { out.push(op.clone()) }
+        for (_, n) in std.mem.take(mut p.news) { d.r.hears(mut d.s, n) }
+    }
+    out
+}
+
+/// The engine says that it took what it was given last, or that it has said it.
+fn spoke(mut p: speech.Player, ops: Vec<(str, str)>, on: str) {
+    for (name, arg) in ops { if name == "speech.speak" { p.heard("{\"on\":\"$on\",\"id\":${whole(member(parsed(arg), "id")) ?? 0}}") } }
+}
+
+fn said(ops: Vec<(str, str)>) -> str {
+    let out = ""
+    for (name, arg) in ops { if name == "speech.speak" { out = (member(parsed(arg), "text").as_str() ?? "").clone() } }
+    out
+}
+
+fn Desk.now_at(d: Desk) -> i64 { match d.r.chapter { .Some(c) => c.id, .None => 0 } }
+
+/// Source: "moving to the next chapter while the screen is off", and LNReader's `useTtsSession`, which loads the next
+/// chapter itself since a page that is not in sight does nothing.
+test "speech goes on with the next chapter while the reader is not in sight" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1, [(kit.READER_LOOK, ADVANCES)])?
+        let p = speech.Player {}
+        d.shows()
+        d.page(QUEUE)
+        let ops = d.speak(mut p)
+        assert said(ops) == "Two."
+        spoke(mut p, ops, "taken")
+        let _ = d.speak(mut p)
+        d.say("\"on\":\"away\"")
+        d.work()
+        d.did.clear()
+        d.r.now += 600_000
+        spoke(mut p, ops, "said")
+        let next = d.speak(mut p)
+        assert d.now_at() == 2 && said(next) == "words of 2"
+        // All the time spoken counts as read, with no touch and the screen off.
+        assert d.count_of("mark {\"Time\"", "\"ms\":600000") == 1 && d.count_of("mark", "\"percent\":100") == 1
+        // The trackers hear of it as of any chapter read to its end.
+        assert d.r.ended.len() == 1 && d.r.ended[0].0 > 0
+        // At the last chapter the speech ends.
+        let last = desk(1, [(kit.READER_LOOK, ADVANCES)], 1)?
+        last.shows()
+        last.page(QUEUE)
+        let only = last.speak(mut p)
+        spoke(mut p, only, "taken")
+        spoke(mut p, only, "said")
+        let end = last.speak(mut p)
+        assert said(end) == "" && last.now_at() == 1 && last.r.aloud.state is .Idle
+    }
+}
+
+/// Source: LNReader's reader, where the speech belongs to the chapter in sight and waits for nobody who left it.
+test "another chapter ends the speech, and the page begins it again only when it asked to" {
+    provide { std.sys.SystemFs } {
+        for (said_by_page, begins) in [("\"type\":\"next\"", false), ("\"type\":\"next\",\"autoStartTTS\":true", true)] {
+            let d = desk(1)?
+            let p = speech.Player {}
+            d.shows()
+            d.page(QUEUE)
+            let ops = d.speak(mut p)
+            spoke(mut p, ops, "taken")
+            let _ = d.speak(mut p)
+            d.did.clear()
+            d.page(said_by_page)
+            let after = d.speak(mut p)
+            assert after.any(|x| x.0 == "speech.end") && d.now_at() == 2
+            d.shows()
+            d.page("\"type\":\"chapter-shown\",\"chapterId\":2")
+            assert (d.count_of("reader.timer", "\"speak\"") == 1) == begins
+        }
+    }
+}
+
+/// Source: LNReader's `TtsSleepTimerDialog`: what it refuses, and the seconds or chapters it gives.
+test "the sleep timer's dialog takes what LNReader's takes" {
+    provide { std.sys.SystemFs } {
+        let d = desk(1)?
+        d.shows()
+        for (by, hours, minutes, chapters, want) in [
+            (false, "0", "30", "1", Option<speech.Want>.Some(.Sleep(1800))), (false, "23", "59", "1", .Some(.Sleep(86_340)))
+            (false, "0", "0", "1", .None), (false, "24", "0", "1", .None), (false, "0", "60", "1", .None), (false, "", "1", "1", .Some(.Sleep(60))), (false, "0", "1.5", "1", .None)
+            (true, "0", "30", "3", .Some(.SleepAfter(3))), (true, "0", "30", "0", .None), (true, "0", "30", "1000", .None)
+        ] {
+            d.page("\"type\":\"tts-sleep-timer\"")
+            assert d.r.aloud.sleep
+            d.r.on(mut d.s, .Sleep(.ByChapters(by)))
+            d.s.look.retype(d.r.sleep_field("hours"), hours.clone())
+            d.s.look.retype(d.r.sleep_field("minutes"), minutes.clone())
+            d.s.look.retype(d.r.sleep_field("chapters"), chapters.clone())
+            let _ = d.r.wants()
+            d.r.on(mut d.s, .Sleep(.Start))
+            let got = d.r.wants()
+            assert d.r.aloud.wrong == (want is .None) && d.r.aloud.sleep == (want is .None)
+            if want is .Some(w) { assert got == [w.clone()] } else { assert got.len() == 0 }
+        }
+        d.page("\"type\":\"tts-sleep-timer\"")
+        assert d.r.back(mut d.s.look) && !d.r.aloud.sleep
+    }
+}

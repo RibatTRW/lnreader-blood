@@ -32,6 +32,7 @@ pub struct App {
     /// Milliseconds of the clock that Android's events carry.
     now: i64 = 0
     pub tasks: tasks.Page = tasks.Page {}
+    voice: speech.Player = speech.Player {}
 }
 
 impl ui.App<Msg> for App {
@@ -258,6 +259,7 @@ const BROWSE: i32 = 12
 const TASKS: i32 = 13
 const ADJUST: i32 = 14
 const TRACKERS: i32 = 15
+const SPEECH: i32 = 16
 
 pub struct Host {
     pub app: App
@@ -585,6 +587,11 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         ADJUST => {
             h.app.adjust.heard(mut h.app.shell, text.to_vec().to_str() ?? "")
             h.app.follow_look()
+            h.surface.inner.window.invalidate()
+            return
+        }
+        SPEECH => {
+            h.app.told_aloud(text.to_vec().to_str() ?? "")
             h.surface.inner.window.invalidate()
             return
         }

@@ -1,0 +1,73 @@
+/// The paragraphs of a chapter in the order they are spoken: LNReader's `ttsQueue.ts`.
+namespace speech
+
+/// Tags that stand inside a paragraph.
+const INLINE: [str; 8] = ["b", "i", "span", "em", "br", "strong", "a", "mark"]
+
+/// Whether an element holds text and styles only, and so is one paragraph.
+fn Tree.paragraph(t: Tree, node: u64) -> bool {
+    let name = t.nodes[node].name
+    if name != "span" && any(INLINE, name) || t.nodes[node].kids.len() == 0 { return false }
+    for k in t.nodes[node].kids {
+        let here = match t.nodes[k].kind { .Words => true, .Remark => false, .Element => any(INLINE, t.nodes[k].name) }
+        if !here { return false }
+    }
+    true
+}
+
+fn Tree.text(t: Tree, node: u64) -> str {
+    let out = std.text.Builder.new()
+    let left: Vec<u64> = [node]
+    while left.try_pop() is .Some(at) {
+        match t.nodes[at].kind {
+            .Words => out.push_str(t.nodes[at].text)
+            .Remark => {}
+            .Element => if t.nodes[at].name == "br" { out.push_str(" ") } else { t.queue_kids(at, mut left) }
+        }
+    }
+    out.finish()
+}
+
+/// Puts the children of `node` on `left`, the first on top.
+fn Tree.queue_kids(t: Tree, node: u64, mut left: Vec<u64>) {
+    let n = t.nodes[node].kids.len()
+    for back in 0..n { left.push(t.nodes[node].kids[n - 1 - back]) }
+}
+
+/// The paragraphs of `html`. `names` knows HTML's names for characters.
+pub fn queue(html: str, names: (str, u64) -> (u64, str)) -> Vec<str> {
+    // LNReader puts the chapter into a `div`, and a tag the chapter leaves open swallows the end of it.
+    let t = read("$html</div>", names)
+    let out: Vec<str> = []
+    let left: Vec<u64> = [1]
+    while left.try_pop() is .Some(at) {
+        if t.nodes[at].kind != .Element || t.nodes[at].name == "style" || t.nodes[at].name == "script" { continue }
+        if t.paragraph(at) {
+            let said = tidy(t.text(at))
+            if !said.is_empty() { out.push(said) }
+        } else { t.queue_kids(at, mut left) }
+    }
+    out
+}
+
+/// How many UTF-16 units a text has, which is how JavaScript counts.
+fn units(s: str) -> u64 {
+    let n = 0u64
+    for c in std.text.chars(s) {
+        let code: u32 = c
+        n += if code > 0xffff { 2 } else { 1 }
+    }
+    n
+}
+
+/// How much of the chapter is spoken at the end of the paragraph `index`, in percent. It counts letters, since the
+/// reader's own progress is a share of the chapter's height.
+pub fn progress(all: [str], index: u64) -> i64 {
+    let (total, spoken) = (0u64, 0u64)
+    for i in 0..all.len() {
+        total += units(all[i])
+        if i <= index { spoken = total }
+    }
+    if total == 0 { return 0 }
+    (spoken.to_f64() / total.to_f64() * 100.0).to_i64()
+}

@@ -1,0 +1,58 @@
+namespace reader_settings
+
+const VOICES: str = "{\"on\":\"voices\",\"engine\":\"\",\"phone\":\"de\",\"all\":[{\"name\":\"a\",\"label\":\"a\",\"language\":\"ar\"},{\"name\":\"d\",\"label\":\"d\",\"language\":\"de-DE\"},{\"name\":\"e\",\"label\":\"e\",\"language\":\"en-US\"}]}"
+
+fn Desk.stored(d: Desk) -> str { reader.member(reader.parsed(d.sh.prefs.text(kit.READER_LOOK) ?? ""), "tts").encode() }
+
+/// Source: LNReader's `TTSTab` stores these objects, and a voice goes with its engine.
+test "the engine, the voice, the speed and the switches are stored as LNReader stores them" {
+    let d = desk()
+    d.visit("reader")
+    d.s.open_over(mut d.sh)
+    d.put(.Tab(2))
+    assert d.s.ops.contains(("speech.engines", "")) && d.s.ops.contains(("speech.voices", "\"\""))
+    assert d.s.told_lists("{\"on\":\"engines\",\"all\":[{\"name\":\"org.x\",\"label\":\"X\"}]}") && d.s.told_lists(VOICES)
+    // The phone's own language comes first, and alone until the person picks others.
+    let tongues = d.s.aloud.tongues()
+    assert tongues == ["de", "ar", "en"] && d.s.aloud.shows("de") && !d.s.aloud.shows("en")
+    d.put(.Aloud(.Voices))
+    d.put(.Aloud(.Language("en")))
+    assert d.s.aloud.shows("en") && !d.s.aloud.shows("de")
+    d.put(.Aloud(.Voice("e")))
+    d.put(.Aloud(.Tempo(false, 1.3, false)))
+    assert !d.stored().contains("1.3")
+    d.put(.Aloud(.Tempo(false, 1.3, true)))
+    d.put(.Aloud(.Advance))
+    d.put(.Aloud(.Top))
+    assert d.s.ask == .None && d.s.aloud.languages.len() == 0
+    let all = d.stored()
+    assert all == "{\"rate\":1.3,\"pitch\":1,\"autoPageAdvance\":true,\"scrollToTop\":false,\"voice\":{\"identifier\":\"e\",\"name\":\"e\",\"language\":\"en-US\"}}"
+    d.s.ops.clear()
+    d.put(.Aloud(.Engine("org.x")))
+    assert d.stored().contains("\"engine\":{\"name\":\"org.x\",\"label\":\"X\"}") && !d.stored().contains("voice")
+    // The list of the engine before counts for nothing now.
+    assert d.s.ops.contains(("speech.voices", "\"org.x\""))
+    d.s.aloud.voices = []
+    assert d.s.told_lists(VOICES) && d.s.aloud.voices.len() == 0
+    d.put(.Aloud(.Enable))
+    assert !speaks(d.sh.prefs)
+}
+
+/// Source: LNReader's `SettingsReaderWebView`, whose sample chapter is read aloud too.
+test "the preview is read aloud with the settings it shows" {
+    let d = desk()
+    d.visit("reader settings")
+    d.s.show(1)
+    d.s.settle(d.sh)
+    let doc = match d.s.web { .Some(w) => w.doc(), .None => 0 }
+    d.s.told_by_page("{\"on\":\"loaded\",\"doc\":$doc}")
+    d.s.told_by_page("{\"on\":\"page\",\"doc\":$doc,\"text\":${std.json.encode("{\"type\":\"tts-queue\",\"data\":{\"queue\":[\"One.\"],\"startIndex\":0}}")}}")
+    let p = speech.Player {}
+    for w in std.mem.take(mut d.s.aloud.wants) { p.want(PREVIEW, w) }
+    assert p.ops.any(|x| x.0 == "speech.speak" && x.1.contains("\"One.\""))
+    d.s.ops.clear()
+    for (no, n) in p.news { assert no == PREVIEW; d.s.hears(n) }
+    assert d.s.ops.any(|x| x.0 == "reader.run" && x.1.contains("paused"))
+    d.visit("library")
+    assert d.s.aloud.wants == [.Leave]
+}

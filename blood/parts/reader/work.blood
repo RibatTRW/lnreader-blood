@@ -26,6 +26,7 @@ fn job(name: str, ask: str) -> Option<str>
         "linked" => linked(ask)?
         // Java has the WebView that runs the person's patterns; from here the answer comes back like any other.
         "rewrite" => bridge.ask("reader.rewrite", ask) catch { bridge.Refused { why } => fail Broken { why } }
+        "queue" => std.json.encode(speech.queue(ask, |html, at| { let e = entity(html, at, false); (e.taken, e.text) }))
         "takes" => if takes(ask)? { "1" } else { "" }
         _ => return .None
     })

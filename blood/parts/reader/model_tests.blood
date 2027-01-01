@@ -57,6 +57,7 @@ fn Desk.answer(mut d: Desk, job: str) {
             if more { d.count += 1 }
             std.json.encode(One { chapter: if more { d.chapter(id + 1) } else { .None } })
         }
+        "queue" => std.json.encode(speech.queue(member(v, "arg").as_str() ?? "", |_html, _at| (0u64, "")))
         "after" => std.json.encode(One { chapter: d.chapter(id + 1) })
         "list" => std.json.encode(Rows { up: true, rows: [Row { id: i, name: "Chapter $i", date: "", unread: true } for i in 1..d.count + 1] })
         _ => ""
