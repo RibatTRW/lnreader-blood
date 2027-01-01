@@ -50,6 +50,8 @@ test "speech goes on with the next chapter while the reader is not in sight" {
         assert d.now_at() == 2 && said(next) == "words of 2"
         // All the time spoken counts as read, with no touch and the screen off.
         assert d.count_of("mark {\"Time\"", "\"ms\":600000") == 1 && d.count_of("mark", "\"percent\":100") == 1
+        // The trackers hear of it as of any chapter read to its end.
+        assert d.r.ended.len() == 1 && d.r.ended[0].0 > 0
         // At the last chapter the speech ends.
         let last = desk(1, [(kit.READER_LOOK, ADVANCES)], 1)?
         last.shows()
