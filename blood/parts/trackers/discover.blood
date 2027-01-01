@@ -20,8 +20,9 @@ struct List {
     text: str = ""
     /// MyAnimeList's next part is on its way.
     growing: bool = false
-    /// How long the list was when AniList's end was last reached, so that one end asks once.
-    asked_at: Option<u64> = .None
+    /// How tall the list was when its end was last reached, so that one end asks once: an answer's novels are in the
+    /// list a frame before its height is.
+    asked_at: Option<f32> = .None
 }
 
 fn List.of(anilist: bool) -> List { List { anilist, limit: if anilist { 50 } else { 0 } } }
@@ -91,10 +92,11 @@ fn List.failed(mut d: List, w: Want, why: str) {
 fn List.tend(mut d: List, place: kit.Place) -> Vec<Want> {
     if d.loading || d.novels.len() == 0 || place.view <= 0.0 { return [] }
     let left = place.most - place.y
-    if !d.anilist { return if left <= 20.0 && place.y > 0.0 { d.ended() } else { [] } }
-    if left > place.view * 0.3 { d.asked_at = .None; return [] }
-    if d.asked_at == .Some(d.novels.len()) { return [] }
-    d.asked_at = .Some(d.novels.len())
+    let near = if d.anilist { left <= place.view * 0.3 } else { left <= 20.0 && place.y > 0.0 }
+    if !near { d.asked_at = .None; return [] }
+    let tall = place.most + place.view
+    if d.asked_at is .Some(was) && (was - tall).abs() < 1.0 { return [] }
+    d.asked_at = .Some(tall)
     d.ended()
 }
 

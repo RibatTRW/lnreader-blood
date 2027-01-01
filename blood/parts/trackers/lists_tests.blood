@@ -91,6 +91,22 @@ test "the Discover lists ask, join and empty as LNReader's do, step by step" {
     }
 }
 
+/// Checklist BRW-18 and BRW-22. The place read right after an answer is still that of the list before it grew.
+test "one end of a Discover list asks for one more part, whenever its new height is known" {
+    for (anilist, asks) in [(true, 1u64), (false, 2u64)] {
+        let d = List.of(anilist)
+        let novels = [Found { name: "$i" } for i in 0..50]
+        d.came(d.first(), novels, true)
+        let end = kit.Place { y: 4000.0, most: 4000.0, view: 800.0 }
+        let wants = d.tend(end)
+        assert wants.len() == asks
+        for w in wants { d.came(w, novels, true) }
+        assert d.tend(end).len() == 0
+        assert d.tend(kit.Place { most: 9000.0, ..end }).len() == 0
+        assert d.tend(kit.Place { y: 9000.0, most: 9000.0, view: 800.0 }).len() == asks
+    }
+}
+
 /// Checklist TRK-05 and TRK-06: a sign-in is added to the others, and a sign-out leaves them.
 test "signing in and out keeps the other trackers and passes on which one is the active" {
     provide { std.sys.SystemFs } {
