@@ -285,14 +285,13 @@ pub fn Screens.editor_drawn(mut s: Screens, l: kit.Look) -> bool {
     changed
 }
 
-/// Takes note of where `tools_at` is drawn, if it is, and tells whether that changed. Android's editor would
+/// Takes note of where `tools_at` is drawn, if it is, and tells Android when that changed. Its editor would
 /// take a tap on them once the code has scrolled under them.
-pub fn Screens.note_tools(mut s: Screens, at: Option<ui.Rect>) -> bool {
+pub fn Screens.note_tools(mut s: Screens, at: Option<ui.Rect>) {
     let now = match at { .Some(r) => "[${r.x},${r.y},${r.x + r.w},${r.y + r.h}]", .None => "[]" }
-    if now == s.over_code { return false }
+    if now == s.over_code { return }
     s.over_code = now.clone()
     s.ops.push(("reader.over", now))
-    true
 }
 
 /// Notes where the columns stand, so that they can be put back, and does what is due.

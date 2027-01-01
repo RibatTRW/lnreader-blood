@@ -621,6 +621,8 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     }
     if covered != h.covered && covered != "" { h.app.outbox.push(("reader.cover", covered.clone())) }
     h.covered = covered
+    // Those the last frame left behind, which no message has gathered.
+    for op in std.mem.take(mut h.app.adjust.ops) { h.app.outbox.push(op.clone()) }
     for (op, arg) in std.mem.take(mut h.app.outbox) {
         if (try bridge.call(op, std.bytes.of_str(arg))) is .Err(e) {
             h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" })
@@ -716,7 +718,6 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     }
     let turned = h.note_editor()
     h.app.adjust.tick(h.app.shell.look, now_ns)
-    for op in std.mem.take(mut h.app.adjust.ops) { h.app.outbox.push(op.clone()) }
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
     let top = h.app.shell.top().name
     if top == "task queue" { h.app.tasks.follow(mut h.app.shell.look) }
@@ -744,9 +745,9 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     h.focus_reader(handle)
     h.focus_look(handle)
     let tools = h.surface.inner.window.rect_of(h.app.adjust.tools_at())
-    if h.app.adjust.note_tools(tools) { turned = true }
-    // What the notes ask of Android goes out with the next event, so there has to be one.
-    if turned { h.surface.inner.window.invalidate() }
+    h.app.adjust.note_tools(tools)
+    // What a frame asks of Android goes out with the next event, so there has to be one.
+    if turned || h.app.adjust.ops.len() > 0 { h.surface.inner.window.invalidate() }
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader(h.app.reader_actions()) }
     h.app.adjust.put_back(mut h.app.shell.look)
     // The editor lies under Blood's surface there, so Blood draws the words itself.

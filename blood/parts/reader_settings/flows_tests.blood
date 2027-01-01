@@ -326,15 +326,17 @@ test "the code has LNReader's width" {
 
 /// Source: Beautify works in LNReader however far the code has scrolled.
 test "Android is told where the buttons over the code are, and when they have gone" {
-    let d = desk()
-    let there = ui.Rect { x: 640.0, y: 118.0, w: 96.0, h: 44.0 }
-    assert !d.s.note_tools(.None)
-    d.visit(SNIPPET, "js")
-    d.s.ops.clear()
-    assert d.s.note_tools(.Some(there))
-    assert !d.s.note_tools(.Some(there))
-    d.visit("custom code")
-    assert d.s.note_tools(.None)
-    let told = [x.1.clone() for x in d.s.ops if x.0 == "reader.over"]
-    assert told == ["[640.0,118.0,736.0,162.0]", "[]"]
+    let s = Seen { d: desk() }
+    s.d.visit(SNIPPET, "js")
+    let w = ui.Scene.open<Act>(8192, 750.0, 1334.0)
+    let t: u64 = 1_000_000_000
+    rest(mut s, mut w, mut t)
+    s.d.s.ops.clear()
+    for _ in 0..2 { s.d.s.note_tools(w.rect_of(s.d.s.tools_at())) }
+    s.d.visit("custom code")
+    rest(mut s, mut w, mut t)
+    s.d.s.note_tools(w.rect_of(s.d.s.tools_at()))
+    let told = [x.1.clone() for x in s.d.s.ops if x.0 == "reader.over"]
+    // Two buttons of 44 with 8 between them, 8 from the right edge and 4 under the status bar, the bar and the tabs.
+    assert told == ["[646.0,141.0,742.0,185.0]", "[]"]
 }
