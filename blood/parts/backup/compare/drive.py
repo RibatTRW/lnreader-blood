@@ -116,8 +116,9 @@ class Pad(tasks_drive.Crew):
         last = [""]
 
         def over():
-            last[0] = next((n["big"] or n["text"] for n in self.notices() if n["title"] == title and ENDED.match(n["text"])), "")
-            return last[0] and last[0] != before
+            said = [n["big"] or n["text"] for n in self.notices() if n["title"] == title and ENDED.match(n["text"])]
+            last[0] = next((s for s in said if s != before), "")  # The one before may still be there.
+            return last[0]
         self.until(over, 90, title)
         return last[0]
 
@@ -162,7 +163,7 @@ class Pad(tasks_drive.Crew):
                 found[table] = plain([dict(r) for r in db.execute(f'SELECT * FROM "{table}" ORDER BY id')])
             db.close()
         sums = self.sh(f"cd {self.own} && find . -type f ! -path './Backups/*' -exec md5sum {{}} +").splitlines()
-        found["files"] = dict(sorted(reversed(l.split("  ./", 1)) for l in sums if "  ./" in l))
+        found["files"] = dict(sorted(l.split("  ./", 1)[::-1] for l in sums if "  ./" in l))
         found["last read"] = {k: plain(json.loads(v)) for k, v in sorted(self.kept().items()) if k.startswith("LAST_READ_PREFIX")}
         (self.out / f"{name}.held.json").write_text(json.dumps(found, ensure_ascii=False, indent=1, sort_keys=True).replace(self.package, "APP"))
         return {k: {"count": len(v), "sha256": hashed(json.loads(json.dumps(v, ensure_ascii=False).replace(self.package, "APP")))} for k, v in found.items()}

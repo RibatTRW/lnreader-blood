@@ -8,6 +8,7 @@ const MOST_BYTES: u64 = 33_554_432
 /// LNReader's limits for a novel and for the manifest. Real ones have 3 MB and a few hundred bytes.
 const MOST_TEXT: u64 = 16_777_216
 const MOST_MANIFEST: u64 = 1_048_576
+const TAKEN_OVER: str = "TRACKER_MIGRATION_V1_COMPLETED"
 
 /// Only ever one of these, so that a restore cleans up after one that was cut off.
 fn work_folder(at: Places) -> str { "${at.cache}/BackupData" }
@@ -273,6 +274,8 @@ fn all_settings(db: data.Db, said: str, mut old: Vec<Plugin>, mut last: std.Orde
         if kept_back(key) || !good { continue }
         if one.as_str() is .Some(s) { new.push((key.clone(), .Some(.Text(s)))) } else if one.as_bool() is .Some(on) { new.push((key.clone(), .Some(.Flag(on)))) } else if one.as_f64() is .Some(n) { new.push((key.clone(), .Some(.Number(n)))) } else { good = false }
     }
+    // An older LNReader's one sign-in at a tracker is taken over only while this mark is not set.
+    if !v.get_view("TRACKER").is_none() && v.get_view(TAKEN_OVER).is_none() { new.push((TAKEN_OVER, .None)) }
     data.settings.change(db, new)?
     good
 }

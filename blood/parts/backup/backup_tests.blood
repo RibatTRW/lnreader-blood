@@ -255,3 +255,22 @@ test "backups and restores do what LNReader's do" {
         assert count > 50 && wrong.is_empty()
     }
 }
+
+/// The mark is set at this app's first start, so that the sign-in would stay unused in `TRACKER`.
+test "the one sign-in in an older LNReader's backup is left to be taken over" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        let sign_in = "{\"name\":\"AniList\",\"auth\":{}}"
+        for (backup, marked) in [("{\"TRACKER\":${json(sign_in).encode()}}", false), ("{\"TRACKER\":${json(sign_in).encode()},\"$TAKEN_OVER\":\"true\"}", true), ("{\"IS_ONBOARDED\":true}", true)] {
+            data.settings.set(db, TAKEN_OVER, .Text("true"))?
+            let old: Vec<Plugin> = []
+            let last: std.OrderedMap<str, str> = std.OrderedMap.new()
+            assert all_settings(db, backup, mut old, mut last)?
+            assert (data.settings.text(db, TAKEN_OVER)? == .Some("true")) == marked
+        }
+        assert data.settings.text(db, "TRACKER")? == .Some(sign_in)
+    }
+}
