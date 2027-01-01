@@ -130,10 +130,17 @@ test "each setting, rule and snippet stores what LNReader stores and gives the p
         for line in std.sys.Fs.read_text("parts/reader_settings/fixtures/flows.jsonl")?.lines() {
             let c = std.json.decode<Step>(line)?
             d.work(c.do)
+            let ways = d.sh.prefs.text(kit.READER_WAYS) ?? ""
+            if c.do == "reset" {
+                // LNReader means to reset the interval too, but its second call stores the old one again. Here it is reset.
+                assert ways == c.ways.replace("\"autoScrollInterval\":2.5", "\"autoScrollInterval\":10")
+                d.sh.prefs.set(kit.READER_WAYS, .Text(c.ways.clone()))
+                ways = c.ways.clone()
+            }
             // A script's end inside a snippet ends the script of LNReader's own preview, and the sample stays unstyled.
             // Written as an escape it is the same text to JavaScript, as in LNReader's reader.
             let page = c.page.replace("{{chapter}}", sample).replace("</script>\\\"", "\\u003c/script>\\\"")
-            for (what, want, got) in [("look", c.look, d.sh.prefs.text(kit.READER_LOOK) ?? ""), ("ways", c.ways, d.sh.prefs.text(kit.READER_WAYS) ?? ""), ("page", page, d.preview())] {
+            for (what, want, got) in [("look", c.look, d.sh.prefs.text(kit.READER_LOOK) ?? ""), ("ways", c.ways, ways), ("page", page, d.preview())] {
                 if want == got { continue }
                 wrong += 1
                 if wrong < 6 { std.sys.Stdio.write_out("${c.do}, $what\n${parting(want, got)}\n")? }
@@ -384,4 +391,26 @@ test "a sample shows how far its colour is seen through" {
     assert shade("#FFFFFFB3").a == 179 && shade("#593100").a == 255
     // LNReader's own colour box takes neither, but a backup can hold them.
     assert shade("var(--bg)") == kit.CLEAR && shade("steelblue") == kit.CLEAR
+}
+
+/// LNReader stores what is not there as off, so the first tap passes over "on".
+test "a first tap on highlighting goes on from both ways at once" {
+    let d = desk()
+    for want in ["on", "off", "combined"] {
+        d.put(.Mode)
+        assert (d.sh.prefs.text(MODE) ?? "") == want
+    }
+}
+
+/// LNReader shows half a window as 1, and an emptied field stops the buttons while the page says 0.75.
+test "the volume buttons' distance comes back as typed, and an emptied field as the first one" {
+    let d = desk()
+    for (typed, shown) in [("0.5", "0.5"), ("2", "2"), ("", "0.75")] {
+        d.visit("reader settings")
+        d.type(entry_id(d.s.at, .Keys), typed)
+        d.visit("library")
+        d.visit("reader settings")
+        assert d.sh.look.typed(entry_id(d.s.at, .Keys)) == shown
+    }
+    assert reader.member(stored_ways(d.sh.prefs), "volumeButtonsOffset").is_null()
 }

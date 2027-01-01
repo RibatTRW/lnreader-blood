@@ -194,7 +194,10 @@ public final class Calls {
         @Override public void onCreate(Bundle saved) {
             super.onCreate(saved);
             if (saved != null) return;
-            Intent ask = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(getArguments().getString("type"));
+            // LNReader asks for application/javascript alone, while Android calls a .js file text/javascript.
+            String[] types = getArguments().getString("type").split(" ");
+            Intent ask = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(types.length == 1 ? types[0] : "*/*").putExtra(Intent.EXTRA_MIME_TYPES, types);
             try {
                 startActivityForResult(ask, PICK);
             } catch (ActivityNotFoundException e) {

@@ -377,8 +377,8 @@ fn Screens.act(mut s: Screens, mut sh: kit.Shell, act: Act) {
         }
         .Flip(w, page) => write_ways(mut sh.prefs, [(w.key().to_owned(), if reader_settings.on(sh.prefs, w, page) { "false" } else { "true" })])
         .ResetRoll => {
-            // LNReader means to reset the interval too, but its second call stores the old one again.
-            write_ways(mut sh.prefs, [("autoScrollOffset", "null")])
+            // LNReader means to reset both too, but its second call stores the old interval again.
+            write_ways(mut sh.prefs, [("autoScrollInterval", "10"), ("autoScrollOffset", "null")])
             s.entries(mut sh)
         }
         .Across(row, x) => s.rows[row] = x
@@ -402,7 +402,7 @@ fn Screens.act(mut s: Screens, mut sh: kit.Shell, act: Act) {
             let kind = if js { "js" } else { "css" }
             s.goes.push(.Open(kit.Page { name: SNIPPET.clone(), arg: match at { .Some(i) => "$kind $i", .None => kind } }))
         }
-        .Import => if s.editor is .Some(e) { s.ops.push(("reader_settings.pick", if e.js { "application/javascript" } else { "text/css" })) }
+        .Import => if s.editor is .Some(e) { s.ops.push(("reader_settings.pick", if e.js { "text/javascript application/javascript application/x-javascript" } else { "text/css" })) }
         .Save => s.save_code(mut sh)
         .Beautify => s.beautify(sh.look)
         .Mode => {
@@ -440,8 +440,9 @@ fn Screens.picked(mut s: Screens, mut sh: kit.Shell, p: kit.Picked) {
 fn Screens.entries(mut s: Screens, mut sh: kit.Shell) {
     let all = stored_ways(sh.prefs)
     let high = sh.look.h.to_f64()
-    let step = reader.member(all, "volumeButtonsOffset").as_f64() ?? 0.0
-    let volume = if step != 0.0 && high > 0.0 { reader.js_number(std.f64.round(step / high)) } else { "0.75" }
+    // LNReader shows whole windows only, so half of one comes back as 1.
+    let step = reader.member(all, "volumeButtonsOffset").as_f64()
+    let volume = if step is .Some(x) && high > 0.0 { reader.js_number(std.f64.round(x / high * 100.0) / 100.0) } else { "0.75" }
     let every = reader.js_number(reader.member(all, "autoScrollInterval").as_f64() ?? 10.0)
     let far = reader.js_number(reader.member(all, "autoScrollOffset").as_f64() ?? std.f64.round(high))
     for (n, words) in [(Entry.Keys, volume), (.Every, every), (.Step, far)] { s.field(mut sh.look, entry_id(s.at, n), words.clone(), .Number) }
@@ -453,7 +454,9 @@ pub fn Screens.typed(mut s: Screens, mut sh: kit.Shell, id: ui.Id) {
     if !s.on_settings() { return }
     let words = sh.look.typed(id)
     if id == entry_id(s.at, .Keys) {
-        if number(words) is .Some(x) { write_ways(mut sh.prefs, [("volumeButtonsOffset", reader.js_number(std.f64.round(x * sh.look.h.to_f64())))]) }
+        // LNReader stores 0 for an emptied field, and the buttons stop scrolling.
+        if words.is_empty() { write_ways(mut sh.prefs, [("volumeButtonsOffset", "null")]) }
+        else if number(words) is .Some(x) { write_ways(mut sh.prefs, [("volumeButtonsOffset", reader.js_number(std.f64.round(x * sh.look.h.to_f64())))]) }
     }
     for (n, key) in [(Entry.Every, "autoScrollInterval"), (.Step, "autoScrollOffset")] {
         if id != entry_id(s.at, n) || words.is_empty() { continue }
