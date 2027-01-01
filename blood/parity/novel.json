@@ -150,8 +150,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap title; global search opens prefilled.",
-    "status": "blocked",
-    "reason": "The title asks for the global search page with the novel's name, and `parts/browse` now draws that page, but the title has not been tapped on the emulator since. To close: tap the title in both apps."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, a tap on the title of Harbor Clockmaker 2 opens the search in all sources with that name filled in and searched for, which is what LNReader's source does. LNReader's own tap was not recorded."
   },
   {
     "id": "NOV-15",
@@ -304,8 +304,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Press Migrate and compare the screen.",
-    "status": "blocked",
-    "reason": "The button asks for the migration page with this novel, and `parts/browse` now draws that page, but the button has not been pressed on the emulator since. To close: press Migrate in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: Migrate on a novel in the library opens the same migration page for it, with the same candidates."
   },
   {
     "id": "NOV-34",

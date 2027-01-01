@@ -73,8 +73,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Fresh install with no repository.",
-    "status": "blocked",
-    "reason": "The empty page and its two buttons are the same as LNReader's on an Android 15 emulator, and each button opens its page's place. The page Repositories is not in the app yet; Browse Settings is. To close: when both are, tap both buttons again; LNReader's answers are in measure/parts/plugins.jsonl."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator without a repository, the empty page and its words are LNReader's, and its two buttons open Repositories and Browse Settings as in LNReader; its answers are in measure/parts/plugins.jsonl."
   },
   {
     "id": "PLG-08",

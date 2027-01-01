@@ -51,8 +51,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open overflow menu and follow each item.",
-    "status": "blocked",
-    "reason": "Migrate and Browse Settings open as in LNReader on an Android 15 emulator. The page Repositories is not in the app yet. To close: do it again once that page is in the app."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: Migrate, Repositories and Browse Settings each open their page from the menu."
   },
   {
     "id": "BRW-06",

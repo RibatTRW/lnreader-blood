@@ -84,8 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Type a query, tap the button, confirm global search opens prefilled.",
-    "status": "blocked",
-    "reason": "The button asks for global search with the typed words, which `parts/library/library_tests.blood` checks, and `parts/browse` now draws that page, but the button has not been pressed on the emulator since. To close: type a query and tap the button in both apps."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator over the same made-up sources: with \"salt\" typed in the library's search, the button opens the search in all sources with that word filled in and the same results."
   },
   {
     "id": "LIB-09",
