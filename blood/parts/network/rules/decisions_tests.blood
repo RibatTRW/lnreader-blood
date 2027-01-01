@@ -33,6 +33,12 @@ priv fn recorded() -> Recorded needs { std.sys.Fs } fails { std.sys.IoError, std
     std.json.decode(std.sys.Fs.read_text("parts/network/compare/decisions.json")?)?
 }
 
+/// The check's script as LNReader has it, without what `watcher` adds.
+priv fn without_open(script: str) -> str {
+    script.replace(" var since = 0;", "").replace(" since = challenge || !document.body ? 0 : since || Date.now();", "")
+        .replace(", open: since ? Date.now() - since : 0", "")
+}
+
 struct Timer { key: str, at: u64 }
 
 /// A phone in miniature: a clock, the timers the desk set, and what a person or plugin would see.
@@ -58,7 +64,7 @@ priv fn tell(mut p: Phone, move e: Event) -> bool {
             "load_page" => p.log.push("page ${a.id} ${a.url} as \"${a.user_agent}\"")
             "drop_page" => p.log.push("page gone ${a.id}")
             "run_in_page" => p.log.push("page ${a.id} runs ${one_line(a.script)}")
-            "run_in_check" => p.log.push("check ${a.id} runs ${one_line(a.script)}")
+            "run_in_check" => p.log.push("check ${a.id} runs ${without_open(one_line(a.script))}")
             "show_check" => p.log.push("check ${a.id} ${a.url} as \"${a.user_agent}\" for ${a.site}")
             "hide_check" => p.log.push("check gone ${a.id}")
             "answer" => {
@@ -135,6 +141,27 @@ test "the desk decides what LNReader decided" {
             }
         }
     }
+}
+
+/// Intent: a check closes once its site is open, though the site never finishes loading, as Novel
+/// Updates did on a phone. LNReader keeps such a check open, so the recording has no answer (PLG-50).
+test "a site that never finishes loading ends its check" {
+    let p = Phone { desk: Desk {}, now: 1_000_000, timers: [], prompt: true, front: true, log: [] }
+    let _ = tell(mut p, Event { event: "host", on: true })
+    let _ = tell(mut p, Event { event: "want_check", ticket: 1, url: "https://site.test/a", user_agent: "UA" })
+    let said: [(str, bool, u64); 5] = [
+        ("https://site.test/a", true, 0), ("https://site.test/a", false, 0), ("https://site.test/a", false, 4_999)
+        ("https://login.test/a", false, 60_000), ("https://site.test/a", true, 60_000)
+    ]
+    for (url, challenge, open) in said {
+        p.log = []
+        let text = "{\"id\":1,\"url\":\"$url\",\"ready\":false,\"challenge\":$challenge,\"open\":$open}"
+        let _ = tell(mut p, Event { event: "check_said", id: 1, text })
+        std.test.assert_eq("$url, check $challenge, open $open ms", std.text.join(p.log, "\n"), "")
+    }
+    let text = "{\"id\":1,\"url\":\"https://site.test/home\",\"ready\":false,\"challenge\":false,\"open\":5000}"
+    let _ = tell(mut p, Event { event: "check_said", id: 1, text })
+    std.test.assert_eq("open for five seconds", std.text.join(p.log, "\n"), "answer 1 passed true\ncheck gone 1")
 }
 
 test "answers are site checks when LNReader says so" {

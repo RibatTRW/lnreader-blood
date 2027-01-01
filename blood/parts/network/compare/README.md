@@ -32,11 +32,13 @@ After the steps, copy the saved files beside the recording, as `files/custom.js`
 
 More paths for this app alone:
 
-| Path      | What it does                               |
-| --------- | ------------------------------------------ |
-| `/kept`   | tells what the WebView screen kept         |
-| `/named`  | one request to a host that needs DNS       |
-| `/choose` | sets a DNS provider and asks for that host |
+| Path                            | What it does                                                                                   |
+| ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/kept`                         | tells what the WebView screen kept                                                             |
+| `/named`                        | one request to a host that needs DNS                                                           |
+| `/choose`                       | sets a DNS provider and asks for that host                                                     |
+| `/frame`, `/picture`, `/script` | a check that passes and opens a page that never finishes loading; it closes within ten seconds |
+| `/check`                        | a check that never finishes loading and passes after twelve seconds; it stays open until then  |
 
 `packets.py` reads what the emulator's `-tcpdump` option captured, and names the plain DNS questions and the addresses called. Turn the emulator's Wi-Fi off first, because the capture holds only its other connection. Covers do not come from these paths: add a repository whose plugins have an `iconUrl` on a site nothing else asks for, start the app again after `/choose`, and open its Plugins page.
 
@@ -55,7 +57,7 @@ Use `/open` and `/closing` for the two screens on the same emulator, at the same
 
 ## Decisions
 
-`decisions.json` holds the steps of 22 scenarios for the hidden page and the site check, 38 answers that are or are not site checks, and what LNReader decided for each. `blood test parts/network/rules` replays them. To record LNReader again, copy `decisions.test.tsx` into `src/components/__tests__/` of a checkout of `40443a6c`, and run there:
+`decisions.json` holds the steps of 22 scenarios for the hidden page and the site check, 38 answers that are or are not site checks, and what LNReader decided for each. `blood test parts/network/rules` replays them. The check's script here also tells for how long the page has not been a check, so that a site that never finishes loading ends its check too. The test takes that out before it compares. To record LNReader again, copy `decisions.test.tsx` into `src/components/__tests__/` of a checkout of `40443a6c`, and run there:
 
 ```bash
 DECISIONS=/path/to/decisions.json pnpm exec jest --selectProjects rn decisions
