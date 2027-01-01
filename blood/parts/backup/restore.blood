@@ -49,7 +49,7 @@ fn restore(b: tasks.update.Books, t: Task, at: Places, from: str) -> str
 }
 
 fn open(at: Places, from: str) -> zip.Archive needs { std.sys.Fs, Device, zip.Documents } fails { zip.Failed } {
-    // `.None` is a backup that another app hands out as a stream.
+    // `.None` is a backup that another app does not hand out as a whole file.
     let first: Option<zip.Archive> = try { .Some(zip.Archive.open(from, true)?) } catch { zip.NotSeekable {} => .None, _ => ? }
     match move first { .Some(a) => return a, .None => {} }
     Device.copy(from, own_copy(at))?

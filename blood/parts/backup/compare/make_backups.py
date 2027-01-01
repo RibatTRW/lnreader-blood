@@ -5,6 +5,7 @@ full.zip     what LNReader writes for the library of measure/build_fixture.py
 legacy.zip   the same in LNReader's first format
 newer.zip    the same, said to be of format 3
 broken.zip   the same with one novel that cannot be read
+long.zip     only its longest novel, 40 times, which takes long enough to pause
 other.zip    two of its novels under other ids, with other names, progress and categories, to restore before full.zip
 """
 
@@ -76,6 +77,15 @@ def other(files: dict) -> dict:
     return out | {"Setting.json": SETTINGS, "Plugins.json": [], "plugins.zip": nothing, "novel-files.zip": nothing}
 
 
+def long(files: dict) -> dict:
+    novel = max((v for k, v in files.items() if k.startswith("NovelAndChapters/")), key=lambda n: len(n["chapters"]))
+    out = {"Version.json": MANIFEST | {"sections": {"library": True, "settings": False, "plugins": False, "downloadedFiles": False}}, "Category.json": []}
+    for id in range(1, 41):
+        chapters = [c | {"id": id * 10000 + n, "novelId": id, "isDownloaded": False} for n, c in enumerate(novel["chapters"])]
+        out[f"NovelAndChapters/{id}.json"] = novel | {"id": id, "path": f"long/{id}", "name": f"Long {id}", "cover": None, "chapters": chapters}
+    return out
+
+
 def make(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
@@ -89,6 +99,7 @@ def make(out: Path) -> None:
         "newer": full | {"Version.json": {"formatVersion": 3}},
         "broken": full | {"NovelAndChapters/3.json": b"{not valid json"},
         "other": other(files),
+        "long": long(files),
     }
     for name, parts in made.items():
         (out / f"{name}.zip").write_bytes(packed(parts))

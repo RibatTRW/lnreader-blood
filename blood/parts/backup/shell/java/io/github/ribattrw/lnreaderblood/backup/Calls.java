@@ -10,6 +10,7 @@ import android.provider.DocumentsContract;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.system.StructStat;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.io.File;
 import java.io.FileInputStream;
@@ -62,16 +63,24 @@ public final class Calls {
                 .put("version", version == null ? "" : version).toString();
     }
 
-    /** Answers nothing when the app behind the address hands the file out as a stream. */
+    /**
+     * Answers nothing when the app behind the address has no whole file to hand out, but a stream or a part of a
+     * file. Blood then copies it, and a file that is not there fails in that copy.
+     */
     private static String open(Uri uri) throws Exception {
-        ParcelFileDescriptor file = files().openFileDescriptor(uri, "r");
-        if (file == null) throw new FileNotFoundException(uri.toString());
+        ParcelFileDescriptor file;
+        try { file = files().openFileDescriptor(uri, "r"); } catch (Exception e) { return ""; }
+        if (file == null) return "";
         long size;
         try {
-            size = Os.lseek(file.getFileDescriptor(), 0, OsConstants.SEEK_END);
+            StructStat is = Os.fstat(file.getFileDescriptor());
+            if (!OsConstants.S_ISREG(is.st_mode)) {
+                file.close();
+                return "";
+            }
+            size = is.st_size;
         } catch (ErrnoException e) {
             file.close();
-            if (e.errno == OsConstants.ESPIPE) return "";
             throw e;
         }
         int number = opened.incrementAndGet();

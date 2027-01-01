@@ -137,7 +137,7 @@ class Pad(tasks_drive.Crew):
         self.tap(root)
         time.sleep(1)
 
-    def restore(self, file: Path, before: str = "") -> str:
+    def start(self, file: Path) -> None:
         """Alone in Downloads, because the picker shows only what fits."""
         self.sh("rm -f /sdcard/Download/*.zip")
         subprocess.run(["adb", "-s", self.serial, "push", str(file), "/sdcard/Download/"], check=True, capture_output=True)
@@ -146,6 +146,9 @@ class Pad(tasks_drive.Crew):
         self.tap("Restore backup")
         self.place("Downloads")
         self.tap(file.name)
+
+    def restore(self, file: Path, before: str = "") -> str:
+        self.start(file)
         return self.ending("Local Restore", before)
 
     def held(self, name: str) -> dict:
@@ -285,17 +288,44 @@ def theirs(p: Pad) -> dict:
     return {"said": p.restore(Path(p.theirs))} | p.held("theirs")
 
 
-@step
-def streamed(p: Pad) -> dict:
+def handed_out(p: Pad, file: str) -> dict:
     p.sh("logcat -c")
     p.backup_page()
     p.tap("Restore backup")
     p.place("Streamer")
-    p.tap("full.zip")
+    p.tap(file)
     said = p.ending("Local Restore")
-    if "streamed full.zip" not in p.sh("logcat -d -s Streamer"):
-        raise RuntimeError("the file did not come through the pipe")
-    return {"said": said} | p.held("streamed")
+    if f"streamed {file}" not in p.sh("logcat -d -s Streamer"):
+        raise RuntimeError("the file did not come from the streamer")
+    return {"said": said} | p.held(f"streamed-{file[:-4]}")
+
+
+@step
+def streamed(p: Pad) -> dict:
+    return handed_out(p, "full.zip")
+
+
+@step
+def part_of_a_file(p: Pad) -> dict:
+    return handed_out(p, "part.zip")
+
+
+@step
+def paused(p: Pad) -> dict:
+    """Resumed from the Task Queue, once the work that was under way has ended."""
+    p.start(p.backups / "long.zip")
+    p.until(lambda: any(r["state"] == "running" for r in p.rows()), 20, "a restore at work")
+    p.shade("Pause")
+    p.until(lambda: p.rows()[0]["state"] == "paused", 20, "a paused restore")
+    time.sleep(10)
+    out = {"paused": p.states()}
+    p.back(), p.back()
+    p.page()
+    p.tap("Resume")
+    out["said"] = p.ending("Local Restore")
+    p.stop()
+    out["holds"] = p.sql("lnreader.db", "SELECT json_object('novels', (SELECT count(*) FROM Novel), 'chapters', (SELECT count(*) FROM Chapter), 'paths', (SELECT count(DISTINCT novelId || ' ' || path) FROM Chapter));")
+    return out
 
 
 @step

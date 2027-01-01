@@ -274,3 +274,25 @@ test "the one sign-in in an older LNReader's backup is left to be taken over" {
         assert data.settings.text(db, "TRACKER")? == .Some(sign_in)
     }
 }
+
+/// The permission for the picked file has to last until then.
+test "a paused or requeued task comes back, and one that is over or cancelled does not" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.tasks.open(dir.path(), tasks.now_ms())?
+        defer db.close()
+        let now = tasks.now_ms()
+        let id = data.tasks.add(db, data.tasks.Task { id: "one", type: LOCAL_RESTORE.clone(), payload: "", title: "", description: "", queue_name: data.tasks.LOCAL_BACKUP_QUEUE.clone(), created_at: now, updated_at: now }, true)?
+        assert data.tasks.start(db, id, 1, now)?
+        assert !comes_back(db, id)
+        provide { Phone(dir.path(), "", false, []) } {
+            tasks.requeue(db, id)?
+            assert comes_back(db, id)
+            tasks.pause(db, id)?
+            assert comes_back(db, id)
+            tasks.cancel(db, id)?
+        }
+        assert !comes_back(db, id)
+    }
+}

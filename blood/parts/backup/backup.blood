@@ -65,11 +65,11 @@ fn work(w: words.Words, id: str) -> tasks.Ended
     let t = Task { id: id.clone(), w: w.clone() }
     if about.name == LOCAL_RESTORE {
         let from = about.data.source_uri.clone() ?? ""
-        defer release(from)
+        defer release(b.tasks, id, from)
         return .Done { said: .Some(restore(b, t, places()?, from)?) }
     }
     let to = about.data.destination_uri.clone() ?? ""
-    defer release(to)
+    defer release(b.tasks, id, to)
     if !(about.data.automatic ?? false) { return .Done { said: .Some(create(b, t, places()?, to, about.data.options ?? Options {})?) } }
     let p = app_settings(b.settings)?
     let said = create(b, t, places()?, to, options_of(p.json(kit.APP, "automaticBackupOptions")))?
@@ -77,8 +77,18 @@ fn work(w: words.Words, id: str) -> tasks.Ended
     .Done { said: .Some(said) }
 }
 
-/// The permission for a picked file lasts until its task is over.
-fn release(uri: str) needs { bridge.Java } { if zip.local(uri) is .None { let _ = bridge.ask("backup.release", uri) ?? "" } }
+/// The permission for a picked file lasts until its task is over. One that was paused needs it again.
+fn release(db: data.Db, id: str, uri: str) needs { bridge.Java, data.Sqlite } {
+    if zip.local(uri) is .None && !comes_back(db, id) { let _ = bridge.ask("backup.release", uri) ?? "" }
+}
+
+/// Whether a task whose body has ended will start again. A row that cannot be read may.
+fn comes_back(db: data.Db, id: str) -> bool needs { data.Sqlite } {
+    match data.tasks.get(db, id) catch { data.SqlError { .. } => return true } {
+        .Some(row) => row.state == data.tasks.PAUSED || row.state == data.tasks.QUEUED
+        .None => false
+    }
+}
 
 fn app_settings(db: data.Db) -> kit.Prefs needs { data.Sqlite } fails { data.SqlError } {
     kit.Prefs.of([(kit.APP.clone(), kit.Kept.Text(data.settings.text(db, kit.APP)? ?? "{}"))])
