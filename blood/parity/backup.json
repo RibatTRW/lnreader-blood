@@ -13,7 +13,8 @@
     ],
     "proof": "same-input",
     "check": "Back up identical data and compare archive contents.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every file in the backup, and every message with its progress."
   },
   {
     "id": "BG-08",
@@ -23,7 +24,8 @@
     "needs": ["files", "zip", "sqlite", "foreground-service", "notification"],
     "proof": "same-input",
     "check": "Restore the same archive and compare the database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every row of the library, every file and setting, and every message with its progress."
   },
   {
     "id": "BG-37",
@@ -33,7 +35,8 @@
     "needs": ["background-schedule", "files"],
     "proof": "phone",
     "check": "Force-run the periodic work and confirm a new backup.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: with the clock moved past six hours, the scheduled job makes a backup in both. Each interval stands in Android's job list with the same hours."
   },
   {
     "id": "BG-38",
@@ -43,7 +46,8 @@
     "needs": ["files", "saf-picker"],
     "proof": "phone",
     "check": "Run with and without a chosen folder and compare paths and names.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: without a chosen folder the backup goes to `Backups` in the app's own files, with one into that folder, under the same kind of name."
   },
   {
     "id": "BG-39",
@@ -53,7 +57,8 @@
     "needs": ["settings-store", "zip"],
     "proof": "same-flow",
     "check": "Run an automatic backup and compare contents and last-backup label.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: with Plugins and Downloaded chapters off, a backup by the clock holds the same files, and the page then says \"Last automatically backed up: a few seconds ago\"."
   },
   {
     "id": "BAK-01",
@@ -63,7 +68,8 @@
     "needs": ["ui", "zip"],
     "proof": "same-flow",
     "check": "Toggle options, including select all, and compare archive entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: each of the four contents alone and each left out. A second test ticks them on the page, Select all too. All are ticked at first on an emulator in both apps."
   },
   {
     "id": "BAK-02",
@@ -73,7 +79,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Resolve option combinations and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test`: without the library the downloads are off and cannot be ticked alone, and an empty choice starts nothing, as LNReader's `options.ts` has it. The recorded backup of files without their library holds none either."
   },
   {
     "id": "BAK-03",
@@ -83,7 +90,8 @@
     "needs": ["zip", "files", "sqlite"],
     "proof": "same-input",
     "check": "Back up identical data and compare unzipped trees.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: the manifest and every file, those in the inner zip files too."
   },
   {
     "id": "BAK-04",
@@ -93,7 +101,8 @@
     "needs": ["sqlite", "files", "zip"],
     "proof": "same-input",
     "check": "Compare NovelAndChapters JSON from both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every novel's JSON, value by value."
   },
   {
     "id": "BAK-05",
@@ -103,7 +112,8 @@
     "needs": ["files", "zip", "image-decode"],
     "proof": "same-input",
     "check": "Compare Covers folder and restored covers.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every cover to the byte, and novels whose cover is gone. The covers restored on an emulator are the same files in both apps."
   },
   {
     "id": "BAK-06",
@@ -113,7 +123,8 @@
     "needs": ["sqlite", "zip"],
     "proof": "same-input",
     "check": "Compare Category.json.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: `Category.json`, pinned novels too."
   },
   {
     "id": "BAK-07",
@@ -123,7 +134,8 @@
     "needs": ["settings-store", "zip"],
     "proof": "same-input",
     "check": "Compare Setting.json keys and values.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The same keys are left out, and every text and every switch that is on is the same. LNReader leaves out numbers, empty texts and switches that are off, so a restore loses them; this app backs them up too. LNReader restores such a backup."
   },
   {
     "id": "BAK-08",
@@ -133,7 +145,8 @@
     "needs": ["plugin-js", "files", "zip"],
     "proof": "same-input",
     "check": "Compare Plugins.json and plugins.zip.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: `Plugins.json` and every file in `plugins.zip`."
   },
   {
     "id": "BAK-09",
@@ -143,7 +156,8 @@
     "needs": ["files", "zip"],
     "proof": "same-input",
     "check": "Compare novel-files.zip entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every file in `novel-files.zip`."
   },
   {
     "id": "BAK-10",
@@ -153,7 +167,8 @@
     "needs": ["files", "zip"],
     "proof": "same-input",
     "check": "Back up with no downloads or plugins and restore.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: with no downloads and no plugins, both write the marker file, and no restore leaves one."
   },
   {
     "id": "BAK-11",
@@ -170,7 +185,8 @@
     ],
     "proof": "same-flow",
     "check": "Create a backup and compare file name and contents.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: the offered file name has the same form, and the file holds the same entries with the same values, but for the app's version and what BAK-07 says."
   },
   {
     "id": "BAK-12",
@@ -188,7 +204,8 @@
     ],
     "proof": "same-flow",
     "check": "Restore the same file in both apps and compare database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: every value of every table and every file is the same after the restore. LNReader also restores this app's backup, and this app LNReader's, with the same outcome."
   },
   {
     "id": "BAK-13",
@@ -198,7 +215,8 @@
     "needs": ["saf-picker", "files", "zip"],
     "proof": "phone",
     "check": "Restore from a cloud document provider.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: a provider that hands the file through a pipe, as a cloud service does, gives the same library in both."
   },
   {
     "id": "BAK-14",
@@ -208,7 +226,8 @@
     "needs": ["zip"],
     "proof": "same-input",
     "check": "Restore a formatVersion 3 archive and compare error and database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: formats 3, 2.5 and 99 are refused with the same words and nothing changes. Format 3 was also tried on an emulator."
   },
   {
     "id": "BAK-15",
@@ -218,7 +237,8 @@
     "needs": ["zip", "files", "sqlite"],
     "proof": "same-input",
     "check": "Restore an old backup and compare database and files.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: eight old backups, with and without a readable manifest. One was also restored on an emulator: 6 novels with 5,043 chapters and 27 files, all the same."
   },
   {
     "id": "BAK-16",
@@ -228,7 +248,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Restore onto a non-empty library and compare database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every novel and chapter with its new ID, after a restore into a library that has some of them. Also compared on an emulator."
   },
   {
     "id": "BAK-17",
@@ -238,7 +259,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Restore and compare category tables.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: categories, their novels and pins. Also compared on an emulator."
   },
   {
     "id": "BAK-18",
@@ -248,7 +270,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Restore and compare settings store.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every setting after the restore, with the excluded ones in the backup."
   },
   {
     "id": "BAK-19",
@@ -258,7 +281,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Restore then tap resume and compare chapter opened.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: the chapter read last, found by its path or from the history. On an emulator both apps open the same one."
   },
   {
     "id": "BAK-20",
@@ -268,7 +292,8 @@
     "needs": ["files", "sqlite"],
     "proof": "same-flow",
     "check": "Restore, go offline, open downloaded chapters.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every file with its new place. On an emulator without a network both show the same downloaded chapter."
   },
   {
     "id": "BAK-21",
@@ -278,7 +303,8 @@
     "needs": ["plugin-js", "settings-store", "files"],
     "proof": "same-flow",
     "check": "Restore with extra plugins installed and compare list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: the list of plugins after a restore beside installed ones, the reload, and a plugin that no longer runs."
   },
   {
     "id": "BAK-22",
@@ -288,7 +314,8 @@
     "needs": ["notification", "i18n"],
     "proof": "same-input",
     "check": "Restore a partly corrupt backup and compare message.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: what is left of a broken backup, with failed novels, categories, sections and missing plugins in the same words. Also compared on an emulator with one broken novel."
   },
   {
     "id": "BAK-23",
@@ -298,7 +325,8 @@
     "needs": ["notification", "i18n"],
     "proof": "same-input",
     "check": "Force failures and compare message.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test`: one and several novels and sections that failed give the texts of LNReader's `backupResult.ts`."
   },
   {
     "id": "BAK-24",
@@ -308,7 +336,8 @@
     "needs": ["notification"],
     "proof": "same-flow",
     "check": "Watch notification during a large restore.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` does what LNReader's own code did in `parts/backup/fixtures/backups.jsonl` and compares the whole outcome: every step of the progress of a restore of 200 and of 201 novels, which LNReader tells of every 200 novels."
   },
   {
     "id": "BAK-25",
@@ -318,7 +347,8 @@
     "needs": ["ui", "settings-store", "background-schedule", "notification"],
     "proof": "phone",
     "check": "Set each and inspect the scheduled job and output files.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: Off at first, then each interval gives a job with the same hours, and Off takes it away."
   },
   {
     "id": "BAK-26",
@@ -328,7 +358,8 @@
     "needs": ["ui", "saf-picker", "files", "settings-store"],
     "proof": "phone",
     "check": "Pick a folder, run backup, confirm the file location.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: the row names `Backups` in the app's own files, then the chosen folder, and the backup lands there."
   },
   {
     "id": "BAK-27",
@@ -338,7 +369,8 @@
     "needs": ["ui", "settings-store", "zip"],
     "proof": "same-flow",
     "check": "Deselect items and compare produced archive.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: everything is ticked at first; without Plugins and Downloaded chapters both backups hold the same files."
   },
   {
     "id": "BAK-28",
@@ -348,7 +380,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Run an automatic backup and compare the label.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/backup.jsonl: both say \"Last automatically backed up: a few seconds ago\" after one."
   },
   {
     "id": "BAK-55",
@@ -358,6 +391,7 @@
     "needs": ["notification", "network"],
     "proof": "same-flow",
     "check": "Watch progress during a large WebDAV or S3 transfer.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Nothing is sent or fetched yet: WebDAV, S3, Google Drive and the own server belong to `parts/cloud_backup`. To close: when that part is built, watch the progress of a large transfer there."
   }
 ]

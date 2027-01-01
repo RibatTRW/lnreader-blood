@@ -1,0 +1,83 @@
+/// Intent: a backup holds all that a person has, so a zip comes back to the byte or not at all.
+namespace backup.zip
+
+/// The tests here have no file of another app's.
+layer Nobody: Documents {
+    fn open(uri: str) -> Option<Opened> fails { Failed } { fail Failed { why: uri.clone() } }
+    fn read(number: i64, at: u64, len: u64) -> Vec<u8> fails { Failed } { let _ = (number, at, len); fail Failed { why: "" } }
+    fn close(number: i64) { let _ = number }
+}
+
+/// What is wrong with the zip at `path`, or "" when it unpacks.
+fn trouble(path: str, to: str) -> str needs { Documents, std.sys.Fs } {
+    let a = Archive.open(path, true) catch { Failed { why } => return why.clone(), NotSeekable {} => return "not seekable" }
+    defer a.close()
+    a.unpack(to) catch { Failed { why } => return why.clone() }
+    ""
+}
+
+test "a zip with a large file and more than 65535 files comes back to the byte" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, Nobody } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let at = dir.path().clone()
+        let large = Vec.with_capacity<u8>(WHOLE + 1000)
+        for i in 0..WHOLE + 1000 { large.push((i * i % 251).to_u8()) }
+        std.sys.Fs.write("$at/large", large.clone())?
+        let z = Writer.create("$at/all.zip")?
+        defer z.close()
+        z.add_file("large", "$at/large")?
+        for i in 0..65_600u64 { z.add("many/$i", std.bytes.of_str(if i == 65_599 { "7" } else { "" }))? }
+        z.finish()?
+        // Java's readers trust this count; ours walks the list and would not miss it.
+        let bytes = std.sys.Fs.read("$at/all.zip")?
+        assert u32_at(bytes, bytes.len() - 98) == END64.to_u64() && std.bytes.load_u64_le(bytes, bytes.len() - 66) == 65_601
+        let a = Archive.open("$at/all.zip", true)?
+        defer a.close()
+        assert a.files_in("many").len() == 65_600
+        a.extract("large", "$at/again")?
+        assert std.sys.Fs.read("$at/again")? == large
+        assert a.text("many/65599", 1)? == "7"
+    }
+}
+
+test "a zip written as a stream with 64-bit sizes is read" {
+    // Python's zipfile wrote it, and reads it without the comment: sizes after the content, a folder with an entry of its own.
+    // Then the numbers of its list were moved to 64-bit fields, and the comment that holds the end mark was added.
+    let made = "UEsDBC0ACAgIAAAAIQAAAAAA//////////8SABQAYS9sb25nIG5hbWUgw6kudHh0AQAQAAAAAAAAAAAAAAAAAAAAAAArLilKTcxNTVEoHmXQkgEAUEsHCMrmwHAQAAAAAAAAAGgBAAAAAAAAUEsDBBQACAAIAC2kIV4AAAAAAAAAAAAAAAACAAAAYS8DAFBLBwgAAAAAAgAAAAAAAABQSwMEFAAIAAgALaQhXgAAAAAAAAAAAAAAAAUAAABiLnR4dCvISczMAwBQSwcIz2IgGQcAAAAFAAAAUEsBAi0DLQAICAgAAAAhAMrmwHD//////////xIAHAAAAAAAAAAAAIAB/////2EvbG9uZyBuYW1lIMOpLnR4dAEAGABoAQAAAAAAABAAAAAAAAAAAAAAAAAAAABQSwECFAMUAAgACAAtpCFeAAAAAP//////////AgAcAAAAAAAAABAA/UH/////YS8BABgAAAAAAAAAAAACAAAAAAAAAGwAAAAAAAAAUEsBAhQDFAAIAAgALaQhXs9iIBn//////////wUAHAAAAAAAAAAAAIAB/////2IudHh0AQAYAAUAAAAAAAAABwAAAAAAAACeAAAAAAAAAFBLBQYAAAAAAwADAPcAAADYAAAAEQBQSwUGIGluIGEgY29tbWVudA=="
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, Nobody } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let at = dir.path().clone()
+        std.sys.Fs.write("$at/made.zip", std.enc.base64_decode_vec(std.bytes.of_str(made), .Standard)?)?
+        assert trouble("$at/made.zip", "$at/out") == ""
+        assert std.sys.Fs.read_text("$at/out/a/long name é.txt")? == "streamed ".repeat(40)
+        assert std.sys.Fs.read_text("$at/out/b.txt")? == "plain"
+    }
+}
+
+test "a damaged zip, or one that leads out of its folder, is refused" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, Nobody } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let at = dir.path().clone()
+        let z = Writer.create("$at/good.zip")?
+        defer z.close()
+        z.add("a", std.bytes.of_str("content"))?
+        z.finish()?
+        let good = std.sys.Fs.read("$at/good.zip")?
+        assert trouble("$at/good.zip", "$at/out") == ""
+        let bad = good.clone()
+        bad[31] = 0
+        std.sys.Fs.write("$at/bad.zip", bad)?
+        assert trouble("$at/bad.zip", "$at/out") == "CRC-32 mismatch in a"
+        std.sys.Fs.write("$at/short.zip", good[0..good.len() - 1].to_vec())?
+        assert trouble("$at/short.zip", "$at/out") == "Not a zip archive"
+        let y = Writer.create("$at/out.zip")?
+        defer y.close()
+        y.add("x/../../evil", [1])?
+        y.finish()?
+        assert trouble("$at/out.zip", "$at/out") == "ZIP entry is outside the destination directory: x/../../evil"
+        assert !std.sys.Fs.exists("$at/evil")?
+    }
+}

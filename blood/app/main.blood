@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -33,6 +33,7 @@ pub struct App {
     now: i64 = 0
     pub tasks: tasks.Page = tasks.Page {}
     voice: speech.Player = speech.Player {}
+    pub backup: backup.Page = backup.Page {}
 }
 
 impl ui.App<Msg> for App {
@@ -53,6 +54,10 @@ impl ui.App<Msg> for App {
             .Tasks(m) => {
                 s.tasks.on(s.shell.look, m)
                 if std.mem.take(mut s.tasks.back) { s.go(.Back) }
+            }
+            .Backup(m) => {
+                s.backup.on(mut s.shell.prefs, m)
+                if std.mem.take(mut s.backup.back) { s.go(.Back) }
             }
             .Go(m) => s.go(m)
             .Read(a) => s.read(a)
@@ -136,6 +141,7 @@ fn App.arrive(mut s: App, was: str) {
     s.settings.opened(mut s.shell, was, now)
     if was == "task queue" { s.tasks.leave(mut s.shell.look) }
     if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
+    if was == "backup" { s.backup.leave() }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
@@ -213,6 +219,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
             "novel" => v.scope("novel", |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw(l, mut v, s.covers) }
             "task queue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
+            "backup" => v.scope("backup", |move m: backup.Press| -> Msg { .Backup(move m) }) { mut v => s.backup.draw(l, s.shell.prefs, mut v) }
             _ => {
                 if reader_settings.owns(page.name) {
                     v.scope("adjust", |move a: reader_settings.Act| -> Msg { .Adjust(move a) }) { mut v => s.adjust.draw(l, mut v, s.shell.prefs, page) }
@@ -260,6 +267,7 @@ const TASKS: i32 = 13
 const ADJUST: i32 = 14
 const TRACKERS: i32 = 15
 const SPEECH: i32 = 16
+const BACKUP: i32 = 17
 
 pub struct Host {
     pub app: App
@@ -325,6 +333,8 @@ pub fn open(_snapshot: [u8]) -> u64 {
         // The bar tells of waiting updates before the Browse tab was ever opened.
         app.plugins.list()
         app.tasks.chosen(app.shell.prefs)
+        let backups = app.shell.prefs.whole(kit.APP, "automaticBackupIntervalHours") ?? 0
+        if backups > 0 { let _ = bridge.ask("backup.schedule_again", "$backups") ?? "" }
         app.arrive("")
         let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
@@ -610,6 +620,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         BROWSE => h.browsed(text)
         TASKS => { h.app.tasks.heard(text); h.app.settings.waiting = h.app.tasks.rows.len() }
         TRACKERS => h.tracked(text)
+        BACKUP => h.app.backup.heard()
         _ => return
     }
     h.changed()
@@ -684,6 +695,10 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     if h.app.shell.prefs.changed.len() > 0 { h.app.tasks.chosen(h.app.shell.prefs) }
     for (op, arg) in std.mem.take(mut h.app.tasks.asks) { if (try bridge.ask(op, arg)) is .Err(e) { h.toast(e.why) } }
     for words in std.mem.take(mut h.app.tasks.said) { h.toast(words) }
+    if h.app.shell.top().name == "backup" { h.app.backup.refresh(h.app.shell.look.words, h.app.shell.prefs) }
+    for (op, arg) in std.mem.take(mut h.app.backup.asks) { if (try bridge.ask(op, arg)) is .Err(e) { h.toast(e.why) } }
+    // `cloud_backup` takes this over with its dialogs.
+    if std.mem.take(mut h.app.backup.far) is .Some(_) { h.toast("This part of the app is not built yet.") }
     if (try look.save(h.files, mut h.app.shell.prefs)) is .Err(e) {
         h.app.shell.prefs.changed.clear()
         h.toast("The setting could not be saved: ${e.why}")

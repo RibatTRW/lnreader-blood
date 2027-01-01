@@ -1,0 +1,497 @@
+/// Reads and writes zip files of any size: only a piece of a large file is ever in memory.
+///
+/// A backup is a zip that holds two more zips, with everything the person downloaded in them.
+namespace backup.zip
+
+/// The phone's side: a file another app holds, which only Android can open.
+pub shareable service Documents {
+    /// `.None` when the app that holds it can only send it from its start to its end.
+    fn open(uri: str) -> Option<Opened> fails { Failed }
+    fn read(number: i64, at: u64, len: u64) -> Vec<u8> fails { Failed }
+    fn close(number: i64)
+}
+
+@derive(std.Json, Copy, Eq, Show)
+pub struct Opened { pub number: i64, pub size: u64 }
+
+@derive(Eq, Show)
+pub struct Failed { pub why: str }
+
+/// The app that holds the file can only send it from its start to its end.
+@derive(Copy, Eq, Show)
+pub struct NotSeekable {}
+
+/// Runs `work` and says what went wrong with a file in words.
+fn io(e: std.sys.IoError) -> Failed { Failed { why: "${e.kind} at ${e.path}" } }
+
+const LOCAL: u32 = 0x04034b50
+const CENTRAL: u32 = 0x02014b50
+const END: u32 = 0x06054b50
+const END64: u32 = 0x06064b50
+const LOCATOR64: u32 = 0x07064b50
+const MAX32: u64 = 0xffff_ffff
+const PIECE: u64 = 262_144
+
+/// LNReader's limits for the backup itself. What its two inner zips hold is not limited.
+pub const MOST_ENTRIES: u64 = 200_000
+pub const MOST_DIRECTORY: u64 = 16_777_216
+
+/// Copies a file in pieces. `Fs.copy_file` needs a call that Android has only since version 14.
+pub fn copy(from: str, to: str) needs { std.sys.Fs } fails { Failed } {
+    try {
+        let f = std.sys.Fs.open(from, .Read)?
+        defer std.sys.Fs.close_quiet(move f)
+        let t = std.sys.Fs.open(to, .Truncate)?
+        defer std.sys.Fs.close_quiet(move t)
+        let (at, size) = (0u64, std.sys.Fs.size(f)?)
+        while at < size {
+            let piece = std.sys.Fs.read_exact_at(f, at, std.num.min<u64>(PIECE, size - at))?
+            std.sys.Fs.write_all(t, piece)?
+            at += piece.len()
+        }
+    } catch { e => fail io(e) }
+}
+
+// ---- reading ----
+
+pub struct Entry { pub name: str, method: u16, packed: u64, pub size: u64, crc: u32, at: u64 }
+
+/// An open zip. Paths have no `.` or `..` in them, and the last entry of a path counts.
+pub linear struct Archive {
+    file: Option<std.os.Fd>
+    document: i64
+    size: u64
+    entries: Vec<Entry>
+    files: Map<str, u64>
+    /// The place of each folder in `inside`; the zip itself is "".
+    folders: Map<str, u64>
+    /// Each folder's files and folders, in the order of the zip.
+    inside: Vec<Vec<str>>
+}
+
+/// A path inside a zip as the file system would understand it.
+fn clean(name: str) -> str fails { Failed } {
+    let parts: Vec<str> = []
+    for part in name.split("/") {
+        if part == "" || part == "." { continue }
+        if part == ".." {
+            if parts.is_empty() { fail Failed { why: "ZIP entry is outside the destination directory: $name" } }
+            let _ = try parts.pop()
+        } else { parts.push(part.clone()) }
+    }
+    std.text.join(parts, "/")
+}
+
+/// The path of a file on the phone, or `.None` for an address that only Android understands.
+pub fn local(uri: str) -> Option<str> {
+    if uri.starts_with("file://") { return .Some(decoded(uri[7..uri.len()].clone())) }
+    if uri.contains("://") { .None } else { .Some(uri.clone()) }
+}
+
+/// The text with its `%20` and the like read, or as it is when one is wrong.
+pub fn decoded(uri: str) -> str {
+    let out = ""
+    if (try std.enc.push_percent_decode(mut out, uri)) is .Ok(_) { out } else { uri.clone() }
+}
+
+pub fn Archive.open(uri: str, limited: bool) -> Archive needs { Documents, std.sys.Fs } fails { Failed, NotSeekable } {
+    let a = match local(uri) {
+        .Some(path) => {
+            let f = std.sys.Fs.open(path, .Read) catch { e => fail io(e) }
+            let size = std.sys.Fs.size(f) catch { e => { std.sys.Fs.close_quiet(move f); fail io(e) } }
+            Archive { file: .Some(move f), document: 0, size, entries: [], files: Map.new(), folders: Map.new(), inside: [] }
+        }
+        .None => match Documents.open(uri)? {
+            .Some(o) => Archive { file: .None, document: o.number, size: o.size, entries: [], files: Map.new(), folders: Map.new(), inside: [] }
+            .None => fail NotSeekable {}
+        }
+    }
+    if (try a.index(limited)) is .Err(e) {
+        a.close()
+        fail Failed { why: e.why.clone() }
+    }
+    a
+}
+
+pub fn Archive.close(move a: Archive) needs { Documents, std.sys.Fs } {
+    let Archive { file, document, .. } = move a
+    match move file {
+        .Some(f) => std.sys.Fs.close_quiet(move f)
+        .None => Documents.close(document)
+    }
+}
+
+/// Exactly `len` bytes from `at`.
+fn Archive.read(a: Archive, at: u64, len: u64) -> Vec<u8> needs { Documents, std.sys.Fs } fails { Failed } {
+    if at > a.size || len > a.size - at { fail Failed { why: "Unexpected end of zip archive" } }
+    match a.file {
+        .Some(f) => std.sys.Fs.read_exact_at(f, at, len) catch { e => fail io(e) }
+        .None => {
+            let all = Documents.read(a.document, at, len)?
+            if all.len() != len { fail Failed { why: "Unexpected end of zip archive" } }
+            all
+        }
+    }
+}
+
+fn u16_at(b: [u8], at: u64) -> u64 { std.bytes.load_u16_le(b, at).to_u64() }
+fn u32_at(b: [u8], at: u64) -> u64 { std.bytes.load_u32_le(b, at).to_u64() }
+
+fn Archive.index(mut a: Archive, limited: bool) needs { Documents, std.sys.Fs } fails { Failed } {
+    let tail_len = std.num.min<u64>(a.size, 65_557)
+    if tail_len < 22 { fail Failed { why: "Not a zip archive" } }
+    let tail = a.read(a.size - tail_len, tail_len)?
+    // The comment may hold the mark too. The real record's comment reaches the end of the file.
+    let end = tail_len - 22
+    while u32_at(tail, end) != END.to_u64() || end + 22 + u16_at(tail, end + 20) != tail_len {
+        if end == 0 { fail Failed { why: "Not a zip archive" } }
+        end -= 1
+    }
+    let (count, size, at) = (u16_at(tail, end + 10), u32_at(tail, end + 12), u32_at(tail, end + 16))
+    if end >= 20 && u32_at(tail, end - 20) == LOCATOR64.to_u64() {
+        let r = a.read(std.bytes.load_u64_le(tail, end - 12), 56)?
+        if u32_at(r, 0) != END64.to_u64() { fail Failed { why: "Invalid zip64 end of central directory" } }
+        count = std.bytes.load_u64_le(r, 32)
+        size = std.bytes.load_u64_le(r, 40)
+        at = std.bytes.load_u64_le(r, 48)
+    }
+    if at > a.size || size > a.size - at { fail Failed { why: "Invalid central directory" } }
+    if limited && count > MOST_ENTRIES { fail Failed { why: "The archive has more than $MOST_ENTRIES entries" } }
+    if limited && size > MOST_DIRECTORY { fail Failed { why: "The archive's central directory is larger than $MOST_DIRECTORY bytes" } }
+    let d = a.read(at, size)?
+    let p: u64 = 0
+    while p + 46 <= size && u32_at(d, p) == CENTRAL.to_u64() {
+        if limited && a.entries.len() >= MOST_ENTRIES { fail Failed { why: "The archive has more than $MOST_ENTRIES entries" } }
+        let (name_len, extra_len, comment_len) = (u16_at(d, p + 28), u16_at(d, p + 30), u16_at(d, p + 32))
+        let extra = p + 46 + name_len
+        let extra_end = extra + extra_len
+        if extra_end > size { fail Failed { why: "Invalid central directory" } }
+        let e = Entry {
+            name: std.text.from_utf8_lossy(d.view_of()[p + 46..extra]), method: std.bytes.load_u16_le(d, p + 10), crc: std.bytes.load_u32_le(d, p + 16)
+            packed: u32_at(d, p + 20), size: u32_at(d, p + 24), at: u32_at(d, p + 42)
+        }
+        if u16_at(d, p + 8) % 2 == 1 { fail Failed { why: "Encrypted entry ${e.name}" } }
+        while extra + 4 <= extra_end {
+            let len = u16_at(d, extra + 2)
+            if u16_at(d, extra) == 1 {
+                let field = extra + 4
+                let last = std.num.min<u64>(field + len, extra_end)
+                e.size = wide(d, e.size, mut field, last, e.name)?
+                e.packed = wide(d, e.packed, mut field, last, e.name)?
+                e.at = wide(d, e.at, mut field, last, e.name)?
+            }
+            extra += 4 + len
+        }
+        p = extra_end + comment_len
+        a.place(move e)?
+    }
+}
+
+/// A number that did not fit its 32 bits stands in the extra field.
+fn wide(d: [u8], n: u64, mut field: u64, last: u64, name: str) -> u64 fails { Failed } {
+    if n != MAX32 { return n }
+    if field + 8 > last { fail Failed { why: "Invalid zip64 extra field for $name" } }
+    field += 8
+    std.bytes.load_u64_le(d, field - 8)
+}
+
+fn Archive.place(mut a: Archive, move e: Entry) fails { Failed } {
+    if e.name.ends_with("/") { return }
+    let path = clean(e.name)?
+    if path == "" { return }
+    let child = path.clone()
+    let known = a.files.contains(path)
+    let _ = a.files.insert(path, a.entries.len())
+    a.entries.push(move e)
+    while !known {
+        let cut = child.rfind("/") catch { std.NotFound { .. } => { a.child("", child); return } }
+        let above = child[0..cut].clone()
+        let seen = a.folders.contains(above)
+        a.child(above, child)
+        if seen { return }
+        child = above
+    }
+}
+
+fn Archive.child(mut a: Archive, above: str, child: str) {
+    if a.folders.lookup(above) is .Some(i) { a.inside[i].push(child.clone()) } else {
+        let _ = a.folders.insert(above.clone(), a.inside.len())
+        a.inside.push([child.clone()])
+    }
+}
+
+pub fn Archive.has(a: Archive, path: str) -> bool { a.files.contains(path) || a.folders.contains(path) }
+
+/// The files directly in the folder `path`, without the folders in it.
+pub fn Archive.files_in(a: Archive, path: str) -> Vec<str> {
+    if a.folders.lookup(path) is .Some(i) { [c.clone() for c in a.inside[i] if !a.folders.contains(c)] } else { [] }
+}
+
+pub fn Archive.entry(a: Archive, path: str) -> Option<view Entry> { if a.files.get_view(path) is .Some(i) { .Some(a.entries[i]) } else { .None } }
+
+/// Gives an entry's content to `sink` in pieces. What is shorter, longer or other than the zip says fails, at the
+/// latest after the last piece.
+fn Archive.pour(a: Archive, e: Entry, sink: [u8] -> () from { sink } fails E) needs { Documents, std.sys.Fs } fails { Failed, E } {
+    // Most entries are small: the header and the content then come in one go.
+    let first = a.read(e.at, std.num.min<u64>(a.size - std.num.min<u64>(e.at, a.size), std.num.min<u64>(30 + e.name.len() + 64 + e.packed, PIECE)))?
+    if first.len() < 30 || u32_at(first, 0) != LOCAL.to_u64() { fail Failed { why: "Invalid local header for ${e.name}" } }
+    let start = 30 + u16_at(first, 26) + u16_at(first, 28)
+    if e.method != 0 && e.method != 8 { fail Failed { why: "Unsupported compression method ${e.method} for ${e.name}" } }
+    let d = std.compress.gzip.Decoder.with_options(std.compress.gzip.Options { max_out: e.size })
+    let out: Vec<u8> = []
+    if e.method == 8 {
+        // Blood only unpacks a gzip file piece by piece. It is the same but for what stands around the content.
+        inflate(mut d, [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff], e, mut out, |piece| sink(piece)?)?
+    }
+    let (crc, done): (u32, u64) = (0, 0)
+    while done < e.packed {
+        let held = if done == 0 && first.len() > start { std.num.min<u64>(first.len() - start, e.packed) } else { 0 }
+        let n = if held > 0 { held } else { std.num.min<u64>(e.packed - done, PIECE) }
+        let more = if held > 0 { first.view_of()[start..start + held].to_vec() } else { a.read(e.at + start + done, n)? }
+        done += n
+        if e.method == 8 { inflate(mut d, more, e, mut out, |piece| sink(piece)?)? } else {
+            crc = std.hash.crc32_from(crc, more)
+            sink(more)?
+        }
+    }
+    if e.method == 0 {
+        if e.packed != e.size { fail Failed { why: if e.packed < e.size { "${e.name} is shorter than its recorded size" } else { "${e.name} is larger than its recorded size" } } }
+        if crc != e.crc { fail Failed { why: "CRC-32 mismatch in ${e.name}" } }
+        return
+    }
+    let foot: Vec<u8> = []
+    foot.push_u32_le(e.crc)
+    foot.push_u32_le((e.size % 0x1_0000_0000).to_u32())
+    inflate(mut d, foot, e, mut out, |piece| sink(piece)?)?
+    d.finish(mut out) catch { x => fail broken(e, x) }
+    if !out.is_empty() { sink(out)? }
+    if d.bytes_out() != e.size { fail Failed { why: "${e.name} is shorter than its recorded size" } }
+}
+
+fn broken(e: Entry, x: std.compress.gzip.Error) -> Failed {
+    Failed { why: match x {
+        .OutputTooLarge => "${e.name} is larger than its recorded size"
+        .ChecksumMismatch => "CRC-32 mismatch in ${e.name}"
+        .Truncated => "Unexpected end of zip entry"
+        _ => "${e.name} cannot be unpacked"
+    } }
+}
+
+fn inflate(mut d: std.compress.gzip.Decoder, all: [u8], e: Entry, mut out: Vec<u8>, sink: [u8] -> () from { sink } fails E) fails { Failed, E } {
+    let at: u64 = 0
+    loop {
+        let (took, gave) = d.push_bounded(all[at..all.len()], PIECE, mut out) catch { x => fail broken(e, x) }
+        at += took
+        if !out.is_empty() {
+            sink(out)?
+            out.clear()
+        }
+        if at >= all.len() && gave == 0 { return }
+        if took == 0 && gave == 0 { fail Failed { why: "${e.name} cannot be unpacked" } }
+    }
+}
+
+/// A whole entry as text, when it has no more than `most` bytes.
+pub fn Archive.text(a: Archive, path: str, most: u64) -> str needs { Documents, std.sys.Fs } fails { Failed } {
+    let e = match a.entry(path) { .Some(e) => e, .None => fail Failed { why: "No archive entry: $path" } }
+    if e.size > most { fail Failed { why: "${e.name} is larger than $most bytes" } }
+    let all = Vec.with_capacity<u8>(e.size)
+    a.pour(e) { piece => all.append_copy(piece.to_vec()) }?
+    std.text.from_utf8_lossy(all)
+}
+
+/// Writes an entry to the file `to`, which is only replaced once the whole entry is there and right.
+pub fn Archive.extract(a: Archive, path: str, to: str) needs { Documents, std.sys.Fs } fails { Failed } {
+    let e = match a.entry(path) { .Some(e) => e, .None => fail Failed { why: "No archive entry: $path" } }
+    let part = "$to.part"
+    a.write(e, part) catch { f => { let _ = try std.sys.Fs.remove(part); fail f } }
+    std.sys.Fs.rename(part, to) catch { x => { let _ = try std.sys.Fs.remove(part); fail io(x) } }
+}
+
+fn Archive.write(a: Archive, e: Entry, to: str) needs { Documents, std.sys.Fs } fails { Failed } {
+    let f = std.sys.Fs.open(to, .Truncate) catch { x => fail io(x) }
+    defer std.sys.Fs.close_quiet(move f)
+    a.pour(e) { piece => std.sys.Fs.write_all(f, piece) catch { x => fail io(x) } }?
+}
+
+/// Unpacks everything into the folder `to`.
+pub fn Archive.unpack(a: Archive, to: str) needs { Documents, std.sys.Fs } fails { Failed } {
+    let made: Set<str> = Set.new()
+    for e in a.entries {
+        let path = "$to/${clean(e.name)?}"
+        let above = std.path.parent(path) ?? to
+        if made.insert(above.clone()) { folder(above)? }
+        a.write(e, path)?
+    }
+}
+
+/// Makes a folder and those above it.
+pub fn folder(path: str) needs { std.sys.Fs } fails { Failed } { plugins.make_folder(path) catch { plugins.Failed { why } => fail Failed { why } } }
+
+// ---- writing ----
+
+struct Written { name: str, packed: u64, size: u64, crc: u32, method: u16, at: u64 }
+
+/// A zip that is being written. `finish` makes it one.
+pub linear struct Writer { file: std.os.Fd, at: u64, all: Vec<Written>, scratch: std.compress.deflate.CompressScratch }
+
+pub fn Writer.create(path: str) -> Writer needs { std.sys.Fs } fails { Failed } {
+    Writer { file: std.sys.Fs.open(path, .Truncate) catch { e => fail io(e) }, at: 0, all: [], scratch: std.compress.deflate.CompressScratch.new() }
+}
+
+pub fn Writer.close(move z: Writer) needs { std.sys.Fs } {
+    let Writer { file, .. } = move z
+    std.sys.Fs.close_quiet(move file)
+}
+
+fn Writer.put(mut z: Writer, bytes: [u8]) needs { std.sys.Fs } fails { Failed } {
+    std.sys.Fs.write_all(z.file, bytes) catch { e => fail io(e) }
+    z.at += bytes.len()
+}
+
+/// What the local and the central header share, from the flags on. Names are UTF-8, and every file is from 1980.
+fn shared(mut b: std.bytes.Bytes, w: Written) {
+    let big = w.size >= MAX32 || w.packed >= MAX32
+    b.push_u16_le(0x800)
+    b.push_u16_le(w.method)
+    b.push_u16_le(0)
+    b.push_u16_le(0x21)
+    b.push_u32_le(w.crc)
+    b.push_u32_le(if big { MAX32.to_u32() } else { w.packed.to_u32() })
+    b.push_u32_le(if big { MAX32.to_u32() } else { w.size.to_u32() })
+    b.push_u16_le(w.name.len().to_u16())
+}
+
+fn local_header(w: Written) -> Vec<u8> {
+    let b = std.bytes.Bytes.new()
+    let big = w.size >= MAX32 || w.packed >= MAX32
+    b.push_u32_le(LOCAL)
+    b.push_u16_le(if big { 45 } else { 20 })
+    shared(mut b, w)
+    b.push_u16_le(if big { 20 } else { 0 })
+    b.push_str(w.name)
+    if big {
+        b.push_u16_le(1)
+        b.push_u16_le(16)
+        b.push_u64_le(w.size)
+        b.push_u64_le(w.packed)
+    }
+    b.view_of().to_vec()
+}
+
+fn Writer.begin(mut z: Writer, w: Written) needs { std.sys.Fs } fails { Failed } {
+    if w.name.len() > 65_535 { fail Failed { why: "The name of a file is too long: ${w.name}" } }
+    z.put(local_header(w))?
+}
+
+/// Adds a small file by its content.
+pub fn Writer.add(mut z: Writer, name: str, bytes: [u8]) needs { std.sys.Fs } fails { Failed } {
+    let out: Vec<u8> = []
+    let _ = std.compress.deflate.deflate_level_with_scratch_into(bytes, 6, mut z.scratch, mut out)
+    // What does not get smaller, such as a picture, stays as it is.
+    let pack = out.len() < bytes.len()
+    let w = Written { name: name.clone(), packed: if pack { out.len() } else { bytes.len() }, size: bytes.len(), crc: std.hash.crc32(bytes), method: if pack { 8 } else { 0 }, at: z.at }
+    z.begin(w)?
+    if pack { z.put(out)? } else { z.put(bytes)? }
+    z.all.push(w)
+}
+
+/// Above this a file goes in as it is, piece by piece.
+const WHOLE: u64 = 8_388_608
+
+/// Adds the file at `path`.
+pub fn Writer.add_file(mut z: Writer, name: str, path: str) needs { std.sys.Fs } fails { Failed } {
+    let f = std.sys.Fs.open(path, .Read) catch { e => fail io(e) }
+    defer std.sys.Fs.close_quiet(move f)
+    let size = std.sys.Fs.size(f) catch { e => fail io(e) }
+    if size <= WHOLE {
+        let all = std.sys.Fs.read_exact_at(f, 0, size) catch { e => fail io(e) }
+        z.add(name, all)?
+        return
+    }
+    let w = Written { name: name.clone(), packed: size, size, crc: 0, method: 0, at: z.at }
+    z.begin(w)?
+    let done: u64 = 0
+    while done < size {
+        let n = std.num.min<u64>(size - done, PIECE)
+        let piece = std.sys.Fs.read_exact_at(f, done, n) catch { e => fail io(e) }
+        w.crc = std.hash.crc32_from(w.crc, piece)
+        z.put(piece)?
+        done += n
+    }
+    // The checksum stands before the content but is only known now.
+    let crc: Vec<u8> = []
+    crc.push_u32_le(w.crc)
+    let _ = std.sys.Fs.write_at(z.file, w.at + 14, crc) catch { e => fail io(e) }
+    z.all.push(w)
+}
+
+/// Adds every file under `from`, by its path in there. Answers how many there were.
+pub fn Writer.add_folder(mut z: Writer, from: str, inside: str = "") -> u64 needs { std.sys.Fs } fails { Failed } {
+    let n: u64 = 0
+    let here = if inside == "" { from.clone() } else { "$from/$inside" }
+    for e in std.sys.Fs.list(here) catch { x => fail io(x) } {
+        let name = if inside == "" { e.name.clone() } else { "$inside/${e.name}" }
+        if e.kind is .Dir { n += z.add_folder(from, name)? } else if e.kind is .File {
+            z.add_file(name, "$from/$name")?
+            n += 1
+        }
+    }
+    n
+}
+
+/// Writes the list of what is inside, which ends a zip.
+pub fn Writer.finish(mut z: Writer) needs { std.sys.Fs } fails { Failed } {
+    let start = z.at
+    let b = std.bytes.Bytes.new()
+    for w in z.all {
+        let big = w.size >= MAX32 || w.packed >= MAX32
+        let far = w.at >= MAX32
+        let extra: u16 = (if big { 16 } else { 0 }) + (if far { 8 } else { 0 })
+        b.push_u32_le(CENTRAL)
+        b.push_u16_le(45)
+        b.push_u16_le(if big || far { 45 } else { 20 })
+        shared(mut b, w)
+        b.push_u16_le(if extra > 0 { extra + 4 } else { 0 })
+        b.push_u16_le(0)
+        b.push_u16_le(0)
+        b.push_u16_le(0)
+        b.push_u32_le(0)
+        b.push_u32_le(if far { MAX32.to_u32() } else { w.at.to_u32() })
+        b.push_str(w.name)
+        if extra > 0 {
+            b.push_u16_le(1)
+            b.push_u16_le(extra)
+            if big {
+                b.push_u64_le(w.size)
+                b.push_u64_le(w.packed)
+            }
+            if far { b.push_u64_le(w.at) }
+        }
+    }
+    let (size, count) = (b.len(), z.all.len())
+    let wide = count >= 65_535 || start >= MAX32 || size >= MAX32
+    if wide {
+        b.push_u32_le(END64)
+        b.push_u64_le(44)
+        b.push_u16_le(45)
+        b.push_u16_le(45)
+        b.push_u32_le(0)
+        b.push_u32_le(0)
+        b.push_u64_le(count)
+        b.push_u64_le(count)
+        b.push_u64_le(size)
+        b.push_u64_le(start)
+        b.push_u32_le(LOCATOR64)
+        b.push_u32_le(0)
+        b.push_u64_le(start + size)
+        b.push_u32_le(1)
+    }
+    b.push_u32_le(END)
+    b.push_u32_le(0)
+    for _ in 0..2u64 { b.push_u16_le(if wide { 65_535 } else { count.to_u16() }) }
+    b.push_u32_le(if wide { MAX32.to_u32() } else { size.to_u32() })
+    b.push_u32_le(if wide { MAX32.to_u32() } else { start.to_u32() })
+    b.push_u16_le(0)
+    z.put(b.view_of())?
+}

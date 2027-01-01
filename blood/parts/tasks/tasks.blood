@@ -43,13 +43,15 @@ pub layer Plugins: update.Sources needs { plugins.Js, bridge.Java, data.Sqlite, 
     fn rest(ms: i64) { std.sys.Clock.sleep(std.time.millis(ms)) }
 }
 
-struct Wrong { why: str }
+/// Why the app's own files cannot be reached.
+pub struct Wrong { pub why: str }
 
 fn files() -> str needs { bridge.Java } fails { Wrong } { bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Wrong { why } } }
 
 pub fn open() -> data.Db needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong, data.SqlError, std.sys.IoError } { data.tasks.open(files()?, now_ms())? }
 
-fn books(w: words.Words) -> update.Books needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong, data.SqlError, std.sys.IoError } {
+/// The library, the tasks and the settings, for a task's body. Close them at its end.
+pub fn books(w: words.Words) -> update.Books needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong, data.SqlError, std.sys.IoError } {
     let files = files()?
     let library = data.open_library(files, data.BuiltIn { default: w.get(.Categories_Default), local: w.get(.Categories_Local) })?
     errdefer library.close()

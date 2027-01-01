@@ -1,0 +1,257 @@
+/// Makes and restores the backups of LNReader's recorded ones, and compares everything that comes of them: every
+/// table, setting, file and progress, the words at the end and every file in the backup.
+///
+/// `compare/record_backups.test.ts` writes `fixtures/backups.jsonl` with LNReader's own code. `LNB_BACKUPS` names
+/// another recording.
+namespace backup
+
+fn field(v: std.json.Value, name: str) -> std.json.Value { v.get(name) ?? std.json.Value.Null }
+fn items(v: std.json.Value) -> Vec<std.json.Value> { if v.is_array() { [v.at(i) ?? std.json.Value.Null for i in 0..v.len()] } else { [] } }
+fn said(v: std.json.Value, name: str) -> str { field(v, name).as_str() ?? "" }
+fn json(s: str) -> std.json.Value { std.json.Value.parse(std.json.encode(s.clone())) ?? std.json.Value.Null }
+fn parsed(s: str) -> std.json.Value { std.json.Value.parse(s) ?? std.json.Value.Null }
+
+fn members(v: std.json.Value) -> Vec<str> { if v is .Object { keys, .. } { [keys[i].clone() for i in 0..keys.len()] } else { [] } }
+
+/// A whole number reads the same whether SQLite or JSON kept it as one or not.
+fn number(n: f64) -> str { let s = "$n"; if s.ends_with(".0") { s[0..s.len() - 2].clone() } else { s } }
+
+/// One text for equal values, whatever the order of an object's fields. `strict` keeps false and null apart from
+/// 0 and a field that is not there, as a backup has to.
+fn plain(v: std.json.Value, strict: bool = false) -> str {
+    if v.is_array() { return "[${std.text.join([plain(x, strict) for x in items(v)], ",")}]" }
+    if v is .Object { .. } {
+        let names = members(v)
+        names.sort()
+        return "{${std.text.join(["$n:${plain(field(v, n), strict)}" for n in names if strict || !field(v, n).is_null()], ",")}}"
+    }
+    if v.as_bool() is .Some(b) { if !strict { return if b { "1" } else { "0" } } }
+    if v.as_f64() is .Some(n) { return number(n) }
+    v.encode()
+}
+
+const NOW_NS: i64 = 1_781_517_600_000_000_000
+
+/// Every case takes place at one time.
+layer Frozen: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: NOW_NS } }
+    fn sleep(d: std.time.Duration) { let _ = d }
+    fn zone_offset(at: std.time.Timestamp) -> i64 { let _ = at; 0 }
+}
+
+/// Adds a line to the file of this kind of note in the folder `log`.
+fn note(log: str, kind: str, said: str) needs { std.sys.Fs } {
+    try {
+        let f = std.sys.Fs.open("$log/$kind", .Append)?
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "${json(said).encode()}\n")?
+    } catch { _ => assert false }
+}
+
+fn notes(log: str, kind: str) -> Vec<str> needs { std.sys.Fs } { [parsed(l).as_str() ?? "" for l in (std.sys.Fs.read_text("$log/$kind") ?? "").lines()] }
+
+/// The picked backup's address stands for the file `picked`.
+const ADDRESS: str = "content://files/picked"
+
+/// The phone of a recorded case. It writes down what it is asked in the folder `log`.
+layer Phone(log: str, picked: str, stream: bool, broken: Vec<str>): tasks.Phone, Device, zip.Documents needs { std.sys.Fs } {
+    fn toast(text: str) { note(log, "toast", text) }
+    fn show(n: tasks.Notice) { note(log, "show", std.json.encode(n)) }
+    fn dismiss(id: str) { note(log, "dismiss", id) }
+    fn withdraw(id: str) { note(log, "withdraw", id) }
+    fn warn(id: str, title: str, message: str) { note(log, "warn", "$id $title $message") }
+    fn kick() { note(log, "kick", "") }
+    fn online() -> bool { true }
+    fn lanes(id: str, count: u64) -> str { let _ = id; let _ = count; "" }
+
+    fn copy(from: str, to: str) fails { zip.Failed } {
+        zip.copy(if from == ADDRESS { picked.clone() } else { from.clone() }, if to == ADDRESS { picked.clone() } else { to.clone() })?
+    }
+    fn reload() -> Vec<str> fails { zip.Failed } { note(log, "reload", ""); broken.clone() }
+    fn open(uri: str) -> Option<zip.Opened> fails { zip.Failed } {
+        if uri != ADDRESS { fail zip.Failed { why: "nothing at $uri" } }
+        if stream { return .None }
+        note(log, "opened", "")
+        .Some(zip.Opened { number: 7, size: (std.sys.Fs.read(picked) catch { e => fail zip.Failed { why: "${e.kind}" } }).len() })
+    }
+    fn read(number: i64, at: u64, len: u64) -> Vec<u8> fails { zip.Failed } {
+        assert number == 7
+        let all = std.sys.Fs.read(picked) catch { e => fail zip.Failed { why: "${e.kind}" } }
+        all[at..at + len].to_vec()
+    }
+    fn close(number: i64) { note(log, "closed", "$number") }
+}
+
+fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let cut = path.rfind("/") catch { std.NotFound { .. } => return }
+    std.sys.Fs.make_dir_all(path[0..cut].clone())?
+    if !path.ends_with("/") { std.sys.Fs.write(path, std.bytes.of_str(text))? }
+}
+
+/// Every file under `at` with its text, by its path.
+fn found(at: str, under: str, mut out: Vec<(str, str)>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for e in std.sys.Fs.list("$at/$under")? {
+        let name = if under == "" { e.name.clone() } else { "$under/${e.name}" }
+        if e.kind is .Dir { found(at, name, mut out)? } else { out.push((name, std.text.from_utf8_lossy(std.sys.Fs.read("$at/$name")?))) }
+    }
+}
+
+fn listing(at: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all: Vec<(str, str)> = []
+    if there(at) { found(at, "", mut all)? }
+    all.sort()
+    std.text.join(["${a.0}: ${a.1}" for a in all], "\n      ")
+}
+
+fn listed_files(v: std.json.Value) -> str {
+    let names = members(v)
+    names.sort()
+    std.text.join(["$n: ${said(v, n)}" for n in names], "\n      ")
+}
+
+struct Went { error: str = "", said: str = "" }
+
+fn went(b: tasks.update.Books, t: Task, at: Places, c: std.json.Value, picked: str) -> Went
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents } {
+    try {
+        let create_it = field(c, "create")
+        if create_it.is_object() { Went { said: create(b, t, at, picked, options_of(field(create_it, "options").encode()))? } } else { Went { said: restore(b, t, at, picked)? } }
+    } catch {
+        zip.Failed { why } => Went { error: why.clone() }
+        data.SqlError { why, .. } => Went { error: "SQLite: $why" }
+        tasks.Stopped {} => Went { error: "stopped" }
+    }
+}
+
+/// Adds what differs to `wrong`.
+fn same(what: str, want: str, got: str, mut wrong: Vec<str>) { if want != got { wrong.push("$what\n    LNReader $want\n    Blood    $got") } }
+
+/// Text that holds JSON is compared by what it says.
+fn meant(s: str) -> str { let v = parsed(s); if v.is_object() || v.is_array() { plain(v) } else { s.clone() } }
+
+/// The files in the zip at `path`, and in the zips in it.
+fn same_zip(path: str, scratch: str, want: std.json.Value, what: str, mut wrong: Vec<str>) needs { std.sys.Fs, zip.Documents } fails { zip.Failed, zip.NotSeekable, std.sys.IoError } {
+    let a = zip.Archive.open(path, true)?
+    defer a.close()
+    let to = "$scratch/${what.replace("/", "_")}"
+    a.unpack(to)?
+    let got: Vec<(str, str)> = []
+    found(to, "", mut got)?
+    got.sort()
+    let names = members(want)
+    names.sort()
+    same("names in $what", std.text.join(names, " "), std.text.join([g.0.clone() for g in got], " "), mut wrong)
+    for (name, text) in got {
+        let there = field(want, name)
+        if there.is_object() { same_zip("$to/$name", scratch, there, "$what/$name", mut wrong)?; continue }
+        if name == VERSION { same("$what/$name", plain(field(parsed(there.as_str() ?? ""), "sections"), true), plain(field(parsed(text), "sections"), true), mut wrong); continue }
+        let v = parsed(there.as_str() ?? "")
+        if v.is_object() || v.is_array() { same("$what/$name", plain(v, true), plain(parsed(text), true), mut wrong) } else { same("$what/$name", there.as_str() ?? "nothing", text, mut wrong) }
+    }
+}
+
+fn compare(b: tasks.update.Books, c: std.json.Value, w: Went, root: str, log: str, picked: str) -> Vec<str>
+    needs { data.Sqlite, std.sys.Fs, zip.Documents } fails { data.SqlError, std.sys.IoError, zip.Failed, zip.NotSeekable } {
+    let wrong: Vec<str> = []
+    let after = field(c, "after")
+    same("error", said(after, "error"), w.error, mut wrong)
+    same("last words", said(after, "said"), w.said, mut wrong)
+    for table in members(field(after, "tables")) {
+        let (columns, rows) = b.library.table("SELECT * FROM $table ORDER BY id", [])?
+        let want = items(field(field(after, "tables"), table))
+        if want.len() != rows.len() { wrong.push("$table: LNReader has ${want.len()} rows, Blood ${rows.len()}"); continue }
+        for i in 0..rows.len() {
+            for name in members(want[i]) {
+                let got = match try columns.index_of(name) {
+                    .Ok(j) => match rows[i][j] { .Null => "null", .Int(n) => "$n", .Real(n) => number(n), .Text(s) => json(s).encode() }
+                    .Err(_) => "no such column"
+                }
+                same("$table row $i $name", plain(field(want[i], name)), got, mut wrong)
+            }
+        }
+    }
+    let want_kept = field(after, "settings")
+    let kept: Map<str, str> = Map.new()
+    for (k, v) in data.settings.all(b.settings)? {
+        if field(want_kept, k).is_null() { wrong.push("only Blood has the setting $k") }
+        let _ = kept.insert(k.clone(), match v { .Text(s) => "\"${meant(s)}\"", .Number(n) => "$n", .Flag(on) => "$on" })
+    }
+    for k in members(want_kept) {
+        let v = field(want_kept, k)
+        same("setting $k", if v.as_str() is .Some(s) { "\"${meant(s)}\"" } else { plain(v, true) }, kept.lookup(k) ?? "nothing", mut wrong)
+    }
+    same("files", listed_files(field(after, "files")), listing("$root/files")?, mut wrong)
+    same("documents", listed_files(field(after, "documents")), listing("$root/documents")?, mut wrong)
+    let steps: Vec<str> = []
+    for p in items(field(after, "progress")) { steps.push("${plain(items(p)[0])} ${items(p)[1].as_str() ?? ""}") }
+    steps.dedup()
+    let got: Vec<str> = []
+    for s in notes(log, "show") { let n = parsed(s); got.push("${plain(field(n, "progress"))} ${said(n, "progress_text")}") }
+    got.dedup()
+    same("progress", std.text.join(steps, "\n      "), std.text.join(got, "\n      "), mut wrong)
+    same("reloads", plain(field(after, "reloads")), "${notes(log, "reload").len()}", mut wrong)
+    let left = listing("$root/cache")?
+    let names = [n.as_str() ?? "" for n in items(field(after, "left"))]
+    same("left in the cache", std.text.join(names, " "), std.text.join([l.trim().split(": ")[0].clone() for l in left.split("\n      ") if l != ""], " "), mut wrong)
+    if !field(after, "backup").is_null() { same_zip(picked, "$root/look", field(after, "backup"), "backup", mut wrong)? }
+    same("closed", std.text.join(notes(log, "opened"), ""), std.text.join(["" for _ in notes(log, "closed")], ""), mut wrong)
+    wrong
+}
+
+fn shelve(folder: str, c: std.json.Value) -> tasks.update.Books needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let library = data.open_library(folder, data.BuiltIn { default: "Default", local: "Local" })?
+    errdefer library.close()
+    for sql in items(field(c, "library")) { let _ = library.exec(sql.as_str() ?? "", [])? }
+    let queue = data.tasks.open(folder, tasks.now_ms())?
+    errdefer queue.close()
+    let settings = data.settings.open(folder)?
+    errdefer settings.close()
+    let kept = field(c, "settings")
+    for k in members(kept) {
+        let v = field(kept, k)
+        data.settings.set(settings, k, if v.as_bool() is .Some(on) { .Flag(on) } else { .Text(v.as_str() ?? "") })?
+    }
+    tasks.update.Books.of(move library, move queue, move settings)
+}
+
+test "backups and restores do what LNReader's do" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite, Frozen } {
+        let raw = std.sys.Fs.read_text(std.sys.Env.var("LNB_BACKUPS") ?? "parts/backup/fixtures/backups.jsonl")?
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let w = words.Words.open("en", "")
+        let wrong: Vec<str> = []
+        let count: u64 = 0
+        for line in raw.lines() {
+            count += 1
+            let root = "${dir.path()}/$count"
+            let c = std.json.Value.parse(line.replace("$$ROOT", root))?
+            for name in ["files", "documents", "cache", "log", "app"] { std.sys.Fs.make_dir_all("$root/$name")? }
+            let log = "$root/log"
+            let files = field(c, "files")
+            for name in members(files) { put("$root/$name", said(files, name))? }
+            let picked = "$root/${said(c, "at")}"
+            if field(c, "restore").as_str() is .Some(s) {
+                put("$picked", "")?
+                std.sys.Fs.write(picked, std.enc.base64_decode_vec(std.bytes.of_str(s), .Standard)?)?
+            }
+            let b = shelve("$root/app", c)?
+            defer b.close()
+            let now = tasks.now_ms()
+            let id = data.tasks.add(b.tasks, data.tasks.Task { id: "one", type: LOCAL_BACKUP.clone(), payload: "", title: "", description: "", queue_name: data.tasks.LOCAL_BACKUP_QUEUE.clone(), created_at: now, updated_at: now }, true)?
+            assert data.tasks.start(b.tasks, id, 1, now)?
+            let at = Places { folders: data.storage.Folders { root: "$root/files", documents: "$root/documents" }, cache: "$root/cache", version: "1" }
+            let stream = field(c, "stream").as_bool() ?? false
+            let broken = [x.as_str() ?? "" for x in items(field(c, "broken"))]
+            // Most backups are picked from another app; those in the cache have a path.
+            let address = if said(c, "at") == "picked.zip" { ADDRESS.clone() } else { picked.clone() }
+            provide { Phone(log, picked, stream, broken) } {
+                let end = went(b, Task { id, w: w.clone() }, at, c, address)
+                for d in compare(b, c, end, root, log, picked)? { wrong.push("${said(c, "case")}: $d") }
+            }
+        }
+        for d in wrong { std.sys.Stdio.eprintln(d) }
+        assert count > 50 && wrong.is_empty()
+    }
+}

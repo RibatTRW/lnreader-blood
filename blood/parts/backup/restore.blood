@@ -1,0 +1,403 @@
+/// Brings back what a backup holds, one that this app made or one of LNReader's.
+namespace backup
+
+/// How much of the library goes into the database in one go.
+const MOST_NOVELS: u64 = 200
+const MOST_CHAPTERS: u64 = 20_000
+const MOST_BYTES: u64 = 33_554_432
+/// LNReader's limits for a novel and for the manifest. Real ones have 3 MB and a few hundred bytes.
+const MOST_TEXT: u64 = 16_777_216
+const MOST_MANIFEST: u64 = 1_048_576
+
+/// Only ever one of these, so that a restore cleans up after one that was cut off.
+fn work_folder(at: Places) -> str { "${at.cache}/BackupData" }
+fn own_copy(at: Places) -> str { "${at.cache}/BackupData-source.zip" }
+
+/// Whether the picked backup is `path` or lies in it. An address of Android's ends with the file's path from the
+/// shared storage on.
+fn is_picked(from: str, path: str) -> bool {
+    let said = zip.decoded(from)
+    let picked = if said.starts_with("file://") { said[7..said.len()].clone() } else { said }
+    if picked == path || picked.starts_with("$path/") { return true }
+    let cut = path.find("/Android/") catch { std.NotFound { .. } => return false }
+    let shared = path[cut + 1..path.len()].clone()
+    picked.ends_with(shared) || picked.contains("$shared/")
+}
+
+fn clear(at: Places, from: str) needs { std.sys.Fs } { for path in ["${work_folder(at)}/files", work_folder(at), own_copy(at)] { if !is_picked(from, path) { forget(path) } } }
+
+/// Restores the backup at `from`, a path or an address of Android's, and answers what to say about it.
+fn restore(b: tasks.update.Books, t: Task, at: Places, from: str) -> str
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents } fails { zip.Failed, data.SqlError, tasks.Stopped } {
+    t.at(b, 0, t.w.get(.BackupScreen_DownloadingData))?
+    zip.folder(at.cache)?
+    clear(at, from)
+    defer clear(at, from)
+    let a = open(at, from)?
+    defer a.close()
+    // Nothing of the person's has changed yet, so a backup that is too new ends here without a trace.
+    let back = manifest(t.w, a)?
+    t.at(b, 1, t.w.get(.BackupScreen_RestoringData))?
+    contents(b, t, at, a, mut back)?
+    t.at(b, 3, t.w.get(.BackupScreen_RestoringSelectedFiles))?
+    files(t.w, at, a, back)?
+    let missing = gone(at, back)?
+    let said = restored(t.w, back, missing)
+    t.at(b, 4, said)?
+    said
+}
+
+fn open(at: Places, from: str) -> zip.Archive needs { std.sys.Fs, Device, zip.Documents } fails { zip.Failed } {
+    // `.None` is a backup that another app hands out as a stream.
+    let first: Option<zip.Archive> = try { .Some(zip.Archive.open(from, true)?) } catch { zip.NotSeekable {} => .None, _ => ? }
+    match move first { .Some(a) => return a, .None => {} }
+    Device.copy(from, own_copy(at))?
+    zip.Archive.open(own_copy(at), true) catch { zip.NotSeekable {} => fail zip.Failed { why: "The backup can only be read as a stream" }, _ => ? }
+}
+
+/// What the backup says of itself. One without a manifest that can be read is as old as LNReader 2.
+fn manifest(w: words.Words, a: zip.Archive) -> Back needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    let e = match a.entry(VERSION) { .Some(e) => e, .None => return Back {} }
+    if e.size > MOST_MANIFEST { fail zip.Failed { why: w.get(.BackupScreen_UnsupportedBackupFormat) } }
+    let said = a.text(VERSION, MOST_MANIFEST) catch { zip.Failed { .. } => return Back {} }
+    let v = std.json.Value.parse(said) catch { std.json.Bad { .. } => return Back {} }
+    let format = (v.get("formatVersion") ?? std.json.Value.Null).as_f64() ?? 1.0
+    if format > 2.0 { fail zip.Failed { why: w.get(.BackupScreen_UnsupportedBackupFormat) } }
+    let sections = v.get("sections") ?? std.json.Value.Null
+    if format != 2.0 || !sections.is_object() { return Back {} }
+    // Everything that is not said to be left out is in there.
+    Back { format: 2, sections: Options { library: on(sections, "library"), settings: on(sections, "settings"), plugins: on(sections, "plugins"), downloaded_files: on(sections, "downloadedFiles") }.resolved() }
+}
+
+fn on(sections: std.json.Value, name: str) -> bool { (sections.get(name) ?? std.json.Value.Null).as_bool() ?? true }
+
+/// A novel that waits for the next write to the database.
+struct Waiting { text: str, id: i64, key: str, plugin: str, read: bool, cover: bool }
+
+/// The novel that has a key now, and whether the backup knows when one of its chapters was read.
+@derive(Copy)
+struct Landed { id: i64, read: bool }
+
+/// What the restore of the library leaves for the settings.
+struct Library { ids: Map<i64, i64>, keys: std.OrderedMap<str, Landed> }
+
+fn contents(b: tasks.update.Books, t: Task, at: Places, a: zip.Archive, mut back: Back)
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, zip.Documents } fails { data.SqlError, tasks.Stopped } {
+    let found = Library { ids: Map.new(), keys: std.OrderedMap.new() }
+    let before = listed(data.settings.text(b.settings, plugins.INSTALLED)? ?? "[]") ?? []
+    if back.sections.library {
+        t.say(b, t.w.get(.BackupScreen_RestoringNovels))?
+        if a.has(NOVELS) { all_novels(b, t, at, a, mut back, mut found)? } else { back.failed_sections += 1 }
+        t.say(b, t.w.get(.BackupScreen_RestoringCategories))?
+        match try a.text(CATEGORIES, MOST_TEXT) {
+            .Ok(said) => all_categories(b, t, said, found.ids, mut back)?
+            .Err(_) => back.failed_sections += 1
+        }
+    }
+    let old: Vec<Plugin> = []
+    let last: std.OrderedMap<str, str> = std.OrderedMap.new()
+    if back.sections.settings {
+        t.say(b, t.w.get(.BackupScreen_RestoringSettings))?
+        back.settings = match try a.text(SETTINGS, MOST_TEXT) { .Ok(said) => all_settings(b.settings, said, mut old, mut last)?, .Err(_) => false }
+    }
+    if !reconcile(b, found.keys, last) { back.failed_sections += 1 }
+    if back.sections.plugins {
+        if back.format == 2 {
+            match try a.text(PLUGIN_LIST, MOST_TEXT) {
+                .Ok(said) => match listed(said) { .Some(all) => old = all, .None => back.failed_sections += 1 }
+                .Err(_) => back.failed_sections += 1
+            }
+        }
+        data.settings.set(b.settings, plugins.INSTALLED, .Text(merged(before, old)))?
+    }
+}
+
+/// Other words at the same place of the bar.
+fn Task.say(t: Task, b: tasks.update.Books, said: str) needs { data.Sqlite, std.sys.Clock, tasks.Phone } fails { data.SqlError, tasks.Stopped } { t.at(b, 1, said)? }
+
+// ---- novels ----
+
+fn told(w: words.Words, n: u64, of: u64) -> str { w.with(.BackupScreen_RestoringNovelsProgress, [("current", "$n"), ("total", "$of")]) }
+
+fn all_novels(b: tasks.update.Books, t: Task, at: Places, a: zip.Archive, mut back: Back, mut found: Library)
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, zip.Documents } fails { data.SqlError, tasks.Stopped } {
+    let names = a.files_in(NOVELS)
+    if names.is_empty() { return }
+    t.say(b, told(t.w, 0, names.len()))?
+    let sources: Set<str> = Set.new()
+    let waiting: Vec<Waiting> = []
+    let (chapters, bytes): (u64, u64) = (0, 0)
+    for i in 0..names.len() {
+        let said = a.text(names[i], MOST_TEXT) ?? ""
+        match read_novel(said, at) {
+            .Some((n, count, source, good)) => {
+                if sources.insert(source.clone()) { back.sources.push(source) }
+                if good {
+                    chapters += count
+                    bytes += n.text.len()
+                    waiting.push(move n)
+                } else { back.failed_novels += 1 }
+            }
+            .None => back.failed_novels += 1
+        }
+        if waiting.len() >= MOST_NOVELS || chapters >= MOST_CHAPTERS || bytes >= MOST_BYTES {
+            store(b.library, at, a, waiting, mut back, mut found)
+            waiting.clear()
+            chapters = 0
+            bytes = 0
+            if i + 1 < names.len() { t.say(b, told(t.w, i + 1, names.len()))? }
+        }
+    }
+    store(b.library, at, a, waiting, mut back, mut found)
+    t.say(b, told(t.w, names.len(), names.len()))?
+}
+
+/// A novel's file with the number of its chapters, its source, and whether its cover can be used. `.None` when it
+/// is no novel.
+fn read_novel(said: str, at: Places) -> Option<(Waiting, u64, str, bool)> {
+    try {
+        let c = std.json.Cursor.new(std.bytes.of_str(said))
+        if c.kind()? != .Object { return .None }
+        let end = c
+        end.skip_value()?
+        if !end.at_end() { return .None }
+        let (plugin, path) = (c.field("pluginId")?.as_str()?, c.field("path")?.as_str()?)
+        let list = c.field("chapters")?
+        if list.kind()? != .Array { return .None }
+        let (count, read): (u64, bool) = (0, false)
+        loop {
+            if list.next_elem()? is .Some(one) {
+                count += 1
+                if one.get_field("readTime")? is .Some(when) { if when.kind()? != .Null { read = true } }
+            } else { break }
+        }
+        let n = Waiting { text: said.clone(), id: c.i64_or("id", 0)?, key: "$LAST_READ${plugin}_$path", plugin: plugin.clone(), read, cover: false }
+        // A cover that is not on the web is a path under the app's folder there, and becomes one under the folder here.
+        if c.get_field("cover")? is .Some(cover) && cover.kind()? != .Null {
+            let uri = cover.as_str() catch { std.json.Bad { .. } => return .Some((n, count, plugin, false)) }
+            if uri != "" && !uri.starts_with("http") {
+                n.cover = true
+                let body = said.trim()
+                // The last of two fields with one name counts.
+                n.text = "${body[0..body.len() - 1]},\"cover\":${std.json.encode("file://${at.folders.root}$uri")}}"
+            }
+        }
+        .Some((n, count, plugin, true))
+    } catch { std.json.Bad { .. } => .None }
+}
+
+/// Writes the waiting novels to the library, and their covers to the files. When the database refuses them all, the
+/// rest of the backup still goes on.
+fn store(db: data.Db, at: Places, a: zip.Archive, all: [Waiting], mut back: Back, mut found: Library)
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, zip.Documents } {
+    let moves = back.format == 1 || back.sections.downloaded_files
+    let done = data.restore.novels(db, at.folders.novels(), [n.text.clone() for n in all], moves) catch {
+        data.SqlError { .. } => { back.failed_novels += all.len().to_i64(); return }
+    }
+    for i in 0..all.len() {
+        let n = all[i]
+        let r = match done[i] { .Ok(r) => r.clone(), .Err(_) => { back.failed_novels += 1; continue } }
+        let _ = found.ids.insert(n.id, r.restored_novel_id)
+        let read = n.read || (if found.keys.get_view(n.key) is .Some(was) { was.read } else { false })
+        let _ = found.keys.insert(n.key.clone(), Landed { id: r.restored_novel_id, read })
+        if (try put_cover(at, a, n, r.restored_novel_id)) is .Err(_) { back.failed_novels += 1 } else { back.novels += 1 }
+        back.moved.push(r)
+    }
+}
+
+fn put_cover(at: Places, a: zip.Archive, n: Waiting, id: i64) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    let from = "$COVERS/${n.id}"
+    if !n.cover || !a.has(from) { return }
+    zip.folder(folder_of(at, n.plugin, id)?)?
+    a.extract(from, data.storage.cover(at.folders.novels(), n.plugin, id))?
+}
+
+/// The folder of a novel's files. A source's name comes from the backup, so one that leads elsewhere is refused.
+fn folder_of(at: Places, plugin: str, id: i64) -> str fails { zip.Failed } {
+    if plugin == "" || plugin == "." || plugin == ".." || plugin.contains("/") { fail zip.Failed { why: "A source cannot be called \"$plugin\"." } }
+    data.storage.novel(at.folders.novels(), plugin, id)
+}
+
+// ---- categories ----
+
+fn all_categories(b: tasks.update.Books, t: Task, said: str, ids: Map<i64, i64>, mut back: Back)
+    needs { data.Sqlite, std.sys.Clock, tasks.Phone } fails { data.SqlError, tasks.Stopped } {
+    let v = std.json.Value.parse(said) ?? std.json.Value.Null
+    if !v.is_array() {
+        back.failed_sections += 1
+        return
+    }
+    for i in 0..v.len() {
+        t.say(b, t.w.with(.BackupScreen_RestoringCategoriesProgress, [("current", "${i + 1}"), ("total", "${v.len()}")]))?
+        let one = v.at(i) ?? std.json.Value.Null
+        if !one_category(b.library, t.w, one, ids) { back.failed_categories += 1 }
+    }
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Listed { id: i64, name: str, sort: Option<i64>, novel_ids: Vec<i64>, pinned_novel_ids: Option<Vec<i64>> }
+
+fn one_category(db: data.Db, w: words.Words, v: std.json.Value, ids: Map<i64, i64>) -> bool needs { data.Sqlite, std.sys.Clock } {
+    let one = std.json.decode<Listed>(v.encode()) catch { std.json.Bad { .. } => return false }
+    let pinned = one.pinned_novel_ids ?? []
+    let c = data.categories.Saved {
+        id: one.id,
+        name: one.name.clone(),
+        sort: one.sort,
+        novel_ids: [n for n in one.novel_ids if ids.contains(n)],
+        pinned_novel_ids: [n for n in pinned if ids.contains(n)],
+    }
+    let done: Option<i64> = try data.categories.restore(db, c, ids, w.get(.Categories_Default))
+    done.is_some()
+}
+
+// ---- settings ----
+
+/// Writes the settings of a backup. Its plugins, which old backups have here, go to `old`, and the chapters read last
+/// to `last`. `false` when it cannot be read to its end.
+fn all_settings(db: data.Db, said: str, mut old: Vec<Plugin>, mut last: std.OrderedMap<str, str>) -> bool needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let v = std.json.Value.parse(said) ?? std.json.Value.Null
+    let names = if v is .Object { keys, .. } { [keys[i].clone() for i in 0..keys.len()] } else { return false }
+    if v.get_view(plugins.INSTALLED) is .Some(list) {
+        match listed(if list.as_str() is .Some(s) { s } else { list.encode() }) { .Some(all) => old = all, .None => return false }
+    }
+    let new: Vec<(str, Option<data.settings.Setting>)> = []
+    let good = true
+    for key in names {
+        let one = v.get(key) ?? std.json.Value.Null
+        if key.starts_with(LAST_READ) {
+            if one.as_str() is .Some(s) { let _ = last.insert(key.clone(), s) }
+            continue
+        }
+        if kept_back(key) || !good { continue }
+        if one.as_str() is .Some(s) { new.push((key.clone(), .Some(.Text(s)))) } else if one.as_bool() is .Some(on) { new.push((key.clone(), .Some(.Flag(on)))) } else if one.as_f64() is .Some(n) { new.push((key.clone(), .Some(.Number(n)))) } else { good = false }
+    }
+    data.settings.change(db, new)?
+    good
+}
+
+/// Points each novel's "read last" at the chapter as it is numbered here. `false` when one could not be looked up.
+fn reconcile(b: tasks.update.Books, novels: std.OrderedMap<str, Landed>, last: std.OrderedMap<str, str>) -> bool needs { data.Sqlite, std.sys.Clock } {
+    try {
+        let new: Vec<(str, Option<data.settings.Setting>)> = []
+        for (key, n) in novels.entries() { new.push((key.clone(), read_last(b.library, n.id, last.get_cloned(key), n.read)?)) }
+        let rest = [(key.clone(), said.clone()) for (key, said) in last.entries() if !novels.contains(key)]
+        if !rest.is_empty() {
+            let here: Map<str, i64> = Map.new()
+            for n in data.novels.all(b.library)? { let _ = here.insert("$LAST_READ${n.plugin_id}_${n.path}", n.id) }
+            for (key, said) in rest {
+                let to: Option<data.settings.Setting> = if here.lookup(key) is .Some(id) { read_last(b.library, id, .Some(said.clone()), true)? } else { .Some(.Text(said.clone())) }
+                new.push((key.clone(), to))
+            }
+        }
+        data.settings.change(b.settings, new)?
+        true
+    } catch { data.SqlError { .. } => false }
+}
+
+/// The chapter that the backup names, or else the one that the library's history has as the last.
+fn read_last(db: data.Db, novel: i64, said: Option<str>, history: bool) -> Option<data.settings.Setting> needs { data.Sqlite } fails { data.SqlError } {
+    let found = Option<data.Chapter>.None
+    if said is .Some(text) {
+        let path = (std.json.Value.parse(text) ?? std.json.Value.Null).get("path") ?? std.json.Value.Null
+        if path.as_str() is .Some(p) && p != "" { found = data.chapters.by_path(db, novel, p)? }
+    }
+    if found.is_none() && history { found = data.chapters.last_read(db, novel)? }
+    if found is .Some(c) { .Some(.Text(std.json.encode(c))) } else { .None }
+}
+
+// ---- plugins ----
+
+/// An entry of the plugin list, as it is written there.
+@derive(Eq)
+struct Plugin { id: str, text: str }
+
+fn listed(said: str) -> Option<Vec<Plugin>> {
+    let v = std.json.Value.parse(said) ?? std.json.Value.Null
+    if !v.is_array() { return .None }
+    let all: Vec<Plugin> = []
+    for i in 0..v.len() {
+        let one = v.at(i) ?? std.json.Value.Null
+        if (one.get("id") ?? std.json.Value.Null).as_str() is .Some(id) { all.push(Plugin { id, text: one.encode() }) }
+    }
+    .Some(all)
+}
+
+/// Both lists in one. A plugin that is in both stays in its place and is as the backup has it.
+fn merged(before: [Plugin], back: [Plugin]) -> str {
+    let all: std.OrderedMap<str, str> = std.OrderedMap.new()
+    for list in [before, back] { for p in list { let _ = all.insert(p.id.clone(), p.text.clone()) } }
+    "[${std.text.join(all.values(), ",")}]"
+}
+
+/// The sources of restored novels that have no plugin here, and the plugins that do not run.
+fn gone(at: Places, back: Back) -> Vec<str> needs { std.sys.Fs, Device } fails { zip.Failed } {
+    let bad = if back.sections.plugins { Device.reload()? } else { [] }
+    let out = [s.clone() for s in back.sources if s != "local" && !there("${at.folders.plugins()}/$s/index.js")]
+    for id in bad { if !out.contains(id) { out.push(id.clone()) } }
+    out
+}
+
+// ---- files ----
+
+fn files(w: words.Words, at: Places, a: zip.Archive, back: Back) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    let work = work_folder(at)
+    zip.folder(work)?
+    if back.format == 1 {
+        take_out(w, a, LEGACY_FILES, work, "$work/files")?
+        move_all("$work/files/Plugins", at.folders.plugins())?
+        move_novels(at, "$work/files/Novels", back.moved)?
+        return
+    }
+    if back.sections.plugins { take_out(w, a, PLUGIN_FILES, work, at.folders.plugins())? }
+    if back.sections.downloaded_files {
+        take_out(w, a, NOVEL_FILES, work, "$work/files")?
+        move_novels(at, "$work/files", back.moved)?
+    }
+}
+
+/// Unpacks the zip `name` of the backup into the folder `to`.
+fn take_out(w: words.Words, a: zip.Archive, name: str, work: str, to: str) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    if !a.has(name) { fail zip.Failed { why: w.get(.BackupScreen_InvalidBackupFolder) } }
+    let inner = "$work/$name"
+    a.extract(name, inner)?
+    defer forget(inner)
+    let files = zip.Archive.open(inner, false) catch { zip.NotSeekable {} => fail zip.Failed { why: w.get(.BackupScreen_InvalidBackupFolder) }, _ => ? }
+    defer files.close()
+    files.unpack(to)?
+    forget("$to/$EMPTY")
+}
+
+/// Moves each novel's files to the numbers that it and its chapters have now.
+fn move_novels(at: Places, from: str, all: [data.restore.Restored]) needs { std.sys.Fs } fails { zip.Failed } {
+    for n in all {
+        let here = "$from/${n.plugin_id}/${n.backup_novel_id}"
+        if !there(here) { continue }
+        let to = folder_of(at, n.plugin_id, n.restored_novel_id)?
+        zip.folder(to)?
+        let chapters: Map<str, i64> = Map.new()
+        for c in n.chapters { let _ = chapters.insert("${c.backup_chapter_id}", c.restored_chapter_id) }
+        for e in names_in(here)? {
+            if !(e.kind is .Dir) { move_file("$here/${e.name}", "$to/${e.name}")? } else if chapters.lookup(e.name) is .Some(id) { move_all("$here/${e.name}", "$to/$id")? }
+        }
+    }
+}
+
+fn names_in(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { zip.Failed } { std.sys.Fs.list(path) catch { std.sys.IoError { kind, path } => fail zip.Failed { why: "$kind at $path" } } }
+
+/// Moves what is in `from` into `to`, beside what is there.
+fn move_all(from: str, to: str) needs { std.sys.Fs } fails { zip.Failed } {
+    if !there(from) { return }
+    zip.folder(to)?
+    for e in names_in(from)? {
+        if e.kind is .Dir { move_all("$from/${e.name}", "$to/${e.name}")? } else { move_file("$from/${e.name}", "$to/${e.name}")? }
+    }
+}
+
+fn move_file(from: str, to: str) needs { std.sys.Fs } fails { zip.Failed } {
+    if (try std.sys.Fs.rename(from, to)) is .Ok(_) { return }
+    // The plugins' folder is on another storage than the cache, and a file cannot be renamed across.
+    zip.copy(from, to)?
+    forget(from)
+}

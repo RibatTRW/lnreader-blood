@@ -68,7 +68,17 @@
 - A task cut off by a kill goes back into the queue when several of its kind may wait. One that runs alone, such as an update or a backup, is marked failed and says so, as in LNReader.
 - `tasks.downloading` names the chapters that wait or are at work, for the marks in chapter lists. While the app is open, the news code `TASKS` brings the whole list at every change, and once more after `bridge.ask("tasks.watch", "")`. `app/main.blood` hands it to the Task Queue page, and its length to the More page; a page that wants it too adds itself there.
 - `bridge.ask("tasks.schedule", "<hours>")` sets the updates by the clock: 12, 24, 48, 72 or 168, and 0 for none. The app sets it again when it starts, because a force stop takes it away. The settings page only stores `automaticLibraryUpdateIntervalHours` and `updateLibraryOnLaunch`; `tasks.Page.chosen` sees the change and sets the clock or starts an update, as LNReader does.
+- A job of another part that adds tasks goes through Java's `tasks.Calls.queue`, so that it never runs between two steps of the queue. `tasks.Calls.first` asks for notifications once before the first work by the clock.
+- `tasks.books` opens the library, the tasks and the settings together for the body of a task in another part.
 - The Task Queue page is `kit.Page { name: "task queue" }`.
+
+## Backups
+
+- `parts/backup` writes and reads LNReader's backup file. `zip.Archive` and `zip.Writer` read and write the zip, in pieces, so size does not matter; a backup opened in place may be a document of another app.
+- `backup.work` does the tasks `LOCAL_BACKUP` and `LOCAL_RESTORE`. `cloud_backup` makes and reads the same files for its own kinds, and brings a page for each remote row: until then `app/main.blood` says that the part is missing, where it takes `backup.Page.far`.
+- `bridge.ask("backup.schedule", "{\"hours\":24}")` sets automatic backups by the clock, 0 for none, and stores the choice only once Android took it; the news code `BACKUP` then tells the page. The app sets the clock again when it starts, as for updates.
+- Java calls `backup.due` when the time has come. It makes the file and answers with the task to add.
+- A setting that belongs to one phone or holds a password is named in `parts/backup/options.blood`, `KEPT_BACK`. Those are LNReader's own; it does back up the sign-ins to the trackers, and so does this app. Add a new one there.
 
 ## The screen
 
