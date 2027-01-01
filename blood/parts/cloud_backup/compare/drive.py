@@ -359,7 +359,7 @@ def one_after_another(p: Cloud) -> dict:
     p.write_only(GOOD[OWN][0])
     p.button("Ok")
     p.find("Restore", 15)
-    p.button("Cancel")
+    p.back()
     out = {"sealed": p.sealed()}
     for place, there in ((WEB, lambda: s.web("GET", "LNReader/After.zip")[0]), (S3, lambda: s.bucket("GET", f"/{servers.BUCKET}/LNReader/After.zip")[0])):
         p.dialog(place)
