@@ -340,3 +340,8 @@ test "Android is told where the buttons over the code are, and when they have go
     // Two buttons of 44 with 8 between them, 8 from the right edge and 4 under the status bar, the bar and the tabs.
     assert told == ["[646.0,141.0,742.0,185.0]", "[]"]
 }
+
+/// Source: LNReader's last preset has white letters that are seen through, #FFFFFFB3, so its sample is grey.
+test "a sample shows how far its colour is seen through" {
+    assert shade("#FFFFFFB3").a == 179 && shade("#593100").a == 255
+}

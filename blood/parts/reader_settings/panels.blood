@@ -84,6 +84,16 @@ fn chip_type(i: u64) -> kit.Type { if i == 0 { kit.LABEL } else { kit.Type { fac
 /// LNReader's own colours for the page, background and text.
 const PRESETS: [(str, str); 6] = [("#f5f5fa", "#111111"), ("#FFFFFF", "#000000"), ("#F7DFC6", "#593100"), ("#dce5e2", "#000000"), ("#292832", "#CCCCCC"), ("#000000", "#FFFFFFB3")]
 
+/// A saved colour as it looks in a sample, seen through as far as its last pair says.
+fn shade(text: str) -> kit.Rgba {
+    let c = kit.accent(text) ?? kit.CLEAR
+    if text.len() != 9 { return c }
+    // Both digits were read by `accent`, so the pair is a number.
+    let pair: u64 = 0
+    for d in std.bytes.of_str(text[7..9]) { pair = pair * 16 + (if d <= 57 { d - 48 } else { (d | 32) - 87 }).to_u64() }
+    kit.Rgba { a: pair.to_u8(), ..c }
+}
+
 /// The colours to choose from, the person's own first.
 fn Saved.offers(s: Saved) -> Vec<(str, str)> {
     let out: Vec<(str, str)> = [(a.clone(), b.clone()) for (a, b) in s.themes]
@@ -142,7 +152,7 @@ fn Screens.themes(s: Screens, l: kit.Look, mut v: ui.View<Act>, title: str, page
             v.row("in", ui.Box { h: .Fill }) { mut v =>
                 for i in 0..all.len() {
                     let on = all[i].0 == s.saved.paper && all[i].1 == s.saved.ink
-                    let (paper, ink) = (kit.accent(all[i].0) ?? kit.CLEAR, kit.accent(all[i].1) ?? kit.CLEAR)
+                    let (paper, ink) = (shade(all[i].0), shade(all[i].1))
                     let ring = v.style(ui.Style { corners: .Capsule, border_w: 2.0, border: .Some(if on { p.primary.ui() } else { kit.CLEAR.ui() }), pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets.all(6.0) })
                     v.col_at("space", i, ui.Box { w: .Fixed(56.0), pad: kit.pad(4.0, 0.0) }) { mut v =>
                         v.stack("theme", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0), style: ring }) { mut v =>
@@ -227,12 +237,12 @@ fn Screens.theme_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
     s.themes(l, mut v, l.tr(.ReaderSettings_Preset), true)
     v.spacer("between", .Fill, .Fixed(16.0))
     kit.subheader(l, mut v, "colors", COLORS)
-    kit.list_row(l, mut v, "paper", l.tr(.ReaderSettings_BackgroundColor), paper.upper(), .Some(.Color(false)), "", .Swatch(kit.accent(paper) ?? kit.CLEAR))
-    kit.list_row(l, mut v, "ink", l.tr(.ReaderSettings_TextColor), ink.upper(), .Some(.Color(true)), "", .Swatch(kit.accent(ink) ?? kit.CLEAR))
+    kit.list_row(l, mut v, "paper", l.tr(.ReaderSettings_BackgroundColor), paper.upper(), .Some(.Color(false)), "", .Swatch(shade(paper)))
+    kit.list_row(l, mut v, "ink", l.tr(.ReaderSettings_TextColor), ink.upper(), .Some(.Color(true)), "", .Swatch(shade(ink)))
     v.spacer("after", .Fill, .Fixed(8.0))
     let ours = has(s.saved.themes.view_of(), paper, ink)
     if ours || !has(PRESETS, paper, ink) {
-        v.col("keep", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.button(l, mut v, "button", l.tr(if ours { .ReaderSettings_DeleteCustomTheme } else { .ReaderSettings_SaveCustomTheme }), .Keep(!ours), .Contained, "", .None, .Fill) }
+        v.col("keep", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.button(l, mut v, "button", l.tr(if ours { .ReaderSettings_DeleteCustomTheme } else { .ReaderSettings_SaveCustomTheme }), .Keep(!ours), .Text, "", .None, .Fill) }
     }
 }
 
@@ -363,8 +373,10 @@ fn Screens.draw_page(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs,
         }
     }
     match s.ask {
-        .Fonts => kit.dialog(l, mut v, "fonts", l.tr(.ReaderScreen_BottomSheet_FontStyle), .Some(.Shut), |mut v, _room| {
-            for i in 0..FONTS.len() { kit.radio_row(l, mut v, "font$i", FONTS[i].1, FONTS[i].0 == s.saved.font, .Font(i), kit.Type { face: face(i), ..kit.BODY }) }
+        .Fonts => kit.dialog(l, mut v, "fonts", l.tr(.ReaderScreen_BottomSheet_FontStyle), .Some(.Shut), |mut v, room| {
+            kit.dialog_list(l, mut v, "list", FONTS.len().to_f32() * std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0), room) { mut v =>
+                for i in 0..FONTS.len() { kit.radio_row(l, mut v, "font$i", FONTS[i].1, FONTS[i].0 == s.saved.font, .Font(i), kit.Type { face: face(i), ..kit.PLAIN }) }
+            }
         }, |mut v| kit.button(l, mut v, "ok", l.tr(.Common_Ok), .Shut))
         .Color(ink) => kit.color_picker(l, mut v, "color", l.tr(if ink { .ReaderSettings_TextColor } else { .ReaderSettings_BackgroundColor }), color_field(at), false, s.wrong, |m| .Pick(m))
         _ => {}
