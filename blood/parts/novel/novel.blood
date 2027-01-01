@@ -28,12 +28,20 @@ pub enum Act {
     Sheet(kit.Pulled), Side(kit.Swipe), Filter(data.chapters.Filter), Sort(u64), Titles(bool), Ignore
     /// The dialogs.
     Tick(u64), Edit, Reset, Status(str), AddTag, Untag(str), Flip(u64), Found(i64), Amount(i64), Spin(Spin)
-    /// Something another part of the app will bring.
-    Soon
     /// The bar that offers to delete what a novel taken out of the library left.
     Drop, Later
     Untrack(str)
+    /// The sheet's ways to a tracker's dialog.
+    Track(str, Tie)
 }
+
+/// A dialog of the trackers' own part: to find a novel there, or to change one thing of its entry.
+@derive(Copy, Eq, Show)
+pub enum Tie { Find, Status, Chapters, Score }
+
+/// The dialog a novel's sheet asks for. `novel` is its id in the library.
+@derive(Eq, Show)
+pub struct Tied { pub novel: i64, pub name: str, pub tracker: str, pub what: Tie }
 
 @derive(Copy, Eq, Show)
 pub enum Spin { Hold, Move(f32), Let, To(i64) }
@@ -165,6 +173,8 @@ pub struct Pages {
     follows: bool = false
     edit: Editing = Editing {}
     jump: Jumping = Jumping {}
+    /// Dialogs of the trackers' part, for `main` to open.
+    pub ties: Vec<Tied> = []
     wheel: Wheel = Wheel {}
 }
 
@@ -325,7 +335,7 @@ pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Act) {
         .Rows => s.open_sheet(mut l, .Rows)
         .Pages => s.open_sheet(mut l, .Pages)
         .Refresh => s.update(p, i)
-        .Export | .Soon => s.says.push(LATER.clone())
+        .Export => s.says.push(LATER.clone())
         .Jump => if s.all[i].n is .Some(_) { s.open_jump(mut l) }
         .Downloads => { l.watch(s.all[i].button("get")); s.over = .Downloads }
         .More => { l.watch(s.all[i].button("more")); s.over = .More }
@@ -361,6 +371,10 @@ pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Act) {
         .Drop => { s.all[i].offer_ns = 0; s.jobs.push(s.all[i].job(.DeleteAll)) }
         .Later => s.all[i].offer_ns = 0
         .Untrack(name) => p.remove("TRACKED_NOVEL_PREFIX_${s.all[i].id}_$name")
+        .Track(name, what) => {
+            s.sheet = kit.Sheet {}
+            s.ties.push(Tied { novel: s.all[i].id, name: if s.all[i].n is .Some(n) { n.name.clone() } else { "" }, tracker: name.clone(), what })
+        }
         .Sheet(_) | .Side(_) | .Filter(_) | .Sort(_) | .Titles(_) => s.on_sheet(mut l, mut p, i, msg)
         _ => s.on_dialog(mut l, mut p, i, msg)
     }

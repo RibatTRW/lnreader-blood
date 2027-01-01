@@ -1,0 +1,123 @@
+/// Kitsu, whose search runs on Algolia and whose scores count halves from 1 to 20.
+namespace trackers
+
+const KITSU: str = "https://kitsu.app/api/edge/"
+const KITSU_LOGIN: str = "https://kitsu.app/api/oauth/token"
+/// Kitsu's own app gives these to everyone.
+const KITSU_ID: str = "dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd"
+const KITSU_SECRET: str = "54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151"
+const ALGOLIA: str = "AWQO5J657S"
+const ALGOLIA_FILTER: str = "&facetFilters=%5B%22kind%3Amanga%22%5D&attributesToRetrieve=%5B%22synopsis%22%2C%22averageRating%22%2C%22canonicalTitle%22%2C%22chapterCount%22%2C%22posterImage%22%2C%22startDate%22%2C%22subtype%22%2C%22endDate%22%2C%20%22id%22%5D"
+const KITSU_BROKEN: str = "Failed to update Kitsu entry"
+
+fn kitsu_get(path: str, a: str) -> Said needs { Web } fails { Failed } { Web.ask(Ask { url: "$KITSU$path", headers: [bearer(a), head("Accept", JSON_API)] })? }
+
+fn kitsu_token(fields: [(str, str)]) -> Said needs { Web } fails { Failed } {
+    Web.ask(Ask { method: "POST", url: KITSU_LOGIN.clone(), headers: [head("Content-Type", FORM)], body: .Some(form(fields)) })?
+}
+
+/// `user` is JSON already.
+fn kitsu_kept(v: std.json.Value, user: str) -> str {
+    let (made, refresh) = (number(v, "created_at").to_i64(), word(v, "refresh_token"))
+    let meta = object([("userId", user.clone()), ("refreshToken", quoted(refresh)), ("createdAt", "$made")])
+    kept_auth(word(v, "access_token"), refresh, .Some((made + number(v, "expires_in").to_i64()) * 1000), meta)
+}
+
+pub fn kitsu_sign_in(name: str, password: str) -> str needs { Web } fails { Failed } {
+    let said = kitsu_token([("username", name.clone()), ("password", password.clone()), ("grant_type", "password"), ("client_id", KITSU_ID.clone()), ("client_secret", KITSU_SECRET.clone())])?
+    if said.status != 200 {
+        let v = std.json.Value.parse(said.text) catch { std.json.Bad { .. } => std.json.Value.Null }
+        fail Failed { why: or(word(v, "error_description"), "Invalid username or password") }
+    }
+    let v = said.json("Invalid username or password")?
+    let me = kitsu_get("users?filter[self]=true", word(v, "access_token"))?
+    if me.status != 200 { fail Failed { why: "Failed to get current user" } }
+    let .Some(user) = items(at(me.json("Failed to get current user")?, "data")).get_cloned(0) else { fail Failed { why: "Failed to get current user" } }
+    kitsu_kept(v, at(user, "id").encode())
+}
+
+pub fn kitsu_renew(auth: str) -> str needs { Web } fails { Failed } {
+    let a = Auth.of(auth)
+    let refresh = word(a.said, "meta.refreshToken")
+    if refresh.is_empty() { fail Failed { why: "No refresh token available" } }
+    let said = kitsu_token([("grant_type", "refresh_token"), ("refresh_token", refresh), ("client_id", KITSU_ID.clone()), ("client_secret", KITSU_SECRET.clone())])?
+    if said.status != 200 { fail Failed { why: "Session expired, please re-authenticate" } }
+    kitsu_kept(said.json("Session expired, please re-authenticate")?, a.user)
+}
+
+/// JavaScript's `encodeURIComponent`, which leaves five signs that the standard for addresses encodes.
+fn encoded(s: str) -> str {
+    let out = ""
+    std.url.encode_component(mut out, s)
+    for (code, sign) in [("%21", "!"), ("%27", "'"), ("%28", "("), ("%29", ")"), ("%2A", "*")] { out = out.replace(code, sign) }
+    out
+}
+
+/// Anything that goes wrong is an empty list, as in LNReader.
+fn kitsu_search(words: str, a: Auth) -> Vec<Hit> needs { Web } { kitsu_hits(words, a) catch { Failed { .. } => [] } }
+
+fn kitsu_hits(words: str, a: Auth) -> Vec<Hit> needs { Web } fails { Failed } {
+    let key = kitsu_get("algolia-keys/media/", a.token)?
+    if key.status != 200 { return [] }
+    let said = Web.ask(Ask {
+        method: "POST", url: "https://$ALGOLIA-dsn.algolia.net/1/indexes/production_media/query/"
+        headers: [head("X-Algolia-Application-Id", ALGOLIA), head("X-Algolia-API-Key", word(key.json("no key")?, "media.key")), head("Content-Type", "application/json")]
+        body: .Some(object([("params", quoted("query=${encoded(words)}$ALGOLIA_FILTER"))]))
+    })?
+    if said.status != 200 { return [] }
+    let hits = items(at(said.json("no list")?, "hits"))
+    [Hit { id: at(h, "id").encode(), title: word(h, "canonicalTitle"), cover: word(h, "posterImage.original"), total: count(h, "chapterCount") } for h in hits if word(h, "subtype") == "novel"]
+}
+
+/// The person's entry as Kitsu has it; null when the novel is not in their library.
+fn kitsu_listed(id: str, a: Auth) -> std.json.Value needs { Web } fails { Failed } {
+    let said = kitsu_get("library-entries?filter[manga_id]=${plain(id)}&filter[user_id]=${plain(a.user)}&include=manga", a.token)?
+    // LNReader takes a refusal for a novel without progress, and its next change then writes that over the real one.
+    if said.status != 200 { fail Failed { why: if said.status == 401 { "Session expired, please re-authenticate" } else { "Kitsu answered ${said.status}" } } }
+    items(at(said.json("Kitsu sent no entry")?, "data")).get_cloned(0) ?? std.json.Value.Null
+}
+
+fn kitsu_said(e: std.json.Value) -> Entry {
+    let status = match word(e, "attributes.status") { "completed" => "COMPLETED", "on_hold" => "PAUSED", "dropped" => "DROPPED", "planned" => "PLANNING", _ => "CURRENT" }
+    Entry { status: status.clone(), progress: number(e, "attributes.progress"), score: std.num.max<f64>(number(e, "attributes.ratingTwenty"), 0.0) / 2.0 }
+}
+
+fn kitsu_entry(id: str, a: Auth) -> Entry needs { Web } fails { Failed } { kitsu_said(kitsu_listed(id, a)?) }
+
+/// The fields of an entry, for those the change names.
+fn kitsu_fields(c: Change) -> str {
+    let status = match c.status ?? "" { "COMPLETED" => "completed", "PAUSED" => "on_hold", "DROPPED" => "dropped", "PLANNING" => "planned", "" => "", _ => "current" }
+    object([
+        ("status", if status.is_empty() { "" } else { quoted(status) })
+        ("progress", match c.progress { .Some(n) => digits(rounded(n)), .None => "" })
+        ("ratingTwenty", match c.score { .Some(n) => if n <= 0.0 { "null" } else { digits(std.num.max<f64>(2.0, rounded(n * 2.0))) }, .None => "" })
+    ])
+}
+
+fn kitsu_write(method: str, path: str, data: str, a: Auth) -> Said needs { Web } fails { Failed } {
+    Web.ask(Ask { method: method.clone(), url: "$KITSU$path", headers: [bearer(a.token), head("Content-Type", JSON_API), head("Accept", JSON_API)], body: .Some(object([("data", data.clone())])) })?
+}
+
+fn kitsu_patch(entry: str, c: Change, a: Auth) needs { Web } fails { Failed } {
+    let said = kitsu_write("PATCH", "library-entries/$entry", object([("type", "\"libraryEntries\""), ("id", quoted(entry)), ("attributes", kitsu_fields(c))]), a)?
+    if said.status != 200 { fail Failed { why: KITSU_BROKEN.clone() } }
+}
+
+fn kitsu_change(id: str, c: Change, had: Entry, a: Auth) -> Entry needs { Web } fails { Failed } {
+    let listed = kitsu_listed(id, a)?
+    if !listed.is_null() {
+        kitsu_patch(plain(at(listed, "id").encode()), c, a)?
+        let now = c.over(had)
+        return Entry { progress: rounded(now.progress), ..now }
+    }
+    let now = c.over(had)
+    let whole = Change { status: .Some(now.status.clone()), progress: .Some(now.progress) }
+    let who = object([("data", object([("id", a.user.clone()), ("type", "\"users\"")]))])
+    let what = object([("data", object([("id", quoted(plain(id))), ("type", "\"manga\"")]))])
+    let said = kitsu_write("POST", "library-entries", object([("type", "\"libraryEntries\""), ("attributes", kitsu_fields(whole)), ("relationships", object([("user", who), ("media", what)]))]), a)?
+    if said.status != 201 && said.status != 200 { fail Failed { why: KITSU_BROKEN.clone() } }
+    if now.score > 0.0 { kitsu_patch(plain(at(said.json(KITSU_BROKEN)?, "data.id").encode()), Change { score: .Some(now.score), ..whole.clone() }, a)? }
+    Entry { progress: rounded(now.progress), ..now }
+}
+
+fn kitsu_update(id: str, c: Change, had: Entry, a: Auth) -> Entry needs { Web } fails { Failed } { kitsu_change(id, c, had, a) catch { Failed { .. } => fail Failed { why: KITSU_BROKEN.clone() } } }

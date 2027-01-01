@@ -1,0 +1,76 @@
+/// MangaUpdates, whose lists have numbers and whose ratings stand apart from them.
+namespace trackers
+
+const MU: str = "https://api.mangaupdates.com/v1"
+const MU_BROKEN: str = "Failed to update MangaUpdates entry"
+
+pub fn mu_sign_in(name: str, password: str, now: i64) -> str needs { Web } fails { Failed } {
+    let said = Web.ask(Ask { method: "PUT", url: "$MU/account/login", headers: [head("Content-Type", JSON_API)], body: .Some(object([("username", quoted(name)), ("password", quoted(password))])) })?
+    if said.status != 200 {
+        let v = std.json.Value.parse(said.text) catch { std.json.Bad { .. } => std.json.Value.Null }
+        fail Failed { why: or(word(v, "message"), "Invalid username or password") }
+    }
+    let token = word(said.json("Failed to obtain session token")?, "context.session_token")
+    if token.is_empty() { fail Failed { why: "Failed to obtain session token" } }
+    kept_auth(token, "", .Some(now + 365 * 86_400_000), "")
+}
+
+fn mu_search(words: str) -> Vec<Hit> needs { Web } fails { Failed } {
+    let said = Web.ask(Ask { method: "POST", url: "$MU/series/search", headers: [head("Content-Type", JSON_API)], body: .Some(object([("search", quoted(words)), ("filter_types", "[\"drama cd\",\"novel\"]")])) })?
+    if said.status != 200 { return [] }
+    let all = [at(r, "record") for r in items(at(said.json("MangaUpdates sent no list")?, "results"))]
+    [Hit { id: at(r, "series_id").encode(), title: word(r, "title"), cover: word(r, "image.url.original") } for r in all]
+}
+
+fn mu_list(status: str) -> u64 { match status { "PLANNING" => 1, "COMPLETED" => 2, "DROPPED" => 3, "PAUSED" => 4, _ => 0 } }
+
+/// What the list says of a series; none when it is not on one. Anything else that goes wrong is told: LNReader takes
+/// it for an entry without progress, and its next change then writes that over the real one.
+fn mu_listed(id: str, a: Auth) -> Option<Entry> needs { Web } fails { Failed } {
+    let said = Web.ask(Ask { url: "$MU/lists/series/${plain(id)}", headers: [bearer(a.token)] })?
+    if said.status == 404 { return .None }
+    if said.status != 200 { fail Failed { why: "MangaUpdates answered ${said.status}" } }
+    let v = said.json("MangaUpdates sent no entry")?
+    let names = ["CURRENT", "PLANNING", "COMPLETED", "DROPPED", "PAUSED"]
+    let list = number(v, "list_id")
+    .Some(Entry { status: if list >= 0.0 && list < 5.0 { names[list.to_u64()].clone() } else { "CURRENT" }, progress: number(v, "status.chapter") })
+}
+
+fn mu_entry(id: str, a: Auth) -> Entry needs { Web } fails { Failed } {
+    let listed = mu_listed(id, a)? ?? Entry {}
+    let said = Web.ask(Ask { url: "$MU/series/${plain(id)}/rating", headers: [bearer(a.token)] })?
+    if said.status != 200 && said.status != 404 { fail Failed { why: "MangaUpdates answered ${said.status}" } }
+    Entry { score: if said.status == 200 { number(said.json("MangaUpdates sent no rating")?, "rating") } else { 0.0 }, ..listed }
+}
+
+fn mu_send(method: str, path: str, body: str, a: Auth) -> bool needs { Web } fails { Failed } {
+    Web.ask(Ask { method: method.clone(), url: "$MU/$path", headers: [bearer(a.token), head("Content-Type", JSON_API)], body: .Some(body.clone()) })?.status == 200
+}
+
+fn mu_change(id: str, c: Change, a: Auth, had: Entry) -> Entry needs { Web } fails { Failed } {
+    let whole = c.status is .Some(_) && c.progress is .Some(_)
+    let scored = c.score is .Some(_) && c.status is .None && c.progress is .None
+    // A change names the list and the chapter together, so the one left alone is asked for first.
+    let base = if whole || scored { had.clone() } else { Entry { score: had.score, ..mu_listed(id, a)? ?? had.clone() } }
+    let now = Change { progress: match c.progress { .Some(n) => .Some(rounded(n)), .None => .None }, ..c.clone() }.over(base)
+    if !scored {
+        let series = object([("id", plain(id))])
+        let list = "${mu_list(now.status)}"
+        let body = "[${object([("series", series.clone()), ("list_id", list.clone()), ("status", object([("chapter", digits(now.progress))]))])}]"
+        if !mu_send("POST", "lists/series/update", body, a)? {
+            let added = mu_send("POST", "lists/series", "[${object([("series", series), ("list_id", list)])}]", a)?
+            // LNReader reports success here, and the change is lost unseen.
+            if !added || !mu_send("POST", "lists/series/update", body, a)? { fail Failed { why: MU_BROKEN.clone() } }
+        }
+    }
+    if c.score is .Some(n) {
+        let rated = if n > 0.0 { mu_send("PUT", "series/${plain(id)}/rating", object([("rating", digits(n))]), a)? } else {
+            let gone = Web.ask(Ask { method: "DELETE", url: "$MU/series/${plain(id)}/rating", headers: [bearer(a.token)] })?
+            gone.status == 200 || gone.status == 404
+        }
+        if !rated { fail Failed { why: MU_BROKEN.clone() } }
+    }
+    now
+}
+
+fn mu_update(id: str, c: Change, had: Entry, a: Auth) -> Entry needs { Web } fails { Failed } { mu_change(id, c, a, had) catch { Failed { .. } => fail Failed { why: MU_BROKEN.clone() } } }

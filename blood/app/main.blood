@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -18,6 +18,7 @@ pub struct App {
     pub novels: novel.Pages
     pub settings: settings.Pages = settings.Pages {}
     pub browse: browse.Pages
+    pub trackers: trackers.Pages
     /// A long press was answered, so the finger's lift is no press any more.
     held: bool = false
     /// Operations for Java with their arguments, sent after the message is handled: `on` may not call out itself.
@@ -63,6 +64,11 @@ impl ui.App<Msg> for App {
             .Browse(m) => {
                 s.source(m)
                 if std.mem.take(mut s.browse.wants_keys) is .Some(id) { cmds.focus(id) }
+            }
+            .Trackers(m) => {
+                s.trackers.on(mut s.shell.look, mut s.shell.prefs, m)
+                s.obey()
+                if std.mem.take(mut s.trackers.wants_keys) is .Some(id) { cmds.focus(id) }
             }
             .Library(m) => {
                 s.shelf(m)
@@ -133,11 +139,11 @@ fn App.arrive(mut s: App, was: str) {
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
 
-/// Every open page from the lowest, with the id of the box it is drawn in for `browse`.
-fn App.open_pages(s: App) -> Vec<(ui.Id, kit.Page)> {
+/// Every open page from the lowest, with the id of the box it is drawn in for the part `scope`.
+fn App.open_pages(s: App, scope: str) -> Vec<(ui.Id, kit.Page)> {
     let out: Vec<(ui.Id, kit.Page)> = []
-    if s.shell.tab is .Browse && s.plugins.at_sources() { out.push((plugins.sources_at().child("browse"), kit.Page { name: browse.SOURCES.clone() })) }
-    for i in 0..s.shell.pages.len() { out.push((ui.key("root").child("page${i + 1}").child("in").child("browse"), s.shell.pages[i].clone())) }
+    if scope == "browse" && s.shell.tab is .Browse && s.plugins.at_sources() { out.push((plugins.sources_at().child("browse"), kit.Page { name: browse.SOURCES.clone() })) }
+    for i in 0..s.shell.pages.len() { out.push((ui.key("root").child("page${i + 1}").child("in").child(scope), s.shell.pages[i].clone())) }
     out
 }
 
@@ -185,6 +191,9 @@ fn App.obey(mut s: App) {
     for words in std.mem.take(mut s.library.says) { s.shell.wants.push(.Toast(words.clone())) }
     for g in std.mem.take(mut s.browse.goes) { s.go(g) }
     for words in std.mem.take(mut s.browse.says) { s.shell.wants.push(.Toast(words.clone())) }
+    for t in std.mem.take(mut s.novels.ties) { s.trackers.tie(mut s.shell.look, s.shell.prefs, t) }
+    for g in std.mem.take(mut s.trackers.goes) { s.go(g) }
+    for words in std.mem.take(mut s.trackers.says) { s.shell.wants.push(.Toast(words.clone())) }
 }
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
@@ -218,6 +227,8 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
                 let ours = false
                 v.scope("browse", |move m: browse.Msg| -> Msg { .Browse(move m) }) { mut v => ours = s.browse.draw(l, s.covers, mut v, page) }
                 if ours { return true }
+                v.scope("trackers", |move m: trackers.Msg| -> Msg { .Trackers(move m) }) { mut v => ours = s.trackers.draw(l, s.covers, mut v, page) }
+                if ours { return true }
                 v.scope("library", |move m: library.Msg| -> Msg { .Library(move m) }) { mut v => ours = s.library.draw(l, s.covers, mut v, page.name) }
                 return ours
             }
@@ -227,6 +238,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.scope(library.OVER, |move m: library.Msg| -> Msg { .Library(move m) }) { mut v => s.library.draw_over(l, mut v) }
         v.scope(novel.OVER, |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw_over(l, mut v, s.covers) }
         v.scope(browse.OVER, |move m: browse.Msg| -> Msg { .Browse(move m) }) { mut v => s.browse.draw_over(l, mut v) }
+        v.scope(trackers.OVER, |move m: trackers.Msg| -> Msg { .Trackers(move m) }) { mut v => s.trackers.draw_over(l, s.covers, mut v) }
     })
 }
 
@@ -245,6 +257,7 @@ const SETTINGS: i32 = 11
 const BROWSE: i32 = 12
 const TASKS: i32 = 13
 const ADJUST: i32 = 14
+const TRACKERS: i32 = 15
 
 pub struct Host {
     pub app: App
@@ -304,7 +317,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
-        let app = App { library: library.Pages.open(shell.look.words.clone()), novels: novel.Pages.open(shell.look.words.clone()), browse: browse.Pages.open(shell.look.words.clone()), shell: move shell }
+        let app = App { library: library.Pages.open(shell.look.words.clone()), novels: novel.Pages.open(shell.look.words.clone()), browse: browse.Pages.open(shell.look.words.clone()), trackers: trackers.Pages.open(shell.look.words.clone()), shell: move shell }
         app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
         app.tests.days = days(app.shell.look.words, std.sys.Clock.wall().ns / 1_000_000)
         // The bar tells of waiting updates before the Browse tab was ever opened.
@@ -406,12 +419,14 @@ fn Host.read(mut h: Host, now_ns: u64) needs { bridge.Java, data.Sqlite, std.sys
     if h.app.shell.starting() || !(h.app.shell.fault is .None) || !h.app.shell.onboarded() { return }
     h.app.library.follow(mut h.app.shell.look, h.app.shell.top().name, h.app.shell.top_id().child("library").child("page"))
     h.app.novels.follow(mut h.app.shell.look, h.app.open_novels(), h.app.shell.top().name == "novel")
-    h.app.browse.follow(mut h.app.shell.look, h.app.open_pages())
-    let inner = h.app.library.inner_back() || h.app.novels.inner_back() || h.app.browse.inner_back()
+    h.app.browse.follow(mut h.app.shell.look, h.app.open_pages("browse"))
+    h.app.trackers.follow(mut h.app.shell.look, h.app.shell.prefs, h.app.open_pages("trackers"))
+    let inner = h.app.library.inner_back() || h.app.novels.inner_back() || h.app.browse.inner_back() || h.app.trackers.inner_back()
     if inner != h.app.shell.inner_back { h.app.shell.inner_back = inner; h.surface.inner.window.invalidate() }
     if h.app.library.refresh(mut h.app.shell.look, mut h.app.shell.prefs, h.files, now_ns) { h.surface.inner.window.invalidate() }
     if h.app.novels.refresh(mut h.app.shell.look, mut h.app.shell.prefs, h.files, now_ns) { h.surface.inner.window.invalidate() }
     if h.app.browse.refresh(mut h.app.shell.look, h.app.shell.prefs, h.files, h.app.shell.look.typed(plugins.search_at()), h.surface.inner.window.focused(), now_ns) { h.surface.inner.window.invalidate() }
+    if h.app.trackers.refresh(mut h.app.shell.look, mut h.app.shell.prefs, now_ns) { h.surface.inner.window.invalidate() }
     h.app.obey()
 }
 
@@ -447,6 +462,7 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
                 h.app.shell.sent(id)
                 h.app.library.sent(mut h.app.shell.look, id)
                 h.app.browse.sent(mut h.app.shell.look, id)
+                h.app.trackers.sent(h.app.shell.look, h.app.shell.prefs, id)
                 h.app.obey()
                 h.app.settings.sent(mut h.app.shell, id)
                 h.app.novels.sent(mut h.app.shell.look, id)
@@ -583,6 +599,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         NOVEL => h.novels(text, ev.t_ns)
         BROWSE => h.browsed(text)
         TASKS => { h.app.tasks.heard(text); h.app.settings.waiting = h.app.tasks.rows.len() }
+        TRACKERS => h.tracked(text)
         _ => return
     }
     h.changed()
@@ -611,6 +628,16 @@ fn Host.browsed(mut h: Host, number: [u8]) needs { bridge.Java } {
     let said = bridge.call("browse.take", number) catch { bridge.Refused { why } => { h.toast(why); return } }
     let job = std.json.decode_bytes<browse.Job>(said) catch { b => { h.toast("$b"); return } }
     h.app.browse.done(mut h.app.shell.look, job)
+    h.app.obey()
+}
+
+/// A job of the trackers ended, or the browser came back from a sign-in with its address.
+fn Host.tracked(mut h: Host, text: [u8]) needs { bridge.Java } {
+    let words = text.to_vec().to_str() ?? ""
+    if words.contains(":") { h.app.trackers.returned(words); return }
+    let said = bridge.call("trackers.take", text) catch { bridge.Refused { why } => { h.toast(why); return } }
+    let job = std.json.decode_bytes<trackers.Job>(said) catch { b => { h.toast("$b"); return } }
+    h.app.trackers.done(mut h.app.shell.look, mut h.app.shell.prefs, job)
     h.app.obey()
 }
 
@@ -660,6 +687,13 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     let queued = std.mem.take(mut h.app.library.tasks)
     queued.append_move(std.mem.take(mut h.app.browse.tasks))
     if queued.len() > 0 { tasks.add(queued) }
+    for job in std.mem.take(mut h.app.trackers.jobs) {
+        let words = std.json.encode(job)
+        if (try bridge.call(if job.act.in_turn() { "trackers.change" } else { "trackers.start" }, std.bytes.of_str(if job.act.in_turn() { "${job.tracker.name()}\n$words" } else { words }))) is .Err(e) { h.toast(e.why) }
+    }
+    for (op, words) in std.mem.take(mut h.app.trackers.calls) {
+        if (try bridge.call(op, std.bytes.of_str(words))) is .Err(e) { h.toast(e.why) }
+    }
     if std.mem.take(mut h.app.gallery.said) is .Some(words) { h.toast(words) }
     for w in std.mem.take(mut h.app.shell.wants) {
         match w {
@@ -667,7 +701,7 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
             .Again(.Browse) => { h.app.go(.Open(kit.Page { name: browse.GLOBAL_PAGE.clone() })); h.surface.inner.window.invalidate() }
             .Again(_) => { h.app.library.again(mut h.app.shell.look); h.app.obey(); h.surface.inner.window.invalidate() }
             .Left => {
-                if h.app.browse.inner_back() { h.app.browse.left() } else if h.app.library.inner_back() { h.app.library.left(mut h.app.shell.look) } else { h.app.novels.left(mut h.app.shell.look) }
+                if h.app.trackers.inner_back() { h.app.trackers.left(mut h.app.shell.look) } else if h.app.browse.inner_back() { h.app.browse.left() } else if h.app.library.inner_back() { h.app.library.left(mut h.app.shell.look) } else { h.app.novels.left(mut h.app.shell.look) }
                 h.surface.inner.window.invalidate()
             }
             .Restart => { let _ = bridge.call("look.restart", []) ?? [] }
@@ -732,6 +766,8 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
         "statistics" => h.app.settings.shown(h.app.shell.look, h.scale)
         _ => { let own = h.app.library.shown(h.app.shell.look, h.scale); own.append_move(h.app.browse.shown(h.app.shell.look, h.scale)); own }
     }
+    h.app.trackers.set_names(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
+    shown.append_move(h.app.trackers.shown(h.app.shell.look, h.scale))
     h.app.covers.show(shown, now_ns)
     for id in std.mem.take(mut h.app.covers.gone) { ui.WindowHost.release_image(handle, id.raw.to_u64()) }
     for s in std.mem.take(mut h.app.covers.asks) {
@@ -822,7 +858,7 @@ fn Host.reply(mut h: Host, handle: u64, ev: ui.engine.HostEvent) -> u32 needs { 
     if h.app.shell.goes_back() { flags = flags | ui.android.REQ_BACK }
     if ev.kind == ui.engine.EV_DOWN && h.app.shell.look.grab { flags = flags | ui.android.REQ_CAPTURE }
     let due = h.app.shell.look.wake_ns
-    for other in [h.app.library.due_ns, h.app.novels.due_ns, h.app.browse.due_ns, h.rest.due_ns, h.app.adjust.due_ns] { if other > ev.t_ns && (due <= ev.t_ns || other < due) { due = other } }
+    for other in [h.app.library.due_ns, h.app.novels.due_ns, h.app.browse.due_ns, h.app.trackers.due_ns, h.rest.due_ns, h.app.adjust.due_ns] { if other > ev.t_ns && (due <= ev.t_ns || other < due) { due = other } }
     if !h.drawn && h.app.shell.start_due() > ev.t_ns { due = h.app.shell.start_due() }
     if due > ev.t_ns && flags & ui.android.REQ_WANTS_FRAME == 0 {
         let wait = (due - ev.t_ns).to_i64()

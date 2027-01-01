@@ -30,10 +30,11 @@ test "a task's progress says how many of its chapters are done, within their cou
     assert chapters_done(.Some(0.29), 100) == 29
 }
 
-/// Checklist NOV-27. LNReader's renderScore, getAniListScoreFormatting and getKitsuScoreFormatting.
+/// Checklist NOV-27 and TRK-27: LNReader's renderScore and getAniListScoreFormatting, with the scores as Kitsu and AniList
+/// give them, where LNReader halves the one and takes a tenth of the other.
 test "each tracker's score is written in its own scale" {
-    assert score_words("Kitsu", "", 15.0) == "7.5" && score_words("Kitsu", "", 16.0) == "8" && score_words("Kitsu", "", 0.0) == "-"
-    assert score_words("AniList", "POINT_100", 85.0) == "85" && score_words("AniList", "POINT_10_DECIMAL", 85.0) == "8.5" && score_words("AniList", "POINT_10", 8.0) == "8"
+    assert score_words("Kitsu", "", 7.5) == "7.5" && score_words("Kitsu", "", 8.0) == "8" && score_words("Kitsu", "", 0.0) == "-"
+    assert score_words("AniList", "POINT_100", 85.0) == "85" && score_words("AniList", "POINT_10_DECIMAL", 8.5) == "8.5" && score_words("AniList", "POINT_10", 8.0) == "8"
     assert score_words("AniList", "POINT_5", 4.0) == "4★"
     assert [score_words("AniList", "POINT_3", n) for n in [1.0f64, 2.0, 3.0]] == ["☹️", "😐", "😃"]
     assert score_words("MangaUpdates", "", 7.5) == "7.5" && score_words("MyAnimeList", "", 7.0) == "7"

@@ -1,0 +1,182 @@
+/// The two Discover pages: a search bar over cards, each as high as its words.
+namespace trackers
+
+const NAME: kit.Type = kit.Type { size: 16.0 }
+const FACT: kit.Type = kit.Type { size: 12.0 }
+const COVER_W: f32 = 100.0
+/// The card with the space around it.
+const AROUND: f32 = 8.0
+
+fn name_room(l: kit.Look) -> f32 { l.w - l.edges.left - l.edges.right - 8.0 - 2.0 * AROUND - COVER_W - 32.0 }
+
+/// What a card says under the name: a word and what follows it.
+fn facts(n: Found) -> Vec<(str, str)> {
+    let out = [("Score: ", n.score.clone())]
+    if n.info.len() > 1 && n.info[1] != "" { out.push(("Type: ", n.info[1].clone())) }
+    if n.info.len() > 2 && n.info[2] != "" { out.push(("Published: ", n.info[2].clone())) }
+    out
+}
+
+/// A card's height without the space around it.
+fn Pages.high(s: Pages, l: kit.Look, n: Found) -> f32 {
+    let lines: f32 = if s.cut.get_view(n.name) is .Some(two) && two.1 != "" { 2.0 } else { 1.0 }
+    32.0 + lines * l.font(NAME).line_height + 4.0 + facts(n).len().to_f32() * (l.font(FACT).line_height + 8.0)
+}
+
+/// Measures the names before they are drawn, so that every card knows where it stands.
+pub fn Pages.set_names(mut s: Pages, l: kit.Look, measure: |str, ui.Font| -> f32) {
+    if !is_list(s.page) { return }
+    let .Some(i) = s.top() else { return }
+    let font = l.font(NAME)
+    let room = name_room(l)
+    if s.cut_room != room || s.cut_size != font.size_pt || s.cut.len() > 3000 {
+        s.cut.clear()
+        s.cut_room = room
+        s.cut_size = font.size_pt
+    }
+    for n in s.spots[i].list.novels {
+        if s.cut.contains(n.name) { continue }
+        s.cut.insert(n.name.clone(), kit.two_lines(n.name, NAME.size, room, |part| measure(part, font)))
+    }
+}
+
+/// The cards on the screen and near it, and the heights of what lies before and after them.
+fn Pages.near(s: Pages, l: kit.Look, i: u64) -> (u64, u64, f32, f32) {
+    let place = l.place(s.spots[i].rows_id())
+    let view = std.num.max<f32>(place.view, l.h)
+    let (from, to, before, after, y): (u64, u64, f32, f32, f32) = (0, 0, 0.0, 0.0, 0.0)
+    for n in s.spots[i].list.novels {
+        let h = s.high(l, n) + 2.0 * AROUND
+        if y + h < place.y - view { from += 1; to += 1; before += h } else if y > place.y + 2.0 * view { after += h } else { to += 1 }
+        y += h
+    }
+    (from, to, before, after)
+}
+
+fn Pages.draw_list(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let o = s.spots[i]
+    let site = if o.list.anilist { "AniList" } else { "MyAnimeList" }
+    kit.search_bar(l, mut v, "search", o.search_field(), "Search $site", if l.rtl() { kit.icons.ARROW_RIGHT } else { kit.icons.ARROW_LEFT }, w.get(.Common_Back), .Back, .Clear) { mut v =>
+        kit.icon_button(l, mut v, "site", kit.icons.EARTH, w.with(.BrowseScreen_OpenWebsite, [("name", site.clone())]), .Site)
+    }
+    if o.list.loading { draw_wait(l, mut v, w.get(.Common_Loading)); return }
+    if o.list.novels.len() == 0 {
+        v.col("empty", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
+            kit.error_view(l, mut v, "none", if o.list.error == "" { "No results found" } else { o.list.error.clone() }, [("Retry", kit.icons.RELOAD, .Retry)])
+            if o.list.text == "" { draw_more(l, mut v) }
+        }
+        return
+    }
+    v.scroll(o.list_key(), ui.Box { h: .Fill, pad: ui.Insets { left: 4.0 + l.edges.left, right: 4.0 + l.edges.right, bottom: 8.0 + l.edges.bottom, specified: true } }) { mut v =>
+        let (from, to, before, after) = s.near(l, i)
+        v.spacer("before", .Fill, .Fixed(before))
+        for k in from..to { s.draw_card(l, covers, mut v, o.list.novels[k], k) }
+        v.spacer("after", .Fill, .Fixed(after))
+        if o.list.text == "" { draw_more(l, mut v) }
+    }
+}
+
+fn Pages.draw_card(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, n: Found, k: u64) {
+    let p = l.t.p
+    let high = s.high(l, n)
+    v.col_at("card", k, ui.Box { pad: ui.Insets.all(AROUND) }) { mut v =>
+        let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.overlay3.ui()), pressed_bg: .Some(l.pressed(.Some(l.t.overlay3))), clip_children: true, shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.1 })
+        v.row("face", ui.Box { h: .Fixed(high), style: skin }) { mut v =>
+            let all = facts(n)
+            v.on_click(.Novel(n.name.clone()))
+            let told = n.name.clone()
+            for (word, said) in all { told.push(", $word$said") }
+            v.describe_label(told)
+            kit.cover(l, mut v, "cover", covers, n.cover, COVER_W, high, 0.0, 32.0)
+            v.col("words", ui.Box { pad: ui.Insets.all(16.0) }) { mut v =>
+                v.decorative()
+                let (one, two) = match s.cut.get_view(n.name) { .Some(had) => (had.0.clone(), had.1.clone()), .None => (n.name.clone(), "") }
+                l.hug(mut v, "one", one, NAME, p.on_surface)
+                if two != "" { l.hug(mut v, "two", two, NAME, p.on_surface) }
+                v.spacer("gap", .Fill, .Fixed(4.0))
+                for (word, said) in all {
+                    v.row(word, ui.Box { h: .Fixed(l.font(FACT).line_height + 8.0), align: .Center }) { mut v =>
+                        let used = v.measure_text(word, l.font(FACT))
+                        l.hug(mut v, "word", word, FACT, p.on_surface)
+                        l.line(mut v, "said", said, FACT, p.on_surface_variant, name_room(l) - used)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The wheel under a list that grows, which LNReader shows even when it has come to its end.
+fn draw_more(l: kit.Look, mut v: ui.View<Msg>) {
+    v.col("more", ui.Box { align: .Center, pad: kit.pad(0.0, 16.0) }) { mut v => draw_wheel(l, mut v, 20.0) }
+}
+
+fn draw_wheel(l: kit.Look, mut v: ui.View<Msg>, size: f32) {
+    let turn = v.style(ui.Style { rotation: if l.calm { 0.0 } else { kit.spin(l, mut v) } })
+    v.stack("wheel", ui.Box { w: .Fixed(size), h: .Fixed(size), style: turn }) { mut v => l.icon(mut v, "icon", kit.icons.LOADING, size, l.t.p.primary) }
+}
+
+const WAITING: [(f32, f32); 5] = [(128.0, 0.72), (142.0, 0.54), (136.0, 0.8), (148.0, 0.62), (132.0, 0.7)]
+
+/// Grey shapes where the cards will be.
+fn draw_wait(l: kit.Look, mut v: ui.View<Msg>, words: str) {
+    let wide = std.num.max<f32>(80.0, l.w - 140.0)
+    let clip = v.style(ui.Style { clip_children: true })
+    v.col("wait", ui.Box { h: .Fill, style: clip }) { mut v =>
+        v.describe_label(words)
+        for k in 0..WAITING.len() {
+            let (high, last) = WAITING[k]
+            v.col_at("one", k, ui.Box { pad: kit.pad(10.0, 10.0) }) { mut v =>
+                let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.overlay3.ui()), clip_children: true })
+                v.row("face", ui.Box { h: .Fixed(high), style: skin }) { mut v =>
+                    kit.skeleton(l, mut v, "cover", COVER_W, high, 0.0)
+                    v.col("lines", ui.Box { h: .Fill, justify: .Center, gap: 10.0, pad: kit.pad(10.0, 0.0) }) { mut v =>
+                        kit.skeleton(l, mut v, "one", wide, 16.0, 8.0)
+                        kit.skeleton(l, mut v, "two", wide, 16.0, 8.0)
+                        kit.skeleton(l, mut v, "three", wide * last, 16.0, 8.0)
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn sized(uri: str, w: f32, h: f32, scale: f32) -> kit.Shown { kit.Shown { uri: uri.clone(), w: (w * scale).to_u32(), h: (h * scale).to_u32() } }
+
+/// The pictures in sight, for `Covers.show`.
+pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    if s.over is .Tie(.Find) {
+        let (from, to) = s.near_hits(l)
+        return [sized(s.tying.hits[k].cover, 100.0, 150.0, scale) for k in from..to if s.tying.hits[k].cover != ""]
+    }
+    if s.page == TRACKING { return [sized(logo_of(t), 32.0, 32.0, scale) for t in ALL] }
+    let .Some(i) = s.top() else { return [] }
+    let (from, to, _, _) = s.near(l, i)
+    let all = s.spots[i].list.novels
+    [sized(all[k].cover, COVER_W, s.high(l, all[k]), scale) for k in from..to if all[k].cover != ""]
+}
+
+/// Draws a page if it is one of ours and tells whether it did.
+pub fn Pages.draw(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, page: kit.Page) -> bool {
+    if !is_ours(page.name) { return false }
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        if page.name == TRACKING { s.draw_tracking(l, covers, mut v); return }
+        let i = s.spots.len()
+        while i > 0 { i -= 1; if s.spots[i].page == page.name { s.draw_list(l, covers, mut v, i); return } }
+    }
+    true
+}
+
+/// Draws the dialog that stands over the whole window.
+pub fn Pages.draw_over(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    match s.over {
+        .None => {}
+        .SignIn(t) => s.draw_sign_in(l, mut v, t)
+        .SignOut(t) => s.draw_sign_out(l, mut v, t)
+        .Tie(.Find) => s.draw_find(l, covers, mut v)
+        .Tie(.Status) => s.draw_status(l, mut v)
+        .Tie(.Chapters) => s.draw_chapters(l, mut v)
+        .Tie(.Score) => s.draw_score(l, mut v)
+    }
+}

@@ -107,13 +107,16 @@
 
 A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it. Until that part is built the app says that the page is missing.
 
-| `name`         | `arg`                                                                      | Drawn by        |
-| -------------- | -------------------------------------------------------------------------- | --------------- |
-| `novel`        | the novel's ID, or `novel.Wanted` as JSON for one the library may not have | `parts/novel`   |
-| `reader`       | the chapter's ID, or `kit.shortcut` of it, as "The reader" says            | `parts/reader`  |
-| `globalSearch` | what to search for                                                         | `parts/browse`  |
-| `migration`    | the novel's ID                                                             | `parts/browse`  |
-| `categories`   |                                                                            | `parts/library` |
+| `name`         | `arg`                                                                      | Drawn by         |
+| -------------- | -------------------------------------------------------------------------- | ---------------- |
+| `novel`        | the novel's ID, or `novel.Wanted` as JSON for one the library may not have | `parts/novel`    |
+| `reader`       | the chapter's ID, or `kit.shortcut` of it, as "The reader" says            | `parts/reader`   |
+| `globalSearch` | what to search for                                                         | `parts/browse`   |
+| `migration`    | the novel's ID                                                             | `parts/browse`   |
+| `categories`   |                                                                            | `parts/library`  |
+| `tracking`     |                                                                            | `parts/trackers` |
+| `BrowseAL`     |                                                                            | `parts/trackers` |
+| `BrowseMal`    |                                                                            | `parts/trackers` |
 
 ## The novel page
 
@@ -122,6 +125,15 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 - `schedule.update(db, id, found, manual)` works out when a novel's next chapters are expected. Call it after every check of a source, as `services/updates` does in LNReader; `schedule.is_due` says whether an update of the library looks at a novel.
 - `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `main` calls `tasks.kick` when a job ends, and `parts/tasks` runs them.
 - `Covers` takes two prefixes before an address: `whole:` for a picture that is not cropped, and `back:` for one in the shape of the space behind the novel's details.
+
+## Trackers
+
+- `trackers.Pages` holds the page Tracking, the two Discover pages and the dialogs of the novel's tracker sheet. What it wants done is in `jobs`, `calls`, `goes` and `says`; `main` empties these after each event.
+- The sheet belongs to `parts/novel`. A press on a tracker there ends in `novel.Pages.ties`, which `main` hands to `trackers.Pages.tie`.
+- `parts/reader` lists a chapter that was read to its end in `Reader.ended`. `app/readers.blood` hands it to `trackers.Pages.read`, which tells every linked tracker that is behind it.
+- Changes of one tracker run one after another, and those of different trackers beside each other. A job carries its sign-in, and its answer comes back without it, except for a new one.
+- The browser comes back from AniList and MyAnimeList to `lnreaderblood://tracker/AL` and `lnreaderblood://tracker/MAL`. The app takes such an address only while it waits for one.
+- The app's IDs at both services are in `versions.env`. Without one the page says that the client ID is missing. Kitsu and MangaUpdates need none.
 
 ## Storage
 

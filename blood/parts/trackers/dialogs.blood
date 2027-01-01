@@ -1,0 +1,119 @@
+/// The dialogs that a novel's sheet opens: to find it at a tracker, and to change what the tracker keeps of it.
+namespace trackers
+
+const STATES: [str; 6] = ["CURRENT", "PLANNING", "COMPLETED", "DROPPED", "PAUSED", "REPEATING"]
+const HELP: kit.Type = kit.Type { size: 13.0 }
+/// A card of the search with the space around it.
+const HIT_H: f32 = 166.0
+const LIST_TOP: f32 = 500.0
+
+fn row_high(l: kit.Look) -> f32 { std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0) }
+
+fn Pages.near_hits(s: Pages, l: kit.Look) -> (u64, u64) {
+    let place = l.place(hits_id())
+    kit.rows_near(kit.Place { view: std.num.max<f32>(place.view, LIST_TOP), ..place }, 0.0, HIT_H, s.tying.hits.len(), 2)
+}
+
+fn Pages.draw_find(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    let p = l.t.p
+    let w = s.w
+    kit.dialog(l, mut v, "find", s.tying.tracker.name(), .Some(.Close), |mut v, room| v.col("form", ui.Box {}) { mut v =>
+        kit.edge(mut v) { mut v =>
+            v.row("words box", ui.Box { min_h: 56.0, align: .Center }) { mut v =>
+                kit.field(l, mut v, find_id(), "words", w.get(.Common_Search), "", 16.0)
+                kit.icon_button(l, mut v, "clear", kit.icons.CLOSE, w.get(.Common_Clear), .Empty, .Some(p.on_surface_variant))
+            }
+            kit.block(mut v, "under", .Fill, .Fixed(1.0), p.outline)
+        }
+        v.spacer("gap", .Fill, .Fixed(16.0))
+        let high = if s.tying.waits { 77.0 } else { s.tying.hits.len().to_f32() * HIT_H }
+        kit.dialog_list(l, mut v, "hits", high, std.num.min<f32>(room - 80.0, LIST_TOP)) { mut v =>
+            if s.tying.waits { v.col("waits", ui.Box { align: .Center, pad: ui.Insets.all(16.0) }) { mut v => draw_wheel(l, mut v, 45.0); v.describe_label(w.get(.Common_Loading)) }; return }
+            let (from, to) = s.near_hits(l)
+            v.spacer("before", .Fill, .Fixed(from.to_f32() * HIT_H))
+            for k in from..to { s.draw_hit(l, covers, mut v, k) }
+            v.spacer("after", .Fill, .Fixed((s.tying.hits.len() - to).to_f32() * HIT_H))
+        }
+    }) { mut v =>
+        kit.button(l, mut v, "gone", w.get(.Common_Remove), .Unpick)
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", "OK", .Yes)
+    }
+}
+
+fn Pages.draw_hit(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, k: u64) {
+    let hit = s.tying.hits[k]
+    let on = if s.tying.picked is .Some(one) { one.id == hit.id } else { false }
+    v.col_at("hit", k, ui.Box { h: .Fixed(HIT_H), pad: ui.Insets.all(8.0) }) { mut v =>
+        let skin = v.style(ui.Style { radius: 4.0, clip_children: true, bg: if on { .Some(l.pressed(.None)) } else { .None }, pressed_bg: .Some(l.pressed(.None)) })
+        v.stack("face", ui.Box { h: .Fill, style: skin }) { mut v =>
+            v.on_click(.Pick(k))
+            v.describe_label(hit.title)
+            l.selected(mut v, on)
+            v.row("in", ui.Box { h: .Fill }) { mut v =>
+                v.decorative()
+                kit.cover(l, mut v, "cover", covers, hit.cover, 100.0, 150.0, 4.0, 28.0)
+                v.col("words", ui.Box { pad: ui.Insets { left: 20.0, right: 8.0, top: 8.0, bottom: 8.0, specified: true } }) { mut v =>
+                    let room = l.dialog_width() + 48.0 - 16.0 - 128.0
+                    let (one, rest) = first_line(l, mut v, hit.title, room)
+                    l.hug(mut v, "one", one, NAME, l.t.p.on_surface)
+                    if rest == "" { return }
+                    let (two, three) = l.two_lines(mut v, rest, NAME, room)
+                    l.hug(mut v, "two", two, NAME, l.t.p.on_surface)
+                    if three != "" { l.hug(mut v, "three", three, NAME, l.t.p.on_surface) }
+                }
+            }
+            if on { v.row("on", ui.Box { justify: .End, pad: ui.Insets.all(8.0) }) { mut v => l.icon(mut v, "icon", kit.icons.CHECK_CIRCLE, 24.0, l.t.p.primary) } }
+        }
+    }
+}
+
+/// The first line of `words`, and the words after it.
+fn first_line(l: kit.Look, mut v: ui.View<Msg>, words: str, room: f32) -> (str, str) {
+    let (one, _) = l.two_lines(mut v, words, NAME, room)
+    if !words.starts_with(one) { return (one, "") }
+    let rest: str = words[one.len()..].trim_start().clone()
+    (one, rest)
+}
+
+fn Pages.draw_ends(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    kit.button(l, mut v, "no", s.w.get(.Common_Cancel), .Close)
+    kit.button(l, mut v, "yes", s.w.get(.Common_Save), .Yes)
+}
+
+fn Pages.draw_status(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    kit.dialog(l, mut v, "status", "Status", .Some(.Close), |mut v, _room| v.col("list", ui.Box {}) { mut v =>
+        for state in STATES { kit.radio_row(l, mut v, state, novel.tracked_status(state), s.tying.status == state, .Status(state.clone())) }
+    }) { mut v => s.draw_ends(l, mut v) }
+}
+
+fn Pages.draw_chapters(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    kit.dialog(l, mut v, "chapters", "Chapters", .Some(.Close), |mut v, _room| v.col("form", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
+        kit.box_field(l, mut v, box_id("chapters", "count"), "count", "Chapters", false, 56.0)
+    } }) { mut v => s.draw_ends(l, mut v) }
+}
+
+fn Pages.draw_score(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let t = s.tying.tracker
+    kit.dialog(l, mut v, "score", "Score", .Some(.Close), |mut v, room| {
+        if t is .MangaUpdates {
+            v.col("form", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
+                l.text(mut v, "help", "Enter a score between 0 and 10 (decimals allowed, e.g., 7.5)", HELP, l.t.p.on_surface_variant)
+                v.spacer("gap", .Fill, .Fixed(16.0))
+                kit.box_field(l, mut v, box_id("score", "score"), "score", "0.0 - 10.0", s.tying.error != "", 56.0)
+                if s.tying.error == "" { return }
+                v.spacer("gap 2", .Fill, .Fixed(4.0))
+                l.text(mut v, "error", s.tying.error, FACT, l.t.p.error)
+                v.describe_live_polite()
+            } }
+            return
+        }
+        let scale = Scale.of(t, s.tying.format)
+        if t is .MyAnimeList { v.col("list", ui.Box {}) { mut v => s.draw_scores(l, mut v, scale) }; return }
+        kit.dialog_list(l, mut v, "list", scale.count().to_f32() * row_high(l), room) { mut v => s.draw_scores(l, mut v, scale) }
+    }) { mut v => s.draw_ends(l, mut v) }
+}
+
+fn Pages.draw_scores(s: Pages, l: kit.Look, mut v: ui.View<Msg>, scale: Scale) {
+    for n in 0..scale.count() { kit.radio_row(l, mut v, "row$n", scale.label(n), s.tying.score == scale.score(n), .Score(n)) }
+}

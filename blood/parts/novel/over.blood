@@ -4,7 +4,7 @@ namespace novel
 /// Draws what is open over the page. `main` calls it last, in the scope `OVER`.
 pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Act>, covers: kit.Covers) {
     let .Some(i) = s.top() else { return }
-    s.draw_sheet(l, mut v, i)
+    s.draw_sheet(l, covers, mut v, i)
     match s.over {
         .None => {}
         .Cover => s.draw_cover(l, mut v, i, covers)
@@ -345,13 +345,13 @@ fn Pages.draw_amount(_s: Pages, l: kit.Look, mut v: ui.View<Act>) {
 
 // ---- the sheets ----
 
-fn Pages.draw_sheet(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+fn Pages.draw_sheet(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>, i: u64) {
     let name = match s.drawer { .Rows => l.tr(.Common_Filter), .Pages => "Page", .Trackers => l.tr(.NovelScreen_Tracking) }
     kit.sheet(l, mut v, "sheet", s.sheet, s.snaps(i), s.in_sheet(s.side.at), name, |m| Act.Sheet(m)) { mut v, high =>
         match s.drawer {
             .Rows => s.draw_settings(l, mut v, i, high)
             .Pages => s.draw_pages(l, mut v, i)
-            .Trackers => s.draw_trackers(l, mut v, i)
+            .Trackers => s.draw_trackers(l, covers, mut v, i)
         }
     }
 }
@@ -432,13 +432,12 @@ pub fn tracked_status(stored: str) -> str {
 /// A number of a tracker as JavaScript writes it, and with one digit after the point for a broken one.
 fn figure(n: f64) -> str { if n == std.f64.floor(n) { "${n.to_i64()}" } else { let tenths = std.f64.round(n * 10.0).to_i64(); "${tenths / 10}.${tenths % 10}" } }
 
-/// A score as its tracker counts: Kitsu keeps halves doubled, and AniList has a scale of the person's choice.
+/// A score as its tracker counts, where AniList has a scale of the person's choice. LNReader halves Kitsu's and takes a
+/// tenth of AniList's with a broken part, though both come from the tracker as the person gave them.
 pub fn score_words(tracker: str, counts: str, score: f64) -> str {
     if score == 0.0 { return "-" }
     match tracker {
-        "Kitsu" => figure(score / 2.0)
         "AniList" => match counts {
-            "POINT_10_DECIMAL" => figure(score / 10.0)
             "POINT_5" => "${figure(score)}★"
             "POINT_3" => (if score == 1.0 { "☹️" } else if score == 2.0 { "😐" } else if score == 3.0 { "😃" } else { "-" }).clone()
             _ => figure(score)
@@ -447,7 +446,7 @@ pub fn score_words(tracker: str, counts: str, score: f64) -> str {
     }
 }
 
-fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
+fn Pages.draw_trackers(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>, i: u64) {
     v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { top: 16.0, bottom: l.edges.bottom, specified: true } }) { mut v =>
         for k in 0..s.all[i].trackers.len() {
             let t = s.all[i].trackers[k]
@@ -455,9 +454,9 @@ fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
                 .None => {
                     let press = v.style(ui.Style { radius: 4.0, pressed_bg: .Some(l.pressed(.None)) })
                     v.row_at("add", k, ui.Box { align: .Center, gap: 16.0, pad: ui.Insets.all(16.0) }) { mut v =>
-                        mark(l, mut v, t.name)
+                        mark(covers, mut v, t.name)
                         v.col("press", ui.Box { min_h: 40.0, align: .Center, justify: .Center, style: press }) { mut v =>
-                            v.on_click(.Soon)
+                            v.on_click(.Track(t.name.clone(), .Find))
                             v.describe_label("${t.name}, Add Tracking")
                             l.hug(mut v, "words", "Add Tracking", kit.PLAIN, l.t.p.primary)
                             v.decorative()
@@ -468,7 +467,7 @@ fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
                     let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.surface.ui()), clip_children: true })
                     v.col("face", ui.Box { style: skin }) { mut v =>
                         v.row("title", ui.Box { align: .Center, gap: 4.0, pad: ui.Insets.all(4.0) }) { mut v =>
-                            mark(l, mut v, t.name)
+                            mark(covers, mut v, t.name)
                             l.centered(mut v, "words", on.title, kit.PLAIN, l.t.p.on_surface_variant)
                             kit.icon_button(l, mut v, "gone", kit.icons.CLOSE, "${l.tr(.Common_Remove)} ${t.name}", Act.Untrack(t.name.clone()), .Some(l.t.p.on_surface_variant), 21.0)
                         }
@@ -480,7 +479,7 @@ fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
                                 if n > 0 { kit.block(mut v, "line$n", .Fixed(1.0), .Fill, EDGE) }
                                 let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)) })
                                 v.col_at("part", n, ui.Box { h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
-                                    v.on_click(.Soon)
+                                    v.on_click(.Track(t.name.clone(), if n == 0 { .Status } else if n == 1 { .Chapters } else { .Score }))
                                     v.describe_label(said[n])
                                     l.hug(mut v, "words", said[n], kit.PLAIN, l.t.p.on_surface_variant)
                                     v.decorative()
@@ -497,11 +496,16 @@ fn Pages.draw_trackers(s: Pages, l: kit.Look, mut v: ui.View<Act>, i: u64) {
 /// LNReader's hairline between the parts of a card.
 const EDGE: kit.Rgba = kit.Rgba { r: 0, g: 0, b: 0, a: 31 }
 
-/// A tile that stands for a tracker.
-fn mark(l: kit.Look, mut v: ui.View<Act>, name: str) {
-    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.p.primary_container.ui()) })
-    v.col("mark", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: skin }) { mut v =>
+const LOGO: f32 = 40.0
+
+fn logo_of(tracker: str) -> str { "asset:${match tracker { "AniList" => "anilist", "MyAnimeList" => "mal", "MangaUpdates" => "mangaupdates", _ => "kitsu" }}.png" }
+
+fn mark(covers: kit.Covers, mut v: ui.View<Act>, name: str) {
+    v.stack("mark", ui.Box { w: .Fixed(LOGO), h: .Fixed(LOGO) }) { mut v =>
         v.decorative()
-        l.hug(mut v, "letter", first_letters(name, 1), kit.Type { size: 18.0, face: kit.BOLD }, l.t.p.on_primary_container)
+        let id = covers.of(logo_of(name))
+        if id.is_none() { return }
+        v.image_styled("picture", ui.Size { w: LOGO, h: LOGO }, id, v.style(ui.Style { radius: 8.0 }))
+        v.decorative()
     }
 }

@@ -1,0 +1,462 @@
+/// The page of the trackers, the two Discover pages and the dialogs that tie a novel to a tracker: what they know and
+/// what a touch changes. Drawing is in the file of each, and what takes time is in `work`.
+///
+/// `main` calls `follow` with the pages that are open, `refresh` after every event and `on` for a message, and
+/// carries out what `jobs`, `calls`, `goes` and `says` then hold.
+namespace trackers
+
+const TRACKING: str = "tracking"
+const ANILIST_PAGE: str = "BrowseAL"
+const MAL_LIST_PAGE: str = "BrowseMal"
+
+fn is_ours(page: str) -> bool { page == TRACKING || is_list(page) }
+fn is_list(page: str) -> bool { page == ANILIST_PAGE || page == MAL_LIST_PAGE }
+
+@derive(Eq, Show)
+pub enum Msg {
+    Back, Close, Yes
+    /// The page of the trackers.
+    Service(Tracker), Renew(Tracker)
+    /// A Discover page.
+    Focus, Clear, Retry, Site, Novel(str)
+    /// A novel's dialogs. `Score` counts the rows of the list of scores.
+    Pick(u64), Unpick, Empty, Status(str), Score(u64)
+}
+
+/// One open Discover page. It is kept while others lie over it, and once more after it was left, since it is still
+/// seen going away.
+struct Spot { no: u64, at: ui.Id, page: str, gone: bool = false, list: List, starts: u64 = 0, watched: Option<ui.Id> = .None }
+
+@derive(Copy, Eq, Show)
+enum Over { None, SignIn(Tracker), SignOut(Tracker), Tie(novel.Tie) }
+
+/// The dialog with a name and a password.
+struct Entering { no: u64 = 0, busy: bool = false, error: str = "" }
+
+/// The browser was opened for a sign-in, whose answer is awaited.
+struct Away { tracker: Tracker, challenge: str }
+
+/// The novel the dialogs are about, and what is chosen in them.
+struct Tying {
+    novel: i64 = 0, name: str = "", tracker: Tracker = .AniList
+    /// The words in the field as they were last looked at, the newest question's number and when it is due.
+    text: str = "", asked: u64 = 0, due_ns: u64 = 0, waits: bool = false
+    hits: Vec<Hit> = [], picked: Option<Hit> = .None
+    status: str = "", score: f64 = 0.0, error: str = "", format: str = ""
+}
+
+pub struct Pages {
+    w: words.Words
+    pub jobs: Vec<Job> = []
+    /// Operations for Java with their text, which bring nothing back.
+    pub calls: Vec<(str, str)> = []
+    pub goes: Vec<kit.Go> = []
+    pub says: Vec<str> = []
+    /// A field that wants the keyboard as soon as it is drawn.
+    pub wants_keys: Option<ui.Id> = .None
+    /// When `refresh` wants to be called though nothing happens until then; 0 for never.
+    pub due_ns: u64 = 0
+    spots: Vec<Spot> = []
+    count: u64 = 0
+    /// The page on top; "" for one that is not ours.
+    page: str = ""
+    over: Over = .None
+    entering: Entering = Entering {}
+    away: Option<Away> = .None
+    tying: Tying = Tying {}
+    /// Who is signed in, and whose sign-in ran out.
+    signed: Vec<Tracker> = []
+    expired: Vec<Tracker> = []
+    /// Chapters on their way to a tracker: the novel in the library, the tracker and the chapter's number.
+    going: Vec<(i64, Tracker, f64)> = []
+    now: u64 = 0
+    /// The names' lines on the Discover pages, and the width and size they were measured for.
+    cut: Map<str, (str, str)> = Map.new<str, (str, str)>()
+    cut_room: f32 = 0.0
+    cut_size: f32 = 0.0
+}
+
+pub fn Pages.open(move w: words.Words) -> Pages { Pages { w: move w } }
+
+/// The scope `main` draws the dialogs in, which stand over everything.
+pub const OVER: str = "trackers over"
+fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
+/// What stands in a dialog's form.
+fn in_form(dialog: str) -> ui.Id { over_id(dialog).child("viewport").child("face").child("body").child("form").child("edge") }
+fn box_id(dialog: str, key: str) -> ui.Id { in_form(dialog).child("$key box").child(key) }
+fn hits_id() -> ui.Id { over_id("find").child("viewport").child("face").child("body").child("form").child("hits area").child("hits") }
+
+fn Spot.box(s: Spot) -> ui.Id { s.at.child("page") }
+fn Spot.search_field(s: Spot) -> ui.Id { kit.search_id(s.box().child("search")) }
+/// A list that was away while it loaded comes back at its top, so it is another one.
+fn Spot.list_key(s: Spot) -> str { "list${s.no} ${s.starts}" }
+fn Spot.rows_id(s: Spot) -> ui.Id { s.box().child(s.list_key()) }
+
+/// Tells which pages are open, from the lowest, each with the id of the box that `main` draws it in.
+pub fn Pages.follow(mut s: Pages, mut l: kit.Look, p: kit.Prefs, open: [(ui.Id, kit.Page)]) {
+    let top = if open.len() > 0 { open[open.len() - 1].1.name.clone() } else { "" }
+    for i in 0..s.spots.len() {
+        if s.spots[i].gone { continue }
+        let there = false
+        for (at, page) in open { if at == s.spots[i].at && page.name == s.spots[i].page { there = true } }
+        if there { continue }
+        s.spots[i].gone = true
+        if s.spots[i].watched is .Some(id) { l.forget(id) }
+        l.unedit(s.spots[i].search_field())
+    }
+    for (at, page) in open {
+        if !is_list(page.name) || s.live(at) is .Some(_) { continue }
+        s.spots.retain(|o| !o.gone)
+        s.count += 1
+        let n = Spot { no: s.count, at, page: page.name.clone(), list: List.of(page.name == ANILIST_PAGE) }
+        l.edit(n.search_field(), "", .Text, .Search)
+        let first = n.list.first()
+        s.spots.push(move n)
+        s.fetch(p, s.spots.len() - 1, [first])
+    }
+    let page = if is_ours(top) { top.clone() } else { "" }
+    if s.page == page { return }
+    s.page = page
+    s.shut(mut l)
+}
+
+fn Pages.live(s: Pages, at: ui.Id) -> Option<u64> {
+    for i in 0..s.spots.len() { if !s.spots[i].gone && s.spots[i].at == at { return .Some(i) } }
+    .None
+}
+
+/// The place in `spots` of the page on top.
+fn Pages.top(s: Pages) -> Option<u64> {
+    let i = s.spots.len()
+    while i > 0 { i -= 1; if !s.spots[i].gone && s.spots[i].page == s.page { return .Some(i) } }
+    .None
+}
+
+/// Whether Back leaves something before the page itself.
+pub fn Pages.inner_back(s: Pages) -> bool { !(s.over is .None) }
+/// Back, for what `inner_back` tells of.
+pub fn Pages.left(mut s: Pages, mut l: kit.Look) { s.shut(mut l) }
+
+fn Pages.shut(mut s: Pages, mut l: kit.Look) {
+    match s.over {
+        .None => return
+        .SignIn(_) => for key in FIELDS { l.unedit(box_id("sign in", key)) }
+        .SignOut(_) => {}
+        .Tie(.Find) => { l.unedit(find_id()); l.forget(hits_id()); s.tying.asked += 1; s.tying.due_ns = 0 }
+        .Tie(.Chapters) => l.unedit(box_id("chapters", "count"))
+        .Tie(_) => l.unedit(box_id("score", "score"))
+    }
+    s.over = .None
+}
+
+// ---- the sites' lists ----
+
+fn Pages.fetch(mut s: Pages, p: kit.Prefs, i: u64, all: [Want]) {
+    let (no, anilist) = (s.spots[i].no, s.spots[i].list.anilist)
+    for w in all {
+        let auth = if anilist { sign_in(p, .AniList) } else { Option<str>.Some("") }
+        // LNReader asks with the sign-in of the tracker used last, and so hands AniList the key of another service.
+        let .Some(key) = auth else { s.spots[i].list.failed(w, "Please login!"); continue }
+        s.jobs.push(Job { act: .List, tracker: if anilist { .AniList } else { .MyAnimeList }, at: no, auth: key, want: w.clone() })
+    }
+}
+
+/// Keeps a list that starts to load apart from the one it was.
+fn Pages.asks(mut s: Pages, p: kit.Prefs, i: u64, was: bool, all: [Want]) {
+    if s.spots[i].list.loading && !was { s.spots[i].starts += 1 }
+    s.fetch(p, i, all)
+}
+
+// ---- what a touch does ----
+
+pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
+    match msg {
+        .Back => s.goes.push(.Back)
+        .Close => s.shut(mut l)
+        .Service(t) => {
+            if sign_in(p, t) is .Some(_) { s.over = .SignOut(t); return }
+            if t is .AniList | .MyAnimeList { s.jobs.push(Job { act: .Page, tracker: t }); return }
+            s.entering = Entering { no: s.entering.no + 1 }
+            l.edit(box_id("sign in", FIELDS[0]), "", .Plain, .Next)
+            l.edit(box_id("sign in", FIELDS[1]), "", .Password, .Done)
+            s.over = .SignIn(t)
+        }
+        .Renew(t) => if sign_in(p, t) is .Some(auth) { s.jobs.push(Job { act: .Renew, tracker: t, auth }) }
+        .Yes => s.confirm(mut l, mut p)
+        .Novel(name) => s.goes.push(.Open(kit.Page { name: GLOBAL_SEARCH, arg: name.clone() }))
+        .Site => s.calls.push((BROWSER, if s.page == ANILIST_PAGE { AL_SITE.clone() } else { MAL_SITE.clone() }))
+        .Focus => if s.top() is .Some(i) { s.wants_keys = .Some(s.spots[i].search_field()) }
+        .Clear => if s.top() is .Some(i) {
+            l.retype(s.spots[i].search_field(), "")
+            let was = s.spots[i].list.loading
+            let all = s.spots[i].list.cleared()
+            s.asks(p, i, was, all)
+        }
+        .Retry => if s.top() is .Some(i) {
+            let was = s.spots[i].list.loading
+            let one = s.spots[i].list.again()
+            s.asks(p, i, was, [one])
+        }
+        .Pick(n) => if n < s.tying.hits.len() { s.tying.picked = .Some(s.tying.hits[n].clone()) }
+        .Unpick => s.tying.picked = .None
+        .Empty => {
+            l.retype(find_id(), "")
+            s.tying.text = ""
+            s.tying.asked += 1
+            s.tying.due_ns = 0
+            s.tying.hits.clear()
+            s.tying.waits = false
+        }
+        .Status(to) => s.tying.status = to.clone()
+        .Score(n) => s.tying.score = Scale.of(s.tying.tracker, s.tying.format).score(n)
+    }
+}
+
+const GLOBAL_SEARCH: str = "globalSearch"
+/// The operation that opens an address in the phone's browser.
+const BROWSER: str = "trackers.browse"
+const FIELDS: [str; 2] = ["name", "password"]
+
+/// What the dialog's own button does.
+fn Pages.confirm(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs) {
+    match s.over {
+        .None => {}
+        .SignOut(t) => { sign_out(mut p, t); s.shut(mut l) }
+        .SignIn(t) => {
+            if s.entering.busy { return }
+            let (name, password) = (std.text.trim_matches(l.typed(box_id("sign in", FIELDS[0])), data.SPACE), l.typed(box_id("sign in", FIELDS[1])))
+            if name == "" || std.text.trim_matches(password, data.SPACE) == "" { s.entering.error = "${name_word(t)} and password are required"; return }
+            s.entering.busy = true
+            s.entering.error = ""
+            s.jobs.push(Job { act: .SignIn, tracker: t, at: s.entering.no, words: name, secret: password })
+        }
+        .Tie(what) => s.save(mut l, p, what)
+    }
+}
+
+fn name_word(t: Tracker) -> str { if t is .Kitsu { "Email" } else { "Username" } }
+
+// ---- a novel's dialogs ----
+
+fn find_id() -> ui.Id { in_form("find").child("words box").child("words") }
+
+/// Opens the dialog that the novel's sheet asks for.
+pub fn Pages.tie(mut s: Pages, mut l: kit.Look, p: kit.Prefs, a: novel.Tied) {
+    let .Some(t) = Tracker.named(a.tracker) else { return }
+    let .Some(auth) = sign_in(p, t) else { return }
+    s.shut(mut l)
+    s.tying = Tying { novel: a.novel, name: a.name.clone(), tracker: t, asked: s.tying.asked + 1, format: Auth.of(auth).format }
+    if a.what is .Find {
+        l.edit(find_id(), a.name.clone(), .Text, .Search)
+        l.watch(hits_id())
+        s.tying.text = a.name.clone()
+        s.seek(p)
+    } else {
+        let .Some(now) = linked(p, a.novel, t) else { return }
+        s.tying.status = now.entry.status.clone()
+        s.tying.score = now.entry.score
+        if a.what is .Chapters { l.edit(box_id("chapters", "count"), digits(now.entry.progress), .Number, .Done) }
+        if a.what is .Score && t is .MangaUpdates { l.edit(box_id("score", "score"), if now.entry.score == 0.0 { "" } else { digits(now.entry.score) }, .Number, .Done) }
+    }
+    s.over = .Tie(a.what)
+}
+
+/// Searches for what the field holds.
+fn Pages.seek(mut s: Pages, p: kit.Prefs) {
+    s.tying.due_ns = 0
+    s.tying.asked += 1
+    let words = std.text.trim_matches(s.tying.text, data.SPACE)
+    s.tying.hits.clear()
+    s.tying.waits = words != ""
+    if words == "" { return }
+    let t = s.tying.tracker
+    s.jobs.push(Job { act: .Find, tracker: t, at: s.tying.asked, auth: sign_in(p, t) ?? "", words })
+}
+
+fn Pages.save(mut s: Pages, mut l: kit.Look, p: kit.Prefs, what: novel.Tie) {
+    let (id, t) = (s.tying.novel, s.tying.tracker)
+    match what {
+        .Find => if s.tying.picked.clone() is .Some(hit) { s.jobs.push(Job { act: .Link, tracker: t, auth: sign_in(p, t) ?? "", novel: id, item: hit }) }
+        .Status => s.change(p, id, t, Change { status: .Some(s.tying.status.clone()) })
+        .Score => s.change(p, id, t, Change { score: .Some(s.tying.score) })
+        .Chapters => {
+            // LNReader leaves this dialog open.
+            match js_number(l.typed(box_id("chapters", "count"))) { .Some(n) => s.change(p, id, t, Change { progress: .Some(n) }), .None => s.says.push("Enter a valid number") }
+            return
+        }
+    }
+    s.shut(mut l)
+}
+
+fn Pages.change(mut s: Pages, p: kit.Prefs, id: i64, t: Tracker, c: Change) {
+    let .Some(auth) = sign_in(p, t) else { return }
+    let .Some(now) = linked(p, id, t) else { return }
+    s.jobs.push(Job { act: .Update, tracker: t, auth, novel: id, item: Hit { id: now.id.clone(), title: "" }, had: now.entry.clone(), change: c.clone() })
+}
+
+/// A chapter of a novel in the library was read. Each tracker the novel is linked at hears of it, unless it knows of a
+/// later one; LNReader looks at one of them only, and so takes the others back.
+pub fn Pages.read(mut s: Pages, p: kit.Prefs, id: i64, name: str, chapter: str) {
+    if active(p) is .None { return }
+    let n = data.chapter_number(name, chapter, .None)
+    for t in ALL {
+        let .Some(now) = linked(p, id, t) else { continue }
+        if sign_in(p, t) is .None || n <= now.entry.progress { continue }
+        let known = false
+        for g in s.going { if g.0 == id && g.1 == t && g.2 >= n { known = true } }
+        if known { continue }
+        s.going.push((id, t, n))
+        s.change(p, id, t, Change { progress: .Some(n) })
+    }
+}
+
+/// JavaScript's `Number()` for what a person types, without "" and words such as `Infinity`.
+fn js_number(words: str) -> Option<f64> {
+    if words == "" { return .None }
+    let t = std.text.trim_matches(words, data.SPACE)
+    if t == "" { return .Some(0.0) }
+    for b in std.bytes.of_str(t) { if !((b >= '0' && b <= '9') || b == '.' || b == '-' || b == '+' || b == 'e' || b == 'E') { return .None } }
+    let n = std.num.parse_f64(t) catch { std.Malformed { .. } => return .None }
+    if std.f64.is_finite(n) { .Some(n) } else { .None }
+}
+
+/// JavaScript's `parseFloat`, which reads as far as there is a number.
+fn js_float(words: str) -> Option<f64> {
+    let t = std.text.trim_matches(words, data.SPACE)
+    let b = std.bytes.of_str(t)
+    let (i, dot, any) = (if b.len() > 0 && (b[0] == '-' || b[0] == '+') { 1u64 } else { 0u64 }, false, false)
+    while i < b.len() {
+        if b[i] == '.' && !dot { dot = true } else if b[i] >= '0' && b[i] <= '9' { any = true } else { break }
+        i += 1
+    }
+    if !any { return .None }
+    let whole: str = t[..i].clone()
+    if whole.ends_with(".") { whole.push("0") }
+    let n = std.num.parse_f64(whole.replace("+", "").replace("-.", "-0.")) catch { std.Malformed { .. } => return .None }
+    .Some(n)
+}
+
+/// What is typed as a score for MangaUpdates. A wrong one leaves the last right one chosen.
+fn Tying.scored(mut t: Tying, words: str) {
+    if words == "" { t.error = ""; t.score = 0.0; return }
+    let .Some(n) = js_float(words) else { t.error = "Invalid number"; return }
+    if n < 0.0 || n > 10.0 { t.error = "Score must be between 0 and 10"; return }
+    t.error = ""
+    t.score = n
+}
+
+/// A key of the keyboard that ends a field was pressed.
+pub fn Pages.sent(mut s: Pages, l: kit.Look, p: kit.Prefs, id: ui.Id) {
+    if s.over is .Tie(.Find) && id == find_id() { s.tying.text = l.typed(id); s.seek(p); return }
+    let .Some(i) = s.top() else { return }
+    if id != s.spots[i].search_field() { return }
+    let was = s.spots[i].list.loading
+    let all = s.spots[i].list.typed(l.typed(id))
+    all.push(s.spots[i].list.sent())
+    s.asks(p, i, was, all)
+}
+
+const PAUSE_NS: u64 = 350_000_000
+
+/// Takes over what was typed and how far the lists were scrolled. True when something has to be drawn again.
+pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, now_ns: u64) -> bool needs { std.sys.Clock } {
+    s.now = now_ns
+    s.due_ns = 0
+    take_over(mut p)
+    let anew = s.settle(p)
+    if s.over is .Tie(.Find) {
+        let typed = l.typed(find_id())
+        if typed != s.tying.text {
+            s.tying.text = typed
+            s.tying.picked = .None
+            s.tying.asked += 1
+            s.tying.due_ns = now_ns + PAUSE_NS
+            anew = true
+        }
+        if s.tying.due_ns != 0 { if now_ns >= s.tying.due_ns { s.seek(p); anew = true } else { s.due_ns = s.tying.due_ns } }
+    }
+    if s.over is .Tie(.Score) && s.tying.tracker is .MangaUpdates {
+        let typed = l.typed(box_id("score", "score"))
+        if typed != s.tying.text { s.tying.text = typed.clone(); s.tying.scored(typed); anew = true }
+    }
+    let .Some(i) = s.top() else { return anew }
+    if !(s.over is .None) { return anew }
+    let now = s.spots[i].rows_id()
+    if s.spots[i].watched != .Some(now) {
+        if s.spots[i].watched is .Some(was) { l.forget(was) }
+        l.watch(now)
+        s.spots[i].watched = .Some(now)
+    }
+    let asks = s.spots[i].list.typed(l.typed(s.spots[i].search_field()))
+    let more = s.spots[i].list.tend(l.place(now))
+    for w in more { asks.push(w.clone()) }
+    if asks.len() > 0 { s.fetch(p, i, asks); anew = true }
+    anew
+}
+
+/// Reads who is signed in, for the page that shows it.
+fn Pages.settle(mut s: Pages, p: kit.Prefs) -> bool needs { std.sys.Clock } {
+    if s.page != TRACKING { return false }
+    let now = novel.schedule.iso(std.sys.Clock.wall().ns / 1_000_000)
+    let (signed, expired): (Vec<Tracker>, Vec<Tracker>) = ([], [])
+    for t in ALL {
+        let .Some(auth) = sign_in(p, t) else { continue }
+        signed.push(t)
+        let until = word(Auth.of(auth).said, "expiresAt")
+        // Both are written alike, so the earlier one comes first. LNReader compares a text with a date, which never
+        // holds, and so never offers this.
+        if (t is .MyAnimeList | .Kitsu) && until != "" && until < now { expired.push(t) }
+    }
+    if s.signed == signed && s.expired == expired { return false }
+    s.signed = signed
+    s.expired = expired
+    true
+}
+
+// ---- what comes back ----
+
+/// The browser came back with this address. Nothing is done with one that no sign-in waits for.
+pub fn Pages.returned(mut s: Pages, address: str) {
+    let .Some(a) = std.mem.take(mut s.away) else { return }
+    if !address.starts_with(if a.tracker is .AniList { "lnreaderblood://tracker/AL" } else { "lnreaderblood://tracker/MAL" }) { s.away = .Some(a); return }
+    s.jobs.push(Job { act: .SignIn, tracker: a.tracker, words: address.clone(), challenge: a.challenge.clone() })
+}
+
+/// Takes the answer of a job.
+pub fn Pages.done(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, j: Job) {
+    let t = j.tracker
+    match j.act {
+        .Page => match j.why { .Some(why) => s.says.push(why.clone()), .None => { s.away = .Some(Away { tracker: t, challenge: j.challenge.clone() }); s.calls.push((BROWSER, j.words.clone())) } }
+        .SignIn => s.entered(mut l, mut p, j)
+        .Renew => match j.why {
+            .None => { sign(mut p, t, j.auth); if t is .Kitsu { s.says.push("Successfully refreshed Kitsu session") } }
+            .Some(why) => if t is .Kitsu { s.says.push("Failed to refresh Kitsu session. Please log in again."); sign_out(mut p, t) } else { s.says.push(why.clone()) }
+        }
+        .List => for i in 0..s.spots.len() {
+            if s.spots[i].no != j.at || s.spots[i].gone { continue }
+            match j.why { .Some(why) => { s.spots[i].list.failed(j.want, why); s.says.push(why.clone()) }, .None => s.spots[i].list.came(j.want, j.novels, j.more) }
+        }
+        .Find => if j.at == s.tying.asked && s.over is .Tie(.Find) {
+            s.tying.waits = false
+            match j.why { .Some(why) => s.says.push("Failed to fetch search results from ${t.name()}: $why"), .None => s.tying.hits = [h.clone() for h in j.hits] }
+        }
+        .Link => match j.why { .Some(why) => s.says.push("Failed to update ${t.name()}: $why"), .None => if sign_in(p, t) is .Some(_) { link(mut p, j.novel, t, j.item, j.entry) } }
+        .Update => {
+            if j.change.progress is .Some(n) { s.going.retain(|g| g.0 != j.novel || g.1 != t || g.2 != n) }
+            match j.why { .Some(why) => s.says.push("Failed to update ${t.name()}: $why"), .None => keep(mut p, j) }
+        }
+    }
+}
+
+fn Pages.entered(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, j: Job) {
+    let t = j.tracker
+    let asks = s.over == .SignIn(t) && s.entering.no == j.at
+    if asks { s.entering.busy = false }
+    if j.why is .Some(why) {
+        if asks { s.entering.error = why.clone() } else { s.says.push(why.clone()) }
+        return
+    }
+    sign(mut p, t, j.auth)
+    if t is .MangaUpdates | .Kitsu { s.says.push("Successfully logged in to ${t.name()}") }
+    if asks { s.shut(mut l) }
+}

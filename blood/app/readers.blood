@@ -74,6 +74,7 @@ fn App.gather(mut s: App) {
     let opens: Option<kit.Page> = .None
     for i in 0..s.readers.len() {
         for op in std.mem.take(mut s.readers[i].ops) { s.outbox.push(op.clone()) }
+        for (id, name, chapter) in std.mem.take(mut s.readers[i].ended) { s.trackers.read(s.shell.prefs, id, name, chapter) }
         if std.mem.take(mut s.readers[i].opens) is .Some(p) { opens = .Some(p) }
     }
     s.shell.clear = s.sees_page()

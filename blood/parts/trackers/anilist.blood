@@ -1,0 +1,131 @@
+/// AniList, which answers one address with GraphQL. The queries are LNReader's to the last space.
+namespace trackers
+
+const ANILIST: str = "https://graphql.anilist.co"
+
+const AL_SEARCH: str = r#"query($search: String) {
+  Page {
+    media(search: $search, type: MANGA, format: NOVEL, sort: POPULARITY_DESC) {
+      id
+      chapters
+      title {
+        userPreferred
+      }
+      coverImage {
+        extraLarge
+      }
+    }
+  }
+}"#
+const AL_ENTRY: str = r#"query($userId: Int!, $mediaId: Int!) {
+  MediaList(userId: $userId, mediaId: $mediaId) {
+    id
+    status
+    progress
+    score
+    media {
+      chapters
+    }
+  }
+}"#
+const AL_UPDATE: str = r#"mutation($id: Int!, $status: MediaListStatus, $progress: Int, $score: Float) {
+  SaveMediaListEntry(mediaId: $id, status: $status, progress: $progress, score: $score) {
+    id
+    status
+    progress
+    score
+  }
+}"#
+const AL_TOP: str = r#"query($search: String, $page: Int) {
+    Page(page: $page) {
+      pageInfo {
+        hasNextPage
+      }
+      media(search: $search, type: MANGA, format: NOVEL, sort: POPULARITY_DESC) {
+        id
+        volumes
+        title {
+          userPreferred
+        }
+        coverImage {
+          extraLarge
+        }
+        averageScore
+        format
+        startDate {
+          month
+          year
+        }
+        endDate {
+          month
+          year
+        }
+      }
+    }
+  }"#
+
+/// `variables` are JSON already.
+fn anilist(query: str, variables: str, token: str) -> std.json.Value needs { Web } fails { Failed } {
+    let said = Web.ask(Ask {
+        method: "POST", url: ANILIST.clone(), body: .Some(object([("query", quoted(query)), ("variables", variables.clone())]))
+        headers: [bearer(token), head("Accept", "application/json"), head("Content-Type", "application/json")]
+    })?
+    said.json("AniList answered ${said.status}")?
+}
+
+/// The answer's `data`, or the reason AniList gives for having none. LNReader takes such an answer for an empty
+/// entry and forgets the person's progress.
+fn al_data(said: std.json.Value, part: str) -> std.json.Value fails { Failed } {
+    let data = at(said, "data.$part")
+    if !data.is_null() { return data }
+    let why = match items(at(said, "errors")).get_cloned(0) { .Some(e) => word(e, "message"), .None => "" }
+    fail Failed { why: if why.is_empty() { "AniList did not answer" } else { why } }
+}
+
+pub fn anilist_page(client: str) -> str { "https://anilist.co/api/v2/oauth/authorize?client_id=$client&response_type=token" }
+
+fn seconds(s: str) -> Option<i64> { let n = std.num.parse_i64(s) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }; .Some(n * 1000) }
+
+/// Signs in with the address the browser came back with.
+pub fn anilist_sign_in(back: str) -> str needs { Web } fails { Failed } {
+    let (token, expires): (str, Option<i64>) = ("", .None)
+    for pair in (back.split("#").get_cloned(1) ?? "").split("&") {
+        let halves = pair.split("=")
+        let value = halves.get_cloned(1) ?? ""
+        match halves[0] {
+            "access_token" => token = value
+            "expires_at" => expires = seconds(value)
+            _ => {}
+        }
+    }
+    let viewer = al_data(anilist("{ Viewer { id mediaListOptions { scoreFormat } } }", "{}", token)?, "Viewer")?
+    kept_auth(token, "", expires, object([("userId", at(viewer, "id").encode()), ("scoreFormat", at(viewer, "mediaListOptions.scoreFormat").encode())]))
+}
+
+fn anilist_search(words: str, a: Auth) -> Vec<Hit> needs { Web } fails { Failed } {
+    let page = al_data(anilist(AL_SEARCH, object([("search", quoted(words))]), a.token)?, "Page")?
+    [Hit { id: at(m, "id").encode(), title: word(m, "title.userPreferred"), cover: word(m, "coverImage.extraLarge"), total: count(m, "chapters") } for m in items(at(page, "media"))]
+}
+
+fn anilist_entry(id: str, a: Auth) -> Entry needs { Web } fails { Failed } {
+    let said = anilist(AL_ENTRY, object([("userId", a.user.clone()), ("mediaId", id.clone())]), a.token)?
+    let unlisted = number(items(at(said, "errors")).get_cloned(0) ?? std.json.Value.Null, "status") == 404.0
+    if unlisted { return Entry {} }
+    let e = al_data(said, "MediaList")?
+    Entry { status: or(word(e, "status"), "CURRENT"), progress: number(e, "progress"), score: number(e, "score"), total: count(e, "media.chapters") }
+}
+
+fn or(s: str, other: str) -> str { if s.is_empty() { other.clone() } else { s.clone() } }
+
+fn anilist_update(id: str, c: Change, had: Entry, a: Auth) -> Entry needs { Web } fails { Failed } {
+    let (status, progress, score) = (c.status.clone() ?? "", c.progress, c.score)
+    let asked = object([
+        ("id", id.clone())
+        ("status", if status.is_empty() { "" } else { quoted(status) })
+        // LNReader's own: chapter 0 is sent as 1.
+        ("progress", match progress { .Some(n) => digits(rounded(if n == 0.0 { 1.0 } else { n })), .None => "" })
+        ("score", match score { .Some(n) => digits(n), .None => "" })
+    ])
+    let e = al_data(anilist(AL_UPDATE, asked, a.token)?, "SaveMediaListEntry")?
+    Entry { status: or(word(e, "status"), had.status), progress: number(e, "progress"), score: number(e, "score") }
+}

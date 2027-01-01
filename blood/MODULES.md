@@ -21,7 +21,7 @@ Each part of the port owns one Blood package in `parts/<part>/` and one checklis
 | `parts/epub`            | EPUB import and export                                                                                                             | tasks, novel                        |
 | `parts/backup`          | Local backup and restore, both ways with LNReader                                                                                  | tasks, settings, plugins            |
 | `parts/cloud_backup`    | Drive, WebDAV, S3, own server                                                                                                      | backup, network                     |
-| `parts/trackers`        | Four trackers                                                                                                                      | network, novel, browse              |
+| `parts/trackers`        | Four trackers, the two Discover pages                                                                                              | data, look, words, network, novel   |
 | `parts/system`          | Widgets, app lock, links, crash reports                                                                                            | tasks, library, settings, novel     |
 
 Work that is not a part has its own place too:

@@ -1,0 +1,70 @@
+/// What the trackers' services are asked with: one request, and its answer as text.
+namespace trackers
+
+@derive(Eq, Show)
+pub struct Ask { pub method: str = "GET", pub url: str, pub headers: Vec<network.Header> = [], pub body: Option<str> = .None }
+
+pub struct Said { pub status: u64 = 200, pub text: str = "" }
+
+/// Something went wrong, in words the person may be shown.
+@derive(Eq, Show)
+pub struct Failed { pub why: str }
+
+/// The way to the internet, which a test answers from a recording.
+pub shareable service Web { fn ask(r: Ask) -> Said fails { Failed } }
+
+pub layer Live: Web needs { bridge.Java, std.sys.Random } {
+    fn ask(r: Ask) -> Said fails { Failed } {
+        let body: network.Body = match r.body { .Some(b) => .Text(b.clone()), .None => .Absent }
+        let init = network.Init { method: r.method.clone(), headers: .Plain([network.Header { name: h.name.clone(), value: h.value.clone() } for h in r.headers]), body }
+        let said = network.fetch(r.url, init) catch { network.Failed { why } => fail Failed { why } }
+        Said { status: said.status, text: std.text.from_utf8_lossy(said.body) }
+    }
+}
+
+const JSON_API: str = "application/vnd.api+json"
+const FORM: str = "application/x-www-form-urlencoded"
+
+fn head(name: str, value: str) -> network.Header { network.Header { name: name.clone(), value: value.clone() } }
+fn bearer(token: str) -> network.Header { head("Authorization", "Bearer $token") }
+
+/// JavaScript's `URLSearchParams` as text.
+fn form(all: [(str, str)]) -> str {
+    let out = ""
+    for i in 0..all.len() {
+        if i > 0 { out.push("&") }
+        std.url.encode_form(mut out, all[i].0)
+        out.push("=")
+        std.url.encode_form(mut out, all[i].1)
+    }
+    out
+}
+
+/// The answer's JSON, or `why` when it is none.
+fn Said.json(s: Said, why: str) -> std.json.Value fails { Failed } { std.json.Value.parse(s.text) catch { std.json.Bad { .. } => fail Failed { why: why.clone() } } }
+
+/// The value at a path of names; null when any of them is missing, as JavaScript's `a?.b?.c`.
+fn at(v: std.json.Value, path: str) -> std.json.Value {
+    let here = v.clone()
+    for name in path.split(".") { here = here.get(name) ?? std.json.Value.Null }
+    here
+}
+fn word(v: std.json.Value, path: str) -> str { at(v, path).as_str() ?? "" }
+fn number(v: std.json.Value, path: str) -> f64 { at(v, path).as_f64() ?? 0.0 }
+fn items(v: std.json.Value) -> Vec<std.json.Value> { [(v.at(i) ?? std.json.Value.Null) for i in 0..v.len()] }
+
+/// A count that JavaScript treats as absent when it is 0.
+fn count(v: std.json.Value, path: str) -> Option<f64> { let n = number(v, path); if n == 0.0 { .None } else { .Some(n) } }
+
+/// A number as JavaScript writes it: a whole one has no point.
+fn digits(n: f64) -> str { if n == std.f64.floor(n) && std.f64.abs(n) < 9e15 { "${n.to_i64()}" } else { "$n" } }
+
+/// JavaScript's `Math.round`, which takes a half upwards.
+fn rounded(n: f64) -> f64 { std.f64.floor(n + 0.5) }
+
+/// An object from values that are JSON already; an empty one is left out, as JavaScript leaves out `undefined`.
+fn object(fields: [(str, str)]) -> str {
+    let all = ["\"$name\":$value" for (name, value) in fields if !value.is_empty()]
+    "{${std.text.join(all, ",")}}"
+}
+fn quoted(s: str) -> str { std.json.encode(s) }

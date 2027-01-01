@@ -1,0 +1,66 @@
+/// The four trackers and what each can be asked. Their files hold the requests, which are LNReader's own.
+namespace trackers
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Tracker { AniList, MyAnimeList, MangaUpdates, Kitsu }
+
+pub const ALL: [Tracker; 4] = [.AniList, .MyAnimeList, .MangaUpdates, .Kitsu]
+
+pub fn Tracker.name(t: Tracker) -> str { match t { .AniList => "AniList", .MyAnimeList => "MyAnimeList", .MangaUpdates => "MangaUpdates", .Kitsu => "Kitsu" } }
+pub fn Tracker.named(name: str) -> Option<Tracker> {
+    for t in ALL { if t.name() == name { return .Some(t) } }
+    .None
+}
+
+/// A novel as a tracker lists it. `id` is the JSON text the tracker gave, a number or words.
+@derive(Eq, Show, std.Json)
+pub struct Hit { pub id: str, pub title: str, pub cover: str = "", pub total: Option<f64> = .None }
+
+/// The ID as it stands in an address.
+fn plain(id: str) -> str { std.json.decode<str>(id) catch { std.json.Bad { .. } => id.clone() } }
+
+/// What the person's list at the tracker says of a novel.
+@derive(Eq, Show, std.Json)
+pub struct Entry { pub status: str = "CURRENT", pub progress: f64 = 0.0, pub score: f64 = 0.0, pub total: Option<f64> = .None }
+
+/// What to change there. LNReader sends its own defaults for what is absent, and so sets a finished novel back to
+/// chapter 0 when only its score changes; here only what the person changed is sent.
+@derive(Eq, Show, std.Json)
+pub struct Change { pub status: Option<str> = .None, pub progress: Option<f64> = .None, pub score: Option<f64> = .None }
+
+/// The sign-in a service needs, out of the JSON that LNReader keeps under `auth`.
+struct Auth { token: str, refresh: str, user: str, format: str, said: std.json.Value }
+
+fn Auth.of(json: str) -> Auth {
+    let v = std.json.Value.parse(json) catch { std.json.Bad { .. } => std.json.Value.Null }
+    let user = at(v, "meta.userId")
+    Auth { token: word(v, "accessToken"), refresh: word(v, "refreshToken"), user: if user.is_null() { "" } else { user.encode() }, format: word(v, "meta.scoreFormat"), said: v }
+}
+
+/// The sign-in as LNReader stores it. `meta` is JSON already.
+fn kept_auth(token: str, refresh: str, expires: Option<i64>, meta: str) -> str {
+    object([("accessToken", quoted(token)), ("refreshToken", if refresh.is_empty() { "" } else { quoted(refresh) }), ("expiresAt", match expires { .Some(ms) => quoted(novel.schedule.iso(ms)), .None => "null" }), ("meta", meta.clone())])
+}
+
+pub fn search(t: Tracker, words: str, auth: str) -> Vec<Hit> needs { Web } fails { Failed } {
+    let a = Auth.of(auth)
+    match t { .AniList => anilist_search(words, a)?, .MyAnimeList => mal_search(words, a)?, .MangaUpdates => mu_search(words)?, .Kitsu => kitsu_search(words, a) }
+}
+
+/// The person's entry. One that is not on their list has the defaults, and MyAnimeList puts it there.
+pub fn entry(t: Tracker, id: str, auth: str) -> Entry needs { Web } fails { Failed } {
+    let a = Auth.of(auth)
+    match t { .AniList => anilist_entry(id, a)?, .MyAnimeList => mal_entry(id, a)?, .MangaUpdates => mu_entry(id, a)?, .Kitsu => kitsu_entry(id, a)? }
+}
+
+/// Changes the entry and answers it as it is then. `had` is how it was last seen.
+pub fn update(t: Tracker, id: str, c: Change, had: Entry, auth: str) -> Entry needs { Web } fails { Failed } {
+    let a = Auth.of(auth)
+    let now = match t { .AniList => anilist_update(id, c, had, a)?, .MyAnimeList => mal_update(id, c, had, a)?, .MangaUpdates => mu_update(id, c, had, a)?, .Kitsu => kitsu_update(id, c, had, a)? }
+    Entry { total: had.total, ..now }
+}
+
+/// The entry with the change made, for a service that does not say how it is then.
+fn Change.over(c: Change, had: Entry) -> Entry {
+    Entry { status: match c.status { .Some(s) => s.clone(), .None => had.status.clone() }, progress: c.progress ?? had.progress, score: c.score ?? had.score, total: had.total }
+}
