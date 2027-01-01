@@ -796,7 +796,11 @@ fn Host.touch_code(mut h: Host, x: f32, y: f32) {
 /// Gives a field of the reader's settings the keyboard once it is drawn, or takes the keyboard away.
 fn Host.focus_look(mut h: Host, handle: u64) needs { ui.WindowHost } {
     let .Some(id) = h.app.adjust.focus else { return }
-    if id != ui.Id.none() && h.surface.inner.window.rect_of(id) is .None { return }
+    if id != ui.Id.none() {
+        if h.surface.inner.window.rect_of(id) is .None { return }
+        // A field takes the keyboard only from the frame after the one that first draws it.
+        if h.surface.inner.window.control(id) is .None { h.surface.inner.window.invalidate(); return }
+    }
     h.app.adjust.focus = .None
     h.surface.inner.window.input(mut h.app, .Focus { id })
     h.surface.step(h.app, handle)
