@@ -46,9 +46,14 @@ const RUN_LIMIT_MS: i64 = 60_000
 /// The same for the code that runs when a plugin is loaded, before the first screen.
 const LOAD_LIMIT_MS: i64 = 10_000
 
-/// A plugin's call failed. `why` is the plugin's own message, which LNReader shows.
+/// A plugin's call failed. `why` is the plugin's own message, which LNReader shows. `code` and `status` are those of
+/// its error, where it has them: LNReader's `PluginError` text, such as that of `RateLimited`, and the site's HTTP status.
 @derive(Eq, Show)
-pub struct Failed { pub why: str }
+pub struct Failed { pub why: str, pub code: Option<str> = .None, pub status: Option<i64> = .None }
+
+/// What `runtime/main.js` tells of an error beside its message.
+@derive(std.Json)
+priv struct Marks { code: Option<str> = .None, status: Option<i64> = .None }
 
 priv fn raw(s: str) -> Vec<u8> { std.bytes.of_str(s) }
 
@@ -89,8 +94,12 @@ priv fn turns(h: u64, id: str, flow: str, args: str, load: |u64| -> bool, ask: |
         let what = Js.wait(h, call, mut took)
         if what == DONE || what == FAILED {
             let words = text_in(|mut out| Js.item_head(took, mut out))
+            let told = text_in(|mut out| Js.item_body(took, mut out))
             Js.item_free(took)
-            if what == FAILED { fail Failed { why: if words == UNKNOWN { "$UNKNOWN: $id" } else { words } } }
+            if what == FAILED {
+                let m = std.json.decode<Marks>(told) ?? Marks {}
+                fail Failed { why: if words == UNKNOWN { "$UNKNOWN: $id" } else { words }, code: m.code, status: m.status }
+            }
             return words
         }
         if what == ASKED { ask(h, took) } else if what == LOAD { Js.rest(h, if load(h) { 1 } else { 0 }) } else {

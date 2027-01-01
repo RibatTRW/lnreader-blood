@@ -38,6 +38,10 @@ ANSWERS = [
     [{"label": '["tag","ro"]', "value": "5"}],
     "https://flows.example.com/true/n/1",
     {
+        "html": '<html><head></head><body>a<img src="file:///n/0.b64.png" alt="Error: c"></body></html>',
+        "pictures": [{"file": "0.b64.png", "url": "https://flows.example.com/b"}],
+    },
+    {
         "id": "flows", "name": "Flows", "site": "https://flows.example.com/", "version": "1.2.0", "lang": "Arabic",
         "filters": '{"sort":{"type":"Picker","value":"old"}}', "settings": '{"hide":{"type":"Switch","value":false}}',
         "webStorage": True, "pages": True, "suggestions": True,
@@ -58,6 +62,8 @@ LIMITS = [
     ("never", "The plugin stopped without an answer."),
     ("b", "3"),
 ]
+# What the app hears of an error that the same plugin throws for "limited": its message, code and HTTP status.
+LIMITED = ("Slow down", "Too many requests (429). Please try again later.", 429)
 # A plugin that computes for some seconds and says how long that took by the clock.
 BUSY = """exports.default = { id: 'busy', name: 'Busy', site: '', version: '1', parseChapter: async () => {
   const began = Date.now();
@@ -189,12 +195,16 @@ def main() -> int:
     own = [
         {"id": "counts", "code": FLOWS.with_name("counts.js").read_text(), "flow": "chapters", "args": [path for path, _ in LIMITS], "reqs": []},
         {"id": "flows", "code": FLOWS.read_text(), "flow": "app", "args": [], "reqs": []},
+        {"id": "counts", "code": FLOWS.with_name("counts.js").read_text(), "flow": "chapter", "args": ["limited"], "reqs": []},
     ]
     board = through_app(a.serial, [*jobs, *own])
     silent = {"ok": False, "said": "the app gave no answer"}
-    limits, flows = (board.done.get(len(jobs) + n, silent) for n in range(2))
+    limits, flows, limited = (board.done.get(len(jobs) + n, silent) for n in range(3))
     wrong = limits_differ(limits) + flows_differ(flows)
-    print("\n".join(wrong) or f"the app's own calls: all 8 answers as wanted\nstopped plugins: as wanted in {limits['ms'] / 1000:.0f} s")
+    heard = limited["said"], limited.get("code"), limited.get("status")
+    if heard != LIMITED:
+        wrong.append(f"wanted {LIMITED!r}\n   got {heard!r}")
+    print("\n".join(wrong) or f"the app's own calls: all 9 answers as wanted\nstopped plugins: as wanted in {limits['ms'] / 1000:.0f} s")
     frozen = frozen_differs(a.serial)
     print("\n".join(frozen) or f"a plugin frozen for {ASLEEP_S} s while it computed: answered")
     wrong += frozen

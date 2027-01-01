@@ -66,6 +66,14 @@ pub struct About {
     pub request: str = "null"
 }
 
+/// A picture of a saved chapter: the file it gets in the chapter's folder, and its address. `error` is set for one that
+/// could not be downloaded, in the words LNReader shows in its place.
+@derive(Eq, Show, std.Json)
+pub struct SavedPicture { pub file: str, pub url: str, pub error: Option<str> = .None }
+
+@derive(Eq, Show, std.Json)
+pub struct SavedPage { pub html: str, pub pictures: Vec<SavedPicture> = [] }
+
 priv fn read<T: std.Json>(said: str) -> T fails { Failed } {
     std.json.decode<T>(said) catch { b => fail Failed { why: "The plugin's answer cannot be read: $b" } }
 }
@@ -92,6 +100,12 @@ pub fn novel_page(id: str, path: str, page: str) -> SourcePage needs { Js, bridg
 /// A chapter's HTML.
 pub fn chapter(id: str, path: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
     run(id, "chapter", "[${std.json.encode(path)}]")?
+}
+
+/// The page LNReader writes for a downloaded chapter, from the HTML `chapter` answered: its pictures point to their files
+/// in `folder`. Ask with no `failed` first. When some of the pictures it names cannot be downloaded, ask again with those.
+pub fn saved_page(id: str, html: str, folder: str, failed: Vec<SavedPicture>) -> SavedPage needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    read(run(id, "saved", "[${std.json.encode(html)},${std.json.encode(folder)},${std.json.encode(failed)}]")?)?
 }
 
 /// What a filter's text field offers for `query`; none for a plugin without suggestions.
