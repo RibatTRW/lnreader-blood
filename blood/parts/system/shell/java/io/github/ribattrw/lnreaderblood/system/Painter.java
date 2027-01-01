@@ -102,7 +102,10 @@ final class Painter {
         root.removeAllViews(android.R.id.background);
         root.addView(android.R.id.background, page);
         // Not every launcher cuts a widget's corners itself.
-        if (Build.VERSION.SDK_INT >= 31) root.setViewOutlinePreferredRadiusDimen(android.R.id.background, android.R.dimen.system_app_widget_background_radius);
+        if (Build.VERSION.SDK_INT >= 31) {
+            root.setBoolean(android.R.id.background, "setClipToOutline", true);
+            root.setViewOutlinePreferredRadiusDimen(android.R.id.background, android.R.dimen.system_app_widget_background_radius);
+        }
         return root;
     }
 
