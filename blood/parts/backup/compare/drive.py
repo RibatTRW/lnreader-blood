@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Backs up and restores on the screens of LNReader and of this app on an emulator, and writes down what each did.
 
-  python3 drive.py lnreader|blood <output folder> --serial emulator-5554 [--only STEP,STEP] [--theirs create.zip]
+  python3 drive.py lnreader|blood <output folder> --serial emulator-5554 [--only STEP,STEP] [--theirs create.zip] [--package NAME]
 
 Needs a rooted emulator with the app and streamer/ installed; the app's own data and the zip files in Downloads are
-wiped. LNReader is its x86_64 release build of the reference commit, this app its debug build. The backups come from
+wiped. LNReader is its x86_64 release build of the reference commit, this app its debug build unless `--package` names another. The backups come from
 make_backups.py. Every step gives one entry of steps.json; its pictures and everything the app then held go beside it.
 """
 
@@ -72,8 +72,11 @@ def contents(data: bytes, above: str = "") -> dict:
 
 
 class Pad(tasks_drive.Crew):
-    def __init__(self, app: str, serial: str, out: Path, backups: Path, theirs: str):
+    def __init__(self, app: str, serial: str, out: Path, backups: Path, theirs: str, package: str = ""):
         super().__init__(app, serial, out, None)
+        if package:
+            self.files, self.tasks_db = (p.replace(self.package, package) for p in (self.files, self.tasks_db))
+            self.package = package
         self.backups, self.theirs = backups, theirs
         self.own = f"/sdcard/Android/data/{self.package}/files"
 
@@ -227,6 +230,12 @@ def broken(p: Pad) -> dict:
 
 
 @step
+def plugin(p: Pad) -> dict:
+    out = restored(p, "plugin")
+    return out | {"installed": p.installed(), "code": p.code()}
+
+
+@step
 def merged(p: Pad) -> dict:
     first = p.restore(p.backups / "other.zip")
     return {"first": first, "said": p.restore(p.backups / "full.zip", first)} | p.held("merged")
@@ -239,8 +248,8 @@ def restore(p: Pad) -> dict:
 
 @step
 def resumed(p: Pad) -> dict:
-    """Without a network, a downloaded chapter of a restored novel, and the one read last."""
-    p.restore(p.backups / "full.zip")
+    """Without a network, a downloaded chapter of a novel that was there before the restore, and the one read last."""
+    p.restore(p.backups / "full.zip", p.restore(p.backups / "other.zip"))
     p.stop()
     p.sh("settings put secure immersive_mode_confirmations confirmed; cmd connectivity airplane-mode enable")
     out = {}
@@ -298,7 +307,8 @@ def streamed(p: Pad) -> dict:
     said = p.ending("Local Restore")
     if "streamed full.zip" not in p.sh("logcat -d -s Streamer"):
         raise RuntimeError("the file did not come through the pipe")
-    return {"said": said} | p.held("streamed")
+    left = p.sh(f"find {p.own}/../cache {p.files}/../cache -name '*.zip' 2>/dev/null").split()
+    return {"said": said, "copies left": len(left)} | p.held("streamed")
 
 
 @step
@@ -380,12 +390,12 @@ def folder(p: Pad) -> dict:
 def main() -> int:
     a = argparse.ArgumentParser()
     a.add_argument("app", choices=("lnreader", "blood")), a.add_argument("out"), a.add_argument("--serial", required=True)
-    a.add_argument("--only", default=""), a.add_argument("--theirs", default="")
+    a.add_argument("--only", default=""), a.add_argument("--theirs", default=""), a.add_argument("--package", default="")
     a = a.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     make_backups.make(out / "backups")
-    p = Pad(a.app, a.serial, out, out / "backups", a.theirs)
+    p = Pad(a.app, a.serial, out, out / "backups", a.theirs, a.package)
     subprocess.run(["adb", "-s", a.serial, "root"], check=True, capture_output=True)
     subprocess.run(["adb", "-s", a.serial, "wait-for-device"], check=True)
     kept = out / "steps.json"

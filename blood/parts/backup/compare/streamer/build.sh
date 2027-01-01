@@ -1,5 +1,5 @@
 #!/bin/bash
-# build.sh <folder of backups> <output.apk>: an app that hands the backups out as a cloud service does.
+# build.sh <folder of backups> <output.apk>: an app that hands full.zip out as a cloud service does.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../../../versions.env"
@@ -8,7 +8,7 @@ jar=$ANDROID_HOME/platforms/android-$PLATFORM_VERSION/android.jar
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/assets/backups" "$work/classes"
-cp "$1"/*.zip "$work/assets/backups/"
+cp "$1/full.zip" "$work/assets/backups/"
 javac -nowarn --release 17 -cp "$jar" -d "$work/classes" "$here/Streams.java"
 "$tools/d8" --lib "$jar" --min-api 28 --output "$work" "$work"/classes/example/streamer/*.class
 "$tools/aapt2" link -I "$jar" --manifest "$here/AndroidManifest.xml" -A "$work/assets" -o "$work/raw.apk"

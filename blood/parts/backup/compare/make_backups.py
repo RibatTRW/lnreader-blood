@@ -4,7 +4,8 @@
 full.zip     what LNReader writes for the library of measure/build_fixture.py
 legacy.zip   the same in LNReader's first format
 newer.zip    the same, said to be of format 3
-broken.zip   the same with one novel that cannot be read
+broken.zip   the same with one novel, the categories and the settings that cannot be read
+plugin.zip   the same with the plugin its novels come from
 long.zip     only its longest novel, 40 times, which takes long enough to pause
 other.zip    two of its novels under other ids, with other names, progress and categories, to restore before full.zip
 """
@@ -22,6 +23,13 @@ from build_fixture import build_fixture
 
 FLAGS = {"inLibrary", "isLocal", "bookmark", "unread", "isDownloaded"}
 SETTINGS = {"IS_ONBOARDED": True, "AVAILABLE_PLUGINS": "[]", "PLUGIN_REPOSITORY_CACHE": "{}"}
+PLUGIN = {"id": "synthetic-fixture", "name": "Synthetic", "version": "1.0.0", "lang": "English", "site": "https://synthetic.example", "url": "https://synthetic.example/index.js", "iconUrl": ""}
+CODE = """exports.default = {
+  id: 'synthetic-fixture', name: 'Synthetic', site: 'https://synthetic.example', version: '1.0.0', icon: 'icon.png',
+  popularNovels: async () => [], searchNovels: async () => [], parseNovel: async path => ({ path, name: 'Made up', chapters: [] }),
+  parseChapter: async () => '<p>Made up.</p>',
+};
+"""
 MANIFEST = {"appVersion": "2.1.5", "formatVersion": 2, "sections": {"library": True, "settings": True, "plugins": True, "downloadedFiles": True}}
 
 
@@ -97,7 +105,8 @@ def make(out: Path) -> None:
         "full": full,
         "legacy": legacy | {"Version.json": {"version": "2.1.5"}, "download.zip": packed({"Novels/" + k: v for k, v in chapters.items()})},
         "newer": full | {"Version.json": {"formatVersion": 3}},
-        "broken": full | {"NovelAndChapters/3.json": b"{not valid json"},
+        "broken": full | {name: b"{not valid json" for name in ("NovelAndChapters/3.json", "Category.json", "Setting.json")},
+        "plugin": full | {"Plugins.json": [PLUGIN], "plugins.zip": packed({f"{PLUGIN['id']}/index.js": CODE.encode()})},
         "other": other(files),
         "long": long(files),
     }
