@@ -24,6 +24,7 @@ GUARDED = {
     ("Crash", "android/app/ApplicationExitInfo.getReason"),
     ("Crash", "android/app/ApplicationExitInfo.getTimestamp"),
     ("Painter", "android/widget/RemoteViews.<init>"),
+    ("Painter", "android/widget/RemoteViews.setViewOutlinePreferredRadiusDimen"),
     ("MainActivity", "android/content/res/Configuration.fontWeightAdjustment"),
     ("MainActivity", "android/view/Window.setDecorFitsSystemWindows"),
     ("MainActivity", "android/view/Window.setNavigationBarContrastEnforced"),

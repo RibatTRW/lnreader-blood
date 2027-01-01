@@ -8,5 +8,5 @@
         android:endColor="#00000000"
         android:startColor="#E0000000"
         android:type="linear" />
-    <corners android:bottomLeftRadius="@dimen/system_widget_corner" android:bottomRightRadius="@dimen/system_widget_corner" />
+    <corners android:bottomLeftRadius="@dimen/system_widget_scrim_corner" android:bottomRightRadius="@dimen/system_widget_scrim_corner" />
 </shape>

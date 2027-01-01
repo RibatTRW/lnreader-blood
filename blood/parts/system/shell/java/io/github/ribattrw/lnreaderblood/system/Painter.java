@@ -101,6 +101,8 @@ final class Painter {
         }
         root.removeAllViews(android.R.id.background);
         root.addView(android.R.id.background, page);
+        // Not every launcher cuts a widget's corners itself.
+        if (Build.VERSION.SDK_INT >= 31) root.setViewOutlinePreferredRadiusDimen(android.R.id.background, android.R.dimen.system_app_widget_background_radius);
         return root;
     }
 
@@ -149,7 +151,7 @@ final class Painter {
             v.setImageViewBitmap(id("cover"), sized(hero, across, high, 14));
         } else if (hero != null) {
             v.setContentDescription(id("cover"), first.getString("name"));
-            // From Android 12 the widget's own corners cut the picture.
+            // From Android 12 the widget's page cuts the picture.
             v.setImageViewBitmap(id("cover"), Build.VERSION.SDK_INT >= 31 ? hero : sized(hero, w, h, 24));
         }
         return v;
