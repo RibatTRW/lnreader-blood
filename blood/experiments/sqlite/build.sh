@@ -61,11 +61,11 @@ for patch in patches/*.patch ${broken:+"$broken"}; do
   patch -d out/src -p1 -s --no-backup-if-mismatch < "$patch"
 done
 # Blood ties a compiler cache to the folder of the source, so every copy is built in the same one
-# and a second copy compiles only what its patch changes.
+# and a second copy compiles only what its patch changes. Another version cannot open the cache at all.
 (
   cd out/src
-  "$BLOOD" --db ../cache-header build bsqlite.cabi --cdylib --dev -o "$here/out/$name/header.so" --emit-header "$here/out/$name/blood_sqlite.h"
-  sh pkg/bsqlite/compat/build.sh --db "$here/out/cache" --header "$here/out/$name/blood_sqlite.h" --prefix "$here/out/$name/prefix"
+  "$BLOOD" --db "../cache-header-$BLOOD_VERSION" build bsqlite.cabi --cdylib --dev -o "$here/out/$name/header.so" --emit-header "$here/out/$name/blood_sqlite.h"
+  sh pkg/bsqlite/compat/build.sh --db "$here/out/cache-$BLOOD_VERSION" --header "$here/out/$name/blood_sqlite.h" --prefix "$here/out/$name/prefix"
 )
 rm -rf "out/$name/header.so" out/src
 echo "$stamp" > "out/$name/stamp"

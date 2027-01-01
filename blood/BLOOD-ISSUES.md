@@ -112,6 +112,13 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 - **Reproduce:** draw "Hide the covers." in a box with `direction: .RightToLeft`.
 - **What we do:** `kit.list_row` puts a hidden right-to-left mark (U+200F) before a line that fits its width. Longer texts stay as they are drawn.
 
+## A named compiler cache opens only with the version that made it
+
+- **Blood:** 0.0.28 and 0.0.30, Linux x86_64
+- **What happened:** a cache named with `--db` that 0.0.28 wrote stops 0.0.30, and the other way around: "the store at ../db/k2 cannot be opened: store recovery failed: DiskFault.Corrupt". Nothing is corrupt. The text names neither version and does not say that removing the folder helps. Blood keeps its own default caches apart.
+- **Reproduce:** `blood new demo`, then in `demo` run `BLOOD_TOOLCHAIN=0.0.28 blood --db ../db check` and `BLOOD_TOOLCHAIN=0.0.30 blood --db ../db check`.
+- **What we do:** `experiments/sqlite/build.sh` puts the version in the names of its two caches.
+
 ## `bsqlite` cannot be built as a library from a release
 
 - **Blood:** 0.0.28, Linux x86_64
