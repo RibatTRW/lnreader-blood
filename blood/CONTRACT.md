@@ -93,11 +93,14 @@
 ## The reader
 
 - Open a chapter with `kit.Page { name: "reader", arg: "<chapter id>" }`. The chapter and its novel must be in the library's tables. History, updates and the round Resume button use `kit.shortcut(id)` instead: LNReader leaves out there how many pages of chapters the source has, and the reader then stops at the end of the page it is in.
-- A link in a chapter to a novel opens `kit.Page { name: "novel" }` with `{"pluginId","path"}` as JSON in `arg`. The button for settings opens the page `reader_settings`.
+- A link in a chapter to a novel opens `kit.Page { name: "novel" }` with `{"pluginId","path"}` as JSON in `arg`. The button for settings opens the sheet of `parts/reader_settings` over the chapter; the page `reader_settings` is the one LNReader has under More, Settings, and `custom code` the list of snippets and rules.
 - The page is LNReader's own, with its scripts and styles unchanged, in one WebView that `Layers.java` puts under Blood's view. Blood leaves the place clear where the page shows, and tells Java with `reader.cover` which touches are Blood's.
 - `parts/reader/model.blood` decides, `draw.blood` draws, and `work.blood` does what takes time as `reader.*` jobs beside the screen. The page's messages reach `Reader.told_by_page`. Those of reading aloud are ignored until `parts/speech` takes them.
 - Changed settings under `CHAPTER_READER_SETTINGS` and `CHAPTER_GENERAL_SETTINGS` reach an open page by themselves. A person's changed script or styles wait for the next chapter, as in LNReader.
 - People's scripts and styles depend on the page's HTML, names and order. `page_tests.blood` compares the page with LNReader's to the byte.
+- The one WebView also shows the preview of the settings page and the example of a snippet. `app/readers.blood` decides who has it: a page's messages carry a document number, and `reader.SHARE` numbers belong to one user of the view each. `reader.load` takes `above` and `below`, the space left free over and under the page.
+- Change these settings with `Prefs.put`: when nothing is stored yet, it starts from LNReader's first values. The pages of `parts/reader_settings` write through `write_look` in `saved.blood` and `write_ways` in `screens.blood`, which also add what an older saved object lacks where LNReader's own pages do.
+- What formats, colours and checks a snippet runs in a hidden page of its own that reaches no network and none of the app's calls. Its answers arrive as the event `ADJUST`.
 - A chapter is somebody else's page: it may only save pictures from the web and from downloaded chapters.
 
 ## Pages of several parts
@@ -147,7 +150,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 ## Parity
 
 - The reference is LNReader `40443a6c`. Match its behavior, including what looks odd.
-- Fix a fault only when it loses or changes a person's data, and mark that row `differs` with the reason.
+- Fix a fault only when it loses or changes a person's data or gets in their way, and mark that row `differs` with the reason.
 - A row in `parity/<part>.json` is `open`, `passed` with its `evidence`, `differs` or `blocked` with its `reason`. It passes when its own `check` was run, not when the code exists. `tools/checklist.py` refuses a row lost from or added to `parity/ids.txt`, and a row without its `function`, `source` or `check`.
 - Baseline recording is split: `measure/` holds the baseline for rows that LNReader's code can produce without screens. For every row marked `status: "unrecorded"` in `measure/baseline/rows.jsonl` (screen flows and rows needing only what that part can supply), the owning part named by `recorded_by` adds its recorded `{id, expected}` JSONL rows in `measure/parts/<part>.jsonl` from the original LNReader `40443a6c` on an emulator before building them; `measure/run_parity.py` loads `measure/parts/*.jsonl` directly (never merged back into `measure/baseline/rows.jsonl`).
 - Third-party plugins and people's custom CSS and JS run unchanged.

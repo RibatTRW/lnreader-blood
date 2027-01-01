@@ -61,6 +61,8 @@ public final class Shell {
     public static final int BROWSE = 12;
     /** The queue of background tasks changed; the news is the whole list. */
     public static final int TASKS = 13;
+    /** The reader's settings hear from their code tools or from the file somebody chose. */
+    public static final int ADJUST = 14;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;
@@ -71,6 +73,7 @@ public final class Shell {
 
     private static Context app;
     private static volatile WeakReference<BloodView> screen = new WeakReference<>(null);
+    private static volatile WeakReference<Activity> activity = new WeakReference<>(null);
     private static volatile WeakReference<BloodView> drawn = new WeakReference<>(null);
 
     /** LNReader's splash fades this long. */
@@ -82,6 +85,9 @@ public final class Shell {
     private static volatile boolean starting;
 
     private Shell() {}
+
+    /** The activity on the screen, or null. */
+    public static Activity activity() { return activity.get(); }
 
     static void start(Context context) { app = context.getApplicationContext(); }
 
@@ -130,6 +136,7 @@ public final class Shell {
      */
     static void show(Activity activity, BloodView view) {
         screen = new WeakReference<>(view);
+        Shell.activity = new WeakReference<>(activity);
         splashGone = false;
         fadeSplash(activity, view);
         TextView failed = new TextView(activity);

@@ -1,0 +1,466 @@
+/// The state of the reader's settings: the sheet over a chapter, the settings page with its preview, and custom code.
+///
+/// Nothing here calls out: what Android has to do goes into `ops`, and what the person sees said into `says`.
+namespace reader_settings
+
+@derive(Eq, Show)
+pub enum Act {
+    Leave
+    /// Opens the settings page's sheet, or closes the dialog.
+    Show, Shut
+    Pull(kit.Pulled), Tab(u64), Slide(Slide, f32, bool), Align(u64), Theme(u64), Font(u64), Fonts
+    /// The colour of the text, or of the background.
+    Color(bool)
+    Pick(kit.Picked)
+    /// Keeps the colours in use as the person's own, or forgets them.
+    Keep(bool)
+    /// A switch, and whether it stands on the settings page.
+    Flip(Way, bool)
+    ResetRoll
+    Across(u64, f32), Swipe(f32), Swiped(f32)
+    /// A rule about text: whether it replaces, and its place when it is not a new one.
+    Rule(bool, Option<u64>), KeepRule, DropRule(bool, u64)
+    /// Snippets by their language, JavaScript or CSS, and place.
+    Toggle(bool, u64), Drop(bool, u64), Rename(bool, u64), KeepName, Edit(bool, Option<u64>)
+    /// The editor's own.
+    Import, Save, Beautify, Mode, Side(bool)
+}
+
+/// The dialog in sight.
+@derive(Eq, Show)
+pub enum Ask { None, Fonts, Color(bool), Rule(bool, Option<u64>), Rename(bool, u64), Name }
+
+pub struct Screens {
+    /// Operations for Java with their arguments, and pages to go to, for `main` to carry out.
+    pub ops: Vec<(str, str)> = []
+    pub goes: Vec<kit.Go> = []
+    pub says: Vec<str> = []
+    /// A field that is to get the keyboard once it is drawn.
+    pub focus: Option<ui.Id> = .None
+    /// When something has to happen without a touch, in the clock of Android's events.
+    pub due_ns: u64 = 0
+    /// The sheet over the reader is open or still going away.
+    pub over: kit.Sheet = kit.Sheet {}
+    pub web: Option<Shown> = .None
+    now_ns: u64 = 0
+    page: kit.Page = kit.Page { name: "" }
+    saved: Saved = Saved {}
+    /// The two objects `saved` was read from.
+    look: Option<str> = .None
+    ways: Option<str> = .None
+    drag: Option<(Slide, f32)> = .None
+    rows: [f32; 2] = [0.0, 0.0]
+    tab: u64 = 0
+    /// How far down each tab stood when another took its place.
+    kept: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    swiped: f32 = 0.0
+    sheet: kit.Sheet = kit.Sheet {}
+    ask: Ask = .None
+    wrong: bool = false
+    /// The interval and the distance of autoscroll are LNReader's own, so there is nothing to reset.
+    rolls_plainly: bool = true
+    /// How far down the custom code page stood when a page covered it.
+    code_y: f32 = 0.0
+    /// How far down the code stood when the example covered it.
+    editor_y: f32 = 0.0
+    editor: Option<Editor> = .None
+    asked: i64 = 0
+    /// The id everything on the page is drawn under, and what was opened or watched for it.
+    at: ui.Id = ui.Id.none()
+    fields: Vec<ui.Id> = []
+    watched: Vec<ui.Id> = []
+    at_y: f32 = 0.0
+    back_to: Option<(u64, f32)> = .None
+    /// The example tab wants the web page; the code tab wants its place back.
+    pub wants_page: bool = false
+    /// Where the buttons over the code are, as `reader.over` was last told.
+    over_code: str = "[]"
+    code_back: bool = false
+    redo: bool = false
+    battery: f64 = 0.0
+    /// The width of a letter of `kit.CODE`, which `main` measures once.
+    pub letter: f32 = 8.4
+    pub measured: bool = false
+}
+
+/// Whether these screens draw the page `name`.
+pub fn owns(name: str) -> bool { name == SETTINGS || name == "reader settings" || is_code(name) || name == SNIPPET }
+
+const SETTINGS: str = "reader_settings"
+const SNIPPET: str = "code snippet"
+fn is_code(name: str) -> bool { name == "custom code" || name == "custom_code" }
+fn is_settings(name: str) -> bool { name == SETTINGS || name == "reader settings" }
+
+fn Screens.on_settings(s: Screens) -> bool { is_settings(s.page.name) }
+
+/// The id under which everything here is drawn, on the page on top.
+fn base(sh: kit.Shell) -> ui.Id { sh.top_id().child("adjust") }
+
+/// Reads the settings again when they are others than before.
+fn Screens.refresh(mut s: Screens, p: kit.Prefs) {
+    let (look, ways) = (p.text(kit.READER_LOOK) ?? "", p.text(kit.READER_WAYS) ?? "")
+    if (s.look ?? "unread") != look {
+        s.saved = Saved.read(p)
+        s.look = .Some(look)
+    }
+    if (s.ways ?? "unread") == ways { return }
+    let all = stored_ways(p)
+    s.rolls_plainly = reader.member(all, "autoScrollInterval").as_f64() == .Some(10.0) && reader.member(all, "autoScrollOffset").is_null()
+    s.ways = .Some(ways)
+}
+
+/// The switches as the settings page reads them: LNReader's first values stand for what a saved object lacks.
+fn stored_ways(p: kit.Prefs) -> std.json.Value { reader.laid(reader.parsed(kit.first(kit.READER_WAYS)), reader.parsed(p.text(kit.READER_WAYS) ?? "")) }
+
+/// Moves the one-field code of old versions into the snippets, as LNReader does wherever it reads these settings.
+fn migrate(mut p: kit.Prefs) { if reader.moved_snippets(p.text(kit.READER_LOOK) ?? "") is .Some(put) { p.set(kit.READER_LOOK, .Text(put)) } }
+
+/// Follows the pile of pages: call it after every change of it.
+pub fn Screens.arrive(mut s: Screens, mut sh: kit.Shell) {
+    let top = sh.top()
+    let now = if owns(top.name) { top.clone() } else { kit.Page { name: "" } }
+    if s.page == now { return }
+    let was = std.mem.replace(mut s.page, now.clone())
+    if is_code(was.name) { s.code_y = s.at_y }
+    if was.name == SNIPPET { s.editor = .None }
+    s.close(mut sh.look)
+    sh.look.fields.retain(|f| !s.fields.contains(f.id))
+    s.fields.clear()
+    for id in std.mem.take(mut s.watched) { sh.look.forget(id) }
+    s.over = kit.Sheet {}
+    s.sheet = kit.Sheet {}
+    if s.web is .Some(_) { s.unshow() }
+    if (is_code(was.name) || was.name == SNIPPET) && !is_code(now.name) && now.name != SNIPPET { s.ops.push(("reader_settings.close", "")) }
+    if now.name == "" { return }
+    migrate(mut sh.prefs)
+    s.refresh(sh.prefs)
+    s.at = base(sh)
+    if s.on_settings() {
+        s.tab = 0
+        s.kept = [0.0, 0.0, 0.0, 0.0]
+        s.watch_tabs(mut sh.look)
+        s.entries(mut sh)
+        s.wants_page = true
+    } else if is_code(now.name) {
+        s.watch(mut sh.look, s.code_id())
+        if is_code(was.name) || was.name == SNIPPET { sh.look.jump(s.code_id(), s.code_y); s.at_y = s.code_y } else { s.at_y = 0.0 }
+    } else {
+        s.start_editor(mut sh)
+    }
+}
+
+/// Opens the sheet over the reader.
+pub fn Screens.open_over(mut s: Screens, mut sh: kit.Shell) {
+    migrate(mut sh.prefs)
+    s.refresh(sh.prefs)
+    s.at = base(sh)
+    s.tab = 0
+    s.kept = [0.0, 0.0, 0.0, 0.0]
+    s.rows = [0.0, 0.0]
+    s.watch_tabs(mut sh.look)
+    s.over = kit.Sheet { open: true }
+}
+
+fn Screens.watch(mut s: Screens, mut l: kit.Look, id: ui.Id) { l.watch(id); s.watched.push(id) }
+fn Screens.watch_tabs(mut s: Screens, mut l: kit.Look) { for i in 0..4u64 { s.watch(mut l, scroll_id(s.at, i)) } }
+
+fn Screens.field(mut s: Screens, mut l: kit.Look, id: ui.Id, move words: str, keyboard: ui.android.Keyboard = .Text, size: f32 = 16.0) {
+    l.edit(id, move words, keyboard, .Done, size)
+    s.fields.push(id)
+}
+
+/// Takes the web page for the preview or the example, as its user `no`.
+pub fn Screens.show(mut s: Screens, no: i64) {
+    s.wants_page = false
+    s.web = .Some(Shown { no, battery: s.battery })
+    s.ops.push(("reader.open", ""))
+}
+
+fn Screens.unshow(mut s: Screens) {
+    s.wants_page = false
+    s.web = .None
+    s.ops.push(("reader.drop", ""))
+}
+
+/// Whether the web page is in sight, so that Blood leaves its place clear.
+pub fn Screens.sees_page(s: Screens) -> bool { match s.web { .Some(w) => w.made is .Some(_), .None => false } }
+
+/// How much of the window the web page leaves free above and below it, in dp.
+fn Screens.margins(s: Screens, l: kit.Look) -> (f32, f32) { (l.edges.top + 64.0 + (if s.page.name == SNIPPET { TABS_HIGH - UNDER_TABS } else { 0.0 }), l.edges.bottom) }
+
+/// Loads the page again when what it is made of changed. Call it after every message and change of the settings.
+pub fn Screens.settle(mut s: Screens, sh: kit.Shell) {
+    if s.page.name == "" && !s.over.open { return }
+    s.refresh(sh.prefs)
+    s.recolor(sh.look)
+    let (above, below) = s.margins(sh.look)
+    let code: Option<(bool, Option<str>)> = match s.editor { .Some(e) => .Some((e.js, e.example.clone())), .None => .None }
+    let .Some(w) = std.mem.take(mut s.web) else { return }
+    let trial = Trial {
+        look: sh.prefs.text(kit.READER_LOOK) ?? "", ways: sh.prefs.text(kit.READER_WAYS) ?? "", theme: sh.look.t
+        status_bar: sh.look.edges.top.to_f64()
+        css: match code { .Some((false, .Some(c))) => .Some(c.clone()), _ => .None }
+        js: match code { .Some((true, .Some(c))) => .Some(c.clone()), _ => .None }
+    }
+    let paper = kit.accent(s.saved.paper) ?? sh.look.t.p.surface
+    let dark = !sh.look.t.p.surface.is_dark()
+    let bars = "{\"hidden\":false,\"dark\":$dark}"
+    if w.bars != bars { w.bars = bars.clone(); s.ops.push(("reader.bars", bars.clone())) }
+    if w.made != .Some(trial.clone()) {
+        w.loads += 1
+        w.ready = false
+        w.made = .Some(trial.clone())
+        let page = Trial { battery: w.battery, ..trial }.write(sh.look.words)
+        let argb = 0xff00_0000i64 + paper.rgb().to_i64()
+        s.ops.push(("reader.load", "{\"doc\":${w.doc()},\"base\":\"\",\"background\":$argb,\"above\":$above,\"below\":$below,\"html\":${std.json.encode(page)}}"))
+    }
+    s.web = .Some(w)
+}
+
+/// Where fingers are Blood's while the web page is in sight, as `reader.cover` takes it.
+pub fn Screens.covered(s: Screens, l: kit.Look) -> str {
+    let all = s.sheet.open || !(s.ask is .None)
+    let (_, below) = s.margins(l)
+    // The whole bar with the tabs is Blood's, also where it lies over the page.
+    let above = l.edges.top + 64.0 + (if s.page.name == SNIPPET { TABS_HIGH } else { 0.0 })
+    // The settings page has its button in the corner, with 16 dp about it.
+    let button = if s.on_settings() { ",${l.w - l.edges.right - 88.0},${l.h - below - 88.0},${l.w},${l.h}" } else { "" }
+    let mirrored = if s.on_settings() && l.rtl() { ",0,${l.h - below - 88.0},${l.edges.left + 88.0},${l.h}" } else { button }
+    "{\"all\":$all,\"rects\":[0,0,${l.w},$above$mirrored],\"drawer\":\"\",\"turned\":${l.rtl()}}"
+}
+
+/// Java's news about the web page.
+pub fn Screens.told_by_page(mut s: Screens, text: str) {
+    let v = reader.parsed(text)
+    let .Some(w) = std.mem.take(mut s.web) else { return }
+    let here = reader.whole(reader.member(v, "doc")) == .Some(w.doc())
+    match reader.member(v, "on").as_str() ?? "" {
+        "battery" => {
+            s.battery = reader.member(v, "level").as_f64() ?? s.battery
+            w.battery = s.battery
+            if w.ready { s.run(w, "reader.batteryLevel.val = ${reader.js_number(w.battery)}") }
+        }
+        "loaded" => if here && !w.ready {
+            w.ready = true
+            s.run(w, "reader.batteryLevel.val = ${reader.js_number(w.battery)}")
+        }
+        "page" => if here && reader.member(reader.parsed(reader.member(v, "text").as_str() ?? ""), "type").as_str() == .Some("hide") { s.run(w, "reader.hidden.val = !reader.hidden.val; true;") }
+        // Android ended the page's process; a new page takes its place at once.
+        "gone" => w.made = .None
+        _ => {}
+    }
+    s.web = .Some(w)
+}
+
+fn Screens.run(mut s: Screens, w: Shown, script: str) { s.ops.push(("reader.run", "{\"doc\":${w.doc()},\"script\":${std.json.encode(script)}}")) }
+
+/// Closes the dialog.
+fn Screens.close(mut s: Screens, mut l: kit.Look) {
+    s.ask = .None
+    s.wrong = false
+    for id in [color_field(s.at), rule_field(s.at, false), rule_field(s.at, true), name_field(s.at)] {
+        l.unedit(id)
+        s.fields.retain(|f| f != id)
+    }
+}
+
+/// Whether Back had something here to close.
+pub fn Screens.back(mut s: Screens, mut l: kit.Look) -> bool {
+    if !(s.ask is .None) { s.close(mut l); return true }
+    if s.over.open { s.over = kit.Sheet {}; return true }
+    if s.sheet.open { s.sheet = kit.Sheet {}; return true }
+    false
+}
+
+/// Takes note of whether Android's own editor covers the code, and tells whether that asks for another frame.
+/// Corrections are off in it since the code was opened; a field Android has made anew since has them turned off here.
+pub fn Screens.editor_drawn(mut s: Screens, l: kit.Look) -> bool {
+    let .Some(e) = std.mem.take(mut s.editor) else { return false }
+    let now: Option<u64> = .None
+    if l.writes == s.code_field() { for f in l.fields { if f.id == l.writes { now = .Some(f.editor.revision) } } }
+    let changed = e.native != now
+    e.native = now
+    if changed && now is .Some(_) { s.ops.push(("reader_settings.plain", "")) }
+    s.editor = .Some(e)
+    changed
+}
+
+/// Takes note of where `tools_at` is drawn, if it is, and tells Android when that changed. Its editor would
+/// take a tap on them once the code has scrolled under them.
+pub fn Screens.note_tools(mut s: Screens, at: Option<ui.Rect>) {
+    let now = match at { .Some(r) => "[${r.x},${r.y},${r.x + r.w},${r.y + r.h}]", .None => "[]" }
+    if now == s.over_code { return }
+    s.over_code = now.clone()
+    s.ops.push(("reader.over", now))
+}
+
+/// Notes where the columns stand, so that they can be put back, and does what is due.
+pub fn Screens.tick(mut s: Screens, l: kit.Look, now_ns: u64) {
+    s.now_ns = now_ns
+    if is_code(s.page.name) && l.place(s.code_id()).view > 0.0 { s.at_y = l.place(s.code_id()).y }
+    if s.due_ns > 0 && now_ns >= s.due_ns {
+        s.due_ns = 0
+        s.check()
+    }
+}
+
+fn Screens.turn(mut s: Screens, mut l: kit.Look, tab: u64, count: u64) {
+    if tab >= count || tab == s.tab { return }
+    s.kept[s.tab] = l.place(scroll_id(s.at, s.tab)).y
+    s.tab = tab
+    if s.kept[tab] > 0.0 { s.back_to = .Some((tab, s.kept[tab])) }
+}
+
+/// Puts a tab back to where it stood once it is drawn.
+pub fn Screens.put_back(mut s: Screens, mut l: kit.Look) {
+    s.put_code_back(mut l)
+    let .Some((tab, y)) = s.back_to else { return }
+    if l.place(scroll_id(s.at, tab)).view <= 0.0 { return }
+    l.jump(scroll_id(s.at, tab), y)
+    s.back_to = .None
+}
+
+/// Puts the code back to where it stood before the example.
+fn Screens.put_code_back(mut s: Screens, mut l: kit.Look) {
+    if !s.code_back || l.place(s.editor_scroll()).view <= 0.0 { return }
+    l.jump(s.editor_scroll(), s.editor_y)
+    s.code_back = false
+}
+
+pub fn Screens.on(mut s: Screens, mut sh: kit.Shell, act: Act) {
+    s.act(mut sh, act)
+    s.settle(sh)
+}
+
+fn text_json(x: str) -> str { std.json.encode(x) }
+
+fn Screens.act(mut s: Screens, mut sh: kit.Shell, act: Act) {
+    match act {
+        .Leave => s.goes.push(.Back)
+        .Show => s.sheet = kit.Sheet { open: true }
+        .Shut => s.close(mut sh.look)
+        .Pull(p) => {
+            if s.on_settings() { s.sheet.on(p, kit.sheet_stops(sh.look, [sh.look.h * 0.7])) } else { s.over.on(p, kit.sheet_stops(sh.look, OVER)) }
+        }
+        .Tab(i) => s.turn(mut sh.look, i, if s.on_settings() { 4 } else { 3 })
+        .Swipe(dx) => s.swiped += dx
+        .Swiped(speed) => {
+            let far = std.mem.replace(mut s.swiped, 0.0)
+            if std.f32.abs(far) <= 64.0 && std.f32.abs(speed) <= 500.0 { return }
+            let ahead = if std.f32.abs(far) > 64.0 { far < 0.0 } else { speed < 0.0 }
+            if ahead { s.turn(mut sh.look, s.tab + 1, 3) } else if s.tab > 0 { s.turn(mut sh.look, s.tab - 1, 3) }
+        }
+        .Slide(which, x, end) => {
+            if !end { s.drag = .Some((which, x)); return }
+            s.drag = .None
+            write_look(mut sh.prefs, [(which.range().key.to_owned(), reader.js_number(which.exact(x)))])
+        }
+        .Align(i) => write_look(mut sh.prefs, [("textAlign", text_json(ALIGNS[i]))])
+        .Theme(i) => {
+            let all = s.saved.offers()
+            if i < all.len() { write_look(mut sh.prefs, [("theme", text_json(all[i].0)), ("textColor", text_json(all[i].1))]) }
+        }
+        .Fonts => s.ask = .Fonts
+        .Font(i) => write_look(mut sh.prefs, [("fontFamily", text_json(FONTS[i].0))])
+        .Color(ink) => {
+            s.ask = .Color(ink)
+            s.wrong = false
+            s.field(mut sh.look, color_field(s.at), if ink { s.saved.ink.clone() } else { s.saved.paper.clone() })
+        }
+        .Pick(p) => s.picked(mut sh, p)
+        .Keep(on) => {
+            let pair = (s.saved.paper.clone(), s.saved.ink.clone())
+            let all: Vec<(str, str)> = if on { [pair.clone()] } else { [] }
+            for t in s.saved.themes { if on || t.0 != pair.0 || t.1 != pair.1 { all.push((t.0.clone(), t.1.clone())) } }
+            let out: Vec<str> = ["{\"backgroundColor\":${text_json(a)},\"textColor\":${text_json(b)}}" for (a, b) in all]
+            write_look(mut sh.prefs, [("customThemes", "[${std.text.join(out, ",")}]")])
+        }
+        .Flip(w, page) => write_ways(mut sh.prefs, [(w.key().to_owned(), if reader_settings.on(sh.prefs, w, page) { "false" } else { "true" })])
+        .ResetRoll => {
+            // LNReader means to reset both too, but its second call stores the old interval again.
+            write_ways(mut sh.prefs, [("autoScrollInterval", "10"), ("autoScrollOffset", "null")])
+            s.entries(mut sh)
+        }
+        .Across(row, x) => s.rows[row] = x
+        .Rule(replace, at) => s.ask_rule(mut sh, replace, at)
+        .KeepRule => s.keep_rule(mut sh)
+        .DropRule(replace, at) => s.drop_rule(mut sh, replace, at)
+        .Toggle(js, i) => s.change_snippet(mut sh, js, i, |x| x.with([("active", if x.active { "false" } else { "true" })]))
+        .Drop(js, i) => {
+            let all = s.saved.list(js)
+            if (try all.remove(i)) is .Ok(_) { write_snippets(mut sh.prefs, js, all) }
+        }
+        .Rename(js, i) => {
+            let all = s.saved.list(js)
+            if i >= all.len() { return }
+            s.ask = .Rename(js, i)
+            s.field(mut sh.look, name_field(s.at), all[i].name.clone())
+            s.focus = .Some(name_field(s.at))
+        }
+        .KeepName => s.keep_name(mut sh)
+        .Edit(js, at) => {
+            let kind = if js { "js" } else { "css" }
+            s.goes.push(.Open(kit.Page { name: SNIPPET.clone(), arg: match at { .Some(i) => "$kind $i", .None => kind } }))
+        }
+        .Import => if s.editor is .Some(e) { s.ops.push(("reader_settings.pick", if e.js { "text/javascript application/javascript application/x-javascript" } else { "text/css" })) }
+        .Save => s.save_code(mut sh)
+        .Beautify => s.beautify(sh.look)
+        .Mode => {
+            sh.prefs.set(MODE, .Text(next_mode(sh.prefs.text(MODE) ?? "combined").to_owned()))
+            s.set_mode(mut sh)
+        }
+        .Side(example) => s.side(mut sh, example)
+    }
+}
+
+fn write_ways(mut p: kit.Prefs, fields: [(str, str)]) {
+    // The first change writes every default too, as in LNReader.
+    if !reader.parsed(p.text(kit.READER_WAYS) ?? "").is_object() { p.set(kit.READER_WAYS, .Text(kit.first(kit.READER_WAYS).to_owned())) }
+    p.put(kit.READER_WAYS, fields)
+}
+
+fn Screens.picked(mut s: Screens, mut sh: kit.Shell, p: kit.Picked) {
+    let .Color(ink) = s.ask else { return }
+    let key = if ink { "textColor" } else { "theme" }
+    match p {
+        .Color(c) => write_look(mut sh.prefs, [(key, text_json(c.hex()))])
+        // Without the field the reader takes LNReader's own colour again.
+        .Reset => write_look(mut sh.prefs, [(key, "")])
+        .Save => {
+            let words = sh.look.typed(color_field(s.at))
+            if kit.accent(words) is .None { s.wrong = true; return }
+            write_look(mut sh.prefs, [(key, text_json(words))])
+        }
+        .Close => {}
+    }
+    s.close(mut sh.look)
+}
+
+/// Opens the three typed settings with what is saved.
+fn Screens.entries(mut s: Screens, mut sh: kit.Shell) {
+    let all = stored_ways(sh.prefs)
+    let high = sh.look.h.to_f64()
+    // LNReader shows whole windows only, so half of one comes back as 1.
+    let step = reader.member(all, "volumeButtonsOffset").as_f64()
+    let volume = if step is .Some(x) && high > 0.0 { reader.js_number(std.f64.round(x / high * 100.0) / 100.0) } else { "0.75" }
+    let every = reader.js_number(reader.member(all, "autoScrollInterval").as_f64() ?? 10.0)
+    let far = reader.js_number(reader.member(all, "autoScrollOffset").as_f64() ?? std.f64.round(high))
+    for (n, words) in [(Entry.Keys, volume), (.Every, every), (.Step, far)] { s.field(mut sh.look, entry_id(s.at, n), words.clone(), .Number, 14.0) }
+}
+
+/// The keyboard changed a field.
+pub fn Screens.typed(mut s: Screens, mut sh: kit.Shell, id: ui.Id) {
+    if s.page.name == SNIPPET && id == s.code_field() { s.wrote(mut sh); return }
+    if !s.on_settings() { return }
+    let words = sh.look.typed(id)
+    if id == entry_id(s.at, .Keys) {
+        // LNReader stores 0 for an emptied field, and the buttons stop scrolling.
+        if words.is_empty() { write_ways(mut sh.prefs, [("volumeButtonsOffset", "null")]) }
+        else if number(words) is .Some(x) { write_ways(mut sh.prefs, [("volumeButtonsOffset", reader.js_number(std.f64.round(x * sh.look.h.to_f64())))]) }
+    }
+    for (n, key) in [(Entry.Every, "autoScrollInterval"), (.Step, "autoScrollOffset")] {
+        if id != entry_id(s.at, n) || words.is_empty() { continue }
+        write_ways(mut sh.prefs, [(key.clone(), match number(words) { .Some(x) => reader.js_number(x), .None => "null" })])
+    }
+    s.settle(sh)
+}

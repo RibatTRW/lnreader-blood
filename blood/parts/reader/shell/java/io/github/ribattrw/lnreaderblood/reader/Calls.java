@@ -91,17 +91,16 @@ public final class Calls {
                     page = new Page(layers.activity);
                     layers.put(page.web);
                 }
+                layers.margins(o.optDouble("above", 0), o.optDouble("below", 0));
                 page.load(o.getInt("doc"), o.getString("base"), o.getString("html"), (int) o.getLong("background"));
                 break;
             case "drop": drop(layers); break;
             case "run": if (page != null && !lost) page.run(o.getInt("doc"), o.getString("script")); break;
             case "cover": {
-                JSONArray given4 = o.getJSONArray("rects");
-                float[] rects = new float[given4.length()];
-                for (int i = 0; i < rects.length; i++) rects[i] = (float) given4.getDouble(i);
-                layers.cover(o.getBoolean("all"), rects, o.getString("drawer"), o.getBoolean("turned"));
+                layers.cover(o.getBoolean("all"), numbers(o.getJSONArray("rects")), o.getString("drawer"), o.getBoolean("turned"));
                 break;
             }
+            case "over": layers.over(numbers((JSONArray) given)); break;
             case "keys": layers.keys(o.getBoolean("on")); break;
             case "awake": layers.setKeepScreenOn(o.getBoolean("on")); break;
             case "bars": bars(layers, o.getBoolean("hidden"), o.getBoolean("dark")); break;
@@ -110,6 +109,12 @@ public final class Calls {
             case "folder": folder(layers.activity); break;
             default: throw new IllegalArgumentException("the reader has no " + name);
         }
+    }
+
+    private static float[] numbers(JSONArray given) throws JSONException {
+        float[] out = new float[given.length()];
+        for (int i = 0; i < out.length; i++) out[i] = (float) given.getDouble(i);
+        return out;
     }
 
     private static final IntentFilter CHARGE = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);

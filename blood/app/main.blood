@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -23,6 +23,7 @@ pub struct App {
     /// Operations for Java with their arguments, sent after the message is handled: `on` may not call out itself.
     pub outbox: Vec<(str, str)> = []
     readers: Vec<reader.Reader> = []
+    pub adjust: reader_settings.Screens = reader_settings.Screens {}
     /// Readers opened so far; each keeps its number.
     made: i64 = 0
     /// Another reader had the web page since the one under it was covered.
@@ -54,6 +55,10 @@ impl ui.App<Msg> for App {
             .Go(m) => s.go(m)
             .Read(a) => s.read(a)
             .Settings(m) => if m is .Go(g) { s.go(g.clone()) } else { s.settings.on(mut s.shell, m.clone()) }
+            .Adjust(a) => {
+                if a is .Rename(_, _) { s.held = true }
+                s.change_look(a)
+            }
             .Play(m) => if m is .Back { s.go(.Back) } else { s.gallery.on(mut s.shell.look, m.clone()) }
             .Browse(m) => {
                 s.source(m)
@@ -165,6 +170,7 @@ fn App.shelf(mut s: App, msg: library.Msg) {
 
 /// What a screen reader can press long on the page on top.
 fn App.reader_actions(s: App) -> Vec<ui.android.ReaderAction> {
+    if reader_settings.owns(s.shell.top().name) { return s.adjust.reader_actions(s.shell.look) }
     let all = s.library.reader_actions(s.shell.look)
     for (id, label, _) in s.novels.presses(s.shell.look) { all.push(ui.android.ReaderAction { id, label: label.clone(), kind: .LongClick }) }
     all.append_move(s.browse.reader_actions(s.shell.look))
@@ -198,6 +204,10 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             "novel" => v.scope("novel", |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw(l, mut v, s.covers) }
             "task queue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
             _ => {
+                if reader_settings.owns(page.name) {
+                    v.scope("adjust", |move a: reader_settings.Act| -> Msg { .Adjust(move a) }) { mut v => s.adjust.draw(l, mut v, s.shell.prefs, page) }
+                    return true
+                }
                 if settings.owns(page.name) {
                     v.scope("settings", |move m: settings.Msg| -> Msg { .Settings(move m) }) { mut v => s.settings.draw(s.shell, s.covers, mut v, page.name) }
                     if s.shell.top().name == page.name {
@@ -234,6 +244,7 @@ const NOVEL: i32 = 10
 const SETTINGS: i32 = 11
 const BROWSE: i32 = 12
 const TASKS: i32 = 13
+const ADJUST: i32 = 14
 
 pub struct Host {
     pub app: App
@@ -355,6 +366,7 @@ pub fn event(handle: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, red
                 h.fonts = true
                 let _ = ui.android.font(handle, kit.ICONS, "look_icons.ttf", 0, false)
                 let _ = ui.android.font(handle, kit.NARROW, "pt-sans-bold.ttf", 0, false)
+                for i in 1..reader_settings.FONTS.len() { let _ = ui.android.font(handle, reader_settings.FACES + i.to_u8(), "fonts/${reader_settings.FONTS[i].0}.ttf", 0, false) }
             }
             if h.app.shell.system_calm != reduce {
                 h.app.shell.system_calm = reduce
@@ -451,14 +463,17 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
     }
     let routed = ev
     if ev.kind == ui.engine.EV_SCROLL { routed = h.pan(ev, text) }
-    if ev.kind == ui.engine.EV_DOWN { h.app.shell.look.grab = false }
+    if ev.kind == ui.engine.EV_DOWN {
+        h.app.shell.look.grab = false
+        h.touch_code(ev.a.to_f32() / 16.0, ev.b.to_f32() / 16.0)
+    }
     ui.android.route<App, Msg>(mut h.surface.inner.window, mut h.app, routed)
     if ev.kind == ui.engine.EV_RESIZE {
         let size = h.surface.inner.window.vp()
         h.app.shell.look.w = size.w
         h.app.shell.look.h = size.h
         let slot: [ui.DisplayMetrics; 1] = [ui.DisplayMetrics.zero()]
-        if ui.WindowHost.window_display(handle, mut slot) == 1 && slot[0].scale > 0.0 { h.scale = slot[0].scale }
+        if ui.WindowHost.window_display(handle, mut slot) == 1 && slot[0].scale > 0.0 { h.scale = slot[0].scale; h.app.shell.look.dots = h.scale }
         h.changed()
     }
 }
@@ -500,7 +515,7 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
     let words = text.to_vec().to_str() ?? ""
     match ev.mods {
         ui.android.LONG_CLICK => {
-            if h.app.library.held(h.app.shell.look, id) is .Some(m) { h.app.shelf(m) } else if h.app.novels.held(h.app.shell.look, id) is .Some(m) { h.app.novel(m) } else if h.app.browse.held(h.app.shell.look, id) is .Some(m) { h.app.source(m) }
+            if h.app.library.held(h.app.shell.look, id) is .Some(m) { h.app.shelf(m) } else if h.app.novels.held(h.app.shell.look, id) is .Some(m) { h.app.novel(m) } else if h.app.browse.held(h.app.shell.look, id) is .Some(m) { h.app.source(m) } else if h.app.adjust.held(id) is .Some(m) { h.app.change_look(m) }
             h.surface.inner.window.invalidate()
         }
         ui.android.SCROLL_FORWARD | ui.android.SCROLL_BACKWARD => {
@@ -545,6 +560,12 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
             let said = text.to_vec().to_str() ?? ""
             // Only the debug build has the receiver that says this.
             if reader.asked(said) is .Some(chapter) { h.app.go(.Open(kit.Page { name: "reader", arg: "$chapter" })) } else { h.app.told_reader(said) }
+            h.surface.inner.window.invalidate()
+            return
+        }
+        ADJUST => {
+            h.app.adjust.heard(mut h.app.shell, text.to_vec().to_str() ?? "")
+            h.app.follow_look()
             h.surface.inner.window.invalidate()
             return
         }
@@ -597,9 +618,14 @@ fn Host.browsed(mut h: Host, number: [u8]) needs { bridge.Java } {
 fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     needs { ui.WindowHost, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.ShortDates, words.Zone } {
     if settings.run(h.files, mut h.app.settings, mut h.app.shell, std.sys.Clock.wall().ns / 1_000_000) { h.surface.inner.window.invalidate() }
-    let covered = match h.app.front() { .Some(i) => h.app.readers[i].covered(h.app.shell.look), .None => "" }
+    let covered = match h.app.front() {
+        .Some(i) => h.app.readers[i].covered(h.app.shell.look, h.app.adjust.over.open)
+        .None => if h.app.adjust.sees_page() { h.app.adjust.covered(h.app.shell.look) } else { "" }
+    }
     if covered != h.covered && covered != "" { h.app.outbox.push(("reader.cover", covered.clone())) }
     h.covered = covered
+    // Those the last frame left behind, which no message has gathered.
+    for op in std.mem.take(mut h.app.adjust.ops) { h.app.outbox.push(op.clone()) }
     for (op, arg) in std.mem.take(mut h.app.outbox) {
         if (try bridge.call(op, std.bytes.of_str(arg))) is .Err(e) {
             h.app.tests.told(Check { id: op.clone(), ok: false, detail: "$e" })
@@ -693,6 +719,8 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
         h.app.readers[i].tick(mut h.app.shell.look, now_ns)
         if h.app.readers[i].moving() { h.surface.inner.window.invalidate() }
     }
+    let turned = h.note_editor()
+    h.app.adjust.tick(h.app.shell.look, now_ns)
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
     let top = h.app.shell.top().name
     if top == "task queue" { h.app.tasks.follow(mut h.app.shell.look) }
@@ -712,9 +740,21 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     h.app.library.set_names(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
     h.app.novels.lay(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
     h.app.browse.set_names(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
+    if reader_settings.owns(top) && !h.app.adjust.measured {
+        h.app.adjust.measured = true
+        h.app.adjust.letter = ui.WindowHost.measure_text(handle, std.bytes.of_str("0"), h.app.shell.look.code_size(), kit.CODE_FACE.to_u64(), [])
+    }
     h.surface.step(h.app, handle)
     h.focus_reader(handle)
+    h.focus_look(handle)
+    let tools = h.surface.inner.window.rect_of(h.app.adjust.tools_at())
+    h.app.adjust.note_tools(tools)
+    // What a frame asks of Android goes out with the next event, so there has to be one. And a field's frame shows that
+    // it takes the keyboard, which this frame may have given it.
+    let moved = h.typing() != h.app.shell.look.typing
+    if turned || moved || h.app.adjust.ops.len() > 0 { h.surface.inner.window.invalidate() }
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader(h.app.reader_actions()) }
+    h.app.adjust.put_back(mut h.app.shell.look)
     // The editor lies under Blood's surface there, so Blood draws the words itself.
     if h.editing() && !h.app.shell.look.above { let _ = h.surface.overlay(h.surface.inner.window.focused()) }
     h.surface.show(handle)
@@ -734,11 +774,46 @@ fn Host.focus_reader(mut h: Host, handle: u64) needs { ui.WindowHost } {
     h.surface.step(h.app, handle)
 }
 
+/// Takes note of the field that Android's editor covers, before the frame is drawn: a frame that does not know shows
+/// the words of that field twice.
+fn Host.note_editor(mut h: Host) -> bool {
+    let writes = h.surface.inner.window.platform_editor_drawn
+    let typing = h.typing()
+    let turned = writes != h.app.shell.look.writes || typing != h.app.shell.look.typing
+    h.app.shell.look.writes = writes
+    h.app.shell.look.typing = typing
+    h.app.adjust.editor_drawn(h.app.shell.look) || turned
+}
+
+/// Tells the code where a finger came down in it while it has no keyboard.
+fn Host.touch_code(mut h: Host, x: f32, y: f32) {
+    let id = h.app.adjust.code_field()
+    if h.surface.inner.window.focused() == id { return }
+    let .Some(r) = h.surface.inner.window.rect_of(id) else { return }
+    if x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h { h.app.adjust.touched(mut h.app.shell.look, x - r.x, y - r.y) }
+}
+
+/// Gives a field of the reader's settings the keyboard once it is drawn, or takes the keyboard away.
+fn Host.focus_look(mut h: Host, handle: u64) needs { ui.WindowHost } {
+    let .Some(id) = h.app.adjust.focus else { return }
+    if id != ui.Id.none() {
+        if h.surface.inner.window.rect_of(id) is .None { return }
+        // A field takes the keyboard only from the frame after the one that first draws it.
+        if h.surface.inner.window.control(id) is .None { h.surface.inner.window.invalidate(); return }
+    }
+    h.app.adjust.focus = .None
+    h.surface.inner.window.input(mut h.app, .Focus { id })
+    h.surface.step(h.app, handle)
+}
+
 /// Whether a field of the look's has the keyboard.
-fn Host.editing(h: Host) -> bool {
+fn Host.editing(h: Host) -> bool { h.typing() != ui.Id.none() }
+
+/// The field that takes the keyboard.
+fn Host.typing(h: Host) -> ui.Id {
     let id = h.surface.inner.window.focused()
-    for f in h.app.shell.look.fields { if f.id == id { return true } }
-    false
+    for f in h.app.shell.look.fields { if f.id == id { return id } }
+    ui.Id.none()
 }
 
 /// What Android needs to know after an event: when to draw next, and who gets Back and the finger.
@@ -747,7 +822,7 @@ fn Host.reply(mut h: Host, handle: u64, ev: ui.engine.HostEvent) -> u32 needs { 
     if h.app.shell.goes_back() { flags = flags | ui.android.REQ_BACK }
     if ev.kind == ui.engine.EV_DOWN && h.app.shell.look.grab { flags = flags | ui.android.REQ_CAPTURE }
     let due = h.app.shell.look.wake_ns
-    for other in [h.app.library.due_ns, h.app.novels.due_ns, h.app.browse.due_ns, h.rest.due_ns] { if other > ev.t_ns && (due <= ev.t_ns || other < due) { due = other } }
+    for other in [h.app.library.due_ns, h.app.novels.due_ns, h.app.browse.due_ns, h.rest.due_ns, h.app.adjust.due_ns] { if other > ev.t_ns && (due <= ev.t_ns || other < due) { due = other } }
     if !h.drawn && h.app.shell.start_due() > ev.t_ns { due = h.app.shell.start_due() }
     if due > ev.t_ns && flags & ui.android.REQ_WANTS_FRAME == 0 {
         let wait = (due - ev.t_ns).to_i64()

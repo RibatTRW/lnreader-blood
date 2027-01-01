@@ -4,7 +4,7 @@
 /// axis, which `Look.pan` names, and leaves the others to the column it stands in.
 namespace kit
 
-const WHEEL: ui.InputMask = ui.InputMask.of(.Wheel)
+pub const WHEEL: ui.InputMask = ui.InputMask.of(.Wheel)
 
 /// Opens a box `w` by `h`, moved by `x` and `y` from its own corner; end both groups, the last first.
 /// The parent clips it.

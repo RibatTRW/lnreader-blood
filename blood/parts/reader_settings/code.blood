@@ -1,0 +1,286 @@
+/// The custom code page: rules that remove or replace words in every chapter, and the person's CSS and JavaScript.
+namespace reader_settings
+
+const CODE_LINE: kit.Type = kit.Type { size: 14.0, line: 20.0, face: 4 }
+const BADGE: kit.Type = kit.Type { size: 12.0, line: 16.0, face: 3 }
+
+fn Screens.code_id(s: Screens) -> ui.Id { s.at.child("all").child("list") }
+
+/// The fields in a dialog's body.
+fn in_dialog(at: ui.Id, dialog: str) -> ui.Id { at.child(dialog).child("viewport").child("face").child("body").child("edge") }
+fn rule_field(at: ui.Id, by: bool) -> ui.Id { labelled(in_dialog(at, "rule"), if by { "by" } else { "match" }) }
+fn name_field(at: ui.Id) -> ui.Id { labelled(in_dialog(at, "name"), "name") }
+
+fn Screens.ask_rule(mut s: Screens, mut sh: kit.Shell, replace: bool, at: Option<u64>) {
+    let (from, to) = ("", "")
+    if at is .Some(i) {
+        if replace {
+            if i >= s.saved.replaced.len() { return }
+            from = s.saved.replaced[i].0.clone()
+            to = s.saved.replaced[i].1.clone()
+        } else {
+            if i >= s.saved.removed.len() { return }
+            from = s.saved.removed[i].clone()
+        }
+    }
+    s.ask = .Rule(replace, at)
+    s.wrong = false
+    // Of Blood's keyboards for words only `.Plain` leaves them as they are typed.
+    s.field(mut sh.look, rule_field(s.at, false), from, .Plain)
+    if replace { s.field(mut sh.look, rule_field(s.at, true), to, .Plain) }
+}
+
+/// The removed words after `text` was saved, in place of `editing` or as new ones; `.None` when it is there already.
+fn removing(all: [str], editing: Option<str>, text: str) -> Option<Vec<str>> {
+    let out: Vec<str> = [x.clone() for x in all]
+    if editing is .Some(was) && !was.is_empty() {
+        for i in 0..out.len() { if out[i] == was { out[i] = text.clone(); return .Some(out) } }
+        return .Some(out)
+    }
+    for x in all { if x == text { return .None } }
+    out.push(text.clone())
+    .Some(out)
+}
+
+/// The replaced words after a rule was saved. A rule for words that have one already takes that one's place.
+fn replacing(all: [(str, str)], editing: Option<str>, text: str, by: str) -> Vec<(str, str)> {
+    let was = editing ?? ""
+    let out: Vec<(str, str)> = []
+    let put = false
+    for (a, b) in all {
+        if a == text { out.push((text.clone(), by.clone())); put = true } else if was.is_empty() || a != was { out.push((a.clone(), b.clone())) }
+    }
+    if !put { out.push((text.clone(), by.clone())) }
+    out
+}
+
+fn Screens.keep_rule(mut s: Screens, mut sh: kit.Shell) {
+    let .Rule(replace, at) = s.ask else { return }
+    let (text, by) = (sh.look.typed(rule_field(s.at, false)), sh.look.typed(rule_field(s.at, true)))
+    if text.is_empty() || replace && by.is_empty() { s.wrong = true; return }
+    if replace {
+        let was: Option<str> = match at { .Some(i) => .Some(s.saved.replaced[i].0.clone()), .None => .None }
+        write_replaced(mut sh.prefs, replacing(s.saved.replaced, was, text, by))
+    } else {
+        let was: Option<str> = match at { .Some(i) => .Some(s.saved.removed[i].clone()), .None => .None }
+        let .Some(all) = removing(s.saved.removed, was, text) else { s.wrong = true; return }
+        write_removed(mut sh.prefs, all)
+    }
+    s.close(mut sh.look)
+}
+
+fn Screens.drop_rule(mut s: Screens, mut sh: kit.Shell, replace: bool, at: u64) {
+    if replace {
+        write_replaced(mut sh.prefs, [(s.saved.replaced[i].0.clone(), s.saved.replaced[i].1.clone()) for i in 0..s.saved.replaced.len() if i != at])
+    } else {
+        write_removed(mut sh.prefs, [s.saved.removed[i].clone() for i in 0..s.saved.removed.len() if i != at])
+    }
+}
+
+fn Screens.change_snippet(mut s: Screens, mut sh: kit.Shell, js: bool, at: u64, change: |Snippet| -> Snippet) {
+    let all = s.saved.list(js)
+    if at >= all.len() { return }
+    all[at] = change(all[at])
+    write_snippets(mut sh.prefs, js, all)
+}
+
+fn Screens.keep_name(mut s: Screens, mut sh: kit.Shell) {
+    let name = sh.look.typed(name_field(s.at)).trim().clone()
+    if name.is_empty() { return }
+    if s.ask is .Name { s.add_code(mut sh, name); return }
+    let .Rename(js, i) = s.ask else { return }
+    s.change_snippet(mut sh, js, i, |x| x.with([("name", text_json(name))]))
+    s.close(mut sh.look)
+}
+
+/// LNReader asks for heavier letters here, but Android has none between regular and bold for a font it is given by name.
+const HEADING: kit.Type = kit.Type { size: 16.0, line: 24.0 }
+
+fn code_width(l: kit.Look) -> f32 { l.w - l.edges.left - l.edges.right - 48.0 }
+
+fn badge(l: kit.Look, mut v: ui.View<Act>, words: str, ink: kit.Rgba, face: kit.Rgba) {
+    let s = v.style(ui.Style { radius: 8.0, bg: .Some(face.ui()), pad: kit.pad(10.0, 4.0) })
+    v.row("badge", ui.Box { w: .Hug, style: s }) { mut v => l.hug(mut v, "words", words, BADGE, ink) }
+}
+
+/// Two lines of code or of a rule, the second cut.
+fn two(l: kit.Look, mut v: ui.View<Act>, key: str, words: str, t: kit.Type, ink: kit.Rgba, width: f32, right: bool = false) {
+    let lines = words.lines()
+    let first = if lines.len() > 0 { lines[0].clone() } else { "" }
+    let font = l.font(t)
+    let (a, b) = kit.two_lines(first, l.sp(t.size), width, |x| v.measure_text(x, font))
+    if b == "" && lines.len() > 1 { b = if lines.len() > 2 { l.cut(mut v, "${lines[1]}…", t, width) } else { l.cut(mut v, lines[1], t, width) } }
+    v.col(key, ui.Box { w: .Fixed(width), align: if right { .End } else { .Start } }) { mut v =>
+        l.hug(mut v, "a", a, t, ink)
+        if b != "" { l.hug(mut v, "b", b, t, ink) }
+    }
+}
+
+fn card(l: kit.Look, mut v: ui.View<Act>, key: str, body: |mut ui.View<Act>| -> ()) {
+    v.col("$key around", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, bottom: 8.0, specified: true } }) { mut v =>
+        let s = v.style(ui.Style { radius: 12.0, bg: .Some(l.t.p.secondary_container.ui()), shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.1, pad: ui.Insets.all(8.0) })
+        v.col(key, ui.Box { style: s }) { mut v => body(mut v) }
+    }
+}
+
+fn header(l: kit.Look, mut v: ui.View<Act>, key: str, title: str, status: str) {
+    v.row(key, ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 24.0, right: 24.0, bottom: 8.0, specified: true } }) { mut v =>
+        l.hug(mut v, "title", title, HEADING, l.t.p.on_surface)
+        v.describe_heading()
+        if status != "" { l.hug(mut v, "status", status, kit.SUPPORT, l.t.p.on_surface_variant) }
+    }
+}
+
+fn Screens.draw_rule(s: Screens, l: kit.Look, mut v: ui.View<Act>, replace: bool, i: u64) {
+    let p = l.t.p
+    let (from, to) = if replace { (s.saved.replaced[i].0.clone(), s.saved.replaced[i].1.clone()) } else { (s.saved.removed[i].clone(), "") }
+    card(l, mut v, if replace { "replace $i" } else { "remove $i" }) { mut v =>
+        v.col("content", ui.Box { min_h: 48.0, gap: 8.0 }) { mut v =>
+            if replace { badge(l, mut v, l.tr(.CustomCodeSettings_Replace), p.on_primary_container, p.primary_container) } else { badge(l, mut v, l.tr(.Common_Remove), p.on_error_container, p.error_container) }
+            v.row("rule", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+                let width = if replace { (code_width(l) - 44.0) / 2.0 } else { code_width(l) }
+                two(l, mut v, "from", from, CODE_LINE, p.on_surface, width)
+                if replace {
+                    l.icon(mut v, "to", kit.icons.ARROW_RIGHT, 20.0, p.on_surface_variant)
+                    two(l, mut v, "by", to, CODE_LINE, p.on_surface, width, true)
+                }
+            }
+        }
+        v.spacer("gap", .Fill, .Fixed(4.0))
+        v.row("actions", ui.Box { justify: .End, align: .Center }) { mut v =>
+            kit.icon_button(l, mut v, "edit", kit.icons.PENCIL_OUTLINE, l.tr(.Common_Edit), .Rule(replace, .Some(i)), .None, 24.0, true, 12.0)
+            kit.icon_button(l, mut v, "delete", kit.icons.DELETE_OUTLINE, l.tr(.Common_Delete), .DropRule(replace, i), .None, 24.0, true, 12.0)
+        }
+    }
+}
+
+fn snippet_key(js: bool, i: u64) -> str { if js { "js $i" } else { "css $i" } }
+
+fn Screens.draw_snippet(s: Screens, l: kit.Look, mut v: ui.View<Act>, js: bool, i: u64) {
+    let p = l.t.p
+    let one = if js { s.saved.js[i] } else { s.saved.css[i] }
+    card(l, mut v, snippet_key(js, i)) { mut v =>
+        v.col("content", ui.Box { min_h: 48.0, gap: 8.0 }) { mut v =>
+            v.on_right_click(.Rename(js, i))
+            v.describe_label(one.name)
+            v.describe(0, l.tr(.CustomCodeSettings_RenameHint))
+            v.row("header", ui.Box { align: .Center, gap: 12.0 }) { mut v =>
+                v.decorative()
+                if js { badge(l, mut v, "JS", p.on_tertiary_container, p.tertiary_container) } else { badge(l, mut v, "CSS", p.on_primary_container, p.primary_container) }
+                let wide = code_width(l) - 32.0 - v.measure_text(if js { "JS" } else { "CSS" }, l.font(BADGE))
+                two(l, mut v, "name", one.name, HEADING, p.on_surface, wide)
+            }
+            two(l, mut v, "preview", one.code, CODE_LINE, p.on_surface_variant, code_width(l))
+            v.decorative()
+        }
+        v.spacer("gap", .Fill, .Fixed(4.0))
+        v.row("footer", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            v.row("on", ui.Box { w: .Hug, h: .Fixed(48.0), align: .Center }) { mut v =>
+                v.on_click(.Toggle(js, i))
+                v.describe_label(one.name)
+                l.switched(mut v, one.active)
+                kit.switch(l, mut v, "switch", one.active)
+            }
+            v.row("actions", ui.Box { w: .Hug }) { mut v =>
+                kit.icon_button(l, mut v, "edit", kit.icons.PENCIL_OUTLINE, l.tr(.Common_Edit), .Edit(js, .Some(i)), .None, 24.0, true, 12.0)
+                kit.icon_button(l, mut v, "delete", kit.icons.DELETE_OUTLINE, l.tr(.Common_Delete), .Drop(js, i), .None, 24.0, true, 12.0)
+            }
+        }
+    }
+}
+
+fn add(l: kit.Look, mut v: ui.View<Act>, key: str, words: str, move msg: Act) {
+    v.col("$key around", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 8.0, bottom: 16.0, specified: true } }) { mut v => kit.button(l, mut v, key, words, move msg, .Outlined, kit.icons.PLUS, .None, .Fill) }
+}
+
+/// What a long press on a snippet does, for a screen reader, which has a gesture of its own for it.
+pub fn Screens.reader_actions(s: Screens, l: kit.Look) -> Vec<ui.android.ReaderAction> {
+    let out: Vec<ui.android.ReaderAction> = []
+    if !is_code(s.page.name) || !(s.ask is .None) { return out }
+    for js in [false, true] {
+        for i in 0..s.saved.list(js).len() { out.push(ui.android.ReaderAction { id: s.snippet_id(js, i), label: l.tr(.CustomCodeSettings_RenameSnippet), kind: .LongClick }) }
+    }
+    out
+}
+
+fn Screens.snippet_id(s: Screens, js: bool, i: u64) -> ui.Id { s.code_id().child("${snippet_key(js, i)} around").child(snippet_key(js, i)).child("content") }
+
+/// The message for a screen reader's long press on `id`.
+pub fn Screens.held(s: Screens, id: ui.Id) -> Option<Act> {
+    if !is_code(s.page.name) { return .None }
+    for js in [false, true] { for i in 0..s.saved.list(js).len() { if s.snippet_id(js, i) == id { return .Some(.Rename(js, i)) } } }
+    .None
+}
+
+fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    let p = l.t.p
+    let (rules, all) = (s.saved.removed.len() + s.saved.replaced.len(), s.saved.css.len() + s.saved.js.len())
+    v.col("all", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom - l.keys, specified: true } }) { mut v =>
+        kit.app_bar(l, mut v, l.tr(.Common_CustomCode), .Some(.Leave), .Small, |mut _v| {})
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            v.col("about", ui.Box { pad: ui.Insets { left: 24.0, right: 24.0, bottom: 24.0, specified: true } }) { mut v => l.text(mut v, "words", l.tr(.CustomCodeSettings_Description), kit.SUPPORT, p.on_surface_variant) }
+            header(l, mut v, "rules", l.tr(.CustomCodeSettings_TextRules), l.words.count(.CustomCodeSettings_RuleCount, rules.to_i64(), []))
+            for i in 0..s.saved.replaced.len() { s.draw_rule(l, mut v, true, i) }
+            add(l, mut v, "add replace", l.tr(.CustomCodeSettings_AddReplaceRule), .Rule(true, .None))
+            for i in 0..s.saved.removed.len() { s.draw_rule(l, mut v, false, i) }
+            add(l, mut v, "add remove", l.tr(.CustomCodeSettings_AddRemoveRule), .Rule(false, .None))
+            v.col("line", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.divider(l, mut v, "divider", l.hairline()) }
+            let active: u64 = 0
+            for x in s.saved.css { if x.active { active += 1 } }
+            for x in s.saved.js { if x.active { active += 1 } }
+            header(l, mut v, "snippets", l.tr(.CustomCodeSettings_CodeSnippets), if all == 0 { "" } else { l.words.count(.CustomCodeSettings_ActiveSnippetCount, active.to_i64(), [("total", "$all")]) })
+            for i in 0..s.saved.css.len() { s.draw_snippet(l, mut v, false, i) }
+            for i in 0..s.saved.js.len() { s.draw_snippet(l, mut v, true, i) }
+            if all == 0 {
+                v.col("empty", ui.Box { align: .Center, gap: 8.0, pad: kit.pad(32.0, 24.0) }) { mut v =>
+                    l.icon(mut v, "icon", kit.icons.CODE_TAGS, 24.0, p.on_surface_variant)
+                    v.decorative()
+                    l.centered(mut v, "words", l.tr(.CustomCodeSettings_NoCodeSnippets), kit.SUPPORT, p.on_surface_variant)
+                }
+            }
+            v.row("new", ui.Box { gap: 8.0, pad: ui.Insets { left: 16.0, right: 16.0, top: 8.0, specified: true } }) { mut v =>
+                kit.button(l, mut v, "css", "CSS", .Edit(false, .None), .Outlined, kit.icons.PLUS, .None, .Fill)
+                kit.button(l, mut v, "js", "JavaScript", .Edit(true, .None), .Outlined, kit.icons.PLUS, .None, .Fill)
+            }
+            v.spacer("end", .Fill, .Fixed(40.0 + l.keys))
+        }
+    }
+    match s.ask {
+        .Rule(replace, _) => {
+            let (from, to) = (rule_field(s.at, false), rule_field(s.at, true))
+            kit.dialog(l, mut v, "rule", l.tr(.CustomCodeSettings_EditReplace), .Some(.Shut), |mut v, _room| kit.edge(mut v, |mut v| {
+                kit.labelled_field(l, mut v, from, "match", l.tr(if replace { .Common_TextToReplace } else { .CustomCodeSettings_RemoveText }), s.wrong && (!replace || l.typed(from).is_empty()))
+                if replace {
+                    v.spacer("between", .Fill, .Fixed(18.0))
+                    kit.labelled_field(l, mut v, to, "by", l.tr(.Common_ReplaceWith), s.wrong && l.typed(to).is_empty())
+                }
+                v.spacer("before", .Fill, .Fixed(20.0))
+                l.text(mut v, "hint", l.tr(.CustomCodeSettings_RegexHint), kit.Type { size: 12.0, line: 16.0 }, p.on_surface_variant)
+                v.spacer("after", .Fill, .Fixed(16.0))
+            })) { mut v =>
+                kit.button(l, mut v, "cancel", l.tr(.Common_Cancel), .Shut)
+                kit.button(l, mut v, "save", l.tr(.Common_Save), .KeepRule)
+            }
+        }
+        .Rename(_, _) => s.draw_name(l, mut v, l.tr(.CustomCodeSettings_RenameSnippet), l.tr(.Common_Cancel), l.tr(.Common_Save))
+        _ => {}
+    }
+}
+
+/// The dialog that asks for a snippet's name.
+fn Screens.draw_name(s: Screens, l: kit.Look, mut v: ui.View<Act>, title: str, cancel: str, save: str) {
+    kit.dialog(l, mut v, "name", title, .Some(.Shut), |mut v, _room| kit.edge(mut v, |mut v| {
+        kit.labelled_field(l, mut v, name_field(s.at), "name", l.tr(.Common_Name))
+        v.spacer("after", .Fill, .Fixed(16.0))
+    })) { mut v =>
+        kit.button(l, mut v, "cancel", cancel, .Shut)
+        kit.button(l, mut v, "save", save, .KeepName)
+    }
+}
+
+/// Draws the page on top, when it is one of these.
+pub fn Screens.draw(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs, page: kit.Page) {
+    // While pages slide, the one that leaves has nothing left to draw from.
+    if page != s.page { return }
+    if s.on_settings() { s.draw_page(l, mut v, p, s.at) } else if is_code(page.name) { s.draw_code(l, mut v) } else { s.draw_editor(l, mut v) }
+}

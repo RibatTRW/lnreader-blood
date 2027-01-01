@@ -2,12 +2,16 @@ package io.github.ribattrw.lnreaderblood.reader;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.graphics.Rect;
 import android.os.Build;
+import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceView;
 import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import java.lang.ref.WeakReference;
 import org.bloodlang.ui.BloodView;
@@ -33,7 +37,13 @@ public final class Layers extends FrameLayout {
     private String drawer = "";
     /** The app reads from right to left, so the drawer comes from the right edge. */
     private boolean turned;
-    private float[] rects = {};
+    private float[] rects = {}, over = {};
+    /** This finger came down on something Blood drew over Android's editor. */
+    private boolean onOver;
+    /** Blood's one field of Android's, shown over whatever field has the keyboard. */
+    private final EditText field;
+    /** Where the finger came down while it may still scroll the page under a field longer than its room, or null. */
+    private MotionEvent held;
     private View target;
     private boolean mayPull, pulling;
     private float downX, downY;
@@ -44,6 +54,7 @@ public final class Layers extends FrameLayout {
         this.activity = activity;
         this.blood = blood;
         density = getResources().getDisplayMetrics().density;
+        field = fieldOf(blood);
         addView(blood, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         shown = new WeakReference<>(this);
     }
@@ -72,6 +83,26 @@ public final class Layers extends FrameLayout {
         if (findFocus() == null) blood.requestFocus();
     }
 
+    /** Leaves {@code above} and {@code below}, in dp, to Blood: a preview fills only part of the screen. */
+    void margins(double above, double below) {
+        if (page == null) return;
+        LayoutParams at = (LayoutParams) page.getLayoutParams();
+        int top = (int) Math.round(above * density), bottom = (int) Math.round(below * density);
+        if (at.topMargin == top && at.bottomMargin == bottom) return;
+        at.topMargin = top;
+        at.bottomMargin = bottom;
+        page.setLayoutParams(at);
+    }
+
+    /** Hands {@code e} on with its place counted from the corner of {@code to}. */
+    private static boolean pass(MotionEvent e, View to, boolean hover) {
+        float x = -to.getLeft(), y = -to.getTop();
+        e.offsetLocation(x, y);
+        boolean took = hover ? to.dispatchGenericMotionEvent(e) : to.dispatchTouchEvent(e);
+        e.offsetLocation(-x, -y);
+        return took;
+    }
+
     /** {@code rects} are left, top, right and bottom in dp. */
     void cover(boolean all, float[] rects, String drawer, boolean turned) {
         this.all = all;
@@ -79,6 +110,9 @@ public final class Layers extends FrameLayout {
         this.drawer = drawer;
         this.turned = turned;
     }
+
+    /** {@code rects}, as in {@code cover}, are what Blood drew over the place of Android's editor. */
+    void over(float[] rects) { over = rects; }
 
     void keys(boolean on) { keys = on; }
 
@@ -88,15 +122,37 @@ public final class Layers extends FrameLayout {
     private View under(MotionEvent e) {
         if (all || page == null) return blood;
         float x = e.getX() / density, y = e.getY() / density;
+        return within(rects, x, y) ? blood : page;
+    }
+
+    private static boolean within(float[] rects, float x, float y) {
         for (int i = 0; i + 3 < rects.length; i += 4) {
-            if (x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3]) return blood;
+            if (x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3]) return true;
         }
-        return page;
+        return false;
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
-        if (!open) return super.dispatchTouchEvent(e);
         int action = e.getActionMasked();
+        if (!open) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                onOver = within(over, e.getX() / density, e.getY() / density);
+                letGo();
+                downX = e.getX();
+                downY = e.getY();
+                if (!onOver && longer(downX, downY)) held = MotionEvent.obtain(e);
+            } else if (held != null && scrolls(e)) {
+                MotionEvent end = MotionEvent.obtain(e);
+                end.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(end);
+                end.recycle();
+                onOver = true;
+                blood.onTouchEvent(held);
+                letGo();
+            }
+            // Blood's view asks its children first, and the editor among them would take the finger.
+            return onOver ? blood.onTouchEvent(e) : super.dispatchTouchEvent(e);
+        }
         if (action == MotionEvent.ACTION_DOWN) {
             target = under(e);
             downX = across(e.getX());
@@ -115,12 +171,41 @@ public final class Layers extends FrameLayout {
             pulling = true;
             MotionEvent end = MotionEvent.obtain(e);
             end.setAction(MotionEvent.ACTION_CANCEL);
-            if (target != null) target.dispatchTouchEvent(end);
+            if (target != null) pass(end, target, false);
             end.recycle();
             pull(e, action);
             return true;
         }
-        return target != null && target.dispatchTouchEvent(e);
+        return target != null && pass(e, target, false);
+    }
+
+    private static EditText fieldOf(BloodView blood) {
+        for (int i = 0; i < blood.getChildCount(); i++) if (blood.getChildAt(i) instanceof EditText) return (EditText) blood.getChildAt(i);
+        throw new AssertionError("Blood's view has no field");
+    }
+
+    private void letGo() {
+        if (held != null) held.recycle();
+        held = null;
+    }
+
+    /** Whether the place is in a field of several lines of which only a part is in sight. */
+    private boolean longer(float x, float y) {
+        Rect seen = field.getClipBounds();
+        return field.getVisibility() == VISIBLE && (field.getInputType() & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 && seen != null && seen.height() < field.getHeight() && seen.contains(Math.round(x - field.getX()), Math.round(y - field.getY()));
+    }
+
+    /**
+     * Whether the finger now scrolls the page under the field. Android's field takes every move up or down for
+     * itself, though one as high as its words has nothing to scroll. A finger that rested first selects words.
+     */
+    private boolean scrolls(MotionEvent e) {
+        if (e.getPointerCount() > 1 || e.getActionMasked() != MotionEvent.ACTION_MOVE || e.getEventTime() - e.getDownTime() >= ViewConfiguration.getLongPressTimeout()) {
+            letGo();
+            return false;
+        }
+        float x = Math.abs(e.getX() - downX), y = Math.abs(e.getY() - downY);
+        return y > x && y > ViewConfiguration.get(activity).getScaledTouchSlop();
     }
 
     /**
@@ -161,7 +246,7 @@ public final class Layers extends FrameLayout {
     }
 
     @Override public boolean dispatchHoverEvent(MotionEvent e) {
-        return open ? under(e).dispatchGenericMotionEvent(e) : super.dispatchHoverEvent(e);
+        return open ? pass(e, under(e), true) : super.dispatchHoverEvent(e);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {

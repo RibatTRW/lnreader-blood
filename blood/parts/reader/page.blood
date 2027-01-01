@@ -3,7 +3,7 @@
 /// element, name and value stands as LNReader writes it.
 namespace reader
 
-const ASSETS: str = "file:///android_asset"
+pub const ASSETS: str = "file:///android_asset"
 
 /// The document. A name in double braces is a slot that `Page.slot` fills.
 const DOCUMENT: str = r##"
@@ -148,14 +148,14 @@ fn strings(w: words.Words, chapter: data.Chapter) -> Strings {
 }
 
 /// A number as JavaScript writes it.
-fn js_number(x: f64) -> str {
+pub fn js_number(x: f64) -> str {
     let out = ""
     if x == x.floor() && std.f64.abs(x) < 1e15 { std.text.push_f64(mut out, x, 0) } else { std.text.push_f64_shortest(mut out, x) }
     out
 }
 
 /// JSON inside a script element, where a "</script>" in a chapter would end the script.
-fn in_script(json: str) -> str { json.replace("<", "\\u003c") }
+pub fn in_script(json: str) -> str { json.replace("<", "\\u003c") }
 
 /// The colours of a theme that its file writes as codes and not as "rgb(...)"; custom code can read either.
 fn coded(t: kit.Theme, name: str) -> bool {
@@ -168,22 +168,25 @@ fn coded(t: kit.Theme, name: str) -> bool {
     }
 }
 
-fn ink(t: kit.Theme, name: str, c: kit.Rgba) -> str { if coded(t, name) { c.hex() } else { "rgb(${c.r}, ${c.g}, ${c.b})" } }
+pub fn ink(t: kit.Theme, name: str, c: kit.Rgba) -> str { if coded(t, name) { c.hex() } else { "rgb(${c.r}, ${c.g}, ${c.b})" } }
 
-fn faint(c: kit.Rgba, share: str) -> str { "rgba(${c.r}, ${c.g}, ${c.b}, $share)" }
+pub fn faint(c: kit.Rgba, share: str) -> str { "rgba(${c.r}, ${c.g}, ${c.b}, $share)" }
 
 /// The document as the WebView loads it.
-pub fn Page.write(p: Page, w: words.Words) -> str {
+pub fn Page.write(p: Page, w: words.Words) -> str { filled(DOCUMENT, |name| p.slot(name, w)) }
+
+/// A document with `slot`'s text for every name in double braces.
+pub fn filled(document: str, slot: |str| -> str) -> str {
     let out = ""
     let at: u64 = 0
     loop {
-        let open = DOCUMENT.find_from("{{", at) catch { std.NotFound { .. } => break }
-        let close = DOCUMENT.find_from("}}", open) catch { std.NotFound { .. } => break }
-        out.push(DOCUMENT[at..open])
-        out.push(p.slot(DOCUMENT[open + 2..close], w))
+        let open = document.find_from("{{", at) catch { std.NotFound { .. } => break }
+        let close = document.find_from("}}", open) catch { std.NotFound { .. } => break }
+        out.push(document[at..open])
+        out.push(slot(document[open + 2..close].clone()))
         at = close + 2
     }
-    out.push(DOCUMENT[at..DOCUMENT.len()])
+    out.push(document[at..document.len()])
     out
 }
 

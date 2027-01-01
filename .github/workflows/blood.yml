@@ -89,6 +89,11 @@ jobs:
       - name: Check that the bundled plugin runtime is up to date
         run: node parts/plugins/runtime/build.mjs --check
 
+      - name: Compare the snippet editor's tools with LNReader
+        run: |
+          node parts/reader_settings/tools/code/build.mjs --check
+          node parts/reader_settings/tools/code/compare.mjs
+
       - uses: actions/upload-artifact@v4
         with:
           name: lnreader-blood-preview

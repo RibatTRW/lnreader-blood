@@ -2,16 +2,18 @@
 namespace kit
 
 /// Paper's chip that can be on. `icon` stands before the words while it is off, and always without `check`.
-pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false, check: bool = true) {
+pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false, check: bool = true, type: Type = LABEL) {
     let p = l.t.p
     let filled = on || flat
     let ink = if filled { p.on_secondary_container } else { p.on_surface_variant }
     let glyph = if on && check { kit.icons.CHECK } else { icon }
+    // Paper gives its own check the ink of the words, and an icon the primary colour.
+    let tint = if on && check { ink } else { p.primary }
     let s = v.style(ui.Style {
         radius: 8.0
         bg: if filled { .Some(p.secondary_container.ui()) } else { .None }
-        border_w: if filled { 0.0 } else { 1.0 }
-        border: .Some(p.outline.ui())
+        border_w: 1.0
+        border: .Some(if filled { p.secondary_container.ui() } else { p.outline.ui() })
         pressed_bg: .Some(l.pressed(if filled { .Some(p.secondary_container) } else { .None }))
         pad: ui.Insets { left: if glyph == "" { 17.0 } else { 9.0 }, right: 17.0, specified: true }
     })
@@ -19,8 +21,8 @@ pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, m
         v.on_click(move msg)
         v.describe_label(words)
         l.switched(mut v, on)
-        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, p.primary) }
-        l.hug(mut v, "words", words, LABEL, ink)
+        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, tint) }
+        l.hug(mut v, "words", words, type, ink)
         v.decorative()
     }
 }
@@ -37,12 +39,12 @@ pub fn tag<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg: Op
     }
 }
 
-/// A row of joined choices, one of them on.
-pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u64, pick: |u64| -> Msg) {
+/// A row of joined choices, one of them on. With `icons` it shows those alone, and the names are for a screen reader.
+pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u64, pick: |u64| -> Msg, icons: [str] = []) {
     let p = l.t.p
     let rule = v.style(ui.Style { bg: .Some(p.outline.ui()) })
     let edge = v.style(ui.Style { corners: .Capsule, border_w: 1.0, border: .Some(p.outline.ui()), clip_children: true, pad: ui.Insets.all(1.0) })
-    v.row(key, ui.Box { h: .Fixed(at_least(40.0, l.sp(20.0) + 16.0)), style: edge }) { mut v =>
+    v.row(key, ui.Box { h: .Fixed(if icons.len() > 0 { 40.0 } else { at_least(40.0, l.sp(20.0) + 16.0) }), style: edge }) { mut v =>
         for i in 0..names.len() {
             if i > 0 { v.row_at("line", i, ui.Box { w: .Fixed(1.0), h: .Fill, style: rule }) { mut _v => } }
             let on = i == at
@@ -55,6 +57,7 @@ pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u
                 v.on_click(pick(i))
                 v.describe_label(names[i])
                 l.picked(mut v, on)
+                if i < icons.len() { l.icon(mut v, "icon", icons[i], 18.0, ink); return }
                 if on { l.icon(mut v, "check", kit.icons.CHECK, 18.0, ink) }
                 l.hug(mut v, "words", names[i], Type { size: 14.0, face: MEDIUM, spacing: 0.1 }, ink)
                 v.decorative()
@@ -119,7 +122,13 @@ fn tab_widths<Msg>(l: Look, mut v: ui.View<Msg>, names: [str], w: f32) -> Vec<f3
 }
 
 /// A field for words. The app opens it with `Look.edit` and reads it with `Look.typed`.
-pub struct Field { pub id: ui.Id, pub editor: ui.android.Editor, size: f32 = 16.0 }
+pub struct Field {
+    pub id: ui.Id
+    pub editor: ui.android.Editor
+    size: f32 = 16.0
+    /// Code in `CODE`, whose letters do not follow the phone's text size, and the colour of what has no colour of its own.
+    code: Option<Rgba> = .None
+}
 
 /// What the keyboard did to a field.
 @derive(Copy, Eq, Show)
@@ -135,11 +144,33 @@ pub fn Look.edit(mut l: Look, id: ui.Id, move words: str, keyboard: ui.android.K
     l.fields.push(Field { id, editor: move e, size })
 }
 
+/// Makes the field `id` one for code, drawn in `ink` where no span colours it, and `high` dp high.
+pub fn Look.edit_code(mut l: Look, id: ui.Id, ink: Rgba, move spans: Vec<ui.android.EditorSpan>, high: f32) {
+    for i in 0..l.fields.len() {
+        if l.fields[i].id != id { continue }
+        l.fields[i].code = .Some(ink)
+        l.fields[i].editor.spans = spans.clone()
+        l.fields[i].editor.height = high
+        l.fields[i].editor.max_height = high
+        l.fields[i].editor.follow_caret = true
+    }
+}
+
 pub fn Look.unedit(mut l: Look, id: ui.Id) { l.fields.retain(|f| f.id != id) }
 
 pub fn Look.typed(l: Look, id: ui.Id) -> str {
     for f in l.fields { if f.id == id { return f.editor.value.clone() } }
     ""
+}
+
+/// Where the cursor will be, in bytes, once a field takes the keyboard.
+pub fn Look.point(mut l: Look, id: ui.Id, at: u64) {
+    for i in 0..l.fields.len() {
+        if l.fields[i].id == id {
+            l.fields[i].editor.selection.anchor = at
+            l.fields[i].editor.selection.caret = at
+        }
+    }
 }
 
 /// Replaces the words of a field, as a clear button does.
@@ -171,6 +202,18 @@ pub fn Look.receive(mut l: Look, ev: ui.engine.HostEvent, data: [u8]) -> Option<
     .None
 }
 
+/// The phone's own monospaced font, and LNReader's code in it, which does not follow the phone's text size.
+pub const CODE_FACE: u8 = 4
+pub const CODE: Type = Type { size: 14.0, line: 20.0, face: 4 }
+const CODE_CARET: u32 = 0xABB2BF
+
+/// How high a row of code is, in dp. Android makes every row of its editor whole dots high, so all rows drawn beside or
+/// under that editor need the same height, or they drift apart line by line.
+pub fn Look.code_row(l: Look) -> f32 { std.f32.floor(CODE.line * l.dots + 0.5) / l.dots }
+
+/// The size of the letters of code, in dp.
+pub fn Look.code_size(l: Look) -> f32 { l.letters(CODE.size) }
+
 /// Gives the native editor the theme's ink before `main` hands it over.
 pub fn Look.ink(mut l: Look) {
     let p = l.t.p
@@ -181,15 +224,33 @@ pub fn Look.ink(mut l: Look) {
         l.fields[i].editor.caret_rgb = .Some(p.primary.rgb())
         l.fields[i].editor.size = l.sp(l.fields[i].size)
         l.fields[i].editor.line_height = l.sp(l.fields[i].size * 1.375)
+        if l.fields[i].code is .Some(ink) {
+            l.fields[i].editor.rgb = ink.rgb()
+            l.fields[i].editor.caret_rgb = .Some(CODE_CARET)
+            l.fields[i].editor.face = CODE_FACE
+            l.fields[i].editor.size = l.code_size()
+            l.fields[i].editor.line_height = l.code_row()
+        }
     }
 }
 
-/// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own.
+/// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own. `high` is at least how high it is.
 pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH, faint: Option<Rgba> = .None) {
     for f in l.fields {
         if f.id != id { continue }
-        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), keyboard: f.editor.keyboard, action: f.editor.action, height: at_least(high, l.sp(24.0) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), keyboard: f.editor.keyboard, action: f.editor.action, rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.letters(l.sp(f.size)), line_height: l.sp(f.size * 1.375), height: at_least(high, l.sp(f.size * 1.5) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
         e.declare(mut v, key, name, ui.Style { pad: pad(side, 10.0), bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
+    }
+}
+
+/// The code field `id`, `high` dp high and without a frame. Its own words show only for `bare`: otherwise the page draws them in colours under it.
+/// `Editor.declare` cannot say that: it gives the words the editor's ink, which is never see-through.
+pub fn code_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, high: f32, bare: bool) {
+    for f in l.fields {
+        if f.id != id { continue }
+        let ink = if bare { f.code ?? l.t.p.on_surface } else { CLEAR }
+        let style = v.style(ui.Style { color: .Some(ink.ui()), pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 0.0, specified: true }, bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
+        v.platform_field_with_hint(key, name, name, f.editor.value.clone(), f.editor.selection, f.editor.revision, true, ui.FieldSpec { h: .Fixed(high), font: .Some(ui.Font.sized(l.code_size(), CODE_FACE)), style })
     }
 }
 
@@ -219,20 +280,45 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
     }
 }
 
+/// `box_field` with Paper's label. The label stands in the frame's upper line once the field holds words or is written in;
+/// before that the field's own hint shows the name.
+pub fn labelled_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false) {
+    v.stack("$key all", ui.Box {}) { mut v =>
+        // Blood shows the name in place of an empty hint.
+        v.col("$key at", ui.Box { pad: ui.Insets { top: 6.0, specified: true } }) { mut v => box_field(l, mut v, id, key, name, wrong, 50.0, 0.0, false, .Some(if l.typing == id { " " } else { name.clone() })) }
+        if l.typed(id).is_empty() && l.typing != id { return }
+        let small = Type { size: 12.0, line: 12.0, spacing: 0.11 }
+        // Only the frame's line gives way to the name, in the colour of the field.
+        v.col("$key cut", ui.Box { pad: ui.Insets { left: 9.0, top: 5.25, specified: true } }) { mut v =>
+            let gap = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
+            v.rect("gap", ui.Box { w: .Fixed(v.measure_text(name, l.font(small)) + 12.0), h: .Fixed(3.0), style: gap })
+        }
+        v.row("$key over", ui.Box { pad: ui.Insets { left: 15.0, specified: true } }) { mut v =>
+            v.decorative()
+            v.row("label", ui.Box { w: .Hug }) { mut v => l.hug(mut v, "words", name, small, if wrong { l.t.p.error } else if l.typing == id { l.t.p.primary } else { l.t.p.on_surface_variant }) }
+        }
+    }
+}
+
+/// How far a slider's first and last dot lie inside its ends. The thumb goes from the one to the other, and a finger
+/// is read over the same way, so that a press on the thumb changes nothing.
+const DOT_IN: f32 = 10.0
+
 /// Where on the screen the slider with the rectangle `r` stands at `part` of 1, for a touch there.
-pub fn slider_x(l: Look, r: ui.Rect, part: f32) -> f32 { r.x + 2.0 + (r.w - 4.0) * (if l.rtl() { 1.0 - part } else { part }) }
+pub fn slider_x(l: Look, r: ui.Rect, part: f32) -> f32 { r.x + DOT_IN + (r.w - 2.0 * DOT_IN) * (if l.rtl() { 1.0 - part } else { part }) }
 
 /// The other way around: the part of 1 that a touch at `x` asks for.
 fn slider_part(l: Look, r: ui.Rect, x: f32) -> f32 {
-    let from_left = within((x - r.x - 2.0) / (r.w - 4.0), 0.0, 1.0)
+    let from_left = within((x - r.x - DOT_IN) / (r.w - 2.0 * DOT_IN), 0.0, 1.0)
     if l.rtl() { 1.0 - from_left } else { from_left }
 }
 
-/// Paper's outlined field alone. Its last `room` dp are free for a button of the caller's.
-pub fn box_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, high: f32 = TOUCH, room: f32 = 0.0, bare: bool = false) {
+/// Paper's outlined field alone, whose frame shows that it is written in. Its last `room` dp are free for a button of the caller's.
+pub fn box_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, high: f32 = TOUCH, room: f32 = 0.0, bare: bool = false, hint: Option<str> = .None) {
     let p = l.t.p
-    let s = v.style(ui.Style { radius: if bare { 8.0 } else { 4.0 }, bg: if bare { .None } else { .Some(p.background.ui()) }, border_w: if wrong { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else { p.outline.ui() }), pad: ui.Insets { right: room, specified: true } })
-    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, name, if bare { 12.0 } else { 16.0 }, high) }
+    let written = !bare && l.typing == id
+    let s = v.style(ui.Style { radius: if bare { 8.0 } else { 4.0 }, bg: if bare { .None } else { .Some(p.background.ui()) }, border_w: if wrong || written { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else if written { p.primary.ui() } else { p.outline.ui() }), pad: ui.Insets { right: room, specified: true } })
+    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, hint ?? name, if bare { 12.0 } else { 16.0 }, high) }
 }
 
 /// What to press for a screen reader's step on the slider `id`.
@@ -246,6 +332,7 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
     let at = within((value - low) / span, 0.0, 1.0)
     let (ink, rest) = if enabled { (p.primary, p.secondary_container) } else { (p.on_surface.alpha(0.38), p.on_surface.alpha(0.12)) }
     let room = w - 4.0
+    let seat = DOT_IN - 2.0 + (w - 2.0 * DOT_IN) * at
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(TOUCH) }) { mut v =>
         if enabled {
             v.on_drag(|e| {
@@ -262,8 +349,8 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         // Blood offers a screen reader the slider's actions unless it is marked disabled.
         dim(mut v, enabled)
         let line = ui.Box { w: .Fixed(w), h: .Fixed(TOUCH), align: .Center }
-        let before = at_least(room * at - 8.0, 0.0)
-        let after = at_least(room * (1.0 - at) - 8.0, 0.0)
+        let before = at_least(seat - 8.0, 0.0)
+        let after = at_least(room - seat - 8.0, 0.0)
         v.row("track", line) { mut v =>
             v.spacer("edge", .Fixed(2.0), .Fixed(1.0))
             // Corners are the screen's own; the bars themselves change places with the row.
@@ -276,14 +363,14 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         }
         v.row("stops", line) { mut v =>
             let count = if stops && step > 0.0 { std.num.max<u64>(std.f32.round(span / step).to_u64(), 1) } else { 1 }
-            let apart = (w - 20.0) / count.to_f32()
+            let apart = (w - 2.0 * DOT_IN) / count.to_f32()
             let (on, off) = if enabled { (p.on_primary, p.on_secondary_container) } else { (rest, ink) }
-            v.spacer("edge", .Fixed(8.0), .Fixed(1.0))
+            v.spacer("edge", .Fixed(DOT_IN - 2.0), .Fixed(1.0))
             for i in 0..count + 1 {
-                let x = 10.0 + apart * i.to_f32()
+                let x = DOT_IN + apart * i.to_f32()
                 let last = i == count
                 // Material leaves out a dot the thumb's gap would touch, and the last once the track beside it is gone.
-                let shown = if last { after > 8.0 } else { stops && std.f32.abs(x - 2.0 - room * at) > 8.0 }
+                let shown = if last { after > 8.0 } else { stops && std.f32.abs(x - 2.0 - seat) > 8.0 }
                 let dot = if last { ink } else if i.to_f32() / count.to_f32() <= at { on } else { off }
                 let s = v.style(ui.Style { radius: 2.0, bg: if shown { .Some(dot.ui()) } else { .None } })
                 v.rect("dot$i", ui.Box { w: .Fixed(4.0), h: .Fixed(4.0), style: s })
@@ -291,7 +378,7 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
             }
         }
         v.row("hold", line) { mut v =>
-            v.spacer("edge", .Fixed(room * at), .Fixed(1.0))
+            v.spacer("edge", .Fixed(seat), .Fixed(1.0))
             let t = v.style(ui.Style { radius: 2.0, bg: .Some(ink.ui()) })
             v.rect("thumb", ui.Box { w: .Fixed(4.0), h: .Fixed(44.0), style: t })
         }

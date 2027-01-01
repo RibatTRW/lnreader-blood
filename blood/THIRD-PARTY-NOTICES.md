@@ -187,6 +187,10 @@ SOFTWARE.
 
 `parts/plugins/shell/assets/plugins_runtime.txt` holds the packages that LNReader gives its plugins, and those they need. `parts/plugins/runtime/LICENCES.txt` has the name, version and licence of each. The APK holds that file as `assets/notices/plugin-packages-LICENCES.txt`.
 
+## JavaScript packages for the snippet editor
+
+`parts/reader_settings/shell/assets/code_tools.txt` holds the packages that format, colour and check people's CSS and JS. `parts/reader_settings/tools/code/LICENCES.txt` has the name, version and licence of each. The APK holds that file as `assets/notices/code-tools-LICENCES.txt`.
+
 ## PT Sans Narrow
 
 The name on a cover is written in PT Sans Narrow Bold by ParaType, whose unchanged font LNReader keeps as `assets/reader/fonts/pt-sans-bold.ttf`, under this licence:

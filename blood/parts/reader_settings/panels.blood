@@ -1,0 +1,397 @@
+/// The controls of the reader's settings: the tabs of the sheet over a chapter, and those of the settings page.
+namespace reader_settings
+
+/// A value with a slider.
+@derive(Copy, Eq, Show)
+pub enum Slide { Size, Line, Padding }
+
+struct Range { key: view str, low: f32, high: f32, step: f32, unit: view str }
+
+fn Slide.range(s: Slide) -> Range {
+    match s {
+        .Size => Range { key: "textSize", low: 12.0, high: 50.0, step: 1.0, unit: "px" }
+        .Line => Range { key: "lineHeight", low: 1.3, high: 2.0, step: 0.1, unit: "×" }
+        .Padding => Range { key: "padding", low: 0.0, high: 50.0, step: 2.0, unit: "px" }
+    }
+}
+
+fn Slide.words(s: Slide) -> words.Text {
+    match s { .Size => .ReaderScreen_BottomSheet_TextSize, .Line => .ReaderScreen_BottomSheet_LineHeight, .Padding => .ReaderScreen_BottomSheet_Padding }
+}
+
+/// The value a slider stands for, on its grid and without the noise of a 32-bit number.
+fn Slide.exact(s: Slide, x: f32) -> f64 { if s is .Line { std.f64.round(x.to_f64() * 10.0) / 10.0 } else { std.f64.round(x.to_f64()) } }
+
+fn Slide.spelled(s: Slide, x: f64) -> str {
+    let out = ""
+    std.text.push_f64(mut out, x, if s is .Line { 1 } else { 0 })
+    out.push(s.range().unit)
+    out
+}
+
+/// A switch in "CHAPTER_GENERAL_SETTINGS".
+@derive(Copy, Eq, Show)
+pub enum Way { Full, Clock, Percent, Seekbar, Tight, Bionic, Awake, Roll, Swipe, Keys, Turned, Paged, Endless, Tap, Calm }
+
+fn Way.key(w: Way) -> view str {
+    match w {
+        .Full => "fullScreenMode", .Clock => "showBatteryAndTime", .Percent => "showScrollPercentage", .Seekbar => "verticalSeekbar"
+        .Tight => "removeExtraParagraphSpacing", .Bionic => "bionicReading", .Awake => "keepScreenOn", .Roll => "autoScroll"
+        .Swipe => "swipeGestures", .Keys => "useVolumeButtons", .Turned => "invertVolumeButtons", .Paged => "pageReader"
+        .Endless => "infiniteScroll", .Tap => "tapToScroll", .Calm => "pageReaderDisableAnimation"
+    }
+}
+
+fn Way.words(w: Way) -> (words.Text, Option<words.Text>) {
+    match w {
+        .Full => (.ReaderScreen_BottomSheet_Fullscreen, .Some(.ReaderScreen_BottomSheet_FullscreenDescription))
+        .Clock => (.ReaderScreen_BottomSheet_ShowBatteryAndTime, .Some(.ReaderScreen_BottomSheet_ShowBatteryAndTimeDescription))
+        .Percent => (.ReaderScreen_BottomSheet_ShowProgressPercentage, .Some(.ReaderScreen_BottomSheet_ShowProgressPercentageDescription))
+        .Seekbar => (.ReaderScreen_BottomSheet_VerticalSeekbar, .Some(.ReaderScreen_BottomSheet_VerticalSeekbarDescription))
+        .Tight => (.ReaderScreen_BottomSheet_RemoveExtraSpacing, .Some(.ReaderScreen_BottomSheet_RemoveExtraSpacingDescription))
+        .Bionic => (.ReaderScreen_BottomSheet_BionicReading, .Some(.ReaderScreen_BottomSheet_BionicReadingDescription))
+        .Awake => (.ReaderScreen_BottomSheet_KeepScreenOn, .None)
+        .Roll => (.ReaderScreen_BottomSheet_Autoscroll, .Some(.ReaderScreen_BottomSheet_AutoscrollDescription))
+        .Swipe => (.ReaderScreen_BottomSheet_SwipeGestures, .Some(.ReaderScreen_BottomSheet_SwipeGesturesDescription))
+        .Keys => (.ReaderScreen_BottomSheet_VolumeButtonsScroll, .Some(.ReaderScreen_BottomSheet_VolumeButtonsScrollDescription))
+        .Turned => (.ReaderScreen_BottomSheet_InvertVolumeButtons, .Some(.ReaderScreen_BottomSheet_InvertVolumeButtonsDescription))
+        .Paged => (.ReaderScreen_BottomSheet_PageReader, .Some(.ReaderScreen_BottomSheet_PageReaderDescription))
+        .Endless => (.ReaderScreen_BottomSheet_InfiniteScroll, .Some(.ReaderScreen_BottomSheet_InfiniteScrollDescription))
+        .Tap => (.ReaderScreen_BottomSheet_TapToScroll, .Some(.ReaderScreen_BottomSheet_TapToScrollDescription))
+        .Calm => (.ReaderScreen_BottomSheet_DisableReaderAnimations, .Some(.ReaderScreen_BottomSheet_DisableReaderAnimationsDescription))
+    }
+}
+
+/// Whether a switch is on. The settings page shows LNReader's first value for one that a saved object lacks, the sheet
+/// over the reader shows it off, as the reader itself takes it.
+fn on(p: kit.Prefs, w: Way, page: bool) -> bool {
+    p.on(kit.READER_WAYS, w.key(), page && match w { .Full | .Percent | .Seekbar | .Awake => true, _ => false })
+}
+
+/// The fonts that come with the app: the name in the settings, which is also the file's, and the one shown.
+pub const FONTS: [(str, str); 10] = [
+    ("", "Original"), ("lora", "Lora"), ("nunito", "Nunito"), ("noto-sans", "Noto Sans"), ("open-sans", "Open Sans"), ("arbutus-slab", "Arbutus Slab")
+    ("domine", "Domine"), ("lato", "Lato"), ("pt-serif", "PT Serif"), ("OpenDyslexic3-Regular", "OpenDyslexic")
+]
+/// `main` binds the file of `FONTS[i]` to the slot `FACES + i`; the first is the phone's own font.
+pub const FACES: u8 = 18
+
+fn face(i: u64) -> u8 { if i == 0 { kit.REGULAR } else { FACES + i.to_u8() } }
+
+/// The words of a font's chip. The phone's own font has a medium weight there, the files have one weight each.
+fn chip_type(i: u64) -> kit.Type { if i == 0 { kit.LABEL } else { kit.Type { face: face(i), ..kit.LABEL } } }
+
+/// LNReader's own colours for the page, background and text.
+const PRESETS: [(str, str); 6] = [("#f5f5fa", "#111111"), ("#FFFFFF", "#000000"), ("#F7DFC6", "#593100"), ("#dce5e2", "#000000"), ("#292832", "#CCCCCC"), ("#000000", "#FFFFFFB3")]
+
+/// A saved colour as it looks in a sample, seen through as far as its last pair says.
+fn shade(text: str) -> kit.Rgba {
+    let .Some(c) = kit.accent(text) else { return kit.CLEAR }
+    if text.len() != 9 { return c }
+    // Both digits were read by `accent`, so the pair is a number.
+    let pair: u64 = 0
+    for d in std.bytes.of_str(text[7..9]) { pair = pair * 16 + (if d <= 57 { d - 48 } else { (d | 32) - 87 }).to_u64() }
+    kit.Rgba { a: pair.to_u8(), ..c }
+}
+
+/// The colours to choose from, the person's own first.
+fn Saved.offers(s: Saved) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = [(a.clone(), b.clone()) for (a, b) in s.themes]
+    for (a, b) in PRESETS { out.push((a.clone(), b.clone())) }
+    out
+}
+
+fn has(all: [(str, str)], a: str, b: str) -> bool {
+    for one in all { if one.0 == a && one.1 == b { return true } }
+    false
+}
+
+/// LNReader writes these in English in every language.
+const COLORS: str = "Custom Colors"
+const CONTROLS: str = "Navigation Controls"
+const READING: str = "Reading Mode"
+const ENHANCED: str = "Reading Enhancements"
+
+/// The label over a control: larger and darker on the settings page.
+fn label<Msg>(l: kit.Look, mut v: ui.View<Msg>, words: str, page: bool) {
+    if page { l.hug(mut v, "label", words, kit.Type { size: 16.0 }, l.t.p.on_surface) } else { l.hug(mut v, "label", words, kit.PLAIN, l.t.p.on_surface_variant) }
+}
+
+fn sheet_width(l: kit.Look) -> f32 { std.num.min<f32>(l.w, 640.0) }
+
+fn Screens.slider(s: Screens, l: kit.Look, mut v: ui.View<Act>, which: Slide, page: bool) {
+    let r = which.range()
+    let kept = match which { .Size => s.saved.size, .Line => s.saved.line, .Padding => s.saved.padding }
+    let shown = match s.drag { .Some((w, x)) => if w == which { which.exact(x) } else { kept }, .None => kept }
+    v.col(r.key, ui.Box { pad: kit.pad(16.0, if page && which is .Size { 6.0 } else { 8.0 }) }) { mut v =>
+        v.row("over", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
+            label(l, mut v, l.tr(which.words()), page)
+            l.hug(mut v, "value", which.spelled(shown), kit.PLAIN, l.t.p.on_surface)
+        }
+        kit.slider(l, mut v, "slider", l.tr(which.words()), std.num.min<f32>(std.num.max<f32>(shown.to_f32(), r.low), r.high), r.low, r.high, r.step, sheet_width(l) - 32.0, |x, end| .Slide(which, x, end), true, true)
+    }
+}
+
+const ALIGNS: [str; 4] = ["left", "center", "justify", "right"]
+
+fn Screens.align(s: Screens, l: kit.Look, mut v: ui.View<Act>, page: bool) {
+    let at: u64 = 99
+    for i in 0..ALIGNS.len() { if ALIGNS[i] == s.saved.align { at = i } }
+    v.col("textAlign", ui.Box { gap: 8.0, pad: kit.pad(16.0, 8.0) }) { mut v =>
+        label(l, mut v, l.tr(.ReaderScreen_BottomSheet_TextAlign), page)
+        kit.segments(l, mut v, "choices", [l.tr(.ReaderScreen_BottomSheet_AlignLeft), l.tr(.ReaderScreen_BottomSheet_AlignCenter), l.tr(.ReaderScreen_BottomSheet_AlignJustify), l.tr(.ReaderScreen_BottomSheet_AlignRight)], at, |i| .Align(i), [kit.icons.FORMAT_ALIGN_LEFT, kit.icons.FORMAT_ALIGN_CENTER, kit.icons.FORMAT_ALIGN_JUSTIFY, kit.icons.FORMAT_ALIGN_RIGHT])
+    }
+}
+
+fn Screens.themes(s: Screens, l: kit.Look, mut v: ui.View<Act>, title: str, page: bool) {
+    let all = s.saved.offers()
+    let p = l.t.p
+    v.col("themes", ui.Box { gap: 8.0, pad: kit.pad(16.0, 8.0) }) { mut v =>
+        label(l, mut v, title, page)
+        kit.across(l, mut v, "row", s.rows[0], all.len().to_f32() * 56.0, sheet_width(l) - 32.0, 48.0, |x| .Across(0, x)) { mut v =>
+            v.row("in", ui.Box { h: .Fill }) { mut v =>
+                for i in 0..all.len() {
+                    let on = all[i].0 == s.saved.paper && all[i].1 == s.saved.ink
+                    let (paper, ink) = (shade(all[i].0), shade(all[i].1))
+                    let ring = v.style(ui.Style { corners: .Capsule, border_w: 2.0, border: .Some(if on { p.primary.ui() } else { kit.CLEAR.ui() }), pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets.all(6.0) })
+                    v.col_at("space", i, ui.Box { w: .Fixed(56.0), pad: kit.pad(4.0, 0.0) }) { mut v =>
+                        v.stack("theme", ui.Box { w: .Fixed(48.0), h: .Fixed(48.0), style: ring }) { mut v =>
+                            v.on_click(.Theme(i))
+                            v.describe_label("${all[i].0} ${all[i].1}")
+                            l.picked(mut v, on)
+                            let dot = v.style(ui.Style { corners: .Capsule, bg: .Some(paper.ui()), pad: ui.Insets.all(6.0) })
+                            v.stack("dot", ui.Box { w: .Fixed(36.0), h: .Fixed(36.0), style: dot }) { mut v => l.icon(mut v, "icon", if on { kit.icons.CHECK } else { kit.icons.FORMAT_COLOR_TEXT }, 24.0, ink) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn Screens.fonts(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    v.row("fonts", ui.Box { align: .Center, pad: kit.pad(16.0, 8.0) }) { mut v =>
+        let title = l.tr(.ReaderScreen_BottomSheet_FontStyle)
+        l.hug(mut v, "label", title, kit.PLAIN, l.t.p.on_surface_variant)
+        v.spacer("gap", .Fixed(16.0), .Fixed(1.0))
+        let room = sheet_width(l) - 48.0 - v.measure_text(title, l.font(kit.PLAIN))
+        let wide: f32 = 0.0
+        for i in 0..FONTS.len() { wide += v.measure_text(FONTS[i].1, l.font(chip_type(i))) + (if FONTS[i].0 == s.saved.font { 52.0 } else { 34.0 }) + 12.0 }
+        kit.across(l, mut v, "row", s.rows[1], wide, room, std.num.max<f32>(34.0, l.sp(20.0) + 14.0), |x| .Across(1, x)) { mut v =>
+            v.row("in", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: kit.pad(6.0, 0.0) }) { mut v =>
+                for i in 0..FONTS.len() { kit.chip(l, mut v, "font$i", FONTS[i].1, FONTS[i].0 == s.saved.font, .Font(i), "", true, true, chip_type(i)) }
+            }
+        }
+    }
+}
+
+/// A switch with its words, off or on.
+fn way(l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs, w: Way, page: bool) {
+    let (title, detail) = w.words()
+    kit.list_row(l, mut v, w.key(), l.tr(title), match detail { .Some(d) => l.tr(d), .None => "" }, .Some(.Flip(w, page)), "", .Switch(on(p, w, page)))
+}
+
+/// The first tab of the sheet over the reader.
+fn Screens.reader_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    v.spacer("above", .Fill, .Fixed(8.0))
+    v.col("all", ui.Box { gap: 4.0 }) { mut v =>
+        s.slider(l, mut v, .Size, false)
+        s.themes(l, mut v, l.tr(.ReaderScreen_BottomSheet_Color), false)
+        s.align(l, mut v, false)
+        s.slider(l, mut v, .Line, false)
+        s.slider(l, mut v, .Padding, false)
+        s.fonts(l, mut v)
+    }
+    v.spacer("below", .Fill, .Fixed(20.0))
+}
+
+/// The second.
+fn general_tab(l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs) {
+    kit.subheader(l, mut v, "display", l.tr(.ReaderScreen_BottomSheet_Display))
+    for w in [Way.Full, .Clock, .Percent, .Seekbar, .Tight, .Bionic, .Awake] { way(l, mut v, p, w, false) }
+    kit.subheader(l, mut v, "navigation", l.tr(.ReaderScreen_BottomSheet_Navigation))
+    for w in [Way.Roll, .Swipe, .Keys] { way(l, mut v, p, w, false) }
+    if on(p, .Keys, false) { way(l, mut v, p, .Turned, false) }
+    way(l, mut v, p, .Paged, false)
+    if !on(p, .Paged, false) { way(l, mut v, p, .Endless, false) }
+    way(l, mut v, p, .Tap, false)
+    way(l, mut v, p, .Calm, false)
+}
+
+/// The settings page's four tabs.
+fn Screens.display_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    v.spacer("above", .Fill, .Fixed(8.0))
+    s.slider(l, mut v, .Size, true)
+    s.slider(l, mut v, .Line, true)
+    s.slider(l, mut v, .Padding, true)
+    s.align(l, mut v, true)
+    let name = ""
+    for (file, shown) in FONTS { if file == s.saved.font { name = shown.clone() } }
+    kit.list_row(l, mut v, "font", l.tr(.ReaderScreen_BottomSheet_FontStyle), name, .Some(.Fonts))
+}
+
+fn Screens.theme_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    let (paper, ink) = (s.saved.paper.clone(), s.saved.ink.clone())
+    v.spacer("above", .Fill, .Fixed(8.0))
+    kit.subheader(l, mut v, "preset", l.tr(.ReaderSettings_Preset))
+    s.themes(l, mut v, l.tr(.ReaderSettings_Preset), true)
+    v.spacer("between", .Fill, .Fixed(16.0))
+    kit.subheader(l, mut v, "colors", COLORS)
+    kit.list_row(l, mut v, "paper", l.tr(.ReaderSettings_BackgroundColor), paper.upper(), .Some(.Color(false)), "", .Swatch(shade(paper)))
+    kit.list_row(l, mut v, "ink", l.tr(.ReaderSettings_TextColor), ink.upper(), .Some(.Color(true)), "", .Swatch(shade(ink)))
+    v.spacer("after", .Fill, .Fixed(8.0))
+    let ours = has(s.saved.themes.view_of(), paper, ink)
+    if ours || !has(PRESETS, paper, ink) {
+        v.col("keep", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.button(l, mut v, "button", l.tr(if ours { .ReaderSettings_DeleteCustomTheme } else { .ReaderSettings_SaveCustomTheme }), .Keep(!ours), .Text, "", .None, .Fill) }
+    }
+}
+
+fn entry(l: kit.Look, mut v: ui.View<Act>, at: ui.Id, n: Entry, name: words.Text) {
+    v.col(n.key(), ui.Box { pad: kit.pad(16.0, 8.0) }) { mut v => kit.labelled_field(l, mut v, entry_id(at, n), "field", l.tr(name)) }
+}
+
+fn Screens.navigation_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs, at: ui.Id) {
+    v.spacer("above", .Fill, .Fixed(8.0))
+    kit.subheader(l, mut v, "controls", CONTROLS)
+    way(l, mut v, p, .Keys, true)
+    if on(p, .Keys, true) {
+        way(l, mut v, p, .Turned, true)
+        entry(l, mut v, at, .Keys, .ReaderSettings_VolumeButtonOffset)
+    }
+    for w in [Way.Seekbar, .Swipe, .Tap, .Calm] { way(l, mut v, p, w, true) }
+    v.spacer("between", .Fill, .Fixed(16.0))
+    kit.subheader(l, mut v, "reading", READING)
+    way(l, mut v, p, .Paged, true)
+    if !on(p, .Paged, true) { way(l, mut v, p, .Endless, true) }
+    v.spacer("between 2", .Fill, .Fixed(16.0))
+    kit.subheader(l, mut v, "rolling", l.tr(.ReaderScreen_BottomSheet_Autoscroll))
+    way(l, mut v, p, .Roll, true)
+    if on(p, .Roll, true) {
+        entry(l, mut v, at, .Every, .ReaderSettings_AutoScrollInterval)
+        entry(l, mut v, at, .Step, .ReaderSettings_AutoScrollOffset)
+        if !s.rolls_plainly { v.col("reset", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.button(l, mut v, "button", l.tr(.Common_Reset), .ResetRoll, .Text, "", .None, .Fill) } }
+    }
+    v.spacer("after", .Fill, .Fixed(8.0))
+}
+
+fn accessibility_tab(l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs) {
+    v.spacer("above", .Fill, .Fixed(8.0))
+    kit.subheader(l, mut v, "display", l.tr(.Common_Display))
+    for w in [Way.Full, .Percent, .Clock, .Awake] { way(l, mut v, p, w, true) }
+    v.spacer("between", .Fill, .Fixed(16.0))
+    kit.subheader(l, mut v, "enhanced", ENHANCED)
+    way(l, mut v, p, .Bionic, true)
+    v.spacer("after", .Fill, .Fixed(8.0))
+}
+
+const BAR: f32 = 48.0
+
+/// The tabs' bar on a sheet, of words or of icons with `names` for a screen reader. Only its line moves.
+fn bar(l: kit.Look, mut v: ui.View<Act>, names: [str], icons: [str], at: u64) {
+    let p = l.t.p
+    let one = sheet_width(l) / names.len().to_f32()
+    let to = v.spring("bar at", at.to_f32(), l.pace(LINE))
+    v.col("bar", ui.Box { h: .Fixed(BAR + 1.0) }) { mut v =>
+        v.stack("in", ui.Box { h: .Fixed(BAR) }) { mut v =>
+            v.row("names", ui.Box { h: .Fill }) { mut v =>
+                for i in 0..names.len() {
+                    let ink = if i == at { p.primary } else { p.on_surface_variant }
+                    let press = v.style(ui.Style { pressed_bg: .Some(p.primary.alpha(0.12).ui()) })
+                    v.row_at("tab", i, ui.Box { w: .Fixed(one), h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
+                        v.on_click(.Tab(i))
+                        v.describe_label(names[i])
+                        l.selected(mut v, i == at)
+                        if i < icons.len() { l.icon(mut v, "icon", icons[i], 20.0, ink); return }
+                        l.line(mut v, "words", names[i], kit.PLAIN, ink, one - 16.0)
+                        v.decorative()
+                    }
+                }
+            }
+            v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: one * (to + 0.2), specified: true } }) { mut v =>
+                let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
+                v.rect("mark", ui.Box { w: .Fixed(one * 0.6), h: .Fixed(3.0), style: mark })
+                v.decorative()
+            }
+        }
+        kit.divider(l, mut v, "under")
+    }
+}
+
+const LINE: motion.Token = motion.Token { enter: motion.Spring { duration: 0.2, bounce: 0.0 }, exit: motion.Spring { duration: 0.2, bounce: 0.0 } }
+
+/// Lets a finger that goes across the sheet turn to the tab beside.
+fn swipes(l: kit.Look, mut v: ui.View<Act>) {
+    let pan = l.pan
+    v.on_input_masked(kit.WHEEL, |move e| {
+        if !(pan.axis is .Across) || pan.phase is .Coast { return .Pass }
+        if pan.phase is .Let { return .Send(.Swiped(pan.vx)) }
+        if pan.phase is .Stop { return .Send(.Swiped(0.0)) }
+        match e.kind { .Wheel { dx, .. } => .Send(.Swipe(dx)), _ => .Pass }
+    })
+}
+
+/// The sheet over the reader.
+pub fn Screens.draw_over(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs) {
+    let at = s.at
+    kit.sheet(l, mut v, "sheet", s.over, OVER, scroll_id(at, s.tab), l.tr(.ReaderSettings_Title), |m| .Pull(m)) { mut v, high =>
+        bar(l, mut v, [l.tr(.ReaderSettings_Title), l.tr(.GeneralSettings), "TTS"], [], s.tab)
+        v.scroll("tab${s.tab}", ui.Box { h: .Fixed(std.num.max<f32>(high - BAR - 1.0, 0.0)) }) { mut v =>
+            match s.tab {
+                0 => s.reader_tab(l, mut v)
+                1 => general_tab(l, mut v, p)
+                _ => v.col("missing", ui.Box { h: .Fixed(std.num.max<f32>(high - BAR - 1.0, 0.0)) }) { mut v => kit.empty_view(l, mut v, "empty", "(˘･_･˘)", "This page is not in the app yet.", []) }
+            }
+        }
+        swipes(l, mut v)
+    }
+}
+
+/// How high the sheets may stand.
+const OVER: [f32; 2] = [360.0, 600.0]
+
+fn scroll_id(at: ui.Id, tab: u64) -> ui.Id { sheet_id(at).child("tab$tab") }
+fn sheet_id(at: ui.Id) -> ui.Id { at.child("sheet").child("at").child("face") }
+
+const TABS: [str; 4] = ["Display", "Theme", "Navigation", "Accessibility"]
+
+/// The settings page: LNReader's sample chapter under the bar, and the sheet that changes it.
+fn Screens.draw_page(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs, at: ui.Id) {
+    v.stack("page", ui.Box { w: .Fixed(l.w), h: .Fixed(l.h) }) { mut v =>
+        // The web page ends above Android's navigation bar, and the page's colour goes on behind that.
+        let paper = v.style(ui.Style { bg: .Some((kit.accent(s.saved.paper) ?? l.t.p.surface).ui()) })
+        v.col("under", ui.Box { h: .Fill, justify: .End }) { mut v => v.row("paper", ui.Box { h: .Fixed(l.edges.bottom), style: paper }) { mut _v => } }
+        kit.app_bar(l, mut v, l.tr(.ReaderSettings_Title), .Some(.Leave), .Small, |mut _v| {})
+        v.col("corner", ui.Box { h: .Fill, align: .End, justify: .End, pad: ui.Insets { right: 16.0 + l.edges.right, bottom: 16.0 + l.edges.bottom, specified: true } }) { mut v =>
+            kit.fab(l, mut v, "fab", kit.icons.COG, "", l.tr(.ReaderSettings_Title), .Show)
+        }
+    }
+    kit.sheet(l, mut v, "sheet", s.sheet, [l.h * 0.7], scroll_id(at, s.tab), l.tr(.ReaderSettings_Title), |m| .Pull(m)) { mut v, high =>
+        bar(l, mut v, TABS, [kit.icons.FORMAT_SIZE, kit.icons.PALETTE_OUTLINE, kit.icons.GESTURE_SWIPE_HORIZONTAL, kit.icons.ACCOUNT_VOICE], s.tab)
+        v.scroll("tab${s.tab}", ui.Box { h: .Fixed(std.num.max<f32>(high - BAR - 1.0, 0.0)) }) { mut v =>
+            match s.tab { 0 => s.display_tab(l, mut v), 1 => s.theme_tab(l, mut v), 2 => s.navigation_tab(l, mut v, p, at), _ => accessibility_tab(l, mut v, p) }
+            v.spacer("end", .Fill, .Fixed(48.0))
+        }
+    }
+    match s.ask {
+        .Fonts => kit.dialog(l, mut v, "fonts", l.tr(.ReaderScreen_BottomSheet_FontStyle), .Some(.Shut), |mut v, room| {
+            kit.dialog_list(l, mut v, "list", FONTS.len().to_f32() * std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0), room) { mut v =>
+                for i in 0..FONTS.len() { kit.radio_row(l, mut v, "font$i", FONTS[i].1, FONTS[i].0 == s.saved.font, .Font(i), kit.Type { face: face(i), ..kit.PLAIN }) }
+            }
+        }, |mut v| kit.button(l, mut v, "ok", l.tr(.Common_Ok), .Shut))
+        .Color(ink) => kit.color_picker(l, mut v, "color", l.tr(if ink { .ReaderSettings_TextColor } else { .ReaderSettings_BackgroundColor }), color_field(at), false, s.wrong, |m| .Pick(m))
+        _ => {}
+    }
+}
+
+fn color_field(at: ui.Id) -> ui.Id { kit.color_id(at.child("color")) }
+
+/// The settings that are typed.
+@derive(Copy, Eq, Show)
+pub enum Entry { Keys, Every, Step }
+
+fn Entry.key(n: Entry) -> view str { match n { .Keys => "volumeButtonsOffset", .Every => "autoScrollInterval", .Step => "autoScrollOffset" } }
+
+fn entry_id(at: ui.Id, n: Entry) -> ui.Id { labelled(scroll_id(at, 2).child(n.key()), "field") }
+
+/// Where `kit.labelled_field` puts the field `key` in what has the id `at`.
+fn labelled(at: ui.Id, key: str) -> ui.Id { at.child("$key all").child("$key at").child("$key box").child(key) }

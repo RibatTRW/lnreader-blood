@@ -42,11 +42,11 @@ pub struct Face {
     pub font: str
 }
 
-fn parsed(json: str) -> std.json.Value { std.json.Value.parse(json) ?? .Null }
+pub fn parsed(json: str) -> std.json.Value { std.json.Value.parse(json) ?? .Null }
 
-fn member(v: std.json.Value, key: str) -> std.json.Value { match v.get_view(key) { .Some(x) => x.to_owned(), .None => .Null } }
+pub fn member(v: std.json.Value, key: str) -> std.json.Value { match v.get_view(key) { .Some(x) => x.to_owned(), .None => .Null } }
 
-fn items(v: std.json.Value) -> Vec<std.json.Value> {
+pub fn items(v: std.json.Value) -> Vec<std.json.Value> {
     let out: Vec<std.json.Value> = []
     let i: u64 = 0
     while v.at_view(i) is .Some(x) {
@@ -57,7 +57,7 @@ fn items(v: std.json.Value) -> Vec<std.json.Value> {
 }
 
 /// The object `over` laid on `under`: `under`'s members keep their places, as `{...under, ...over}` in JavaScript.
-fn laid(under: std.json.Value, over: std.json.Value) -> std.json.Value {
+pub fn laid(under: std.json.Value, over: std.json.Value) -> std.json.Value {
     let keys: Vec<str> = []
     let values: Vec<std.json.Value> = []
     for v in [under.clone(), over.clone()] {
@@ -72,7 +72,7 @@ fn laid(under: std.json.Value, over: std.json.Value) -> std.json.Value {
     object(keys, values)
 }
 
-fn object(keys: [str], values: [std.json.Value]) -> std.json.Value {
+pub fn object(keys: [str], values: [std.json.Value]) -> std.json.Value {
     let out = "{"
     for i in 0..keys.len() {
         if i > 0 { out.push(",") }
@@ -82,9 +82,9 @@ fn object(keys: [str], values: [std.json.Value]) -> std.json.Value {
 }
 
 /// A value as JavaScript puts it into a text.
-fn spelled_out(v: std.json.Value) -> str { v.as_str() ?? v.encode() }
+pub fn spelled_out(v: std.json.Value) -> str { v.as_str() ?? v.encode() }
 
-fn yes(v: std.json.Value, key: str) -> bool { member(v, key).as_bool() ?? false }
+pub fn yes(v: std.json.Value, key: str) -> bool { member(v, key).as_bool() ?? false }
 
 /// `stored` is the saved object or "". The page gets first values for what it lacks, but the switches the reader
 /// itself reads count as off when a saved object lacks them, as in LNReader.
@@ -139,7 +139,7 @@ pub fn Face.read(stored: str) -> Face {
     }
 }
 
-fn with(v: std.json.Value, put: [(str, std.json.Value)]) -> std.json.Value {
+pub fn with(v: std.json.Value, put: [(str, std.json.Value)]) -> std.json.Value {
     let (keys, values): (Vec<str>, Vec<std.json.Value>) = ([], [])
     for (k, x) in put { keys.push(k.clone()); values.push(x.clone()) }
     laid(v, object(keys, values))
@@ -162,18 +162,22 @@ fn scripts(snippets: std.json.Value) -> str {
     std.text.join(all, "\n")
 }
 
-/// The one-field CSS and JS of old versions, moved into the lists of snippets as LNReader does when the reader
-/// opens. `.None` when there is nothing to move.
-pub fn moved_snippets(stored: str) -> Option<Vec<(str, str)>> {
+/// The settings with the one-field CSS and JS of old versions moved into the lists of snippets, as LNReader does
+/// when the reader opens. `.None` when there is nothing to move. A switch that the stored object lacks stays
+/// lacking on its snippet, which then does not count as active.
+pub fn moved_snippets(stored: str) -> Option<str> {
     let v = parsed(stored)
     let (css, js) = ((member(v, "customCSS").as_str() ?? "").trim(), (member(v, "customJS").as_str() ?? "").trim())
     if css.is_empty() && js.is_empty() { return .None }
-    let put: Vec<(str, str)> = [("customCSS", "\"\""), ("customJS", "\"\"")]
+    let put: Vec<(str, std.json.Value)> = [("customCSS", .Str("")), ("customJS", .Str(""))]
     for (field, code, name, lang, on) in [("codeSnippetsCSS", css, "Legacy CSS", "css", "epubUseCustomCSS"), ("codeSnippetsJS", js, "Legacy JS", "js", "epubUseCustomJS")] {
         let all: Vec<str> = []
-        if !code.is_empty() { all.push("{\"name\":\"$name\",\"code\":${std.json.encode(code)},\"lang\":\"$lang\",\"active\":${yes(v, on)}}") }
+        if !code.is_empty() {
+            let active = if v.get_view(on) is .Some(x) { ",\"active\":${x.to_owned().encode()}" } else { "" }
+            all.push("{\"name\":\"$name\",\"code\":${std.json.encode(code)},\"lang\":\"$lang\"$active}")
+        }
         for x in items(member(v, field)) { all.push(x.encode()) }
-        put.push((field.clone(), "[${std.text.join(all, ",")}]"))
+        put.push((field.clone(), parsed("[${std.text.join(all, ",")}]")))
     }
-    .Some(put)
+    .Some(with(parsed(Face.read(stored).json), put).encode())
 }

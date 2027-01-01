@@ -320,9 +320,9 @@ test "the drawer's buttons stay in sight while a long list moves" {
 test "in a right-to-left language the drawer and the menu are at the right" {
     provide { std.sys.SystemFs } {
         let d = desk(1)?
-        assert member(parsed(d.r.covered(d.s.look)), "turned").as_bool() == .Some(false)
+        assert member(parsed(d.r.covered(d.s.look, false)), "turned").as_bool() == .Some(false)
         d.s.look.words = words.Words.open("ar", "ar")
-        assert member(parsed(d.r.covered(d.s.look)), "turned").as_bool() == .Some(true)
+        assert member(parsed(d.r.covered(d.s.look, false)), "turned").as_bool() == .Some(true)
         d.shows()
         d.r.on(mut d.s, .Drawer(true))
         d.work()
@@ -340,7 +340,7 @@ test "in a right-to-left language the drawer and the menu are at the right" {
 }
 
 /// What a finger may do to the drawer now, as Java is told.
-fn Desk.way(d: Desk) -> str { (member(parsed(d.r.covered(d.s.look)), "drawer").as_str() ?? "none").clone() }
+fn Desk.way(d: Desk) -> str { (member(parsed(d.r.covered(d.s.look, false)), "drawer").as_str() ?? "none").clone() }
 
 /// Source: LNReader's drawer lies around the whole reader, so its chapters can be pulled out while one loads. A
 /// finger's way there and back is Java's to tell; here a pull and its end arrive as Java sends them.

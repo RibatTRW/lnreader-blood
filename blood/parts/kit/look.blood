@@ -11,9 +11,10 @@ pub const ICONS: u8 = 16
 pub const NARROW: u8 = 17
 
 /// A text style: size and line height in sp, and letter spacing in dp. A line height of 0 is
-/// what React Native gives a text without one.
+/// what React Native gives a text without one. LNReader draws its list rows with Android's Compose, whose letters keep
+/// parts of a dot.
 @derive(Copy)
-pub struct Type { pub size: f32, pub line: f32 = 0.0, pub face: u8 = 0, pub spacing: f32 = 0.0 }
+pub struct Type { pub size: f32, pub line: f32 = 0.0, pub face: u8 = 0, pub spacing: f32 = 0.0, pub compose: bool = false }
 
 pub const HEADLINE: Type = Type { size: 32.0, line: 40.0 }
 pub const TITLE: Type = Type { size: 22.0, line: 28.0 }
@@ -22,6 +23,8 @@ pub const BODY: Type = Type { size: 16.0, line: 24.0 }
 pub const SUPPORT: Type = Type { size: 14.0, line: 20.0 }
 /// What a Text without a style is in LNReader.
 pub const PLAIN: Type = Type { size: 14.0 }
+/// The second line of a list row.
+pub const DETAIL: Type = Type { compose: true, ..SUPPORT }
 pub const SUBHEAD: Type = Type { size: 14.0, line: 20.0, spacing: 0.25 }
 pub const LABEL: Type = Type { size: 14.0, line: 20.0, face: 1, spacing: 0.1 }
 pub const SMALL: Type = Type { size: 12.0, line: 16.0, face: 1, spacing: 0.5 }
@@ -85,6 +88,8 @@ pub struct Look {
     pub foot: f32 = 0.0
     pub w: f32 = 360.0
     pub h: f32 = 800.0
+    /// How many of the screen's dots make one dp.
+    pub dots: f32 = 1.0
     /// "Reduce app animations", or animations turned off in Android.
     pub calm: bool = false
     /// "Disable loading animations".
@@ -110,6 +115,10 @@ pub struct Look {
     pub wake_ns: u64 = 0
     /// The screen asked for frames at the last look, so `wake_ns` is there to draw it once more after they end.
     again: bool = false
+    /// The field that Android's own editor covers. Blood's words and hint of that field are out of sight.
+    pub writes: ui.Id = ui.Id.none()
+    /// The field that takes the keyboard.
+    pub typing: ui.Id = ui.Id.none()
     priv places: Vec<Seen> = []
     priv jumps: Vec<Jump> = []
     /// The field that has the keyboard, and the height of the column around it and of the bottom edge as last seen.
@@ -170,12 +179,12 @@ fn Look.say<Msg>(l: Look, mut v: ui.View<Msg>, s: Said) {
     if i < l.says.len() { v.describe(0, l.says[i]) }
 }
 
-fn Look.switched<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
+pub fn Look.switched<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
     v.describe_switch(on)
     l.say(mut v, if on { .On } else { .Off })
 }
 
-fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
+pub fn Look.picked<Msg>(l: Look, mut v: ui.View<Msg>, on: bool) {
     v.describe_radio(on)
     l.say(mut v, if on { .Checked } else { .Unchecked })
 }
@@ -274,11 +283,21 @@ pub fn Look.dialog_width(l: Look) -> f32 {
 
 pub fn Look.sp(l: Look, size: f32) -> f32 { ui.android.scaled_size(l.curve.view_of(), size) }
 
-/// Roboto from its highest to its lowest mark: React Native keeps Android's font padding around a text.
-const NATURAL: f32 = 1.328
+/// Roboto's highest and lowest mark from the line its letters stand on: React Native keeps Android's font padding around a text.
+const ABOVE: f32 = 1.0562
+const BELOW: f32 = 0.271
+
+/// `size` in whole dots of the screen, rounded up, as React Native sizes its letters and lines. A curve's own noise
+/// may not add a dot.
+fn Look.whole(l: Look, size: f32) -> f32 { std.f32.ceil(size * l.dots - 0.01) / l.dots }
+
+/// The size of letters that are `size` rounded up to whole dots. Blood keeps a size in 64ths of a dp and then cuts
+/// off a part of a dot, so this is the next 64th.
+fn Look.letters(l: Look, size: f32) -> f32 { std.f32.ceil(l.whole(size) * 64.0) / 64.0 }
 
 pub fn Look.font(l: Look, t: Type) -> ui.Font {
-    ui.Font { line_height: if t.line > 0.0 { l.sp(t.line) } else { l.sp(t.size) * NATURAL }, trim_line_height: false, letter_spacing: t.spacing, ..ui.Font.sized(l.sp(t.size), t.face) }
+    let size = if t.compose { l.sp(t.size) } else { l.letters(l.sp(t.size)) }
+    ui.Font { line_height: if t.line > 0.0 { l.whole(l.sp(t.line)) } else { l.whole(l.whole(l.sp(t.size)) * ABOVE) + l.whole(l.whole(l.sp(t.size)) * BELOW) }, trim_line_height: false, letter_spacing: t.spacing, ..ui.Font.sized(size, t.face) }
 }
 
 /// Text in `t` and `color`, wrapped to the width it gets.

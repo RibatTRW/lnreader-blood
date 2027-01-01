@@ -1,0 +1,564 @@
+/// The editor of one snippet. Blood draws the numbers and the coloured code by itself; Android's own editor lies over it
+/// while the person types, and then shows the colours.
+namespace reader_settings
+
+/// The key of the way the editor colours code: LNReader's "off", "combined" and "on".
+const MODE: str = "snippetEditorHighlightMode"
+const TABS_HIGH: f32 = 49.0
+/// The room between the two tabs.
+const BESIDE: f32 = 8.0
+const GUTTER: f32 = 32.0
+const LEAST_LINES: u64 = 16
+/// What LNReader leaves free on both sides of the code.
+const SIDE: f32 = 2.0
+/// LNReader's bar covers this much of the page under it.
+const UNDER_TABS: f32 = 8.0
+const BODY_TOP: f32 = 12.0 - UNDER_TABS
+/// Android's editor puts the space between two rows under the letters and Blood puts half of it above, so the editor
+/// starts this much lower to have its letters where Blood draws them.
+const EDITOR_DOWN: f32 = 3.0
+/// Each coloured piece is rounded up to a whole dot, and a full row without this much more room would cut one short.
+const SLACK: f32 = 24.0
+const BANNER: f32 = 43.0
+/// How long after the last letter the code is checked.
+const CHECK_NS: u64 = 500_000_000
+
+const START_JS: str = r##"const qs = (s) => document.querySelector(s);
+let html = qs("#LNReader-chapter").innerHTML;"##
+const END_JS: str = r##"qs("#LNReader-chapter").innerHTML = html;"##
+const START_CSS: str = r##":root {
+  --StatusBar-currentHeight: number px;
+  --readerSettings-theme: color;
+  --readerSettings-padding: number px;
+  --readerSettings-textSize: number px;
+  --readerSettings-textColor: color;
+  --readerSettings-textAlign: alignment;
+  --readerSettings-lineHeight: number;
+  --readerSettings-fontFamily: font;
+  --theme-primary: color;
+  --theme-onPrimary: color;
+  --theme-secondary: color;
+  --theme-tertiary: color;
+  --theme-onTertiary: color;
+  --theme-onSecondary: color;
+  --theme-surface: color;
+  --theme-surface-0-9: color;
+  --theme-onSurface: color;
+  --theme-surfaceVariant: color;
+  --theme-onSurfaceVariant: color;
+  --theme-outline: color;
+  --theme-rippleColor: color;
+}"##
+
+/// A coloured run of a line, in bytes.
+@derive(Copy, Eq, Show)
+pub struct Run { pub from: u64, pub to: u64, pub ink: kit.Rgba }
+
+/// A line of code as it is drawn: its number, its text, the runs, and where its rows begin.
+struct Line { text: str, runs: Vec<Run>, rows: Vec<u64> }
+
+/// What the tools were asked.
+@derive(Copy, Eq, Show)
+enum Question { Paint, Head, Tail, Check, Tidy }
+
+pub struct Editor {
+    js: bool
+    /// The snippet's place in its list; a new one has none.
+    at: Option<u64>
+    code: str
+    head: Vec<Line>
+    lines: Vec<Line>
+    tail: Vec<Line>
+    /// What the example tab tries; `.None` on the code tab.
+    pub example: Option<str> = .None
+    mode: str
+    fault: str = ""
+    asked: Vec<(i64, Question)> = []
+    /// The code that is being tidied. An answer about other code than there is now would undo what the person typed since.
+    tidying: str = ""
+    /// The code changed while its colours were being worked out.
+    stale: bool = false
+    dark: bool
+    ink: kit.Rgba
+    width: f32
+    dots: f32
+    /// The revision of the field's words that Android's own editor shows, while it is in sight.
+    pub native: Option<u64> = .None
+}
+
+fn next_mode(now: str) -> view str { match now { "off" => "combined", "combined" => "on", _ => "off" } }
+
+/// The byte of the gap between letters that is nearest to `x` in the row from byte `from` to `to`.
+fn gap_at(text: str, from: u64, to: u64, x: f32, letter: f32) -> u64 {
+    let bytes = std.bytes.of_str(text)
+    let at = from
+    let used: f32 = 0.0
+    while at < to {
+        let (c, size) = ui.utf8_scalar(bytes.view_of(), at, bytes.len())
+        let wide = if c >= 0x2E80 { 14.0 } else { letter }
+        let next = at + std.num.max<u64>(size, 1)
+        // The end of a row that goes on below is the start of the next one.
+        if x < used + wide / 2.0 || next >= to && to < text.len() { return at }
+        used += wide
+        at = next
+    }
+    at
+}
+
+fn Editor.line(e: Editor, text: str, letter: f32) -> Line {
+    let runs: Vec<Run> = [Run { from: 0, to: text.len(), ink: e.ink }]
+    Line { text: text.clone(), runs, rows: wrapped(text, e.width, letter, e.dots) }
+}
+
+/// The room for a row's letters.
+fn letters_width(l: kit.Look) -> f32 { std.num.max<f32>(l.w - l.edges.left - l.edges.right - 2.0 * SIDE - GUTTER, 60.0) }
+
+fn rows_of(lines: Vec<Line>) -> u64 {
+    let n: u64 = 0
+    for x in lines { n += x.rows.len() }
+    n
+}
+
+/// A code's lines as the editor counts them: there is always one.
+fn split(code: str) -> Vec<str> { [x.clone() for x in code.split("\n")] }
+
+fn Screens.start_editor(mut s: Screens, mut sh: kit.Shell) {
+    let js = s.page.arg.starts_with("js")
+    let at: Option<u64> = .None
+    let cut = s.page.arg.split(" ")
+    if cut.len() == 2 { at = .Some((std.num.parse_i64(cut[1]) ?? 0).to_u64()) }
+    let all = s.saved.list(js)
+    let code = match at { .Some(i) => if i < all.len() { all[i].code.clone() } else { "" }, .None => "" }
+    let e = Editor {
+        js, at, code, head: [], lines: [], tail: [], mode: sh.prefs.text(MODE) ?? "combined", dark: sh.look.t.dark, ink: sh.look.t.p.on_background
+        width: letters_width(sh.look), dots: sh.look.dots
+    }
+    s.editor = .Some(e)
+    s.watch(mut sh.look, s.editor_scroll())
+    sh.look.edit(s.code_field(), s.code_now(), .Message, .Newline, 14.0, sh.look.code_row())
+    s.fields.push(s.code_field())
+    s.ops.push(("reader_settings.plain", ""))
+    s.lay(mut sh.look)
+    s.ask_colors()
+}
+
+/// The code is touched at `x` and `y` of its field. Android's editor is not there yet to find the letter, and
+/// without this the cursor would stand after the last one.
+pub fn Screens.touched(s: Screens, mut l: kit.Look, x: f32, y: f32) {
+    let .Some(e) = s.editor else { return }
+    let row = (std.num.max<f32>(y, 0.0) / l.code_row()).to_u64()
+    let start: u64 = 0
+    for line in e.lines {
+        let many = line.rows.len()
+        if row < many {
+            let to = if row + 1 < many { line.rows[row + 1] } else { line.text.len() }
+            l.point(s.code_field(), start + gap_at(line.text, line.rows[row], to, x, s.letter))
+            return
+        }
+        row -= many
+        start += line.text.len() + 1
+    }
+    l.point(s.code_field(), e.code.len())
+}
+
+fn Screens.code_now(s: Screens) -> str { match s.editor { .Some(e) => e.code.clone(), .None => "" } }
+
+fn Screens.editor_scroll(s: Screens) -> ui.Id { s.at.child("all").child("body").child("code") }
+/// The row with Beautify and the colours, which lies over the code.
+pub fn Screens.tools_at(s: Screens) -> ui.Id { s.at.child("all").child("body").child("tools at").child("tools") }
+pub fn Screens.code_field(s: Screens) -> ui.Id { s.editor_scroll().child("own").child("over").child("field") }
+
+/// Works the rows out anew, keeping the colours of the lines that stayed.
+fn Screens.lay(mut s: Screens, mut l: kit.Look) {
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    let letter = s.letter
+    let texts = split(e.code)
+    let old = std.mem.take(mut e.lines)
+    // Lines before and after the change keep their colours until the new ones come.
+    let front: u64 = 0
+    while front < old.len() && front < texts.len() && old[front].text == texts[front] { front += 1 }
+    let back: u64 = 0
+    while back < old.len() - front && back < texts.len() - front && old[old.len() - 1 - back].text == texts[texts.len() - 1 - back] { back += 1 }
+    for i in 0..texts.len() {
+        let from: Option<u64> = if i < front { .Some(i) } else if i >= texts.len() - back { .Some(old.len() - (texts.len() - i)) } else { .None }
+        match from {
+            .Some(k) => {
+                let runs: Vec<Run> = [r for r in old[k].runs]
+                e.lines.push(Line { text: texts[i].clone(), runs, rows: wrapped(texts[i], e.width, letter, e.dots) })
+            }
+            .None => e.lines.push(e.line(texts[i], letter))
+        }
+    }
+    if e.head.len() == 0 {
+        for x in split(if e.js { START_JS } else { START_CSS }) { e.head.push(e.line(x, letter)) }
+        if e.js { e.tail = [e.line(END_JS, letter)] }
+    }
+    s.editor = .Some(e)
+    s.dress(mut l)
+}
+
+fn Editor.high(e: Editor, l: kit.Look) -> f32 { std.num.max<u64>(rows_of(e.lines), LEAST_LINES).to_f32() * l.code_row() }
+
+/// How a colour looks under Android's editor in LNReader, which lies half seen over the coloured text.
+fn Editor.seen(e: Editor, c: kit.Rgba) -> kit.Rgba {
+    match e.mode {
+        "off" => e.ink
+        "on" => c.mix(kit.Rgba { r: 0, g: 0, b: 0, a: 255 }, 0.1)
+        _ => c.mix(e.ink, 0.4)
+    }
+}
+
+/// Gives Android's editor the colours and the height.
+fn Screens.dress(mut s: Screens, mut l: kit.Look) {
+    let .Some(e) = s.editor else { return }
+    let spans: Vec<ui.android.EditorSpan> = []
+    let at: u64 = 0
+    if e.mode != "off" {
+        for x in e.lines {
+            for r in x.runs { if r.to > r.from { spans.push(ui.android.EditorSpan { start: (at + r.from).to_u32(), end: (at + r.to).to_u32(), rgb: e.seen(r.ink).rgb() }) } }
+            at += x.text.len() + 1
+        }
+    }
+    l.edit_code(s.code_field(), e.ink, spans, e.high(l))
+}
+
+fn Screens.ask_tool(mut s: Screens, mut e: Editor, what: Question, kind: str, args: str) {
+    s.asked += 1
+    e.asked.push((s.asked, what))
+    s.ops.push(("reader_settings.tool", "{\"id\":${s.asked},\"kind\":\"$kind\",\"args\":[$args]}"))
+}
+
+fn lang(js: bool) -> view str { if js { "js" } else { "css" } }
+
+fn Editor.waits(e: Editor, what: Question) -> bool {
+    for (_, q) in e.asked { if q == what { return true } }
+    false
+}
+
+/// Asks for the code's colours, and once for those of the fixed code around it.
+fn Screens.ask_colors(mut s: Screens, fixed: bool = true) {
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    if e.waits(.Paint) { e.stale = true } else { s.ask_tool(mut e, .Paint, "highlight", "${text_json(e.code)},\"${lang(e.js)}\",${e.dark}") }
+    if fixed {
+        s.ask_tool(mut e, .Head, "highlight", "${text_json(if e.js { START_JS } else { START_CSS })},\"${lang(e.js)}\",${e.dark}")
+        if e.js { s.ask_tool(mut e, .Tail, "highlight", "${text_json(END_JS)},\"js\",${e.dark}") }
+    }
+    s.editor = .Some(e)
+}
+
+/// The keyboard changed the code.
+fn Screens.wrote(mut s: Screens, mut sh: kit.Shell) {
+    let now = sh.look.typed(s.code_field())
+    if now == s.code_now() { return }
+    s.set_code(mut sh.look, now)
+    if s.page.arg.starts_with("js") { s.due_ns = s.now_ns + CHECK_NS }
+}
+
+fn Screens.set_code(mut s: Screens, mut l: kit.Look, code: str) {
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    e.code = code.clone()
+    s.editor = .Some(e)
+    s.lay(mut l)
+    s.ask_colors(false)
+}
+
+fn Screens.check(mut s: Screens) {
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    s.ask_tool(mut e, .Check, "check", text_json(e.code))
+    s.editor = .Some(e)
+}
+
+fn Screens.beautify(mut s: Screens, _l: kit.Look) {
+    if s.editor is .Some(now) { if now.code.trim().is_empty() || now.waits(.Tidy) { return } }
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    e.tidying = e.code.clone()
+    s.ask_tool(mut e, .Tidy, "beautify", "${text_json(e.code)},\"${lang(e.js)}\"")
+    s.editor = .Some(e)
+}
+
+fn Screens.set_mode(mut s: Screens, mut sh: kit.Shell) {
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    e.mode = sh.prefs.text(MODE) ?? "combined"
+    s.editor = .Some(e)
+    s.dress(mut sh.look)
+}
+
+/// Follows a new theme or width.
+fn Screens.recolor(mut s: Screens, l: kit.Look) {
+    let .Some(e) = s.editor else { return }
+    let width = letters_width(l)
+    if e.dark == l.t.dark && e.ink == l.t.p.on_background && e.width == width { return }
+    s.redo = true
+}
+
+/// Lays the code out again after `recolor` found that the theme or the width changed.
+pub fn Screens.relay(mut s: Screens, mut l: kit.Look) {
+    if !std.mem.take(mut s.redo) { return }
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    e.dark = l.t.dark
+    e.ink = l.t.p.on_background
+    e.width = letters_width(l)
+    e.dots = l.dots
+    e.head.clear()
+    s.editor = .Some(e)
+    s.lay(mut l)
+    s.ask_colors()
+}
+
+/// The number at the start of a fault, counted from the first line of the fixed code, as LNReader does.
+fn moved(fault: str, by: u64) -> str {
+    let n: u64 = 0
+    let bytes = std.bytes.of_str(fault)
+    while n < bytes.len() && bytes[n] >= '0' && bytes[n] <= '9' { n += 1 }
+    if n == 0 { return fault.clone() }
+    let line = std.num.parse_i64(fault[0..n]) ?? 0
+    "${line + by.to_i64()}${fault[n..fault.len()]}"
+}
+
+/// Text that is no token comes without a colour and takes the editor's own, `ink`.
+fn painted(lines: std.json.Value, mut into: Vec<Line>, ink: kit.Rgba) {
+    let all = reader.items(lines)
+    if all.len() != into.len() { return }
+    for i in 0..all.len() {
+        let runs: Vec<Run> = []
+        for r in reader.items(all[i]) {
+            let one = reader.items(r)
+            if one.len() < 3 { continue }
+            let (from, to) = ((one[0].as_f64() ?? 0.0).to_u64(), (one[1].as_f64() ?? 0.0).to_u64())
+            if to > into[i].text.len() || from > to { continue }
+            runs.push(Run { from, to, ink: kit.accent(one[2].as_str() ?? "") ?? ink })
+        }
+        into[i].runs = runs
+    }
+}
+
+/// Java's news: an answer of the tools, or the file the person picked.
+pub fn Screens.heard(mut s: Screens, mut sh: kit.Shell, text: str) {
+    let v = reader.parsed(text)
+    match reader.member(v, "on").as_str() ?? "" {
+        "tool" => s.answered(mut sh, reader.parsed(reader.member(v, "said").as_str() ?? ""))
+        // Android ended the tools' process: what was asked gets no answer, and the next question starts them again.
+        "lost" => if std.mem.take(mut s.editor) is .Some(e) { e.asked.clear(); e.stale = false; s.editor = .Some(e) }
+        "file" => {
+            if s.editor is .None { return }
+            if reader.member(v, "failed").as_str() is .Some(why) { s.says.push(why.clone()); return }
+            let code = (reader.member(v, "text").as_str() ?? "").trim().clone()
+            sh.look.retype(s.code_field(), code.clone())
+            s.set_code(mut sh.look, code)
+            s.says.push(sh.look.tr(.CustomCodeSettings_Imported))
+        }
+        _ => {}
+    }
+}
+
+fn Screens.answered(mut s: Screens, mut sh: kit.Shell, said: std.json.Value) {
+    let id = reader.whole(reader.member(said, "id")) ?? -1
+    let what: Option<Question> = .None
+    if s.editor is .Some(now) { for (n, q) in now.asked { if n == id { what = .Some(q) } } }
+    let .Some(q) = what else { return }
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    e.asked.retain(|x| x.0 != id)
+    let failed = !(reader.member(said, "failed").is_null())
+    let out = reader.member(said, "out")
+    let again = false
+    match q {
+        .Paint => if e.stale { e.stale = false; again = true } else { painted(out, mut e.lines, e.ink) }
+        .Head => painted(out, mut e.head, e.ink)
+        .Tail => painted(out, mut e.tail, e.ink)
+        .Check => e.fault = moved(out.as_str() ?? "", e.head.len())
+        .Tidy => if e.code != e.tidying {} else if failed { s.says.push(sh.look.tr(.CustomCodeSettings_BeautifyFailed)) } else {
+            let code = out.as_str() ?? e.code
+            s.editor = .Some(e)
+            sh.look.retype(s.code_field(), code.clone())
+            s.set_code(mut sh.look, code.clone())
+            return
+        }
+    }
+    s.editor = .Some(e)
+    if again { s.ask_colors(false) } else { s.dress(mut sh.look) }
+}
+
+fn Screens.save_code(mut s: Screens, mut sh: kit.Shell) {
+    let (js, at, code) = match s.editor { .Some(e) => (e.js, e.at, e.code.clone()), .None => return }
+    if code.trim().is_empty() { return }
+    if at is .Some(i) {
+        s.change_snippet(mut sh, js, i, |x| x.with([("code", text_json(code))]))
+        s.says.push(sh.look.tr(.CustomCodeSettings_SnippetUpdated))
+        s.goes.push(.Back)
+        return
+    }
+    s.ask = .Name
+    s.field(mut sh.look, name_field(s.at), "")
+    s.focus = .Some(name_field(s.at))
+}
+
+/// Adds the new snippet under the name the person gave.
+fn Screens.add_code(mut s: Screens, mut sh: kit.Shell, name: str) {
+    let (js, code) = match s.editor { .Some(e) => (e.js, e.code.clone()), .None => return }
+    let all = s.saved.list(js)
+    all.push(Snippet.new(name, code, js))
+    write_snippets(mut sh.prefs, js, all)
+    s.says.push(sh.look.tr(.CustomCodeSettings_SnippetSaved))
+    s.close(mut sh.look)
+    s.goes.push(.Back)
+}
+
+/// Turns to the example or back to the code.
+fn Screens.side(mut s: Screens, mut sh: kit.Shell, example: bool) {
+    if s.editor is .Some(now) { if example == (now.example is .Some(_)) { return } }
+    let .Some(e) = std.mem.take(mut s.editor) else { return }
+    if example {
+        e.example = .Some(e.code.clone())
+        s.editor_y = sh.look.place(s.editor_scroll()).y
+        s.wants_page = true
+        s.focus = .Some(ui.Id.none())
+    } else {
+        e.example = .None
+        s.unshow()
+        if s.editor_y > 0.0 { s.code_back = true }
+    }
+    s.editor = .Some(e)
+}
+
+/// One row of a line: its coloured pieces from byte `from` to `to`.
+fn Editor.row(e: Editor, l: kit.Look, mut v: ui.View<Act>, x: Line, from: u64, to: u64, faint: bool) {
+    let n: u64 = 0
+    for r in x.runs {
+        let (a, b) = (std.num.max<u64>(r.from, from), std.num.min<u64>(r.to, to))
+        if a >= b { continue }
+        let ink = if faint { r.ink.alpha(0.6) } else { e.seen(r.ink) }
+        let s = v.style(ui.Style { color: .Some(ink.ui()), font: code_font(l) })
+        v.text("piece$n", x.text[a..b], s)
+        n += 1
+    }
+}
+
+/// `kit.CODE`, whose size does not follow the phone's text size.
+pub fn code_font(l: kit.Look) -> ui.Font { ui.Font { line_height: l.code_row(), trim_line_height: false, ..ui.Font.sized(l.code_size(), kit.CODE_FACE) } }
+
+/// The lines from the first row in sight to the last, with room for the others above and below.
+fn Editor.draw_lines(e: Editor, l: kit.Look, mut v: ui.View<Act>, lines: Vec<Line>, before: u64, faint: bool, words: bool, from: f32, to: f32) {
+    let y: f32 = 0.0
+    let (skipped, after): (f32, f32) = (0.0, 0.0)
+    let begun = false
+    let row = l.code_row()
+    for i in 0..lines.len() {
+        let high = lines[i].rows.len().to_f32() * row
+        let seen = y + high >= from && y <= to
+        y += high
+        if !seen { if begun { after += high } else { skipped += high }; continue }
+        if !begun { v.spacer("above", .Fill, .Fixed(skipped)); begun = true }
+        let x = lines[i]
+        v.row_at("line", i, ui.Box { h: .Fixed(high) }) { mut v =>
+            v.row("number", ui.Box { w: .Fixed(GUTTER), h: .Fixed(row), justify: .End, pad: ui.Insets { right: 4.0, specified: true } }) { mut v =>
+                let s = v.style(ui.Style { color: .Some((if faint { e.ink.alpha(0.6) } else { e.ink }).ui()), font: code_font(l) })
+                v.text("n", "${before + i + 1}", s)
+                v.decorative()
+            }
+            if words {
+                v.col("words", ui.Box {}) { mut v =>
+                    for k in 0..x.rows.len() {
+                        v.row_at("row", k, ui.Box { w: .Fixed(e.width + SLACK), h: .Fixed(row) }) { mut v => e.row(l, mut v, x, x.rows[k], if k + 1 < x.rows.len() { x.rows[k + 1] } else { x.text.len() }, faint) }
+                    }
+                }
+            }
+        }
+    }
+    v.spacer("below", .Fill, .Fixed(if begun { after } else { skipped }))
+}
+
+fn Screens.draw_editor(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    let .Some(e) = s.editor else { return }
+    let p = l.t.p
+    let name = ""
+    let all = s.saved.list(e.js)
+    if e.at is .Some(i) && i < all.len() { name = all[i].name.clone() }
+    let trying = e.example is .Some(_)
+    v.col("all", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, name, .Some(.Leave), .Small) { mut v =>
+            kit.icon_button(l, mut v, "import", kit.icons.FILE_IMPORT_OUTLINE, l.tr(.CustomCodeSettings_ImportCode), .Import, .None, 24.0, true, 10.0)
+            v.spacer("gap", .Fixed(8.0), .Fixed(1.0))
+            kit.icon_button(l, mut v, "save", kit.icons.CONTENT_SAVE_OUTLINE, l.tr(.Common_Save), .Save, .None, 24.0, true, 10.0)
+        }
+        s.draw_sides(l, mut v, trying)
+        if trying { return }
+        let paper = v.style(ui.Style { bg: .Some(p.background.ui()) })
+        v.stack("body", ui.Box { h: .Fill, pad: ui.Insets { left: SIDE, right: SIDE, top: BODY_TOP, bottom: l.edges.bottom - l.keys, specified: true }, style: paper }) { mut v =>
+            let place = l.place(s.editor_scroll())
+            let view_high = if place.view > 0.0 { place.view } else { l.h }
+            v.scroll("code", ui.Box { h: .Fill }) { mut v =>
+                let high = v.spring("banner", if e.fault == "" { 0.0 } else { BANNER - 8.0 }, l.pace(BANNER_PACE))
+                if high > 0.5 {
+                    let skin = v.style(ui.Style { bg: .Some(p.error_container.ui()), clip_children: true })
+                    v.col("fault", ui.Box { h: .Fixed(high), align: .Center, justify: .Center, style: skin }) { mut v =>
+                        l.line(mut v, "words", e.fault, kit.PLAIN, p.on_error_container, l.w - 16.0 - 2.0 * SIDE)
+                        v.describe_live_polite()
+                    }
+                }
+                v.spacer("under", .Fill, .Fixed(8.0))
+                let head = rows_of(e.head).to_f32() * l.code_row()
+                let from = place.y - 8.0 - high - view_high * 0.5
+                let to = from + view_high * 2.0
+                v.col("head", ui.Box { h: .Fixed(head) }) { mut v => e.draw_lines(l, mut v, e.head, 0, true, true, 0.0, head) }
+                v.stack("own", ui.Box { h: .Fixed(e.high(l)) }) { mut v =>
+                    let bare = e.native is .Some(_)
+                    v.col("lines", ui.Box { h: .Fill }) { mut v => e.draw_lines(l, mut v, e.lines, e.head.len(), false, !bare, from - head, to - head) }
+                    v.row("over", ui.Box { h: .Fixed(e.high(l) + EDITOR_DOWN), pad: ui.Insets { top: EDITOR_DOWN, specified: true } }) { mut v =>
+                        v.spacer("gutter", .Fixed(GUTTER), .Fill)
+                        kit.code_field(l, mut v, s.code_field(), "field", l.tr(.CustomCodeSettings_YourCodeHere), e.high(l), bare)
+                    }
+                    if e.code.is_empty() {
+                        v.row("hint", ui.Box { h: .Fixed(l.code_row()), pad: ui.Insets { left: GUTTER, specified: true } }) { mut v =>
+                            let grey = v.style(ui.Style { color: .Some(kit.Rgba { r: 128, g: 128, b: 128, a: 255 }.ui()), font: code_font(l) })
+                            v.text("words", l.tr(.CustomCodeSettings_YourCodeHere), grey)
+                            v.decorative()
+                        }
+                    }
+                }
+                if e.js { v.col("tail", ui.Box {}) { mut v => e.draw_lines(l, mut v, e.tail, e.head.len() + e.lines.len(), true, true, 0.0, 1000.0) } }
+                v.spacer("end", .Fill, .Fixed(8.0 + l.keys))
+            }
+            v.col("tools at", ui.Box { h: .Hug, align: .End, pad: ui.Insets { right: 8.0 - SIDE, specified: true } }) { mut v =>
+                v.row("tools", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                    kit.icon_button(l, mut v, "tidy", kit.icons.AUTO_FIX, l.tr(.CustomCodeSettings_BeautifyCode), .Beautify, .None, 24.0, !e.code.trim().is_empty(), 10.0)
+                    kit.icon_button(l, mut v, "mode", kit.icons.CODE_BRACES, l.tr(.CustomCodeSettings_SyntaxHighlighting), .Mode, .Some(match e.mode { "off" => p.outline, "on" => p.primary, _ => p.secondary }), 24.0, true, 10.0)
+                }
+            }
+        }
+    }
+    if s.ask is .Name { s.draw_name(l, mut v, l.tr(.Common_Name), "Cancel", "Save") }
+}
+
+const BANNER_PACE: motion.Token = motion.Token { enter: motion.Spring { duration: 0.15, bounce: 0.0 }, exit: motion.Spring { duration: 0.15, bounce: 0.0 } }
+
+/// The bar with the code and the example.
+fn Screens.draw_sides(_s: Screens, l: kit.Look, mut v: ui.View<Act>, trying: bool) {
+    let p = l.t.p
+    let one = (l.w - BESIDE) / 2.0
+    let to = v.spring("side at", if trying { 1.0 } else { 0.0 }, l.pace(motion.SETTLE))
+    let skin = v.style(ui.Style { bg: .Some(p.surface.ui()) })
+    v.col("sides", ui.Box { h: .Fixed(TABS_HIGH), style: skin }) { mut v =>
+        v.stack("in", ui.Box { h: .Fixed(TABS_HIGH - 1.0) }) { mut v =>
+            v.row("names", ui.Box { h: .Fill, gap: BESIDE }) { mut v =>
+                for i in 0..2u64 {
+                    let here = (i == 1) == trying
+                    let name = l.tr(if i == 0 { .Common_Code } else { .Common_Example })
+                    let press = v.style(ui.Style { pressed_bg: .Some(p.primary.alpha(0.12).ui()) })
+                    v.row_at("side", i, ui.Box { w: .Fixed(one), h: .Fill, align: .Center, justify: .Center, style: press }) { mut v =>
+                        v.on_click(.Side(i == 1))
+                        v.describe_label(name)
+                        l.selected(mut v, here)
+                        l.line(mut v, "words", name, kit.LABEL, if here { p.primary } else { p.secondary }, one - 16.0)
+                        v.decorative()
+                    }
+                }
+            }
+            v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: (one + BESIDE) * to + one * 0.2, specified: true } }) { mut v =>
+                let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
+                v.rect("mark", ui.Box { w: .Fixed(one * 0.6), h: .Fixed(3.0), style: mark })
+                v.decorative()
+            }
+        }
+        kit.divider(l, mut v, "under")
+    }
+}

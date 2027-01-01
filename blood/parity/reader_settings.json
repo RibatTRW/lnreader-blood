@@ -7,7 +7,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change textSize and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, at 12, 50 and sizes between. LNReader's slider draws its thumb on a dot but reads a finger over a longer way, so a press on the thumb at 16 gives 17 and one on the dot of 50 gives 49. Here a press gives the value whose dot it is on. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-02",
@@ -17,7 +18,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change lineHeight and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, from 1.3 to 2.0."
   },
   {
     "id": "RDS-03",
@@ -27,7 +29,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change padding and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, from 0 to 50. LNReader's slider draws its thumb on a dot but reads a finger over a longer way, so a press on the thumb at a value near either end can give the next one. Here a press gives the value whose dot it is on. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-04",
@@ -37,7 +40,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change textAlign and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, for all four."
   },
   {
     "id": "RDS-05",
@@ -47,7 +51,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change fontFamily and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, for all ten."
   },
   {
     "id": "RDS-06",
@@ -57,7 +62,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change theme and textColor and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, for all six."
   },
   {
     "id": "RDS-07",
@@ -67,7 +73,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change theme and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: a colour typed in the dialog is saved and shown alike, and its words match."
   },
   {
     "id": "RDS-08",
@@ -77,7 +84,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change textColor and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: a colour typed in the dialog is saved and shown alike, and text that is no colour is refused with the same words."
   },
   {
     "id": "RDS-09",
@@ -87,7 +95,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change customThemes and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: keeping the colours saves the same list, which then offers them beside the six."
   },
   {
     "id": "RDS-10",
@@ -97,7 +106,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change customThemes and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: deleting the chosen theme leaves the same list and colours."
   },
   {
     "id": "RDS-11",
@@ -107,7 +117,8 @@
     "needs": ["settings-store", "ui", "brightness-or-orientation"],
     "proof": "same-flow",
     "check": "Change fullScreenMode and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and with it off the system bars stay and the page has the same height."
   },
   {
     "id": "RDS-12",
@@ -117,7 +128,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change showBatteryAndTime and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the footer shows the same."
   },
   {
     "id": "RDS-13",
@@ -127,7 +139,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change showScrollPercentage and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the chapter's styles match."
   },
   {
     "id": "RDS-14",
@@ -137,7 +150,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change verticalSeekbar and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the chapter's styles match."
   },
   {
     "id": "RDS-15",
@@ -147,7 +161,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-input",
     "check": "Apply to identical HTML fixtures and compare transformed output.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the chapter's HTML and every element's styles and box match."
   },
   {
     "id": "RDS-16",
@@ -157,7 +172,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-input",
     "check": "Apply to identical HTML and compare bold tag placement.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the chapter's HTML with its bold letters matches."
   },
   {
     "id": "RDS-17",
@@ -167,7 +183,8 @@
     "needs": ["settings-store", "keep-awake"],
     "proof": "phone",
     "check": "Wait past screen timeout with setting on and off.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The switch saves the same value in both apps, and Android keeps the screen on only in the reader and only with it on (recorded in measure/parts/reader_settings.jsonl). Its check asks for a real phone. To close: on a phone, wait past the screen timeout in the reader with the switch on and off."
   },
   {
     "id": "RDS-18",
@@ -177,7 +194,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change autoScroll and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the chapter scrolls by itself."
   },
   {
     "id": "RDS-19",
@@ -187,7 +205,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change autoScrollInterval and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: a typed number is saved alike and a cleared field too."
   },
   {
     "id": "RDS-20",
@@ -197,7 +216,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change autoScrollOffset and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: a typed number is saved alike."
   },
   {
     "id": "RDS-21",
@@ -207,7 +227,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change auto scroll reset and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "LNReader's Reset gives back the distance only, since its second call stores the changed interval again. Here both values go back to the first ones. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-22",
@@ -217,7 +238,8 @@
     "needs": ["settings-store", "gestures", "webview"],
     "proof": "same-flow",
     "check": "Change swipeGestures and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and a swipe opens the next chapter."
   },
   {
     "id": "RDS-23",
@@ -227,7 +249,8 @@
     "needs": ["settings-store", "volume-keys"],
     "proof": "same-flow",
     "check": "Change useVolumeButtons and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the keys scroll the chapter equally far."
   },
   {
     "id": "RDS-24",
@@ -237,7 +260,8 @@
     "needs": ["settings-store", "volume-keys"],
     "proof": "same-flow",
     "check": "Change invertVolumeButtons and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the keys scroll the other way."
   },
   {
     "id": "RDS-25",
@@ -247,7 +271,8 @@
     "needs": ["settings-store", "volume-keys", "ui"],
     "proof": "same-flow",
     "check": "Change volumeButtonsOffset and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "A number and letters are saved alike. LNReader shows the saved distance in whole windows, so 0.5 comes back as 1, and an emptied field stores 0, which stops the buttons while the page says 0.75. Here the typed number comes back and an emptied field means 0.75 again. To close: nothing, both faults are mended on purpose."
   },
   {
     "id": "RDS-26",
@@ -257,7 +282,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change pageReader and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and the chapter stands in the same pages."
   },
   {
     "id": "RDS-27",
@@ -267,7 +293,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change infiniteScroll and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, hides in paged mode as there, and the next chapter follows."
   },
   {
     "id": "RDS-28",
@@ -277,7 +304,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change tapToScroll and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value, and a tap above and below scrolls equally far."
   },
   {
     "id": "RDS-29",
@@ -287,7 +315,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change pageReaderDisableAnimation and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the switch in the sheet and on the settings page saves the same value."
   },
   {
     "id": "RDS-30",
@@ -297,7 +326,8 @@
     "needs": ["ui", "webview", "settings-store", "tts"],
     "proof": "same-flow",
     "check": "Change settings and confirm the preview updates identically.",
-    "status": "open"
+    "status": "differs",
+    "reason": "All four tabs show the same words and the sample chapter follows each change, but for one snippet. LNReader puts the saved snippets into the preview's own script as they are, so \"</script>\" inside one ends that script early and the preview's scripts fail. Here it is written as an escape, as LNReader's own reader does, and the preview works. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-31",
@@ -307,7 +337,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change settings while reading; page updates without losing position.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the three tabs hold the same settings, each change reaches the open chapter at once, and Back closes only the sheet."
   },
   {
     "id": "RDS-32",
@@ -317,7 +348,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change codeSnippetsCSS/JS and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: new code, its name, a refused blank name and the saved snippet match."
   },
   {
     "id": "RDS-33",
@@ -327,7 +359,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change snippet code and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: changed code is saved alike, letters typed fast all arrive, and the cursor, the long lines and scrolling under the keyboard match."
   },
   {
     "id": "RDS-34",
@@ -337,7 +370,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change snippet active and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each switch saves the same and a new snippet is on."
   },
   {
     "id": "RDS-35",
@@ -347,7 +381,8 @@
     "needs": ["settings-store", "gestures", "ui"],
     "proof": "same-flow",
     "check": "Change snippet name and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: a long press renames alike, and a blank name is refused alike."
   },
   {
     "id": "RDS-36",
@@ -357,7 +392,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change snippet list and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: deleting asks and saves alike."
   },
   {
     "id": "RDS-37",
@@ -367,7 +403,8 @@
     "needs": ["saf-picker", "files", "ui"],
     "proof": "same-flow",
     "check": "Change import and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "A CSS file arrives whole in both. LNReader asks for application/javascript, while Android calls a .js file text/javascript and shows it grey, so none can be picked. Here it can be. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-38",
@@ -377,7 +414,8 @@
     "needs": ["ui"],
     "proof": "same-input",
     "check": "Format identical snippets and compare output.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: Beautify gives the same code. tools/code/compare.mjs also formats the same snippets with LNReader's own code and this app's and finds no difference."
   },
   {
     "id": "RDS-39",
@@ -387,7 +425,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Change highlight mode and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The button goes through the same three ways in the same order and saves the same. LNReader's first tap passes over \"on\" and goes to \"off\"; here it goes to \"on\". To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-40",
@@ -397,7 +436,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Type a broken snippet and compare the error banner.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The banner shows the line and waits alike for the same broken code (recorded in measure/parts/reader_settings.jsonl). LNReader asks the phone's own JavaScript engine, which also takes JSX, types and a wrong pattern, and words its message otherwise; Blood asks the WebView. To close: nothing, unless the words must match, which would need LNReader's engine in the app."
   },
   {
     "id": "RDS-41",
@@ -407,7 +447,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Change preview and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The example shows the unsaved snippet on the sample chapter and the code is still there afterwards, in both. It is the same preview as in RDS-30. LNReader puts the saved snippets into the preview's own script as they are, so \"</script>\" inside one ends that script early and the preview's scripts fail. Here it is written as an escape, as LNReader's own reader does, and the preview works. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-42",
@@ -417,7 +458,8 @@
     "needs": ["webview", "settings-store"],
     "proof": "same-input",
     "check": "Compose the same snippet set and compare resulting page CSS.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: with the same snippets every element of the chapter has the same computed styles."
   },
   {
     "id": "RDS-43",
@@ -427,7 +469,8 @@
     "needs": ["webview", "settings-store"],
     "proof": "same-input",
     "check": "Run representative snippets and compare resulting DOM, including a throwing one.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the same snippets leave the same page, and one that throws shows the same alert while the others run."
   },
   {
     "id": "RDS-44",
@@ -437,7 +480,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Seed old settings and compare migrated snippet arrays.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: old custom CSS and JS become the same snippets named Legacy."
   },
   {
     "id": "RDS-45",
@@ -447,7 +491,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Change removeText and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Plain text and patterns are saved alike, and a wrong pattern is treated alike. LNReader's dialog stays where it is when the on-screen keyboard opens, so the keyboard covers Cancel and Save. Here the dialog moves up and both stay in reach. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-46",
@@ -457,7 +502,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Change replaceText and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Plain text and patterns are saved alike, and an empty one is refused alike. LNReader's dialog stays where it is when the on-screen keyboard opens, so the keyboard covers Cancel and Save. Here the dialog moves up and both stay in reach. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-47",
@@ -467,7 +513,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Change rule list and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: deleting leaves the same rules."
   },
   {
     "id": "RDS-48",
@@ -477,7 +524,8 @@
     "needs": ["webview", "settings-store"],
     "proof": "same-input",
     "check": "Apply identical literal and regex rules to fixtures and compare.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the same rules leave the same chapter text."
   },
   {
     "id": "RDS-49",
@@ -487,7 +535,8 @@
     "needs": ["gestures", "webview", "ui", "settings-store"],
     "proof": "same-flow",
     "check": "Change selection remove and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the menu of selected text offers Remove, and the rule and the chapter text match."
   },
   {
     "id": "RDS-50",
@@ -497,7 +546,8 @@
     "needs": ["gestures", "webview", "ui", "settings-store"],
     "proof": "same-flow",
     "check": "Change selection replace and compare reader behaviour and persisted value in both apps.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the dialog saves the same rule and the chapter text matches."
   },
   {
     "id": "SET-65",
@@ -507,7 +557,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Compare counts after toggling snippets.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: both lists show the same snippets and the same count after each switch."
   },
   {
     "id": "SET-67",
@@ -517,7 +568,8 @@
     "needs": ["ui", "gestures", "settings-store"],
     "proof": "same-flow",
     "check": "Long-press, rename, compare list.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: a long press renames alike."
   },
   {
     "id": "SET-70",
@@ -527,7 +579,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Type the same code and compare highlighting.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the colours match in all three ways, and tools/code/compare.mjs finds no difference in how the same snippets are coloured."
   },
   {
     "id": "SET-73",
@@ -537,6 +590,7 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Open tab and compare sample text.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the CSS and the JavaScript example show the same words."
   }
 ]

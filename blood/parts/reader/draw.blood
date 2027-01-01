@@ -33,10 +33,10 @@ fn Reader.foot_height(r: Reader) -> f32 { 66.0 + r.home }
 
 pub fn drawer_width(l: kit.Look) -> f32 { most(least(l.w - 56.0, 360.0), 0.0) }
 
-/// Where fingers are Blood's, as `reader.cover` takes it.
-pub fn Reader.covered(r: Reader, l: kit.Look) -> str {
-    let drawer = if r.drawer { "open" } else if r.ask is .None && !r.menu { "edge" } else { "" }
-    let all = !r.clear() || r.menu || r.drawer || r.pulled is .Some(_) || r.ask is .Some(_)
+/// Where fingers are Blood's, as `reader.cover` takes it. `under` says that a sheet lies over the reader.
+pub fn Reader.covered(r: Reader, l: kit.Look, under: bool) -> str {
+    let drawer = if under { "" } else if r.drawer { "open" } else if r.ask is .None && !r.menu { "edge" } else { "" }
+    let all = under || !r.clear() || r.menu || r.drawer || r.pulled is .Some(_) || r.ask is .Some(_)
     let rects = if all || r.hidden { "" } else {
         let top = "0,0,${l.w},${r.top_height(l)}"
         if r.searching { top } else { "$top,0,${l.h - r.foot_height()},${l.w},${l.h}" }
