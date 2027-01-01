@@ -47,6 +47,8 @@ public final class SilentEngine extends TextToSpeechService {
                 + " pitch=" + r.getPitch() + " text=" + r.getCharSequenceText());
         if ("test-broken".equals(r.getVoiceName())) {
             to.error(TextToSpeech.ERROR_SYNTHESIS);
+            // Before any sound, Android tells the error only at the end.
+            to.done();
             return;
         }
         to.start(HZ, AudioFormat.ENCODING_PCM_16BIT, 1);

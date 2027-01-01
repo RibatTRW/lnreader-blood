@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.app.Application;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
+import android.util.Log;
 import io.github.ribattrw.lnreaderblood.Shell;
 import java.util.Locale;
 import java.util.Set;
@@ -130,6 +133,9 @@ final class Speaker {
 
     // Other apps' sound.
 
+    private static final AudioAttributes VOICE = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+
     private static final AudioManager.OnAudioFocusChangeListener CHANGED = change -> {
         switch (change) {
             case AudioManager.AUDIOFOCUS_LOSS:
@@ -147,12 +153,32 @@ final class Speaker {
     private static boolean takeFocus() {
         if (focus != null) return true;
         AudioFocusRequest asked = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioAttributes(VOICE)
                 .setOnAudioFocusChangeListener(CHANGED, Calls.MAIN).build();
         if (audio().requestAudioFocus(asked) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false;
         focus = asked;
+        takeKeys();
         return true;
+    }
+
+    /**
+     * Plays a moment of silence. Android gives a headset's keys to the app that last made a sound itself, and the voice
+     * is the sound of the engine's app.
+     */
+    private static void takeKeys() {
+        int hz = 8000;
+        byte[] silence = new byte[hz / 5 * 2];
+        try {
+            AudioTrack track = new AudioTrack.Builder().setAudioAttributes(VOICE)
+                    .setAudioFormat(new AudioFormat.Builder().setSampleRate(hz).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(silence.length).build();
+            track.write(silence, 0, silence.length);
+            track.play();
+            Calls.MAIN.postDelayed(track::release, TICK_MS);
+        } catch (RuntimeException e) {
+            Log.w("LNReaderBlood", "no keys of a headset for speech", e);
+        }
     }
 
     static void unfocus() {

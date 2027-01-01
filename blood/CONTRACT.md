@@ -109,6 +109,7 @@
 - One reader speaks at a time. A `Load` takes the speech over, and the one before hears that it ended.
 - Java's events arrive as `SPEECH`. The engine's news carry the number of their paragraph, so that those of an older one count for nothing.
 - The paragraphs come from the page while it is in sight. The next chapter's come from `speech.queue`, since a page does nothing while the screen is off; both give the same ones, which the page's highlight relies on.
+- Android gives a headset's keys to the app whose own sound played last, and a voice is the sound of its engine's app. `Speaker` therefore plays a moment of silence of its own when speech takes the sound. LNReader does not, and a headset does nothing there.
 - Speech ends when Android destroys the activity, because Blood's state lives with it. Leaving the app or turning the screen off does not do that.
 
 ## Pages of several parts
