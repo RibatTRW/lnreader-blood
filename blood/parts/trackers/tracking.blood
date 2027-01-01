@@ -3,8 +3,6 @@ namespace trackers
 
 const NOTE: kit.Type = kit.Type { size: 12.0 }
 
-fn logo_of(t: Tracker) -> str { match t { .AniList => "asset:anilist.png", .MyAnimeList => "asset:mal.png", .MangaUpdates => "asset:mangaupdates.png", .Kitsu => "asset:kitsu.png" } }
-
 fn Pages.draw_tracking(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
     let w = s.w
     kit.app_bar(l, mut v, w.get(.Tracking), .Some(.Back), .Small) { mut _v => }
@@ -31,7 +29,7 @@ fn Pages.draw_service(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<
         l.selected(mut v, on)
         v.stack("logo", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0) }) { mut v =>
             v.decorative()
-            let id = covers.of(logo_of(t))
+            let id = covers.of(novel.logo_of(t.name()))
             if id.is_none() { return }
             v.image_styled("picture", ui.Size { w: 32.0, h: 32.0 }, id, v.style(ui.Style { radius: 4.0 }))
             v.decorative()

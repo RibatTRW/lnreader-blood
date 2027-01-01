@@ -150,6 +150,8 @@ test "a change sends only what the person changed, so a finished novel keeps its
         let (asked, now) = asks(.Kitsu, "updateUserListEntry", r#"[31,{"score":6.5}]"#, ki)?
         assert asked[1] == r#"PATCH 8001 {"data":{"type":"libraryEntries","id":"8001","attributes":{"ratingTwenty":13}}}"#
         assert now == r#"{"status":"COMPLETED","progress":311,"score":6.5}"#
+        assert asks(.Kitsu, "updateUserListEntry", r#"[31,{"status":"PAUSED"}]"#, ki)?.0[1] == r#"PATCH 8001 {"data":{"type":"libraryEntries","id":"8001","attributes":{"status":"on_hold"}}}"#
+        assert asks(.Kitsu, "updateUserListEntry", r#"[31,{"progress":8}]"#, ki)?.0[1] == r#"PATCH 8001 {"data":{"type":"libraryEntries","id":"8001","attributes":{"progress":8}}}"#
     }
 }
 

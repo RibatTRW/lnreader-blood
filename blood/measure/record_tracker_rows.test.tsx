@@ -947,7 +947,7 @@ test('MyAnimeList pages', async () => {
       'salt',
       malSearch([
         'Salt Road',
-        'Salt &lt;b&gt; &amp; Köln',
+        'Salt &lt;b&gt; &amp; K&ouml;ln &Scaron;&#x2014;&notin; AT&T &copy 1',
         '灯台守の時計',
         'A<br>B',
       ]),

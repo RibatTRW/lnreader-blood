@@ -148,6 +148,13 @@ test "the browser signs in, and only its own answer counts" {
             r.press(t.name())
             let _ = r.answer(|mut j| { j.words = "https://service.example/sign-in"; j.challenge = "a-secret" })
             assert r.calls == [(BROWSER, "https://service.example/sign-in")]
+            // The person came back without signing in, so a later address is not theirs.
+            r.d.s.front()
+            r.d.s.returned(back)
+            r.wait(4)
+            assert r.asked.len() == 0
+            r.press(t.name())
+            let _ = r.answer(|mut j| { j.words = "https://service.example/sign-in"; j.challenge = "a-secret" })
             r.d.s.returned("lnreaderblood://tracker/other")
             r.d.s.returned(back)
             r.d.s.returned(back)
@@ -351,5 +358,14 @@ test "a chapter read to its end reaches each tracker that is behind it" {
         r.d.s.read(r.d.prefs, 7, "Salt Road", "Chapter 12: The Mill")
         r.wait(2)
         assert r.asked.len() == 0
+        // What is read is being read, save at AniList, which LNReader sends no status, and in a reread.
+        for (t, was, sent) in [(Tracker.AniList, "PAUSED", ""), (Tracker.MyAnimeList, "PAUSED", "CURRENT"), (Tracker.MyAnimeList, "REPEATING", ""), (Tracker.MangaUpdates, "PLANNING", "CURRENT"), (Tracker.Kitsu, "COMPLETED", "CURRENT")] {
+            let one = flow("", [t])
+            one.link(t, Entry { status: was.clone(), progress: 3.0, score: 6.0 })
+            one.d.s.read(one.d.prefs, 7, "Salt Road", "Chapter 12: The Mill")
+            one.wait(2)
+            let change = one.answer(|mut j| j.entry = j.had.clone()).change
+            assert (change.status.clone() ?? "") == sent && change.progress == .Some(12.0) && change.score is .None
+        }
     }
 }

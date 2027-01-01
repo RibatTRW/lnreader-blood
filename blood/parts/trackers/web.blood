@@ -13,10 +13,13 @@ pub struct Failed { pub why: str }
 /// The way to the internet, which a test answers from a recording.
 pub shareable service Web { fn ask(r: Ask) -> Said fails { Failed } }
 
+/// LNReader waits for ever. Here a tracker's changes wait for each other, so a stalled one would hold up all after it.
+const LONGEST_MS: u64 = 30_000
+
 pub layer Live: Web needs { bridge.Java, std.sys.Random } {
     fn ask(r: Ask) -> Said fails { Failed } {
         let body: network.Body = match r.body { .Some(b) => .Text(b.clone()), .None => .Absent }
-        let init = network.Init { method: r.method.clone(), headers: .Plain([network.Header { name: h.name.clone(), value: h.value.clone() } for h in r.headers]), body }
+        let init = network.Init { method: r.method.clone(), headers: .Plain([network.Header { name: h.name.clone(), value: h.value.clone() } for h in r.headers]), body, timeout_ms: LONGEST_MS }
         let said = network.fetch(r.url, init) catch { network.Failed { why } => fail Failed { why } }
         Said { status: said.status, text: std.text.from_utf8_lossy(said.body) }
     }

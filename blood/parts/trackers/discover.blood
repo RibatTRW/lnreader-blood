@@ -98,11 +98,15 @@ fn List.tend(mut d: List, place: kit.Place) -> Vec<Want> {
     d.ended()
 }
 
-const MONTHS: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+fn month_of(date: std.json.Value) -> Month { Month { year: number(date, "year").to_i64(), month: number(date, "month").to_i64() } }
 
-fn month_of(date: std.json.Value) -> str {
-    let (year, month) = (number(date, "year"), number(date, "month"))
-    if year == 0.0 || month < 1.0 || month > 12.0 { "" } else { "${MONTHS[month.to_u64() - 1]} ${digits(year)}" }
+fn Month.words(m: Month, w: words.Words) -> str { if m.year == 0 || m.month < 1 || m.month > 12 { "" } else { "${w.month_short((m.month - 1).to_u64())} ${m.year}" } }
+
+/// When a novel came out, from its first month to its last.
+fn Found.published(n: Found, w: words.Words) -> str {
+    if n.dates.len() < 2 { return n.info.get_cloned(2) ?? "" }
+    let (from, to) = (n.dates[0], n.dates[1])
+    "${from.words(w)}${if from == to { "" } else { "- ${to.words(w)}" }}"
 }
 
 /// AniList's novels, and whether there are more.
@@ -110,13 +114,12 @@ fn anilist_top(w: Want, auth: str) -> (Vec<Found>, bool) needs { Web } fails { F
     let v = al_data(anilist(AL_TOP, object([("search", if w.top { "" } else { quoted(w.words) }), ("page", "${w.page}")]), Auth.of(auth).token)?, "Page")?
     let all: Vec<Found> = []
     for m in items(at(v, "media")) {
-        let (from, to) = (at(m, "startDate"), at(m, "endDate"))
-        let same = at(from, "year").encode() == at(to, "year").encode() && at(from, "month").encode() == at(to, "month").encode()
         let volumes = count(m, "volumes")
         all.push(Found {
             name: word(m, "title.userPreferred"), cover: word(m, "coverImage.extraLarge"), score: "${at(m, "averageScore").encode()}%"
             // The first is for MyAnimeList's list, whose first piece is empty.
-            info: ["", "Light Novel (${match volumes { .Some(n) => digits(n), .None => "?" }} Vols)", "${month_of(from)}${if same { "" } else { "- ${month_of(to)}" }}"]
+            info: ["", "Light Novel (${match volumes { .Some(n) => digits(n), .None => "?" }} Vols)"]
+            dates: [month_of(at(m, "startDate")), month_of(at(m, "endDate"))]
         })
     }
     (all, at(v, "pageInfo.hasNextPage").as_bool() ?? false)

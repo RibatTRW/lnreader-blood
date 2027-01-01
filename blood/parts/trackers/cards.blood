@@ -10,17 +10,18 @@ const AROUND: f32 = 8.0
 fn name_room(l: kit.Look) -> f32 { l.w - l.edges.left - l.edges.right - 8.0 - 2.0 * AROUND - COVER_W - 32.0 }
 
 /// What a card says under the name: a word and what follows it.
-fn facts(n: Found) -> Vec<(str, str)> {
-    let out = [("Score: ", n.score.clone())]
+fn Pages.facts(s: Pages, n: Found) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = [("Score: ", n.score.clone())]
     if n.info.len() > 1 && n.info[1] != "" { out.push(("Type: ", n.info[1].clone())) }
-    if n.info.len() > 2 && n.info[2] != "" { out.push(("Published: ", n.info[2].clone())) }
+    let published = n.published(s.w)
+    if published != "" { out.push(("Published: ", published)) }
     out
 }
 
 /// A card's height without the space around it.
 fn Pages.high(s: Pages, l: kit.Look, n: Found) -> f32 {
     let lines: f32 = if s.cut.get_view(n.name) is .Some(two) && two.1 != "" { 2.0 } else { 1.0 }
-    32.0 + lines * l.font(NAME).line_height + 4.0 + facts(n).len().to_f32() * (l.font(FACT).line_height + 8.0)
+    32.0 + lines * l.font(NAME).line_height + 4.0 + s.facts(n).len().to_f32() * (l.font(FACT).line_height + 8.0)
 }
 
 /// Measures the names before they are drawn, so that every card knows where it stands.
@@ -83,7 +84,7 @@ fn Pages.draw_card(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
     v.col_at("card", k, ui.Box { pad: ui.Insets.all(AROUND) }) { mut v =>
         let skin = v.style(ui.Style { radius: 8.0, bg: .Some(l.t.overlay3.ui()), pressed_bg: .Some(l.pressed(.Some(l.t.overlay3))), clip_children: true, shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.1 })
         v.row("face", ui.Box { h: .Fixed(high), style: skin }) { mut v =>
-            let all = facts(n)
+            let all = s.facts(n)
             v.on_click(.Novel(n.name.clone()))
             let told = n.name.clone()
             for (word, said) in all { told.push(", $word$said") }
@@ -150,7 +151,7 @@ pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
         let (from, to) = s.near_hits(l)
         return [sized(s.tying.hits[k].cover, 100.0, 150.0, scale) for k in from..to if s.tying.hits[k].cover != ""]
     }
-    if s.page == TRACKING { return [sized(logo_of(t), 32.0, 32.0, scale) for t in ALL] }
+    if s.page == TRACKING { return [sized(novel.logo_of(t.name()), 32.0, 32.0, scale) for t in ALL] }
     let .Some(i) = s.top() else { return [] }
     let (from, to, _, _) = s.near(l, i)
     let all = s.spots[i].list.novels

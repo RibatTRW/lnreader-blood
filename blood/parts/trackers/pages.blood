@@ -306,7 +306,9 @@ pub fn Pages.read(mut s: Pages, p: kit.Prefs, id: i64, name: str, chapter: str) 
         for g in s.going { if g.0 == id && g.1 == t && g.2 >= n { known = true } }
         if known { continue }
         s.going.push((id, t, n))
-        s.change(p, id, t, Change { progress: .Some(n) })
+        // LNReader's change without a status means Reading everywhere but at AniList. A reread would end with that.
+        let again = t is .MyAnimeList && now.entry.status == "REPEATING"
+        s.change(p, id, t, Change { status: if t is .AniList || again { .None } else { .Some("CURRENT") }, progress: .Some(n) })
     }
 }
 
@@ -421,6 +423,10 @@ pub fn Pages.returned(mut s: Pages, address: str) {
     if !address.starts_with(if a.tracker is .AniList { "lnreaderblood://tracker/AL" } else { "lnreaderblood://tracker/MAL" }) { s.away = .Some(a); return }
     s.jobs.push(Job { act: .SignIn, tracker: a.tracker, words: address.clone(), challenge: a.challenge.clone() })
 }
+
+/// The app is in front again. A browser that brings a sign-in along has handed its address over before this, so one
+/// that still waits was given up, as in LNReader, and no later address may pass for its answer.
+pub fn Pages.front(mut s: Pages) { s.away = .None }
 
 /// Takes the answer of a job.
 pub fn Pages.done(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, j: Job) {

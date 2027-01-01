@@ -132,7 +132,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 - The sheet belongs to `parts/novel`. A press on a tracker there ends in `novel.Pages.ties`, which `main` hands to `trackers.Pages.tie`.
 - `parts/reader` lists a chapter that was read to its end in `Reader.ended`. `app/readers.blood` hands it to `trackers.Pages.read`, which tells every linked tracker that is behind it.
 - Changes of one tracker run one after another, and those of different trackers beside each other. A job carries its sign-in, and its answer comes back without it, except for a new one.
-- The browser comes back from AniList and MyAnimeList to `lnreaderblood://tracker/AL` and `lnreaderblood://tracker/MAL`. The app takes such an address only while it waits for one.
+- The browser comes back from AniList and MyAnimeList to `lnreaderblood://tracker/AL` and `lnreaderblood://tracker/MAL`. The app takes such an address only while it waits for one, and stops waiting when it is in front again.
 - The app's IDs at both services are in `versions.env`. Without one the page says that the client ID is missing. Kitsu and MangaUpdates need none.
 
 ## Storage

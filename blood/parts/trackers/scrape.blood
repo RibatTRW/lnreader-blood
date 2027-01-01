@@ -27,7 +27,7 @@ fn Reading.add(mut r: Reading, move n: Node) {
     r.all.push(move n)
 }
 
-fn Reading.words(mut r: Reading, raw: str) { if raw != "" { r.add(Node { name: "", words: plain_words(raw) }) } }
+fn Reading.words(mut r: Reading, raw: str) { if raw != "" { r.add(Node { name: "", words: reader.entities_read(raw, false) }) } }
 
 /// Ends the newest open element with one of these names and those in it, but no table around it.
 fn Reading.shut(mut r: Reading, names: [str]) {
@@ -107,69 +107,17 @@ fn read_attrs(html: str, b: [u8], at: u64) -> (Vec<(str, str)>, u64) {
                 i += 1
                 while i < b.len() && b[i] != mark { i += 1 }
                 let raw: str = html[start + 1..i].clone()
-                value = plain_words(raw)
+                value = reader.entities_read(raw, true)
                 i += 1
             } else {
                 while i < b.len() && !is_space(b[i]) && b[i] != '>' { i += 1 }
                 let raw: str = html[start..i].clone()
-                value = plain_words(raw)
+                value = reader.entities_read(raw, true)
             }
         }
         out.push((move name, move value))
     }
     (out, b.len())
-}
-
-/// The named signs that turn up in titles; a name that is not here stays as it is written.
-const SIGNS: [(str, str); 52] = [
-    ("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("apos", "'"), ("nbsp", "\u{a0}"), ("ndash", "–"), ("mdash", "—"),
-    ("lsquo", "‘"), ("rsquo", "’"), ("ldquo", "“"), ("rdquo", "”"), ("hellip", "…"), ("times", "×"), ("middot", "·"), ("bull", "•"),
-    ("copy", "©"), ("reg", "®"), ("trade", "™"), ("deg", "°"), ("frac12", "½"), ("laquo", "«"), ("raquo", "»"), ("iexcl", "¡"),
-    ("iquest", "¿"), ("szlig", "ß"), ("agrave", "à"), ("aacute", "á"), ("acirc", "â"), ("atilde", "ã"), ("auml", "ä"), ("aring", "å"),
-    ("aelig", "æ"), ("ccedil", "ç"), ("egrave", "è"), ("eacute", "é"), ("ecirc", "ê"), ("euml", "ë"), ("iacute", "í"), ("icirc", "î"),
-    ("iuml", "ï"), ("ntilde", "ñ"), ("oacute", "ó"), ("ocirc", "ô"), ("ouml", "ö"), ("oslash", "ø"), ("uacute", "ú"), ("uuml", "ü"),
-    ("Eacute", "É"), ("Auml", "Ä"), ("Ouml", "Ö"), ("Uuml", "Ü"),
-]
-
-/// Text of the page with its `&...;` signs read.
-fn plain_words(raw: str) -> str {
-    if !raw.contains("&") { return raw.clone() }
-    let out = ""
-    let rest: str = raw.clone()
-    while (try rest.find("&")) is .Ok(at) {
-        out.push(rest[..at])
-        rest = rest[at + 1..].clone()
-        let end = rest.find(";") catch { std.NotFound { .. } => { out.push("&"); continue } }
-        let sign = if end > 10 { "" } else { sign_of(rest[..end]) }
-        if sign == "" { out.push("&"); continue }
-        out.push(sign)
-        rest = rest[end + 1..].clone()
-    }
-    out.push(rest)
-    out
-}
-
-/// The sign with this name or number, "" for none.
-fn sign_of(name: str) -> str {
-    if !name.starts_with("#") {
-        for (one, sign) in SIGNS { if one == name { return sign.clone() } }
-        return ""
-    }
-    let hex = name.starts_with("#x") || name.starts_with("#X")
-    let n = if hex { of_hex(name[2..]) } else { name[1..].parse_u64() ?? 0 }
-    if n == 0 || n > 0x10ffff || (n >= 0xd800 && n < 0xe000) { return "" }
-    let out = ""
-    out.push_char(std.text.Char(n.to_u32()))
-    out
-}
-
-/// 0 for what is no number.
-fn of_hex(s: str) -> u64 {
-    let n: u64 = 0
-    for b in std.bytes.of_str(std.text.lower(s)) {
-        if b >= '0' && b <= '9' { n = n * 16 + (b - '0').to_u64() } else if b >= 'a' && b <= 'f' { n = n * 16 + (b - 'a').to_u64() + 10 } else { return 0 }
-    }
-    n
 }
 
 fn Node.attr(n: Node, name: str) -> Option<str> {
@@ -188,9 +136,13 @@ fn text_of(all: [Node], them: [u64]) -> str {
 }
 fn parent_is(all: [Node], i: u64, is: |Node| -> bool) -> bool { match all[i].up { .Some(up) => is(all[up]), .None => false } }
 
-/// A novel of a Discover page.
+/// A month as AniList names it, from 1. What it does not know is 0.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Month { pub year: i64, pub month: i64 }
+
+/// A novel of a Discover page. MyAnimeList's page words its dates itself, in `info`; AniList's first and last are in `dates`.
 @derive(Eq, Show, std.Json)
-pub struct Found { pub name: str, pub cover: str = "", pub score: str = "", pub info: Vec<str> = [] }
+pub struct Found { pub name: str, pub cover: str = "", pub score: str = "", pub info: Vec<str> = [], pub dates: Vec<Month> = [] }
 
 /// The picture's address in full size, made from the small one that the page names.
 fn picture_of(all: [Node], row: u64) -> str fails { Failed } {

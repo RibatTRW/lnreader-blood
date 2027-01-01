@@ -39,7 +39,10 @@ test "AniList's novels show their volumes, score and dates as LNReader writes th
             let (got, _) = anilist_top(Want { page: 1 }, auth_of(.AniList))?
             let all = items(at(want, "novels"))
             assert got.len() == 4 && all.len() == 4
-            for i in 0..4 { assert got[i] == Found { name: word(all[i], "novelName"), cover: word(all[i], "novelCover"), score: word(all[i], "score"), info: [(x.as_str() ?? "") for x in items(at(all[i], "info"))] } }
+            let en = words.Words.open("en", "en-US")
+            for i in 0..4 { assert [got[i].name.clone(), got[i].cover.clone(), got[i].score.clone()] == [word(all[i], "novelName"), word(all[i], "novelCover"), word(all[i], "score")] }
+            for i in 0..4 { assert [got[i].info[0].clone(), got[i].info[1].clone(), got[i].published(en)] == [(x.as_str() ?? "") for x in items(at(all[i], "info"))] }
+            assert got[0].published(words.Words.open("fr", "fr-FR")) == "avr. 2009- août 2020"
         }
         let asked = std.sys.Fs.read_text(d.join("asked"))?.lines()
         assert same(std.json.Value.parse(asked[0])?, items(at(want, "calls"))[0])
@@ -50,7 +53,7 @@ test "AniList's novels show their volumes, score and dates as LNReader writes th
 fn List.hear(mut d: List, asked: [Want], mut toasts: Vec<str>) {
     for w in asked {
         if w.words == "broken" { d.failed(w, "no network"); toasts.push("no network"); continue }
-        let names: Vec<str> = if w.words == "none" { [] } else if d.anilist { [if w.top { "top ${w.page}" } else { "${w.words} ${w.page}" }] } else if w.top { ["Salt & Road ${w.page}: \"灯台\" 'x' é", "Salt & Road ${w.page + 1}: \"灯台\" 'x' é"] } else { ["found"] }
+        let names: Vec<str> = if w.words == "none" { [] } else if d.anilist { [if w.top { "top ${w.page}" } else { "${w.words} ${w.page}" }] } else if w.top { ["Salt & Road ${w.page}: \"灯台\" 'x' é", "Salt & Road ${w.page + 1}: \"灯台\" 'x' é"] } else { ["Found"] }
         d.came(w, [Found { name: n.clone() } for n in names], d.anilist && w.top && w.page < 3)
     }
 }
@@ -79,8 +82,6 @@ test "the Discover lists ask, join and empty as LNReader's do, step by step" {
                 if !anilist { for i in 0..asks.len() { assert items(at(s, "calls"))[i].as_str() == .Some(if asks[i].top { "$MAL_SITE&limit=${asks[i].page}" } else { "https://myanimelist.net/manga.php?q=${asks[i].words}&cat=manga&type=2" }) } }
                 d.hear(asks, mut toasts)
                 let names = [(x.as_str() ?? "") for x in items(at(s, "names"))]
-                // The recording names the search's novels; here only their number counts.
-                if step[0] == "send" && !anilist { d.novels = [Found { name: n.clone() } for n in names] }
                 assert [n.name.clone() for n in d.novels] == names
                 assert (at(s, "empty").as_str() ?? "") == (if d.novels.len() == 0 { or(d.error, "No results found") } else { "" })
                 assert (d.text == "") == (at(s, "spins").as_bool() ?? false)

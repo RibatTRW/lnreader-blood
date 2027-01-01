@@ -419,6 +419,6 @@
     "proof": "account",
     "check": "Read a later chapter and verify each service.",
     "status": "blocked",
-    "reason": "A test reads chapters to their end: each linked tracker behind it is told, and one that is further on is left alone. LNReader looks only at one tracker and then sends the chapter to all, which could lower another's. No real account was used yet. To close: read a later chapter and see it on each website."
+    "reason": "A test reads chapters to their end: each linked tracker behind it is told, and one that is further on is left alone. LNReader looks only at one tracker and then sends the chapter to all, which could lower another's. It sends MyAnimeList, MangaUpdates and Kitsu the status Reading with the chapter, and so does this app, save for a novel that is being read again on MyAnimeList. LNReader also takes the stored scores on MyAnimeList and Kitsu away; here they stay. No real account was used yet. To close: read a later chapter and see it on each website."
   }
 ]

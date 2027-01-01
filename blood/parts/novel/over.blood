@@ -498,7 +498,8 @@ const EDGE: kit.Rgba = kit.Rgba { r: 0, g: 0, b: 0, a: 31 }
 
 const LOGO: f32 = 40.0
 
-fn logo_of(tracker: str) -> str { "asset:${match tracker { "AniList" => "anilist", "MyAnimeList" => "mal", "MangaUpdates" => "mangaupdates", _ => "kitsu" }}.png" }
+/// The address `Covers` takes for a tracker's logo.
+pub fn logo_of(tracker: str) -> str { "asset:${match tracker { "AniList" => "anilist", "MyAnimeList" => "mal", "MangaUpdates" => "mangaupdates", _ => "kitsu" }}.png" }
 
 fn mark(covers: kit.Covers, mut v: ui.View<Act>, name: str) {
     v.stack("mark", ui.Box { w: .Fixed(LOGO), h: .Fixed(LOGO) }) { mut v =>
