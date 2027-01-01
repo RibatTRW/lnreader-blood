@@ -14,7 +14,7 @@ Only Android's files and zip archives are replaced, by Node's and by Python's th
 
 ## On an emulator
 
-`drive.py` makes, schedules and restores backups on the screens of both apps. `make_backups.py` makes the backups it restores from the made-up library of `measure/`: 6 novels with 5,043 chapters, in both formats, one of a format that does not exist yet and one with a broken novel, and a long one of 200,000 chapters to pause. `streamer/` is an app that hands them to Android's file picker through a pipe, as a cloud service does, or as a part of a larger file.
+`drive.py` makes, schedules and restores backups on the screens of both apps. `make_backups.py` makes the backups it restores from the made-up library of `measure/`: 6 novels with 5,043 chapters, in both formats, one of a format that does not exist yet and one with a broken novel, and a long one of 200,000 chapters to pause. `streamer/` is an app that hands them to Android's file picker through a pipe, as a cloud service does.
 
 Use an emulator with Android 15 that allows `adb root`. The app's data and the zip files in Downloads are wiped, and the clock moves. On an x86_64 emulator this app stops at the first folder it lists, because of the ARM translation: see `BLOOD-ISSUES.md`.
 

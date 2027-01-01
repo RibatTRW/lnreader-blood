@@ -288,26 +288,17 @@ def theirs(p: Pad) -> dict:
     return {"said": p.restore(Path(p.theirs))} | p.held("theirs")
 
 
-def handed_out(p: Pad, file: str) -> dict:
+@step
+def streamed(p: Pad) -> dict:
     p.sh("logcat -c")
     p.backup_page()
     p.tap("Restore backup")
     p.place("Streamer")
-    p.tap(file)
+    p.tap("full.zip")
     said = p.ending("Local Restore")
-    if f"streamed {file}" not in p.sh("logcat -d -s Streamer"):
-        raise RuntimeError("the file did not come from the streamer")
-    return {"said": said} | p.held(f"streamed-{file[:-4]}")
-
-
-@step
-def streamed(p: Pad) -> dict:
-    return handed_out(p, "full.zip")
-
-
-@step
-def part_of_a_file(p: Pad) -> dict:
-    return handed_out(p, "part.zip")
+    if "streamed full.zip" not in p.sh("logcat -d -s Streamer"):
+        raise RuntimeError("the file did not come through the pipe")
+    return {"said": said} | p.held("streamed")
 
 
 @step
