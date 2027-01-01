@@ -137,6 +137,9 @@ class Pad(tasks_drive.Crew):
         """Opens a place of Android's file picker."""
         time.sleep(2)
         self.tap("Show roots")
+        box = None
+        while box != (box := self.find(root)["box"]):  # The places move down while more of them come in.
+            time.sleep(1)
         self.tap(root)
         time.sleep(1)
 
@@ -321,7 +324,7 @@ def paused(p: Pad) -> dict:
     time.sleep(10)
     out = {"paused": p.states()}
     p.back(), p.back()
-    p.page()
+    p.tap("Task Queue*")  # Now on the More page, where another tap on More opens the settings.
     p.tap("Resume")
     out["said"] = p.ending("Local Restore")
     p.stop()
