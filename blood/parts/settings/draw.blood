@@ -209,8 +209,14 @@ fn Pages.sources(s: Pages, sh: kit.Shell, w: words.Words, mut v: ui.View<Msg>) {
     v.col("repositories", ui.Box { h: .Fill }) { mut v =>
         kit.app_bar(l, mut v, w.get(.BrowseScreen_Repositories), .Some(.Go(.Back)), .Small) { mut _v => }
         v.stack("area", ui.Box { h: .Fill }) { mut v =>
-            if s.repositories.len() == 0 { kit.empty_view(l, mut v, "empty", "Σ(ಠ_ಠ)", w.get(.Repositories_EmptyMsg), []) } else {
-                v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 16.0, bottom: 100.0 + l.foot, specified: true } }) { mut v =>
+            let list_pad = ui.Insets { top: 16.0, bottom: 100.0 + l.foot, specified: true }
+            if s.repositories.len() == 0 {
+                // LNReader centers the empty view inside the FlatList's padded content, not the whole page body.
+                v.col("empty area", ui.Box { h: .Fill, pad: list_pad }) { mut v =>
+                    kit.empty_view(l, mut v, "empty", "Σ(ಠ_ಠ)", w.get(.Repositories_EmptyMsg), [])
+                }
+            } else {
+                v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, ..list_pad } }) { mut v =>
                     for r in s.repositories {
                         v.col("space${r.id}", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, bottom: 8.0, specified: true } }) { mut v =>
                             let skin = v.style(ui.Style { radius: 12.0, bg: .Some(p.secondary_container.ui()), shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.1, pad: ui.Insets.all(8.0) })
