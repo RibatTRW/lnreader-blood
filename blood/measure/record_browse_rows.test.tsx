@@ -4,7 +4,6 @@
  * Run it with: LNB_BROWSE_ROWS=blood/measure/parts/browse.jsonl npx jest -c blood/measure/jest.browse.config.js
  */
 import fs from 'fs';
-import React from 'react';
 import {
   act,
   fireEvent,
