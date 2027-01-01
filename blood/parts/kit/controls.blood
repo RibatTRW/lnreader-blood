@@ -68,7 +68,7 @@ pub fn button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg:
     }
 }
 
-/// How high `button` is.
+/// How high a `.Text` button is.
 fn button_height(l: Look) -> f32 { l.sp(LABEL.line) + 18.0 }
 
 /// The floating button; with `words` it is Paper's extended one.

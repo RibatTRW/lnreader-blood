@@ -7,8 +7,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change textSize and compare reader behaviour and persisted value in both apps.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, at 12, 50 and sizes between."
+    "status": "differs",
+    "reason": "Each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, at 12, 50 and sizes between. LNReader's slider draws its thumb on a dot but reads a finger over a longer way, so a press on the thumb at 16 gives 17 and one on the dot of 50 gives 49. Here a press gives the value whose dot it is on. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-02",
@@ -29,8 +29,8 @@
     "needs": ["settings-store", "ui", "webview"],
     "proof": "same-flow",
     "check": "Change padding and compare reader behaviour and persisted value in both apps.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, from 0 to 50."
+    "status": "differs",
+    "reason": "Each choice made in the sheet saves the same value and gives the same computed styles and boxes for every element of the chapter; the settings page saves the same too, from 0 to 50. LNReader's slider draws its thumb on a dot but reads a finger over a longer way, so a press on the thumb at a value near either end can give the next one. Here a press gives the value whose dot it is on. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-04",

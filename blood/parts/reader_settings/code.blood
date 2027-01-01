@@ -248,12 +248,11 @@ fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
     match s.ask {
         .Rule(replace, _) => {
             let (from, to) = (rule_field(s.at, false), rule_field(s.at, true))
-            let face = l.t.surface_container_high
             kit.dialog(l, mut v, "rule", l.tr(.CustomCodeSettings_EditReplace), .Some(.Shut), |mut v, _room| kit.edge(mut v, |mut v| {
-                kit.labelled_field(l, mut v, from, "match", l.tr(if replace { .Common_TextToReplace } else { .CustomCodeSettings_RemoveText }), face, s.wrong && (!replace || l.typed(from).is_empty()))
+                kit.labelled_field(l, mut v, from, "match", l.tr(if replace { .Common_TextToReplace } else { .CustomCodeSettings_RemoveText }), s.wrong && (!replace || l.typed(from).is_empty()))
                 if replace {
                     v.spacer("between", .Fill, .Fixed(18.0))
-                    kit.labelled_field(l, mut v, to, "by", l.tr(.Common_ReplaceWith), face, s.wrong && l.typed(to).is_empty())
+                    kit.labelled_field(l, mut v, to, "by", l.tr(.Common_ReplaceWith), s.wrong && l.typed(to).is_empty())
                 }
                 v.spacer("before", .Fill, .Fixed(20.0))
                 l.text(mut v, "hint", l.tr(.CustomCodeSettings_RegexHint), kit.Type { size: 12.0, line: 16.0 }, p.on_surface_variant)
@@ -271,7 +270,7 @@ fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
 /// The dialog that asks for a snippet's name.
 fn Screens.draw_name(s: Screens, l: kit.Look, mut v: ui.View<Act>, title: str, cancel: str, save: str) {
     kit.dialog(l, mut v, "name", title, .Some(.Shut), |mut v, _room| kit.edge(mut v, |mut v| {
-        kit.labelled_field(l, mut v, name_field(s.at), "name", l.tr(.Common_Name), l.t.surface_container_high)
+        kit.labelled_field(l, mut v, name_field(s.at), "name", l.tr(.Common_Name))
         v.spacer("after", .Fill, .Fixed(16.0))
     })) { mut v =>
         kit.button(l, mut v, "cancel", cancel, .Shut)

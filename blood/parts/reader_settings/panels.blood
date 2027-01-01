@@ -247,7 +247,7 @@ fn Screens.theme_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
 }
 
 fn entry(l: kit.Look, mut v: ui.View<Act>, at: ui.Id, n: Entry, name: words.Text) {
-    v.col(n.key(), ui.Box { pad: kit.pad(16.0, 8.0) }) { mut v => kit.labelled_field(l, mut v, entry_id(at, n), "field", l.tr(name), l.t.surface_container_low) }
+    v.col(n.key(), ui.Box { pad: kit.pad(16.0, 8.0) }) { mut v => kit.labelled_field(l, mut v, entry_id(at, n), "field", l.tr(name)) }
 }
 
 fn Screens.navigation_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs, at: ui.Id) {

@@ -2,7 +2,7 @@ namespace kit
 
 @derive(Copy, Eq, Show) enum In { Pick(u64), Tab(u64), Slide(f32), Set(f32, bool), Clear, Lead, Chip, Press }
 
-struct Form { look: Look, wide: f32 = 360.0, off: bool = false, on: bool = true, size: f32 = 5.0, stops: bool = false, tabs: Vec<str>, x: f32 = 0.0, did: Vec<In> = [] }
+struct Form { look: Look, wide: f32 = 360.0, off: bool = false, on: bool = true, size: f32 = 5.0, stops: bool = false, most: f32 = 10.0, tabs: Vec<str>, x: f32 = 0.0, did: Vec<In> = [] }
 
 fn bar_id() -> ui.Id { ui.key("root").child("search") }
 
@@ -14,7 +14,7 @@ impl ui.App<In> for Form {
             search_bar(l, mut v, "search", search_id(bar_id()), "Search", kit.icons.MAGNIFY, "Search", .Lead, .Clear) { mut _v => }
             segments(l, mut v, "modes", ["System", "Light", "Dark"], if s.on { 1 } else { 0 }, |i| .Pick(i))
             tabs(l, mut v, "tabs", s.tabs, if s.on { 0 } else { 1 }, 0.0, s.wide, s.x, |x| .Slide(x), |i| .Tab(i))
-            slider(l, mut v, "size", "Size", s.size, 0.0, 10.0, 1.0, 204.0, |to, done| .Set(to, done), !s.off, s.stops)
+            slider(l, mut v, "size", "Size", s.size, 0.0, s.most, 1.0, 204.0, |to, done| .Set(to, done), !s.off, s.stops)
             chip(l, mut v, "chip", "Ongoing", s.on, .Chip)
             icon_button(l, mut v, "icon", kit.icons.CHEVRON_LEFT, "Previous", .Press, .None, 24.0, !s.off)
             button(l, mut v, "button", "Save", .Press, .Text, "", .None, .Hug, !s.off)
@@ -114,8 +114,8 @@ test "a slider lands on its steps and says when the finger lifts" {
     let d = paper(["One"])
     let r = d.at(ui.key("root").child("size"))
     d.w.input(mut d.s, .Down { x: r.x + 102.0, y: r.y + 20.0 })
-    d.w.input(mut d.s, .Move { x: r.x + 2.0 + 146.0, y: r.y + 20.0 })
-    d.w.input(mut d.s, .Up { x: r.x + 2.0 + 146.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Move { x: r.x + 142.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Up { x: r.x + 142.0, y: r.y + 20.0 })
     d.wait()
     assert d.s.did[d.s.did.len() - 1] == .Set(7.0, true)
 }
@@ -125,11 +125,11 @@ test "in Arabic a slider grows to the left, for a finger and for a touch meant f
     let d = paper(["One"], "ar")
     let r = d.at(ui.key("root").child("size"))
     d.w.input(mut d.s, .Down { x: r.x + 102.0, y: r.y + 20.0 })
-    d.w.input(mut d.s, .Move { x: r.x + r.w - 2.0 - 140.0, y: r.y + 20.0 })
-    d.w.input(mut d.s, .Up { x: r.x + r.w - 2.0 - 140.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Move { x: r.x + r.w - 142.0, y: r.y + 20.0 })
+    d.w.input(mut d.s, .Up { x: r.x + r.w - 142.0, y: r.y + 20.0 })
     d.wait()
     assert d.s.did[d.s.did.len() - 1] == .Set(7.0, true)
-    assert std.f32.abs(slider_x(d.s.look, r, 0.3) - (r.x + r.w - 2.0 - 60.0)) < 0.5
+    assert std.f32.abs(slider_x(d.s.look, r, 0.3) - (r.x + r.w - 10.0 - 55.2)) < 0.5
 }
 
 /// "Every control works with TalkBack": its swipe up and down on a slider moves it one step.
@@ -202,4 +202,17 @@ test "a slider's thumb stands on the dot of its step" {
         let (thumb, under) = (d.at(id.child("hold").child("thumb")), d.at(id.child("stops").child("dot$dot")))
         assert thumb.w == 4.0 && std.f32.abs(thumb.x - under.x) < 0.01
     }
+}
+
+/// The thumb of a slider with many steps stands away from the even parts of its width, most near its ends.
+test "a press on a slider's thumb keeps the value" {
+    for lang in ["", "ar"] { for value in [0.0f32, 4.0f32, 30.0f32, 56.0f32, 60.0f32] {
+        let d = paper(["One"], lang)
+        d.s.most = 60.0
+        d.s.size = value
+        d.w.invalidate()
+        d.wait()
+        d.tap(ui.key("root").child("size").child("hold").child("thumb"))
+        assert d.s.did[d.s.did.len() - 1] == .Set(value, true)
+    } }
 }
