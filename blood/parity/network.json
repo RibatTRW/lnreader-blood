@@ -63,7 +63,7 @@
     "proof": "phone",
     "check": "Real Cloudflare-protected source: pass check, request succeeds.",
     "status": "differs",
-    "reason": "On a phone, Novel Updates asked for a person: once its box was ticked and the site had opened, the check closed by itself and the waiting request returned 200. Closing a real check returned the 403. A stand-in check that passes by itself closed the page and repeated the request as in LNReader. Leaving the app and tapping its icon brings the open check back. Differs on purpose: LNReader's check waits until the page has finished loading, so a site with an advertisement that loads without end keeps it open and the request does not return. This one also closes once the site has been open for five seconds, as seen on an Android 15 emulator with pages that never finish loading."
+    "reason": "On a phone, Novel Updates asked for a person: once its box was ticked and the site had opened, the check closed by itself and the waiting request returned 200. Closing a real check returned the 403. A stand-in check that passes by itself closed the page and repeated the request as in LNReader. Leaving the app and tapping its icon brings the open check back. Differs on purpose: LNReader's check waits until the page has finished loading, so over a site with an advertisement that loads without end it stays for its five minutes, and the request then gets the check's 403 instead of the site's page. This one also closes once the site has been open for five seconds, as seen on an Android 15 emulator with pages that never finish loading."
   },
   {
     "id": "PLG-51",
