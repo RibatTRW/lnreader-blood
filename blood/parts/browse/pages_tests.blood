@@ -626,11 +626,8 @@ test "a novel migrates from its source to a candidate of another, with what the 
         r.press("Re-download matching downloaded chapters")
         r.press("Migrate")
         assert !r.shows("Review migration") && r.said.len() == 1
-        let db = data.tasks.open(r.files, 0)?
-        defer db.close()
-        let all = data.tasks.active(db)?
-        assert all.len() == 1 && all[0].type == "MIGRATE_NOVEL"
-        let sent = std.json.Value.parse(all[0].payload)?
+        assert r.d.s.tasks.len() == 1
+        let sent = std.json.Value.parse(r.d.s.tasks[0])?
         assert at(sent, "name").as_str() == .Some("MIGRATE_NOVEL")
         let told = at(sent, "data")
         assert at(told, "pluginId").as_str() == .Some("cedar") && at(told, "toNovelPath").as_str() == .Some("clockmaker")

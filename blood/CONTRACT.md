@@ -54,7 +54,7 @@
 - Show a plugin's cover through `picture(id, url)`, which gives `Covers` an address that loads with the headers, method and body the plugin wants.
 - The Browse tab is `plugins.Screens`. `parts/browse` draws its first page, Sources.
 - Open a source, the search or a migration with `kit.Page`: `source` with `{"plugin","latest"}`, `globalSearch` with the words to search for, `migration` with a novel's ID. `parts/browse` opens the page `novel` with `{"pluginId","path","name","cover"}`, since the novel may not be stored yet, with an empty `cover` for one without a picture, and the trackers' cards open `BrowseAL` and `BrowseMal`.
-- `parts/browse` only queues a `MIGRATE_NOVEL` task, in the form LNReader stores. `parts/tasks` runs it.
+- `parts/browse` only asks for a `MIGRATE_NOVEL` task, in the form LNReader stores. `main` hands it to `tasks.add`, and `parts/tasks` runs it.
 - What plugins store is in the settings under `.Plugins`, as `<plugin>_DB_<key>`. Kept page storage belongs to `parts/network`.
 
 ## Background tasks

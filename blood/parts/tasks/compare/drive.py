@@ -240,7 +240,7 @@ class Crew(Phone):
         self.tap("Update Library")
 
     def novel(self, name: str) -> None:
-        """LNReader's page of a novel in the library."""
+        """The page of a novel in the library."""
         if not self.seen("Search library"):
             self.back()
         if not self.seen(name):
@@ -265,9 +265,6 @@ class Crew(Phone):
 
     def migrate(self) -> None:
         """River Tale 1 to the novel the source Hill finds."""
-        if self.app == "blood":
-            old = self.sql("lnreader.db", "SELECT json_object('id', id, 'pluginId', pluginId, 'path', path, 'name', name, 'cover', cover, 'summary', summary, 'author', author, 'artist', artist, 'status', status, 'genres', genres, 'inLibrary', inLibrary) FROM Novel WHERE id = 11;")[0]
-            return self.add({"name": "MIGRATE_NOVEL", "data": {"pluginId": "hill", "fromNovel": old, "toNovelPath": "hill/9", "options": {"cover": "destination", "metadata": "destination", "redownloadChapters": True}}})
         self.novel(title("river", 1))
         self.tap("Migrate")
         self.tap(title("hill", 9))

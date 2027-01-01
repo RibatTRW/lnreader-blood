@@ -7,7 +7,7 @@ pub enum Do {
     // From a source.
     Popular, Search, About, Suggest, Site
     // In the library.
-    Toggle, Migrate
+    Toggle
 }
 
 /// One piece of work, sent to its thread as JSON and back.
@@ -29,10 +29,6 @@ pub struct Job {
     pub item: Option<plugins.PluginItem> = .None
     pub categories: Option<Vec<i64>> = .None
     pub preferred: Option<i64> = .None
-    /// For `Migrate`: the task as LNReader stores it, its title and its first words.
-    pub payload: str = ""
-    pub title: str = ""
-    pub detail: str = ""
 
     /// Why it failed.
     pub why: Option<str> = .None
@@ -45,7 +41,7 @@ pub struct Job {
 }
 
 /// Whether other changes wait for this one.
-pub fn Do.in_turn(d: Do) -> bool { d is .Toggle || d is .Migrate }
+pub fn Do.in_turn(d: Do) -> bool { d is .Toggle }
 
 /// Everything that can go wrong has words, which LNReader shows as they are.
 struct Wrong { why: str }
@@ -65,7 +61,6 @@ fn carry_out(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sql
         .Suggest => job.found = plugins.suggestions(job.plugin, job.filter, job.words) catch { plugins.Failed { why } => fail Wrong { why } }
         .Site => if job.item is .Some(p) { plugins.website(p) catch { plugins.Failed { why } => fail Wrong { why } } }
         .Toggle => toggle(mut job, files)?
-        .Migrate => queue(job, files)?
     }
 }
 
@@ -158,26 +153,6 @@ fn http_status(why: str) -> Option<str> {
 
 const MIGRATE: str = "MIGRATE_NOVEL"
 
-fn queue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
-    enqueue(job, files) catch {
-        data.SqlError { code: _, why } => fail Wrong { why }
-        std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" }
-        std.os.Errno { .. } => fail Wrong { why: "Android gave no random numbers." }
-    }
-}
-
-fn enqueue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { data.SqlError, std.sys.IoError, std.os.Errno } {
-    let now = std.sys.Clock.wall().ns / 1_000_000
-    let db = data.tasks.open(files, now)?
-    defer db.close()
-    let t = data.tasks.Task {
-        id: std.enc.hex_str(std.sys.Random.bytes(16)?)
-        type: MIGRATE, payload: job.payload.clone(), title: job.title.clone(), description: job.detail.clone(), queue_name: "lnreader-background-task:task:$MIGRATE"
-        created_at: now, updated_at: now
-    }
-    let _ = data.tasks.add(db, t, false)?
-}
-
 /// The novel a migration takes from, as LNReader's task keeps it.
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
@@ -191,12 +166,9 @@ struct Review { own_cover: bool = false, own_details: bool = false, again: bool 
 
 fn chosen(own: bool) -> str { if own { "current" } else { "destination" } }
 
-fn migration(w: words.Words, plugin: str, path: str, n: data.Novel, r: Review) -> Job {
+/// The task as LNReader stores it.
+fn migration(plugin: str, path: str, n: data.Novel, r: Review) -> str {
     let from = FromNovel { id: n.id, plugin_id: n.plugin_id.clone(), path: n.path.clone(), name: n.name.clone(), cover: n.cover.clone(), summary: n.summary.clone(), author: n.author.clone(), artist: n.artist.clone(), status: n.status.clone(), genres: n.genres.clone() }
     let options = "{\"cover\":\"${chosen(r.own_cover)}\",\"metadata\":\"${chosen(r.own_details)}\",\"redownloadChapters\":${r.again}}"
-    Job {
-        act: .Migrate, plugin: plugin.clone(), words: path.clone()
-        payload: "{\"name\":\"$MIGRATE\",\"data\":{\"pluginId\":${std.json.encode(plugin)},\"fromNovel\":${std.json.encode(from)},\"toNovelPath\":${std.json.encode(path)},\"options\":$options}}"
-        title: "${w.get(.Notifications_MIGRATENOVEL)}: ${n.name}", detail: w.get(.Common_Preparing)
-    }
+    "{\"name\":\"$MIGRATE\",\"data\":{\"pluginId\":${std.json.encode(plugin)},\"fromNovel\":${std.json.encode(from)},\"toNovelPath\":${std.json.encode(path)},\"options\":$options}}"
 }

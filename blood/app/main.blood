@@ -632,6 +632,7 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
         if (try bridge.call(if job.act.in_turn() { "browse.change" } else { "browse.start" }, std.bytes.of_str(std.json.encode(job)))) is .Err(e) { h.toast(e.why) }
     }
     let queued = std.mem.take(mut h.app.library.tasks)
+    queued.append_move(std.mem.take(mut h.app.browse.tasks))
     if queued.len() > 0 { tasks.add(queued) }
     if std.mem.take(mut h.app.gallery.said) is .Some(words) { h.toast(words) }
     for w in std.mem.take(mut h.app.shell.wants) {

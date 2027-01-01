@@ -2,7 +2,7 @@
 /// touch changes. Drawing is in the file of each page, and what takes time is in `work`.
 ///
 /// `main` calls `follow` with the pages that are open, `refresh` after every event and `on` for a message, and
-/// carries out what `jobs`, `goes` and `says` then hold.
+/// carries out what `jobs`, `tasks`, `goes` and `says` then hold.
 namespace browse
 
 /// The Browse tab's first list, which `main` calls by this name while that tab is open.
@@ -82,6 +82,8 @@ enum Over { None, Limit, Sets { at: u64, plugin: str, path: str } }
 pub struct Pages {
     w: words.Words
     pub jobs: Vec<Job> = []
+    /// Payloads for the queue of background tasks.
+    pub tasks: Vec<str> = []
     pub goes: Vec<kit.Go> = []
     pub says: Vec<str> = []
     /// A field that wants the keyboard as soon as it is drawn.
@@ -327,7 +329,7 @@ fn Pages.on_spot(mut s: Pages, mut l: kit.Look, i: u64, msg: Msg) {
         .Clear => { l.retype(s.spots[i].search_field(), ""); s.typed(i, "", l.now_ns) }
         .Choice(n) => { let r = s.spots[i].review; s.spots[i].review = match n { 0 => Review { own_cover: false, ..r }, 1 => Review { own_cover: true, ..r }, 2 => Review { own_details: false, ..r }, 3 => Review { own_details: true, ..r }, _ => Review { again: !r.again, ..r } } }
         .Migrate => {
-            if s.spots[i].to is .Some((plugin, n)) && s.spots[i].from is .Some(from) { s.jobs.push(migration(s.w, plugin, n.path, from, s.spots[i].review)) }
+            if s.spots[i].to is .Some((plugin, n)) && s.spots[i].from is .Some(from) { s.tasks.push(migration(plugin, n.path, from, s.spots[i].review)) }
             s.spots[i].to = .None
         }
         _ => s.on_source(mut l, i, msg)
@@ -357,7 +359,7 @@ pub fn Pages.done(mut s: Pages, mut l: kit.Look, job: Job) {
             // LNReader's mark of a novel on its way never goes when its source failed.
             if job.why is .None { if s.numbered(job.at) is .Some(i) { s.spots[i].moving.retain(|m| m.0 != job.plugin || m.1 != job.words) } }
         }
-        .Migrate | .Site => if job.why is .Some(why) { s.says.push(why.clone()) }
+        .Site => if job.why is .Some(why) { s.says.push(why.clone()) }
         _ => if s.numbered(job.at) is .Some(i) { s.answered(mut l, i, job) }
     }
 }
