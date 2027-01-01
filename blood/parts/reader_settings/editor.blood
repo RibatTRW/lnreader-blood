@@ -434,7 +434,7 @@ fn Editor.row(e: Editor, l: kit.Look, mut v: ui.View<Act>, x: Line, from: u64, t
 }
 
 /// `kit.CODE`, whose size does not follow the phone's text size.
-pub fn code_font(l: kit.Look) -> ui.Font { ui.Font { line_height: l.code_row(), trim_line_height: false, ..ui.Font.sized(kit.CODE.size, kit.CODE_FACE) } }
+pub fn code_font(l: kit.Look) -> ui.Font { ui.Font { line_height: l.code_row(), trim_line_height: false, ..ui.Font.sized(l.code_size(), kit.CODE_FACE) } }
 
 /// The lines from the first row in sight to the last, with room for the others above and below.
 fn Editor.draw_lines(e: Editor, l: kit.Look, mut v: ui.View<Act>, lines: Vec<Line>, before: u64, faint: bool, words: bool, from: f32, to: f32) {
@@ -483,7 +483,7 @@ fn Screens.draw_editor(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
         s.draw_sides(l, mut v, trying)
         if trying { return }
         let paper = v.style(ui.Style { bg: .Some(p.background.ui()) })
-        v.stack("body", ui.Box { h: .Fill, pad: ui.Insets { left: SIDE, right: SIDE, top: BODY_TOP, specified: true }, style: paper }) { mut v =>
+        v.stack("body", ui.Box { h: .Fill, pad: ui.Insets { left: SIDE, right: SIDE, top: BODY_TOP, bottom: l.edges.bottom - l.keys, specified: true }, style: paper }) { mut v =>
             let place = l.place(s.editor_scroll())
             let view_high = if place.view > 0.0 { place.view } else { l.h }
             v.scroll("code", ui.Box { h: .Fill }) { mut v =>
@@ -516,7 +516,7 @@ fn Screens.draw_editor(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
                     }
                 }
                 if e.js { v.col("tail", ui.Box {}) { mut v => e.draw_lines(l, mut v, e.tail, e.head.len() + e.lines.len(), true, true, 0.0, 1000.0) } }
-                v.spacer("end", .Fill, .Fixed(8.0 + l.edges.bottom))
+                v.spacer("end", .Fill, .Fixed(8.0 + l.keys))
             }
             v.col("tools at", ui.Box { h: .Hug, align: .End, pad: ui.Insets { right: 8.0 - SIDE, specified: true } }) { mut v =>
                 v.row("tools", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>

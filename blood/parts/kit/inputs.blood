@@ -211,6 +211,9 @@ const CODE_CARET: u32 = 0xABB2BF
 /// under that editor need the same height, or they drift apart line by line.
 pub fn Look.code_row(l: Look) -> f32 { std.f32.floor(CODE.line * l.dots + 0.5) / l.dots }
 
+/// The size of the letters of code, in dp.
+pub fn Look.code_size(l: Look) -> f32 { l.letters(CODE.size) }
+
 /// Gives the native editor the theme's ink before `main` hands it over.
 pub fn Look.ink(mut l: Look) {
     let p = l.t.p
@@ -225,7 +228,7 @@ pub fn Look.ink(mut l: Look) {
             l.fields[i].editor.rgb = ink.rgb()
             l.fields[i].editor.caret_rgb = .Some(CODE_CARET)
             l.fields[i].editor.face = CODE_FACE
-            l.fields[i].editor.size = CODE.size
+            l.fields[i].editor.size = l.code_size()
             l.fields[i].editor.line_height = l.code_row()
         }
     }
@@ -235,7 +238,7 @@ pub fn Look.ink(mut l: Look) {
 pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH, faint: Option<Rgba> = .None) {
     for f in l.fields {
         if f.id != id { continue }
-        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), keyboard: f.editor.keyboard, action: f.editor.action, rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), height: at_least(high, l.sp(f.size * 1.5) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), keyboard: f.editor.keyboard, action: f.editor.action, rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.letters(l.sp(f.size)), line_height: l.sp(f.size * 1.375), height: at_least(high, l.sp(f.size * 1.5) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
         e.declare(mut v, key, name, ui.Style { pad: pad(side, 10.0), bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
     }
 }
@@ -247,7 +250,7 @@ pub fn code_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: 
         if f.id != id { continue }
         let ink = if bare { f.code ?? l.t.p.on_surface } else { CLEAR }
         let style = v.style(ui.Style { color: .Some(ink.ui()), pad: ui.Insets { left: 0.0, right: 0.0, top: 0.0, bottom: 0.0, specified: true }, bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
-        v.platform_field_with_hint(key, name, name, f.editor.value.clone(), f.editor.selection, f.editor.revision, true, ui.FieldSpec { h: .Fixed(high), font: .Some(ui.Font.sized(CODE.size, CODE_FACE)), style })
+        v.platform_field_with_hint(key, name, name, f.editor.value.clone(), f.editor.selection, f.editor.revision, true, ui.FieldSpec { h: .Fixed(high), font: .Some(ui.Font.sized(l.code_size(), CODE_FACE)), style })
     }
 }
 
@@ -281,12 +284,13 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
 /// before that the field's own hint shows the name. `behind` is the colour the field stands on.
 pub fn labelled_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, behind: Rgba, wrong: bool = false) {
     v.stack("$key all", ui.Box {}) { mut v =>
-        v.col("$key at", ui.Box { pad: ui.Insets { top: 8.0, specified: true } }) { mut v => box_field(l, mut v, id, key, name, wrong) }
-        if l.typed(id).is_empty() && l.writes != id { return }
+        // Blood shows the name in place of an empty hint.
+        v.col("$key at", ui.Box { pad: ui.Insets { top: 6.0, specified: true } }) { mut v => box_field(l, mut v, id, key, name, wrong, 50.0, 0.0, false, .Some(if l.typing == id { " " } else { name.clone() })) }
+        if l.typed(id).is_empty() && l.typing != id { return }
         v.row("$key over", ui.Box { pad: ui.Insets { left: 12.0, specified: true } }) { mut v =>
             v.decorative()
             let s = v.style(ui.Style { bg: .Some(behind.ui()), pad: pad(4.0, 0.0) })
-            v.row("label", ui.Box { w: .Hug, style: s }) { mut v => l.hug(mut v, "words", name, Type { size: 12.0, line: 16.0 }, if wrong { l.t.p.error } else { l.t.p.on_surface_variant }) }
+            v.row("label", ui.Box { w: .Hug, style: s }) { mut v => l.hug(mut v, "words", name, Type { size: 12.0, line: 12.0, spacing: 0.15 }, if wrong { l.t.p.error } else if l.typing == id { l.t.p.primary } else { l.t.p.on_surface_variant }) }
         }
     }
 }
@@ -300,11 +304,12 @@ fn slider_part(l: Look, r: ui.Rect, x: f32) -> f32 {
     if l.rtl() { 1.0 - from_left } else { from_left }
 }
 
-/// Paper's outlined field alone. Its last `room` dp are free for a button of the caller's.
-pub fn box_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, high: f32 = TOUCH, room: f32 = 0.0, bare: bool = false) {
+/// Paper's outlined field alone, whose frame shows that it is written in. Its last `room` dp are free for a button of the caller's.
+pub fn box_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, high: f32 = TOUCH, room: f32 = 0.0, bare: bool = false, hint: Option<str> = .None) {
     let p = l.t.p
-    let s = v.style(ui.Style { radius: if bare { 8.0 } else { 4.0 }, bg: if bare { .None } else { .Some(p.background.ui()) }, border_w: if wrong { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else { p.outline.ui() }), pad: ui.Insets { right: room, specified: true } })
-    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, name, if bare { 12.0 } else { 16.0 }, high) }
+    let written = !bare && l.typing == id
+    let s = v.style(ui.Style { radius: if bare { 8.0 } else { 4.0 }, bg: if bare { .None } else { .Some(p.background.ui()) }, border_w: if wrong || written { 2.0 } else { 1.0 }, border: .Some(if wrong { p.error.ui() } else if written { p.primary.ui() } else { p.outline.ui() }), pad: ui.Insets { right: room, specified: true } })
+    v.col("$key box", ui.Box { style: s }) { mut v => field(l, mut v, id, key, name, hint ?? name, if bare { 12.0 } else { 16.0 }, high) }
 }
 
 /// What to press for a screen reader's step on the slider `id`.
@@ -318,6 +323,8 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
     let at = within((value - low) / span, 0.0, 1.0)
     let (ink, rest) = if enabled { (p.primary, p.secondary_container) } else { (p.on_surface.alpha(0.38), p.on_surface.alpha(0.12)) }
     let room = w - 4.0
+    // With steps, the thumb stands on the dot of its step, and the first and the last dot lie 10 dp inside the ends.
+    let seat = if step > 0.0 && span >= step * 1.5 { 8.0 + (w - 20.0) * at } else { room * at }
     v.stack(key, ui.Box { w: .Fixed(w), h: .Fixed(TOUCH) }) { mut v =>
         if enabled {
             v.on_drag(|e| {
@@ -334,8 +341,8 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
         // Blood offers a screen reader the slider's actions unless it is marked disabled.
         dim(mut v, enabled)
         let line = ui.Box { w: .Fixed(w), h: .Fixed(TOUCH), align: .Center }
-        let before = at_least(room * at - 8.0, 0.0)
-        let after = at_least(room * (1.0 - at) - 8.0, 0.0)
+        let before = at_least(seat - 8.0, 0.0)
+        let after = at_least(room - seat - 8.0, 0.0)
         v.row("track", line) { mut v =>
             v.spacer("edge", .Fixed(2.0), .Fixed(1.0))
             // Corners are the screen's own; the bars themselves change places with the row.
@@ -355,7 +362,7 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
                 let x = 10.0 + apart * i.to_f32()
                 let last = i == count
                 // Material leaves out a dot the thumb's gap would touch, and the last once the track beside it is gone.
-                let shown = if last { after > 8.0 } else { stops && std.f32.abs(x - 2.0 - room * at) > 8.0 }
+                let shown = if last { after > 8.0 } else { stops && std.f32.abs(x - 2.0 - seat) > 8.0 }
                 let dot = if last { ink } else if i.to_f32() / count.to_f32() <= at { on } else { off }
                 let s = v.style(ui.Style { radius: 2.0, bg: if shown { .Some(dot.ui()) } else { .None } })
                 v.rect("dot$i", ui.Box { w: .Fixed(4.0), h: .Fixed(4.0), style: s })
@@ -363,7 +370,7 @@ pub fn slider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, value: f32
             }
         }
         v.row("hold", line) { mut v =>
-            v.spacer("edge", .Fixed(room * at), .Fixed(1.0))
+            v.spacer("edge", .Fixed(seat), .Fixed(1.0))
             let t = v.style(ui.Style { radius: 2.0, bg: .Some(ink.ui()) })
             v.rect("thumb", ui.Box { w: .Fixed(4.0), h: .Fixed(44.0), style: t })
         }

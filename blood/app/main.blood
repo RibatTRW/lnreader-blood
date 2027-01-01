@@ -742,15 +742,17 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     h.app.browse.set_names(h.app.shell.look, |words, font| ui.WindowHost.measure_text(handle, std.bytes.of_str(words), font.effective_pt(), font.face.to_u64(), []))
     if reader_settings.owns(top) && !h.app.adjust.measured {
         h.app.adjust.measured = true
-        h.app.adjust.letter = ui.WindowHost.measure_text(handle, std.bytes.of_str("0"), kit.CODE.size, kit.CODE_FACE.to_u64(), [])
+        h.app.adjust.letter = ui.WindowHost.measure_text(handle, std.bytes.of_str("0"), h.app.shell.look.code_size(), kit.CODE_FACE.to_u64(), [])
     }
     h.surface.step(h.app, handle)
     h.focus_reader(handle)
     h.focus_look(handle)
     let tools = h.surface.inner.window.rect_of(h.app.adjust.tools_at())
     h.app.adjust.note_tools(tools)
-    // What a frame asks of Android goes out with the next event, so there has to be one.
-    if turned || h.app.adjust.ops.len() > 0 { h.surface.inner.window.invalidate() }
+    // What a frame asks of Android goes out with the next event, so there has to be one. And a field's frame shows that
+    // it takes the keyboard, which this frame may have given it.
+    let moved = h.typing() != h.app.shell.look.typing
+    if turned || moved || h.app.adjust.ops.len() > 0 { h.surface.inner.window.invalidate() }
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader(h.app.reader_actions()) }
     h.app.adjust.put_back(mut h.app.shell.look)
     // The editor lies under Blood's surface there, so Blood draws the words itself.
@@ -776,8 +778,10 @@ fn Host.focus_reader(mut h: Host, handle: u64) needs { ui.WindowHost } {
 /// the words of that field twice.
 fn Host.note_editor(mut h: Host) -> bool {
     let writes = h.surface.inner.window.platform_editor_drawn
-    let turned = writes != h.app.shell.look.writes
+    let typing = h.typing()
+    let turned = writes != h.app.shell.look.writes || typing != h.app.shell.look.typing
     h.app.shell.look.writes = writes
+    h.app.shell.look.typing = typing
     h.app.adjust.editor_drawn(h.app.shell.look) || turned
 }
 
@@ -799,10 +803,13 @@ fn Host.focus_look(mut h: Host, handle: u64) needs { ui.WindowHost } {
 }
 
 /// Whether a field of the look's has the keyboard.
-fn Host.editing(h: Host) -> bool {
+fn Host.editing(h: Host) -> bool { h.typing() != ui.Id.none() }
+
+/// The field that takes the keyboard.
+fn Host.typing(h: Host) -> ui.Id {
     let id = h.surface.inner.window.focused()
-    for f in h.app.shell.look.fields { if f.id == id { return true } }
-    false
+    for f in h.app.shell.look.fields { if f.id == id { return id } }
+    ui.Id.none()
 }
 
 /// What Android needs to know after an event: when to draw next, and who gets Back and the finger.

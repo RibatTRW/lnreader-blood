@@ -137,7 +137,7 @@ test "each setting, rule and snippet stores what LNReader stores and gives the p
                 d.sh.prefs.set(kit.READER_WAYS, .Text(c.ways.clone()))
                 ways = c.ways.clone()
             }
-            // A script's end inside a snippet ends the script of LNReader's own preview, and the sample stays unstyled.
+            // A script's end inside a snippet ends the script of LNReader's own preview: none of its scripts run, and the rest of the text shows on the page.
             // Written as an escape it is the same text to JavaScript, as in LNReader's reader.
             let page = c.page.replace("{{chapter}}", sample).replace("</script>\\\"", "\\u003c/script>\\\"")
             for (what, want, got) in [("look", c.look, d.sh.prefs.text(kit.READER_LOOK) ?? ""), ("ways", c.ways, ways), ("page", page, d.preview())] {
@@ -236,12 +236,14 @@ test "the list of snippets and the code each come back to where they stood" {
 }
 
 /// Keeps the words a person sees. Blood takes away those of the field that Android's editor covers.
-struct Eye { writes: ui.Id, words: Vec<str> = [] }
+struct Eye { writes: ui.Id, words: Vec<str> = [], frames: Vec<(f32, ui.Color)> = [] }
 
 impl ui.engine.Backend for Eye {
     fn present(mut e: Eye, decl: ui.engine.Decl, shown: ui.engine.Shown, _out: ui.engine.Projected, _kind: ui.engine.FrameKind) {
         e.words.clear()
+        e.frames.clear()
         for i in 0..shown.id.len() {
+            if shown.style[i].border is .Some(c) { e.frames.push((shown.style[i].border_w, c)) }
             if i >= decl.text_len.len() || decl.text_len[i] == 0 || shown.id[i] == e.writes { continue }
             if shown.style[i].color is .Some(ink) { if ink.a == 0.0 { continue } }
             let from = decl.text_at[i].to_u64()
@@ -253,8 +255,8 @@ impl ui.engine.Backend for Eye {
     fn projects_paint() -> bool { true }
 }
 
-/// How often `words` stand in sight.
-fn sights(mut s: Seen, words: str) -> u64 {
+/// The page once it stands still.
+fn look_at(mut s: Seen) -> Eye {
     let w = ui.Scene.open<Act>(4096, 750.0, 1334.0)
     let eye = Eye { writes: s.d.sh.look.writes }
     for i in 0..40 {
@@ -262,8 +264,13 @@ fn sights(mut s: Seen, words: str) -> u64 {
         w.input(mut s, .Tick { now_ns: 1_000_000_000 + i * 16_000_000 })
         let _ = w.step(s, mut eye, ui.OutlineText {})
     }
+    eye
+}
+
+/// How often `words` stand in sight.
+fn sights(mut s: Seen, words: str) -> u64 {
     let n: u64 = 0
-    for x in eye.words { if x == words { n += 1 } }
+    for x in look_at(mut s).words { if x == words { n += 1 } }
     n
 }
 
@@ -278,11 +285,25 @@ test "the code and the name of an empty field each show once" {
     s.d.put(.Rule(false, .None))
     let id = rule_field(s.d.s.at, false)
     assert sights(mut s, name) == 1
-    s.d.sh.look.writes = id
+    s.d.sh.look.typing = id
     assert sights(mut s, name) == 1
-    s.d.sh.look.writes = ui.Id.none()
+    s.d.sh.look.typing = ui.Id.none()
     s.d.type(id, "word")
     assert sights(mut s, name) == 1
+}
+
+/// Source: the frame of Paper's outlined field is twice as wide and has the theme's colour while the person writes in it.
+test "the frame of a field shows that it is written in" {
+    let s = Seen { d: desk() }
+    s.d.visit("custom code")
+    s.d.put(.Rule(false, .None))
+    let id = rule_field(s.d.s.at, false)
+    for (at, many) in [(ui.Id.none(), 0u64), (id, 1u64)] {
+        s.d.sh.look.typing = at
+        let n: u64 = 0
+        for (w, c) in look_at(mut s).frames { if w == 2.0 && c == s.d.sh.look.t.p.primary.ui() { n += 1 } }
+        assert n == many
+    }
 }
 
 /// Source: LNReader's code field has corrections off, and Android's field turns them on with every text it is given.

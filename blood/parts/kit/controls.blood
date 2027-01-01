@@ -16,7 +16,10 @@ pub fn block<Msg>(mut v: ui.View<Msg>, key: str, w: ui.Sizing, h: ui.Sizing, col
     v.decorative()
 }
 
-pub fn divider<Msg>(l: Look, mut v: ui.View<Msg>, key: str) { block(mut v, key, .Fill, .Fixed(1.0), l.t.p.outline_variant) }
+pub fn divider<Msg>(l: Look, mut v: ui.View<Msg>, key: str, high: f32 = 1.0) { block(mut v, key, .Fill, .Fixed(high), l.t.p.outline_variant) }
+
+/// The height of React Native's `hairlineWidth`, for `divider`.
+pub fn Look.hairline(l: Look) -> f32 { std.num.max<f32>(std.f32.round(l.dots * 0.4), 1.0) / l.dots }
 
 /// Says of a control that is off that it is off; without a click alone, a screen reader reads it as plain words.
 fn dim<Msg>(mut v: ui.View<Msg>, enabled: bool) { if !enabled { v.describe(ui.DISABLED, "") } }
@@ -43,14 +46,17 @@ pub fn button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg:
     let ink = if !enabled { p.on_surface_disabled } else { color ?? (if fill is .Contained { p.on_primary } else { p.primary }) }
     let base: Option<Rgba> = if fill is .Contained { .Some(if enabled { p.primary } else { p.surface_disabled }) } else { .None }
     let side: f32 = if fill is .Text { 12.0 } else { 24.0 }
+    // Paper's frame lies around the button, Blood's inside it.
+    let frame: f32 = if fill is .Outlined { 1.0 } else { 0.0 }
+    let tall: f32 = if fill is .Text { 9.0 } else { 10.0 + frame }
     let lead: f32 = if icon == "" { side } else if fill is .Text { 12.0 } else { 16.0 }
     let s = v.style(ui.Style {
-        radius: 20.0
+        radius: 20.0 + frame
         bg: match base { .Some(c) => .Some(c.ui()), .None => .None }
         pressed_bg: .Some(if fill is .Contained { p.primary.mix(p.on_primary, 0.12).ui() } else { l.pressed(.None) })
-        border_w: if fill is .Outlined { 1.0 } else { 0.0 }
+        border_w: frame
         border: .Some(if enabled { p.outline.ui() } else { p.surface_disabled.ui() })
-        pad: ui.Insets { left: lead, right: side, top: 10.0, bottom: 10.0 }
+        pad: ui.Insets { left: lead + frame, right: side + frame, top: tall, bottom: tall }
     })
     v.row(key, ui.Box { w, min_w: 64.0, style: s, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
         if enabled { v.on_click(move msg) }
@@ -63,7 +69,7 @@ pub fn button<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, move msg:
 }
 
 /// How high `button` is.
-fn button_height(l: Look) -> f32 { l.sp(LABEL.line) + 20.0 }
+fn button_height(l: Look) -> f32 { l.sp(LABEL.line) + 18.0 }
 
 /// The floating button; with `words` it is Paper's extended one.
 pub fn fab<Msg>(l: Look, mut v: ui.View<Msg>, key: str, icon: str, words: str, name: str, move msg: Msg) {
@@ -146,7 +152,7 @@ pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail:
     let beside: f32 = (if icon == "" { 0.0 } else { 40.0 }) + match end { .None => 0.0, .Switch(_) => 68.0, _ => 40.0 }
     let width = l.w - l.edges.left - l.edges.right - 32.0 - beside
     // Material gives a row whose second text wraps more room, and lines everything up at its top.
-    let tall = detail != "" && v.measure_text(detail, l.font(SUPPORT)) > width
+    let tall = detail != "" && v.measure_text(detail, l.font(DETAIL)) > width
     let s = v.style(ui.Style { pressed_bg: if live { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, if tall { 12.0 } else { 8.0 }) })
     v.row(key, ui.Box { min_h: if detail == "" { 56.0 } else if tall { 88.0 } else { 72.0 }, gap: 16.0, align: if tall { .Start } else { .Center }, style: s }) { mut v =>
         if live && move msg is .Some(m) { v.on_click(move m) }
@@ -155,11 +161,11 @@ pub fn list_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, title: str, detail:
         dim(mut v, enabled)
         if icon != "" { l.icon(mut v, "icon", icon, 24.0, lead) }
         let first = l.lined(mut v, title, BODY, width)
-        let second = l.lined(mut v, detail, SUPPORT, width)
+        let second = l.lined(mut v, detail, DETAIL, width)
         v.col("words", ui.Box {}) { mut v =>
             v.decorative()
             l.text(mut v, "title", first, BODY, ink)
-            if detail != "" { l.text(mut v, "detail", second, SUPPORT, soft) }
+            if detail != "" { l.text(mut v, "detail", second, DETAIL, soft) }
         }
         match end {
             .None => {}

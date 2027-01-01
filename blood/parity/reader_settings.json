@@ -491,8 +491,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Change removeText and compare reader behaviour and persisted value in both apps.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: plain text and patterns are saved alike, and a wrong pattern is treated alike."
+    "status": "differs",
+    "reason": "Plain text and patterns are saved alike, and a wrong pattern is treated alike. LNReader's dialog stays where it is when the on-screen keyboard opens, so the keyboard covers Cancel and Save. Here the dialog moves up and both stay in reach. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-46",
@@ -502,8 +502,8 @@
     "needs": ["settings-store", "ui"],
     "proof": "same-flow",
     "check": "Change replaceText and compare reader behaviour and persisted value in both apps.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: plain text and patterns are saved alike, and an empty one is refused alike."
+    "status": "differs",
+    "reason": "Plain text and patterns are saved alike, and an empty one is refused alike. LNReader's dialog stays where it is when the on-screen keyboard opens, so the keyboard covers Cancel and Save. Here the dialog moves up and both stay in reach. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-47",

@@ -93,6 +93,9 @@ fn Screens.keep_name(mut s: Screens, mut sh: kit.Shell) {
     s.close(mut sh.look)
 }
 
+/// LNReader asks for heavier letters here, but Android has none between regular and bold for a font it is given by name.
+const HEADING: kit.Type = kit.Type { size: 16.0, line: 24.0 }
+
 fn code_width(l: kit.Look) -> f32 { l.w - l.edges.left - l.edges.right - 48.0 }
 
 fn badge(l: kit.Look, mut v: ui.View<Act>, words: str, ink: kit.Rgba, face: kit.Rgba) {
@@ -122,7 +125,7 @@ fn card(l: kit.Look, mut v: ui.View<Act>, key: str, body: |mut ui.View<Act>| -> 
 
 fn header(l: kit.Look, mut v: ui.View<Act>, key: str, title: str, status: str) {
     v.row(key, ui.Box { align: .Center, justify: .SpaceBetween, pad: ui.Insets { left: 24.0, right: 24.0, bottom: 8.0, specified: true } }) { mut v =>
-        l.hug(mut v, "title", title, kit.Type { size: 16.0, line: 24.0, face: kit.SEMIBOLD }, l.t.p.on_surface)
+        l.hug(mut v, "title", title, HEADING, l.t.p.on_surface)
         v.describe_heading()
         if status != "" { l.hug(mut v, "status", status, kit.SUPPORT, l.t.p.on_surface_variant) }
     }
@@ -165,7 +168,7 @@ fn Screens.draw_snippet(s: Screens, l: kit.Look, mut v: ui.View<Act>, js: bool, 
                 v.decorative()
                 if js { badge(l, mut v, "JS", p.on_tertiary_container, p.tertiary_container) } else { badge(l, mut v, "CSS", p.on_primary_container, p.primary_container) }
                 let wide = code_width(l) - 32.0 - v.measure_text(if js { "JS" } else { "CSS" }, l.font(BADGE))
-                two(l, mut v, "name", one.name, kit.Type { size: 16.0, line: 24.0, face: kit.MEDIUM }, p.on_surface, wide)
+                two(l, mut v, "name", one.name, HEADING, p.on_surface, wide)
             }
             two(l, mut v, "preview", one.code, CODE_LINE, p.on_surface_variant, code_width(l))
             v.decorative()
@@ -212,7 +215,7 @@ pub fn Screens.held(s: Screens, id: ui.Id) -> Option<Act> {
 fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
     let p = l.t.p
     let (rules, all) = (s.saved.removed.len() + s.saved.replaced.len(), s.saved.css.len() + s.saved.js.len())
-    v.col("all", ui.Box { h: .Fill }) { mut v =>
+    v.col("all", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom - l.keys, specified: true } }) { mut v =>
         kit.app_bar(l, mut v, l.tr(.Common_CustomCode), .Some(.Leave), .Small, |mut _v| {})
         v.scroll("list", ui.Box { h: .Fill }) { mut v =>
             v.col("about", ui.Box { pad: ui.Insets { left: 24.0, right: 24.0, bottom: 24.0, specified: true } }) { mut v => l.text(mut v, "words", l.tr(.CustomCodeSettings_Description), kit.SUPPORT, p.on_surface_variant) }
@@ -221,7 +224,7 @@ fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
             add(l, mut v, "add replace", l.tr(.CustomCodeSettings_AddReplaceRule), .Rule(true, .None))
             for i in 0..s.saved.removed.len() { s.draw_rule(l, mut v, false, i) }
             add(l, mut v, "add remove", l.tr(.CustomCodeSettings_AddRemoveRule), .Rule(false, .None))
-            v.col("line", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.divider(l, mut v, "divider") }
+            v.col("line", ui.Box { pad: kit.pad(16.0, 16.0) }) { mut v => kit.divider(l, mut v, "divider", l.hairline()) }
             let active: u64 = 0
             for x in s.saved.css { if x.active { active += 1 } }
             for x in s.saved.js { if x.active { active += 1 } }
@@ -239,7 +242,7 @@ fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
                 kit.button(l, mut v, "css", "CSS", .Edit(false, .None), .Outlined, kit.icons.PLUS, .None, .Fill)
                 kit.button(l, mut v, "js", "JavaScript", .Edit(true, .None), .Outlined, kit.icons.PLUS, .None, .Fill)
             }
-            v.spacer("end", .Fill, .Fixed(40.0 + l.edges.bottom))
+            v.spacer("end", .Fill, .Fixed(40.0 + l.keys))
         }
     }
     match s.ask {
@@ -249,10 +252,10 @@ fn Screens.draw_code(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
             kit.dialog(l, mut v, "rule", l.tr(.CustomCodeSettings_EditReplace), .Some(.Shut), |mut v, _room| kit.edge(mut v, |mut v| {
                 kit.labelled_field(l, mut v, from, "match", l.tr(if replace { .Common_TextToReplace } else { .CustomCodeSettings_RemoveText }), face, s.wrong && (!replace || l.typed(from).is_empty()))
                 if replace {
-                    v.spacer("between", .Fill, .Fixed(2.0))
+                    v.spacer("between", .Fill, .Fixed(18.0))
                     kit.labelled_field(l, mut v, to, "by", l.tr(.Common_ReplaceWith), face, s.wrong && l.typed(to).is_empty())
                 }
-                v.spacer("before", .Fill, .Fixed(4.0))
+                v.spacer("before", .Fill, .Fixed(20.0))
                 l.text(mut v, "hint", l.tr(.CustomCodeSettings_RegexHint), kit.Type { size: 12.0, line: 16.0 }, p.on_surface_variant)
                 v.spacer("after", .Fill, .Fixed(16.0))
             })) { mut v =>

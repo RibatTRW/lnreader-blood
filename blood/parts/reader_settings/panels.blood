@@ -123,7 +123,7 @@ fn Screens.slider(s: Screens, l: kit.Look, mut v: ui.View<Act>, which: Slide, pa
     let r = which.range()
     let kept = match which { .Size => s.saved.size, .Line => s.saved.line, .Padding => s.saved.padding }
     let shown = match s.drag { .Some((w, x)) => if w == which { which.exact(x) } else { kept }, .None => kept }
-    v.col(r.key, ui.Box { pad: kit.pad(16.0, 8.0) }) { mut v =>
+    v.col(r.key, ui.Box { pad: kit.pad(16.0, if page && which is .Size { 6.0 } else { 8.0 }) }) { mut v =>
         v.row("over", ui.Box { align: .Center, justify: .SpaceBetween }) { mut v =>
             label(l, mut v, l.tr(which.words()), page)
             l.hug(mut v, "value", which.spelled(shown), kit.PLAIN, l.t.p.on_surface)

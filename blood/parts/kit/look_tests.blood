@@ -41,3 +41,15 @@ test "a long repository name keeps its two ends" {
         assert ends_of(name, [1.0f32 for _c in name.chars()], 19.0) == seen
     }
 }
+
+/// Source: React Native rounds the size of its letters and the height of a line up to whole dots of the screen, and a
+/// line of no set height reaches from the highest to the lowest mark, both rounded up.
+test "letters and lines are as many dots high as React Native's" {
+    let l = Look { t: theme(Choice {}, false, .None), dots: 2.625 }
+    for (t, size, line) in [(PLAIN, 37.0f32, 51.0f32), (Type { size: 16.0 }, 42.0f32, 57.0f32), (LABEL, 37.0f32, 53.0f32)] {
+        let f = l.font(t)
+        // Blood keeps a size in 64ths of a dp and draws whole dots.
+        assert std.f32.floor(std.f32.floor(f.effective_pt() * 64.0 + 0.5) / 64.0 * 2.625) == size
+        assert std.f32.abs(f.line_height * 2.625 - line) < 0.01
+    }
+}
