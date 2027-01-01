@@ -1,25 +1,25 @@
 /// Controls that take a choice, a value or words.
 namespace kit
 
-/// Paper's chip that can be on. `icon` stands before the words while it is off.
-pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false) {
+/// Paper's chip that can be on. `icon` stands before the words while it is off, and always without `check`.
+pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, icon: str = "", flat: bool = false, check: bool = true) {
     let p = l.t.p
     let filled = on || flat
     let ink = if filled { p.on_secondary_container } else { p.on_surface_variant }
-    let glyph = if on { kit.icons.CHECK } else { icon }
+    let glyph = if on && check { kit.icons.CHECK } else { icon }
     let s = v.style(ui.Style {
         radius: 8.0
         bg: if filled { .Some(p.secondary_container.ui()) } else { .None }
         border_w: if filled { 0.0 } else { 1.0 }
         border: .Some(p.outline.ui())
         pressed_bg: .Some(l.pressed(if filled { .Some(p.secondary_container) } else { .None }))
-        pad: ui.Insets { left: if glyph == "" { 16.0 } else { 8.0 }, right: 16.0, specified: true }
+        pad: ui.Insets { left: if glyph == "" { 17.0 } else { 9.0 }, right: 17.0, specified: true }
     })
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(at_least(32.0, l.sp(20.0) + 12.0)), gap: 8.0, align: .Center, style: s }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(at_least(34.0, l.sp(20.0) + 14.0)), gap: 8.0, align: .Center, style: s }) { mut v =>
         v.on_click(move msg)
         v.describe_label(words)
         l.switched(mut v, on)
-        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, ink) }
+        if glyph != "" { l.icon(mut v, "icon", glyph, 18.0, p.primary) }
         l.hug(mut v, "words", words, LABEL, ink)
         v.decorative()
     }
@@ -65,7 +65,7 @@ pub fn segments<Msg>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], at: u
 
 /// A top tab bar. `at` is where the pages are, as `pager_at` tells; Tabs share the
 /// width, or scroll with `x` when their words need more.
-pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], on: u64, at: f32, w: f32, x: f32, slide: |f32| -> Msg, pick: |u64| -> Msg, face: Option<Rgba> = .None) {
+pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [str], on: u64, at: f32, w: f32, x: f32, slide: |f32| -> Msg, pick: |u64| -> Msg, face: Option<Rgba> = .None, off: Option<Rgba> = .None) {
     let widths = tab_widths(l, mut v, names, w)
     let total: f32 = 0.0
     for one in widths { total += one }
@@ -81,7 +81,7 @@ pub fn tabs<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, names: [s
                             v.on_click(pick(i))
                             v.describe_label(names[i])
                             l.selected(mut v, i == on)
-                            l.line(mut v, "words", names[i], LABEL, if i == on { p.primary } else { p.on_surface_variant }, widths[i] - 16.0)
+                            l.line(mut v, "words", names[i], LABEL, if i == on { p.primary } else { off ?? p.on_surface_variant }, widths[i] - 16.0)
                             v.decorative()
                         }
                     }
@@ -185,10 +185,10 @@ pub fn Look.ink(mut l: Look) {
 }
 
 /// The words of the field `id`, whose key here must be the last part of that id, without a frame of its own.
-pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH) {
+pub fn field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, hint: str, side: f32, high: f32 = TOUCH, faint: Option<Rgba> = .None) {
     for f in l.fields {
         if f.id != id { continue }
-        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { l.t.p.on_surface_variant.rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), keyboard: f.editor.keyboard, action: f.editor.action, height: at_least(high, l.sp(24.0) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
+        let e = ui.android.Editor { value: f.editor.value.clone(), selection: f.editor.selection, placeholder: hint.clone(), rgb: if f.editor.value == "" { (faint ?? l.t.p.on_surface_variant).rgb() } else { l.t.p.on_surface.rgb() }, size: l.sp(f.size), line_height: l.sp(f.size * 1.375), keyboard: f.editor.keyboard, action: f.editor.action, height: at_least(high, l.sp(24.0) + 20.0), max_height: at_least(high, 160.0), revision: f.editor.revision }
         e.declare(mut v, key, name, ui.Style { pad: pad(side, 10.0), bg: .Some(CLEAR.ui()), border: .Some(CLEAR.ui()), pressed_bg: .Some(CLEAR.ui()), hover_bg: .Some(CLEAR.ui()) })
     }
 }

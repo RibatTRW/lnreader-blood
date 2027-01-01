@@ -130,6 +130,9 @@ pub fn across<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32,
     }
 }
 
+/// The id of what `body` of an `across` with the id `at` draws in, for the ids of what it draws.
+pub fn across_id(l: Look, at: ui.Id, content: f32, w: f32) -> ui.Id { (if !l.reader || content <= w + 0.5 { at } else { at.child("strip") }).child("row").child("in") }
+
 fn strip<Msg: std.Storable>(l: Look, mut v: ui.View<Msg>, key: str, x: f32, content: f32, w: f32, h: f32, send: |f32| -> Msg, body: |mut ui.View<Msg>| -> ()) {
     let clip = v.style(ui.Style { clip_children: true })
     let most = at_least(content - w, 0.0)
@@ -208,7 +211,7 @@ fn circle<Msg>(l: Look, mut v: ui.View<Msg>, down: f32, busy: bool, top: f32) {
 }
 
 /// Degrees of a turn that takes a second and a third, as Android's spinner.
-fn spin<Msg>(l: Look, mut v: ui.View<Msg>) -> f32 {
+pub fn spin<Msg>(l: Look, mut v: ui.View<Msg>) -> f32 {
     // The scene draws again while a spring runs; this one's target moves away every frame.
     let t = (l.now_ns / 1_000_000 % 1333).to_f32() / 1333.0
     let _ = v.spring("turning", t, motion.SETTLE)

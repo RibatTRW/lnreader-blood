@@ -1,0 +1,584 @@
+/// Sources, their pages, the search through all of them and the pages of a migration: what they know and what a
+/// touch changes. Drawing is in the file of each page, and what takes time is in `work`.
+///
+/// `main` calls `follow` with the pages that are open, `refresh` after every event and `on` for a message, and
+/// carries out what `jobs`, `goes` and `says` then hold.
+namespace browse
+
+/// The Browse tab's first list, which `main` calls by this name while that tab is open.
+pub const SOURCES: str = "sources"
+const SETTINGS_PAGE: str = "browse_settings"
+const SOURCE_PAGE: str = "source"
+pub const GLOBAL_PAGE: str = "globalSearch"
+/// Without an argument the sources to migrate from, with a novel's ID the novels it can become.
+const MIGRATION_PAGE: str = "migration"
+/// One source's novels, to choose the one that migrates.
+const NOVELS_PAGE: str = "migration_novels"
+
+fn is_ours(page: str) -> bool { page == SOURCES || page == SETTINGS_PAGE || page == SOURCE_PAGE || page == GLOBAL_PAGE || page == MIGRATION_PAGE || page == NOVELS_PAGE }
+
+@derive(Eq, Show)
+pub enum Msg {
+    Back, Open(kit.Page), Close, Focus, Clear, Retry
+    /// The list of sources.
+    Source { id: str, latest: bool }, Pin(str), Plugins
+    /// Settings.
+    Limit, Pick(u64), Show(str, bool), Language(str)
+    /// A novel of a source, pressed or held.
+    Novel(str, plugins.NovelItem), Hold(str, plugins.NovelItem)
+    /// A source's page and its filters.
+    Site, Filter, Sheet(kit.Pulled), Reset, Apply
+    Unfold(u64), Choose(u64, u64), Tick(u64, u64), Turn(u64, u64), Flip(u64), Edit(u64, str), Drop(u64, str), Add(u64), Take(u64, str)
+    /// The search through all sources.
+    OnlyFound, Slide(str, f32), Offer
+    /// A migration.
+    Choice(u64), Migrate
+    /// The categories a new novel goes in.
+    Category(u64), Categories, Yes
+}
+
+/// What `SOURCE_PAGE` is given.
+@derive(std.Json)
+struct SourceArg { plugin: str, latest: bool = false }
+
+/// What the novel's page is given for a novel that may not be stored. `cover` is empty for one without a picture.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Wanted { plugin_id: str, path: str, name: str, cover: str }
+
+/// One open page. It is kept while others lie over it, and once more after it was left, since it is still seen
+/// going away.
+struct Spot {
+    no: u64, at: ui.Id, page: str, arg: str, gone: bool = false
+    /// The source, and whether its newest novels were asked for.
+    plugin: str = "", latest: bool = false
+    /// The words in the page's search bar when they were last looked at.
+    text: str = ""
+    list: Paging = Paging {}, found: Paging = Paging {}, gate: Gate = Gate {}
+    /// The list whose place is known.
+    watched: Option<ui.Id> = .None
+    /// The plugin's filters, none until it told of them or when it has none.
+    filters: Option<Filters> = .None
+    sheet: kit.Sheet = kit.Sheet {}
+    /// The filters whose options show, the one whose menu is open, the one whose field has the keyboard, what each field
+    /// held when it was last looked at, and the suggestions, all by the filter's number. `took` keeps the suggestions
+    /// shut when the keyboard comes back after one was picked.
+    unfolded: Vec<u64> = [], menu: Option<u64> = .None, busy: Option<u64> = .None, took: bool = false, drafts: Vec<str> = [], hints: Vec<Suggest> = []
+    /// Novels on their way into or out of the library, as source and path.
+    moving: Vec<(str, str)> = []
+    typing: Typing = Typing {}, search: Search = Search {}, only_found: bool = false
+    /// What the words in the search bar and the copied text mean as an address.
+    here: Option<Address> = .None, unread: bool = false, copied: Option<Address> = .None, look_at_copied: bool = false
+    /// How far the row of each source is pushed.
+    slides: Vec<(str, f32)> = []
+    /// The novel that migrates, and what is chosen for it.
+    from: Option<data.Novel> = .None, asked: bool = false, hunt: Vec<Found> = [], to: Option<(str, plugins.NovelItem)> = .None, review: Review = Review {}
+}
+
+/// A dialog of no page in particular. `Sets` asks for the categories of a novel that is added.
+@derive(Eq, Show)
+enum Over { None, Limit, Sets { at: u64, plugin: str, path: str } }
+
+pub struct Pages {
+    w: words.Words
+    pub jobs: Vec<Job> = []
+    pub goes: Vec<kit.Go> = []
+    pub says: Vec<str> = []
+    /// A field that wants the keyboard as soon as it is drawn.
+    pub wants_keys: Option<ui.Id> = .None
+    /// When `refresh` wants to be called though nothing happens until then; 0 for never.
+    pub due_ns: u64 = 0
+    spots: Vec<Spot> = []
+    count: u64 = 0
+    /// The page on top; "" for one that is not ours.
+    page: str = ""
+    over: Over = .None
+    /// The rows of the dialog for categories: id, name and tick.
+    ticks: Vec<(i64, str, bool)> = []
+    known: Known = Known {}
+
+    /// The settings these were made from, as the count of their changes.
+    seen: Option<u64> = .None
+    /// All installed plugins, and those of the chosen languages in order.
+    all: Vec<plugins.PluginItem> = []
+    sources: Vec<Source> = []
+    languages: Vec<str> = []
+    pinned: Vec<str> = []
+    last: Option<str> = .None
+    shown: Shown = Shown {}
+    set: Settings = Settings {}
+    rows: Vec<Entry> = []
+    /// The words of the Browse tab's search bar that `rows` were made for.
+    query: str = ""
+
+    /// What of the library the pages show, and the version of the data it was read from.
+    had: Option<u64> = .None
+    kept: Set<(str, str)> = Set.new<(str, str)>()
+    owned: Vec<data.Novel> = []
+    /// The names' lines, by name and width.
+    cut: Map<str, (str, str)> = Map.new<str, (str, str)>()
+}
+
+pub fn Pages.open(move w: words.Words) -> Pages { Pages { w: move w } }
+
+/// The library's settings that count here.
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+struct Settings { display_mode: i64 = COMFORTABLE, novels_per_row: i64 = 3, default_category_id: Option<i64> = .None, prompt_for_category_on_add: bool = false, sort_order: str = "id DESC" }
+
+const LIBRARY_SETTINGS: str = "LIBRARY_SETTINGS"
+const COMPACT: i64 = 0
+const COMFORTABLE: i64 = 1
+const LIST: i64 = 3
+
+/// The scope `main` draws the dialogs in, which stand over everything.
+pub const OVER: str = "browse over"
+fn over_id(key: str) -> ui.Id { ui.key("root").child(OVER).child(key) }
+
+fn Spot.box(s: Spot) -> ui.Id { s.at.child("page") }
+fn Spot.search_field(s: Spot) -> ui.Id { kit.search_id(s.box().child("search")) }
+fn Spot.rows_id(s: Spot) -> ui.Id { s.box().child("area").child(s.list_key()) }
+/// A list drawn under the key of one that is gone stands where that one was left. The sources want that, as LNReader
+/// keeps their tab while others are open; each other page starts at its top when it opens or its list starts over.
+fn Spot.list_key(s: Spot) -> str { if s.page == SOURCES { "sources" } else { "list${s.no} ${s.list.starts + s.found.starts}" } }
+fn Spot.has_search(s: Spot) -> bool { s.page == SOURCE_PAGE || s.page == GLOBAL_PAGE }
+
+/// Tells which pages are open, from the lowest, each with the id of the box that `main` draws it in.
+pub fn Pages.follow(mut s: Pages, mut l: kit.Look, open: [(ui.Id, kit.Page)]) {
+    let top = if open.len() > 0 { open[open.len() - 1].1.name.clone() } else { "" }
+    let changed = false
+    for i in 0..s.spots.len() {
+        if s.spots[i].gone { continue }
+        let there = false
+        for (at, p) in open { if at == s.spots[i].at && p.name == s.spots[i].page && p.arg == s.spots[i].arg { there = true } }
+        if there { continue }
+        s.spots[i].gone = true
+        changed = true
+        s.spots[i].let_go(mut l)
+        if s.over is .Sets { at, .. } { if at == s.spots[i].no { s.over = .None } }
+    }
+    for (at, p) in open {
+        if !is_ours(p.name) || s.live(at) is .Some(_) { continue }
+        s.spots.retain(|o| !o.gone)
+        s.enter(mut l, at, p)
+        changed = true
+    }
+    let page = if is_ours(top) { top.clone() } else { "" }
+    if !changed && s.page == page { return }
+    s.page = page
+    s.over = .None
+    // Each page shows other parts of the library.
+    s.had = .None
+    // LNReader looks at the clipboard each time the search comes to the front.
+    if s.page == GLOBAL_PAGE { if s.top() is .Some(i) { s.spots[i].look_at_copied = true } }
+    if s.page == "" { s.due_ns = 0 }
+}
+
+fn Pages.live(s: Pages, at: ui.Id) -> Option<u64> {
+    for i in 0..s.spots.len() { if !s.spots[i].gone && s.spots[i].at == at { return .Some(i) } }
+    .None
+}
+
+/// The place in `spots` of the page on top.
+fn Pages.top(s: Pages) -> Option<u64> {
+    let i = s.spots.len()
+    while i > 0 { i -= 1; if !s.spots[i].gone && s.spots[i].page == s.page { return .Some(i) } }
+    .None
+}
+
+/// The page to draw for what `main` names, which may be one that is just leaving.
+fn Pages.spot(s: Pages, page: kit.Page) -> Option<u64> {
+    let i = s.spots.len()
+    while i > 0 { i -= 1; if s.spots[i].page == page.name && s.spots[i].arg == page.arg { return .Some(i) } }
+    .None
+}
+
+fn Pages.numbered(s: Pages, no: u64) -> Option<u64> {
+    for i in 0..s.spots.len() { if s.spots[i].no == no && !s.spots[i].gone { return .Some(i) } }
+    .None
+}
+
+fn Pages.enter(mut s: Pages, mut l: kit.Look, at: ui.Id, p: kit.Page) {
+    s.count += 1
+    let n = Spot { no: s.count, at, page: p.name.clone(), arg: p.arg.clone() }
+    if n.page == SOURCE_PAGE {
+        let a = std.json.decode<SourceArg>(p.arg) catch { std.json.Bad { .. } => SourceArg { plugin: "" } }
+        n.plugin = a.plugin.clone()
+        n.latest = a.latest
+    }
+    if n.has_search() { l.edit(n.search_field(), if n.page == GLOBAL_PAGE { p.arg.clone() } else { "" }, .Text, .Done) }
+    let first: Option<Ask> = if n.page == SOURCE_PAGE { n.list.start("") } else { .None }
+    n.watch_list(mut l)
+    let (no, plugin, latest) = (n.no, n.plugin.clone(), n.latest)
+    s.spots.push(move n)
+    if first is .Some(ask) {
+        s.jobs.push(Job { act: .About, at: no, plugin: plugin.clone() })
+        s.jobs.push(Job { act: .Popular, at: no, id: ask.id, page: ask.page, plugin, latest })
+    }
+}
+
+/// Follows the list to its new key when it starts over.
+fn Spot.watch_list(mut s: Spot, mut l: kit.Look) {
+    let now = s.rows_id()
+    if s.watched == .Some(now) { return }
+    if s.watched is .Some(was) { l.forget(was) }
+    l.watch(now)
+    s.watched = .Some(now)
+}
+
+fn Spot.let_go(mut s: Spot, mut l: kit.Look) {
+    if s.watched is .Some(id) { l.forget(id) }
+    if s.has_search() { l.unedit(s.search_field()) }
+    if s.filters is .Some(f) {
+        for i in 0..f.all.len() { l.unedit(s.field_id(i)); l.forget(s.filter_box(i)); l.forget(s.head_id(i)) }
+        l.forget(s.sheet_list())
+        l.forget(choices_id())
+    }
+}
+
+/// Whether Back leaves something on the page before the page itself.
+pub fn Pages.inner_back(s: Pages) -> bool {
+    if s.page == "" { return false }
+    if !(s.over is .None) { return true }
+    if s.top() is .Some(i) { return s.spots[i].sheet.open || s.spots[i].menu.is_some() || s.spots[i].to is .Some(_) }
+    false
+}
+
+/// Back, for what `inner_back` tells of.
+pub fn Pages.left(mut s: Pages) {
+    if !(s.over is .None) { s.shut(); return }
+    if s.top() is .Some(i) {
+        if s.spots[i].menu.is_some() { s.spots[i].menu = .None } else if s.spots[i].to is .Some(_) { s.spots[i].to = .None } else { s.spots[i].shut_sheet() }
+    }
+}
+
+/// Closes the dialog. A novel that waited for its categories stays as it was.
+fn Pages.shut(mut s: Pages) {
+    if s.over is .Sets { at, plugin, path } { if s.numbered(at) is .Some(i) { s.spots[i].moving.retain(|m| m.0 != plugin || m.1 != path) } }
+    s.over = .None
+    s.ticks.clear()
+}
+
+fn Pages.plugin(s: Pages, id: str) -> Option<plugins.PluginItem> {
+    for p in s.all { if p.id == id { return .Some(p.clone()) } }
+    .None
+}
+
+pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
+    match msg {
+        .Back => s.goes.push(.Back)
+        .Open(page) => s.goes.push(.Open(page.clone()))
+        .Close => if s.over is .None { if s.top() is .Some(i) { s.spots[i].to = .None; s.spots[i].menu = .None } } else { s.shut() }
+        .Source { id, latest } => {
+            s.goes.push(.Open(kit.Page { name: SOURCE_PAGE.clone(), arg: std.json.encode(SourceArg { plugin: id.clone(), latest }) }))
+            // Only the Browse tab's own list remembers what was used last.
+            if s.page == SOURCES { p.set(plugins.LAST_USED, .Text(std.json.encode(id))); s.seen = .None }
+        }
+        .Pin(id) => {
+            let now = if has(s.pinned, id) { without(s.pinned, id) } else { let more = s.pinned.clone(); more.push(id.clone()); more }
+            p.set(plugins.PINNED, .Text(std.json.encode(now)))
+            s.seen = .None
+        }
+        .Limit => s.over = .Limit
+        .Pick(n) => s.put(mut p, "globalSearchConcurrency", "$n")
+        .Show(field, on) => s.put(mut p, field, "$on")
+        .Language(lang) => {
+            let now = if has(s.languages, lang) { without(s.languages, lang) } else { let more: Vec<str> = [lang.clone()]; for one in s.languages { more.push(one.clone()) }; more }
+            p.set(plugins.LANGUAGES_FILTER, .Text(std.json.encode(now)))
+            s.seen = .None
+        }
+        .Category(i) => if i < s.ticks.len() { s.ticks[i].2 = !s.ticks[i].2 }
+        .Categories => { s.shut(); s.goes.push(.Open(kit.Page { name: "categories" })) }
+        .Yes => if s.over is .Sets { at, plugin, path } {
+            let on: Vec<i64> = []
+            for t in s.ticks { if t.2 { on.push(t.0) } }
+            s.jobs.push(Job { act: .Toggle, at, plugin: plugin.clone(), words: path.clone(), categories: .Some(move on), preferred: s.set.default_category_id })
+            s.over = .None
+            s.ticks.clear()
+        }
+        _ => if s.top() is .Some(i) { s.on_spot(mut l, i, msg) }
+    }
+}
+
+/// Writes one of the browse settings; the first change stores all of them.
+fn Pages.put(mut s: Pages, mut p: kit.Prefs, field: str, json: str) {
+    if p.text(SETTINGS) is .None { p.put(SETTINGS, FIRST) }
+    p.put(SETTINGS, [(field.clone(), json.clone())])
+    s.seen = .None
+}
+
+fn Pages.open_novel(mut s: Pages, plugin: str, n: plugins.NovelItem) {
+    s.goes.push(.Open(kit.Page { name: "novel", arg: std.json.encode(Wanted { plugin_id: plugin.clone(), path: n.path.clone(), name: n.name.clone(), cover: given(n.cover) }) }))
+}
+
+fn Pages.open_address(mut s: Pages, a: Address) { if a is .Novel { plugin, path } { s.open_novel(plugin, plugins.NovelItem { name: "", path: path.clone() }) } }
+
+fn Pages.on_spot(mut s: Pages, mut l: kit.Look, i: u64, msg: Msg) {
+    match msg {
+        .Novel(plugin, n) => if s.page == MIGRATION_PAGE { s.choose_target(i, plugin, n) } else { s.open_novel(plugin, n) }
+        .Hold(plugin, n) => if s.page == MIGRATION_PAGE { s.open_novel(plugin, n) } else { s.toggle(i, plugin, n.path) }
+        .Slide(plugin, x) => {
+            for k in 0..s.spots[i].slides.len() { if s.spots[i].slides[k].0 == plugin { s.spots[i].slides[k].1 = x; return } }
+            s.spots[i].slides.push((plugin.clone(), x))
+        }
+        .OnlyFound => s.spots[i].only_found = !s.spots[i].only_found
+        .Offer => if s.spots[i].offer() is .Some((found, _)) { s.open_address(found) }
+        .Focus => s.wants_keys = .Some(s.spots[i].search_field())
+        .Clear => { l.retype(s.spots[i].search_field(), ""); s.typed(i, "", l.now_ns) }
+        .Choice(n) => { let r = s.spots[i].review; s.spots[i].review = match n { 0 => Review { own_cover: false, ..r }, 1 => Review { own_cover: true, ..r }, 2 => Review { own_details: false, ..r }, 3 => Review { own_details: true, ..r }, _ => Review { again: !r.again, ..r } } }
+        .Migrate => {
+            if s.spots[i].to is .Some((plugin, n)) && s.spots[i].from is .Some(from) { s.jobs.push(migration(s.w, plugin, n.path, from, s.spots[i].review)) }
+            s.spots[i].to = .None
+        }
+        _ => s.on_source(mut l, i, msg)
+    }
+}
+
+/// Puts a held novel into the library or takes it out, and asks for its categories first when the person wants that.
+fn Pages.toggle(mut s: Pages, i: u64, plugin: str, path: str) {
+    s.spots[i].moving.push((plugin.clone(), path.clone()))
+    if s.set.prompt_for_category_on_add && !s.kept.contains((plugin.clone(), path.clone())) {
+        s.shut()
+        s.over = .Sets { at: s.spots[i].no, plugin: plugin.clone(), path: path.clone() }
+        // `refresh` reads the categories.
+        s.had = .None
+        return
+    }
+    s.jobs.push(Job { act: .Toggle, at: s.spots[i].no, plugin: plugin.clone(), words: path.clone(), preferred: s.set.default_category_id })
+}
+
+/// Takes the answer of a job.
+pub fn Pages.done(mut s: Pages, mut l: kit.Look, job: Job) {
+    match job.act {
+        .Toggle => {
+            if job.cover_why is .Some(why) { s.says.push(match http_status(why) { .Some(n) => s.w.with(.NovelScreen_CoverDownloadHttpError, [("status", n.clone())]), .None => s.w.get(.NovelScreen_CoverDownloadError) }) }
+            if job.added is .Some(on) { s.says.push(s.w.get(if on { .BrowseScreen_AddedToLibrary } else { .BrowseScreen_RemoveFromLibrary })) }
+            s.had = .None
+            // LNReader's mark of a novel on its way never goes when its source failed.
+            if job.why is .None { if s.numbered(job.at) is .Some(i) { s.spots[i].moving.retain(|m| m.0 != job.plugin || m.1 != job.words) } }
+        }
+        .Migrate | .Site => if job.why is .Some(why) { s.says.push(why.clone()) }
+        _ => if s.numbered(job.at) is .Some(i) { s.answered(mut l, i, job) }
+    }
+}
+
+fn Pages.answered(mut s: Pages, mut l: kit.Look, i: u64, job: Job) {
+    match job.act {
+        .About => if job.filters is .Some(json) && !s.spots[i].latest { s.spots[i].filters = .Some(Filters.read(json)); s.spots[i].open_fields(mut l) }
+        .Popular => { let _ = s.spots[i].list.came(job.id, job.page, job.novels, job.why) }
+        .Search => if s.spots[i].page == MIGRATION_PAGE { s.spots[i].hunted(job.plugin, job.novels, job.why) } else if s.spots[i].page == SOURCE_PAGE { let _ = s.spots[i].found.came(job.id, job.page, job.novels, job.why) } else { s.spots[i].search.came(job.id, job.plugin, job.novels, job.why) }
+        .Suggest => for k in 0..s.spots[i].hints.len() {
+            if s.spots[i].hints[k].filter != job.filter { continue }
+            if job.why is .Some(_) { s.spots[i].hints[k].failed(job.id) } else { s.spots[i].hints[k].answered(mut s.known, job.id, job.found) }
+        }
+        _ => {}
+    }
+}
+
+/// How often the pages look whether the library changed.
+const LOOK_NS: u64 = 500_000_000
+const TABLES: [str; 3] = ["Novel", "Category", "NovelCategory"]
+
+fn Pages.wake(mut s: Pages, at_ns: u64) { if s.due_ns == 0 || at_ns < s.due_ns { s.due_ns = at_ns } }
+
+/// Brings the page on top up to date: the settings, the library's marks, and what was typed. `tab_words` is what
+/// the Browse tab's search bar holds and `focused` the field with the keyboard. True when it has to be drawn again.
+pub fn Pages.refresh(mut s: Pages, mut l: kit.Look, p: kit.Prefs, files: str, tab_words: str, focused: ui.Id, now_ns: u64) -> bool
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    if s.page == "" { return false }
+    s.due_ns = now_ns + LOOK_NS
+    let anew = s.settle(p)
+    if anew || tab_words != s.query {
+        s.query = tab_words.clone()
+        s.rows = entries(s.sources, s.last, s.pinned, s.query, s.shown)
+        anew = true
+    }
+    let now = data.version(TABLES)
+    if s.had != .Some(now) {
+        s.had = .Some(now)
+        anew = true
+        s.load(files) catch {
+            data.SqlError { code: _, why } => s.says.push(why.clone())
+            std.sys.IoError { kind, path } => s.says.push("$kind at $path")
+        }
+    }
+    let .Some(i) = s.top() else { return anew }
+    if s.spots[i].has_search() {
+        let typed = l.typed(s.spots[i].search_field())
+        if typed != s.spots[i].text { s.typed(i, typed, now_ns); anew = true }
+    }
+    match s.page {
+        one if one == SOURCE_PAGE => if s.tend_source(mut l, i, focused, now_ns) { anew = true }
+        one if one == GLOBAL_PAGE => if s.tend_search(i, files, now_ns) { anew = true }
+        one if one == MIGRATION_PAGE => if s.tend_candidates(i) { anew = true }
+        _ => {}
+    }
+    anew
+}
+
+/// Takes the settings over when they changed, and tells whether they did.
+fn Pages.settle(mut s: Pages, p: kit.Prefs) -> bool needs { bridge.Java, data.Sqlite } {
+    let now = data.version(["Setting"])
+    if s.seen == .Some(now) { return false }
+    s.seen = .Some(now)
+    s.all = plugins.read_items(p.text(plugins.INSTALLED) ?? "") ?? []
+    s.languages = names(p.text(plugins.LANGUAGES_FILTER)) ?? plugins.first_languages(bridge.ask("words.device", "") ?? "")
+    s.pinned = names(p.text(plugins.PINNED)) ?? []
+    s.last = plugins.last_used(p.text(plugins.LAST_USED) ?? "")
+    s.shown = Shown.of(p.text(SETTINGS))
+    s.set = std.json.decode<Settings>(p.text(LIBRARY_SETTINGS) ?? "{}") catch { std.json.Bad { .. } => Settings {} }
+    s.sources = in_order(in_languages(placed(s.all), s.languages))
+    true
+}
+
+fn names(json: Option<str>) -> Option<Vec<str>> {
+    if json is .Some(j) { if (try std.json.decode<Vec<str>>(j)) is .Ok(all) { return .Some(all.clone()) } }
+    .None
+}
+
+/// Every plugin with its place in the order of the phone's language.
+fn placed(all: [plugins.PluginItem]) -> Vec<Source> needs { bridge.Java } {
+    let words: Vec<str> = [p.name.clone() for p in all]
+    for p in all { words.push(p.lang.clone()) }
+    let said = bridge.ask("plugins.sort_keys", std.json.encode(words)) ?? ""
+    let keys = names(.Some(said)) ?? []
+    if keys.len() != words.len() { keys = [std.text.lower(w) for w in words] }
+    [Source { item: all[i].clone(), by_name: keys[i].clone(), by_lang: keys[all.len() + i].clone() } for i in 0..all.len()]
+}
+
+/// Reads which novels are in the library, and more of them where a page shows it.
+fn Pages.load(mut s: Pages, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = library(files)?
+    defer db.close()
+    if s.over.clone() is .Sets { at, plugin, path } && s.ticks.len() == 0 {
+        if data.categories.has_own(db)? {
+            // Every one but Local, and Default even while it is empty, unlike the library's tabs.
+            for c in data.categories.counting(db, [])? { s.ticks.push((c.id, c.name.clone(), false)) }
+        } else {
+            // With only the app's own categories there is nothing to ask.
+            let job = Job { act: .Toggle, at, plugin: plugin.clone(), words: path.clone(), categories: .Some([]), preferred: s.set.default_category_id }
+            s.jobs.push(move job)
+            s.over = .None
+        }
+    }
+    if s.page == SOURCE_PAGE || s.page == GLOBAL_PAGE || s.page == MIGRATION_PAGE {
+        s.kept = Set.new<(str, str)>()
+        for k in data.library.keys(db)? { s.kept.insert((k.plugin_id.clone(), k.path.clone())) }
+    }
+    if s.page == MIGRATION_PAGE || s.page == NOVELS_PAGE {
+        s.owned = data.library.list(db, data.library.Shown { sort: s.set.sort_order.clone() })?
+        if s.top() is .Some(i) && s.spots[i].page == MIGRATION_PAGE && s.spots[i].from is .None && s.spots[i].arg != "" { s.spots[i].from = data.novels.by_id(db, s.spots[i].arg.parse_i64() ?? 0)? }
+    }
+}
+
+/// The search bar of the page `i` holds other words.
+fn Pages.typed(mut s: Pages, i: u64, words: str, now_ns: u64) {
+    s.spots[i].text = words.clone()
+    if s.page == GLOBAL_PAGE { s.spots[i].typing.typed(words, now_ns / 1_000_000); s.spots[i].here = .None; s.spots[i].unread = true; return }
+    if words == "" { s.spots[i].found.clear(); s.spots[i].gate = Gate {} }
+}
+
+/// A key of the keyboard that ends a field was pressed.
+pub fn Pages.sent(mut s: Pages, mut l: kit.Look, id: ui.Id) {
+    let .Some(i) = s.top() else { return }
+    if s.spots[i].has_search() && id == s.spots[i].search_field() {
+        s.spots[i].text = l.typed(id)
+        if s.page == GLOBAL_PAGE { s.submit(i); return }
+        s.spots[i].gate = Gate {}
+        let words = s.spots[i].text.clone()
+        let ask = s.spots[i].found.search(words)
+        s.fetch(i, .Search, ask)
+        return
+    }
+    s.sent_filter(mut l, i, id)
+}
+
+/// Asks the source of the page `i` for a page of its list.
+fn Pages.fetch(mut s: Pages, i: u64, act: Do, ask: Option<Ask>) {
+    let .Some(a) = ask else { return }
+    let o = s.spots[i]
+    s.jobs.push(Job { act, at: o.no, id: a.id, page: a.page, plugin: o.plugin.clone(), latest: o.latest, words: if act is .Search { a.asked.clone() } else { "" }, filters: if act is .Popular && a.asked != "" { .Some(a.asked.clone()) } else { .None } })
+}
+
+/// Draws a page if it is one of ours and tells whether it did.
+pub fn Pages.draw(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, page: kit.Page) -> bool {
+    if !is_ours(page.name) { return false }
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        let .Some(i) = s.spot(page) else { return }
+        match page.name {
+            one if one == SOURCES => s.draw_sources(l, covers, mut v, i)
+            one if one == SETTINGS_PAGE => s.draw_settings(l, mut v, i)
+            one if one == SOURCE_PAGE => s.draw_source(l, covers, mut v, i)
+            one if one == GLOBAL_PAGE => s.draw_search(l, covers, mut v, i)
+            one if one == NOVELS_PAGE => s.draw_novels(l, covers, mut v, i)
+            _ => if page.arg == "" { s.draw_origins(l, covers, mut v, i) } else { s.draw_candidates(l, covers, mut v, i) }
+        }
+    }
+    true
+}
+
+/// Draws what stands over the whole window: the filters, the dialogs and menus.
+pub fn Pages.draw_over(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let .Some(i) = s.top() else { return }
+    if s.page == SOURCE_PAGE { s.draw_filters(l, mut v, i) }
+    if s.page == MIGRATION_PAGE { s.draw_review(l, mut v, i) }
+    match s.over {
+        .None => {}
+        .Limit => s.draw_limit(l, mut v)
+        .Sets { .. } => if s.ticks.len() > 0 { s.draw_sets(l, mut v) }
+    }
+}
+
+/// The height of a row with a box to tick and one line of words.
+fn tick_row(l: kit.Look) -> f32 { std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0) }
+
+fn Pages.draw_sets(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let w = s.w
+    kit.dialog(l, mut v, "sets", w.get(.Categories_SetCategories), .Some(.Close), |mut v, room| {
+        kit.dialog_list(l, mut v, "list", s.ticks.len().to_f32() * tick_row(l), std.num.min<f32>(room, l.h * 0.4)) { mut v =>
+            for i in 0..s.ticks.len() { kit.checkbox_row(l, mut v, "row$i", s.ticks[i].1, if s.ticks[i].2 { .On } else { .Off }, .Category(i)) }
+        }
+    }) { mut v =>
+        kit.button(l, mut v, "edit", w.get(.Common_Edit), .Categories)
+        v.spacer("gap", .Fill, .Fixed(1.0))
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Close)
+        kit.button(l, mut v, "yes", w.get(.Common_Ok), .Yes)
+    }
+}
+
+/// The covers and icons of the page on top, for `Covers.show`.
+pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let .Some(i) = s.top() else { return [] }
+    match s.page {
+        one if one == SOURCES => s.source_icons(l, i, scale)
+        one if one == SOURCE_PAGE => s.source_covers(l, i, scale)
+        one if one == GLOBAL_PAGE => s.search_covers(l, i, scale)
+        one if one == NOVELS_PAGE => s.novel_covers(l, i, scale)
+        one if one == MIGRATION_PAGE => if s.spots[i].arg == "" { s.origin_icons(l, i, scale) } else { s.candidate_covers(l, i, scale) }
+        _ => []
+    }
+}
+
+/// The novels in sight that a long press does something with: the id of each and its message.
+fn Pages.holds(s: Pages, l: kit.Look) -> Vec<(ui.Id, Msg)> {
+    let .Some(i) = s.top() else { return [] }
+    if s.inner_back() { return [] }
+    match s.page { one if one == SOURCE_PAGE => s.source_holds(l, i), one if one == GLOBAL_PAGE => s.search_holds(l, i), one if one == MIGRATION_PAGE => s.candidate_holds(l, i), _ => [] }
+}
+
+/// What a long press does, for a screen reader, which has a gesture of its own for it.
+pub fn Pages.reader_actions(s: Pages, l: kit.Look) -> Vec<ui.android.ReaderAction> {
+    let out: Vec<ui.android.ReaderAction> = []
+    for (id, m) in s.holds(l) {
+        let .Hold(plugin, n) = m else { continue }
+        let does: words.Text = if s.page == MIGRATION_PAGE { .GlobalSearch_OpenNovel } else if s.kept.contains((plugin.clone(), n.path.clone())) { .Common_Remove } else { .NovelScreen_AddToLibaray }
+        out.push(ui.android.ReaderAction { id, label: s.w.get(does), kind: .LongClick })
+    }
+    out
+}
+
+/// The message for a screen reader's long press on `id`.
+pub fn Pages.held(s: Pages, l: kit.Look, id: ui.Id) -> Option<Msg> {
+    for (at, m) in s.holds(l) { if at == id { return .Some(m.clone()) } }
+    .None
+}

@@ -223,6 +223,24 @@ test "a sheet dragged down past where the finger took it still follows and close
     assert !beside.s.sheet.held
 }
 
+/// The sheet's height once the phone's keyboard stands `keys` high over a gesture bar of 20.
+fn Set.high_over(mut r: Set, keys: f32) -> f32 {
+    r.s.look.edges = ui.Insets { top: 24.0, bottom: 20.0 + keys, specified: true }
+    r.s.look.keys = keys
+    r.w.invalidate()
+    r.wait(120)
+    (r.w.rect_of(ui.key("root").child("sheet").child("at").child("face")) ?? ui.Rect.zero()).h
+}
+
+/// LNReader's sheet (react-native-true-sheet) goes to its highest rest for the keyboard and back after it.
+test "the keyboard holds a sheet at its highest and lifts it as far as the status bar" {
+    let r = stage(3)
+    assert std.f32.abs(r.high_over(0.0) - 220.0) < 1.0
+    assert std.f32.abs(r.high_over(80.0) - 500.0) < 1.0
+    assert std.f32.abs(r.high_over(280.0) - 576.0) < 1.0
+    assert std.f32.abs(r.high_over(0.0) - 220.0) < 1.0
+}
+
 test "a sheet follows the finger to its next height and a flick down closes it" {
     let r = stage(3)
     r.pan(.Held, 150.0)

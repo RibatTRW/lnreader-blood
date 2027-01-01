@@ -1,0 +1,202 @@
+/// What the browsing pages have done beside them: a source's answers, each on a thread of its own, and changes to
+/// the library one after the other. Java runs `work` for both and brings the job back with how it went.
+namespace browse
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Do {
+    // From a source.
+    Popular, Search, About, Suggest, Site
+    // In the library.
+    Toggle, Migrate
+}
+
+/// One piece of work, sent to its thread as JSON and back.
+@derive(Eq, Show, std.Json)
+pub struct Job {
+    pub act: Do
+    /// The page that asked, and which of its questions this is.
+    pub at: u64 = 0
+    pub id: u64 = 0
+    pub plugin: str = ""
+    /// The words searched for, the novel's path, or what a filter's field holds.
+    pub words: str = ""
+    pub page: u64 = 1
+    pub latest: bool = false
+    pub filters: Option<str> = .None
+    /// The filter that wants suggestions.
+    pub filter: str = ""
+    /// For `Site`.
+    pub item: Option<plugins.PluginItem> = .None
+    pub categories: Option<Vec<i64>> = .None
+    pub preferred: Option<i64> = .None
+    /// For `Migrate`: the task as LNReader stores it, its title and its first words.
+    pub payload: str = ""
+    pub title: str = ""
+    pub detail: str = ""
+
+    /// Why it failed.
+    pub why: Option<str> = .None
+    pub novels: Vec<plugins.NovelItem> = []
+    pub found: Vec<plugins.Suggestion> = []
+    /// Whether `Toggle` put the novel into the library or took it out; none when it did neither.
+    pub added: Option<bool> = .None
+    /// Why the cover of a new novel was not stored.
+    pub cover_why: Option<str> = .None
+}
+
+/// Whether other changes wait for this one.
+pub fn Do.in_turn(d: Do) -> bool { d is .Toggle || d is .Migrate }
+
+/// Everything that can go wrong has words, which LNReader shows as they are.
+struct Wrong { why: str }
+
+pub fn work(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
+    if (try carry_out(mut job, files)) is .Err(e) { job.why = .Some(e.why.clone()) }
+}
+
+fn carry_out(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
+    match job.act {
+        .Popular => job.novels = plugins.popular(job.plugin, job.page, job.latest, job.filters) catch { plugins.Failed { why } => fail Wrong { why } }
+        .Search => job.novels = plugins.search(job.plugin, job.words, job.page) catch { plugins.Failed { why } => fail Wrong { why } }
+        .About => {
+            let said = plugins.about(job.plugin) catch { plugins.Failed { why } => fail Wrong { why } }
+            job.filters = said.filters.clone()
+        }
+        .Suggest => job.found = plugins.suggestions(job.plugin, job.filter, job.words) catch { plugins.Failed { why } => fail Wrong { why } }
+        .Site => if job.item is .Some(p) { plugins.website(p) catch { plugins.Failed { why } => fail Wrong { why } } }
+        .Toggle => toggle(mut job, files)?
+        .Migrate => queue(job, files)?
+    }
+}
+
+/// Opens the library the app's first step created, so the names for a new one are never used.
+fn library(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    data.open_library(files, data.BuiltIn { default: "Default", local: "Local" })?
+}
+
+fn opened(files: str) -> data.Db needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    library(files) catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" }
+    }
+}
+
+/// Puts a novel into the library or takes it out. One that was never opened is fetched from its source first.
+fn toggle(mut job: Job, files: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
+    job.added = switched(job, files)?
+    if job.added is .Some(_) { return }
+    let said = plugins.novel(job.plugin, job.words) catch { plugins.Failed { why } => fail Wrong { why } }
+    let .Some(n) = said else { fail Wrong { why: "" } }
+    // The source may call the novel by another path than its list does; one that is stored under that stays as it is.
+    let .Some(id) = store(job, files, n)? else { return }
+    // Without a picture the source's own address stays.
+    let cover = given(n.cover)
+    if cover != "" { if (try keep_cover(job, files, id, cover)) is .Err(e) { job.cover_why = .Some(e.why.clone()) } }
+    let db = opened(files)?
+    defer db.close()
+    data.novels.add(db, id, job.categories, job.preferred) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+    expect(db, id)?
+    job.added = .Some(true)
+}
+
+/// Turns over a novel that is stored, and tells whether it is in the library then; none for one that is not stored.
+fn switched(job: Job, files: str) -> Option<bool> needs { data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
+    let db = opened(files)?
+    defer db.close()
+    let n = data.novels.toggle(db, job.words, job.plugin, job.categories, job.preferred) catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        data.novels.Unknown {} => return .None
+    }
+    if n.in_library ?? false { expect(db, n.id)? }
+    n.in_library
+}
+
+/// Works out when the chapters of a novel that joined the library are expected.
+fn expect(db: data.Db, id: i64) needs { data.Sqlite, std.sys.Clock, words.Zone } fails { Wrong } {
+    novel.schedule.update(db, id, false, false) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+/// Stores a novel with its chapters and answers its ID; none when its source's novel is stored already.
+fn store(job: Job, files: str, n: plugins.SourceNovel) -> Option<i64> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let found = data.novels.Found {
+        path: n.path.clone(), name: n.name.clone(), cover: given(n.cover), summary: given(n.summary), author: given(n.author), artist: given(n.artist)
+        status: given(n.status), genres: given(n.genres), total_pages: (n.total_pages ?? 0.0).to_i64()
+    }
+    let chapters = [chapter(c) for c in n.chapters ?? []]
+    let db = opened(files)?
+    defer db.close()
+    data.novels.insert(db, job.plugin, found, chapters) catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+fn given(s: Option<str>) -> str { match s { .Some(t) => t.clone(), .None => "" } }
+
+fn chapter(c: plugins.ChapterItem) -> data.chapters.Found {
+    data.chapters.Found { path: c.path.clone(), name: c.name.clone(), release_time: c.release_time.clone(), chapter_number: c.chapter_number, page: c.page.clone(), scanlators: match c.scanlator { .Some(by) => .Some([by.clone()]), .None => .None } }
+}
+
+/// Fetches the cover the way its plugin asks for and stores where it is.
+fn keep_cover(job: Job, files: str, novel: i64, from: str) needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong } {
+    let all = data.storage.folders() catch { bridge.Refused { why } => fail Wrong { why } }
+    let novels = all.novels()
+    plugins.make_folder(data.storage.novel(novels, job.plugin, novel)) catch { plugins.Failed { why } => fail Wrong { why } }
+    let path = data.storage.cover(novels, job.plugin, novel)
+    let ask = match try plugins.about(job.plugin) { .Ok(a) => a.image.clone(), .Err(_) => plugins.ImageRequest {} }
+    let body: network.Body = match ask.body { .Some(b) => .Text(b.clone()), .None => .Absent }
+    network.download_file(from, path, network.Init { method: ask.method.clone(), headers: .Plain(ask.headers.clone()), body }) catch { network.Failed { why } => fail Wrong { why } }
+    let db = opened(files)?
+    defer db.close()
+    data.novels.set_cover(db, novel, "file://$path") catch { data.SqlError { code: _, why } => fail Wrong { why } }
+}
+
+/// The status a failed download names, for the words that tell of it.
+fn http_status(why: str) -> Option<str> {
+    let start = "Failed to download: "
+    if !why.starts_with(start) || why.len() != start.len() + 3 { return .None }
+    let n = why[start.len()..].parse_u64() ?? 0
+    if n >= 100 && n < 600 { .Some("$n") } else { .None }
+}
+
+const MIGRATE: str = "MIGRATE_NOVEL"
+
+fn queue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
+    enqueue(job, files) catch {
+        data.SqlError { code: _, why } => fail Wrong { why }
+        std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" }
+        std.os.Errno { .. } => fail Wrong { why: "Android gave no random numbers." }
+    }
+}
+
+fn enqueue(job: Job, files: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { data.SqlError, std.sys.IoError, std.os.Errno } {
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    let db = data.tasks.open(files, now)?
+    defer db.close()
+    let t = data.tasks.Task {
+        id: std.enc.hex_str(std.sys.Random.bytes(16)?)
+        type: MIGRATE, payload: job.payload.clone(), title: job.title.clone(), description: job.detail.clone(), queue_name: "lnreader-background-task:task:$MIGRATE"
+        created_at: now, updated_at: now
+    }
+    let _ = data.tasks.add(db, t, false)?
+}
+
+/// The novel a migration takes from, as LNReader's task keeps it.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct FromNovel {
+    id: i64, plugin_id: str, path: str, name: str, cover: Option<str>, summary: Option<str>, author: Option<str>, artist: Option<str>, status: Option<str>, genres: Option<str>
+}
+
+/// The choices of the review before a migration. LNReader's words for them are "destination" and "current".
+@derive(Copy, Eq, Show)
+struct Review { own_cover: bool = false, own_details: bool = false, again: bool = true }
+
+fn chosen(own: bool) -> str { if own { "current" } else { "destination" } }
+
+fn migration(w: words.Words, plugin: str, path: str, n: data.Novel, r: Review) -> Job {
+    let from = FromNovel { id: n.id, plugin_id: n.plugin_id.clone(), path: n.path.clone(), name: n.name.clone(), cover: n.cover.clone(), summary: n.summary.clone(), author: n.author.clone(), artist: n.artist.clone(), status: n.status.clone(), genres: n.genres.clone() }
+    let options = "{\"cover\":\"${chosen(r.own_cover)}\",\"metadata\":\"${chosen(r.own_details)}\",\"redownloadChapters\":${r.again}}"
+    Job {
+        act: .Migrate, plugin: plugin.clone(), words: path.clone()
+        payload: "{\"name\":\"$MIGRATE\",\"data\":{\"pluginId\":${std.json.encode(plugin)},\"fromNovel\":${std.json.encode(from)},\"toNovelPath\":${std.json.encode(path)},\"options\":$options}}"
+        title: "${w.get(.Notifications_MIGRATENOVEL)}: ${n.name}", detail: w.get(.Common_Preparing)
+    }
+}

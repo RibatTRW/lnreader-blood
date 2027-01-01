@@ -1,0 +1,99 @@
+/// Suggestions for a filter's text while it is typed. Times are in milliseconds of any steady clock.
+namespace browse
+
+const DEBOUNCE: u64 = 250
+const LONGEST_WAIT: u64 = 8000
+const TIMEOUT: u64 = 5000
+const KEPT: u64 = 200
+const MOST: u64 = 6
+
+/// The answers of this run of the app, so that words typed again ask nothing.
+@derive(Eq, Show)
+struct Known { all: Vec<(str, Vec<plugins.Suggestion>)> = [] }
+
+fn Known.get(k: Known, key: str) -> Option<Vec<plugins.Suggestion>> {
+    for (at, found) in k.all { if at == key { return .Some(found.clone()) } }
+    .None
+}
+
+fn Known.put(mut k: Known, key: str, found: [plugins.Suggestion]) {
+    k.all = [e.clone() for e in k.all if e.0 != key]
+    k.all.push((key.clone(), [f.clone() for f in found]))
+    if k.all.len() > KEPT { let _ = try k.all.remove(0) }
+}
+
+/// One text field. `asked` is when its request went out.
+@derive(Eq, Show)
+struct Suggest {
+    plugin: str, filter: str
+    words: Option<str> = .None
+    request: u64 = 0, due: Option<u64> = .None, asked: Option<u64> = .None, failures: u64 = 0
+    found: Option<(str, Vec<plugins.Suggestion>)> = .None
+    focused: bool = false, closed: bool = false
+}
+
+fn Suggest.key(s: Suggest) -> str { "${s.plugin}\0${s.filter}\0${s.words ?? ""}" }
+
+fn Suggest.long(s: Suggest) -> bool { std.utf16.utf8_to_utf16(s.words ?? "").len() >= 2 }
+
+/// Takes what the field holds now. Only other words, without the space around them, ask again.
+fn Suggest.typed(mut s: Suggest, known: Known, text: str, now: u64) {
+    let words = std.text.trim_matches(text, data.SPACE)
+    if s.words == .Some(words.clone()) { return }
+    s.words = .Some(words)
+    s.request += 1
+    s.asked = .None
+    s.due = if s.long() && known.get(s.key()) is .None { .Some(now + std.num.min(DEBOUNCE << std.num.min(s.failures, 5), LONGEST_WAIT)) } else { .None }
+}
+
+/// The request that is due, as its number and words. An answer that takes too long counts as failed.
+fn Suggest.tick(mut s: Suggest, now: u64) -> Option<(u64, str)> {
+    if s.asked is .Some(at) && now >= at + TIMEOUT { let id = s.request; s.failed(id) }
+    if s.due is .Some(at) && now >= at {
+        s.due = .None
+        s.asked = .Some(now)
+        return .Some((s.request, s.words.clone() ?? ""))
+    }
+    .None
+}
+
+/// When `tick` has work next.
+fn Suggest.wakes(s: Suggest) -> Option<u64> { if s.due is .Some(at) { .Some(at) } else if s.asked is .Some(at) { .Some(at + TIMEOUT) } else { .None } }
+
+/// A failure leaves an empty list for these words and makes the next ones wait longer.
+fn Suggest.failed(mut s: Suggest, request: u64) {
+    if s.request != request || s.asked is .None { return }
+    s.asked = .None
+    s.failures += 1
+    s.found = .Some((s.key(), []))
+}
+
+fn Suggest.answered(mut s: Suggest, mut known: Known, request: u64, all: [plugins.Suggestion]) {
+    if s.request != request || s.asked is .None { return }
+    s.asked = .None
+    s.failures = 0
+    let first: Vec<plugins.Suggestion> = [all[i].clone() for i in 0..std.num.min(all.len(), MOST)]
+    known.put(s.key(), first)
+    s.found = .Some((s.key(), move first))
+}
+
+/// What to show under the field, which is nothing unless it is typed in and was not closed since.
+fn Suggest.shown(s: Suggest, known: Known) -> Vec<plugins.Suggestion> {
+    if !s.focused || s.closed || !s.long() { return [] }
+    if s.found is .Some(f) { if f.0 == s.key() { return f.1.clone() } }
+    known.get(s.key()) ?? []
+}
+
+/// Where the list goes: below its field unless it fits better above, and clear of the keyboard.
+/// `field` and `room` are in the window, `room` being what the bars and the keyboard leave.
+fn list_place(field: ui.Rect, room: ui.Rect, count: u64) -> ui.Rect {
+    let (left, right, top, bottom) = (room.x + 16.0, room.x + room.w - 16.0, room.y + 8.0, room.y + room.h - 8.0)
+    let w = field.w.min(right - left).max(0.0)
+    let x = field.x.min(right - w).max(left)
+    let under = field.y + field.h + 4.0
+    let below = (bottom - under).max(0.0)
+    let over = (field.y - 4.0).min(bottom)
+    let above = (over - top).max(0.0)
+    let high = (count.to_f32() * 40.0 + 2.0).min(240.0)
+    if below < high && above > below { let h = high.min(above); ui.Rect { x, y: over - h, w, h } } else { ui.Rect { x, y: under, w, h: high.min(below) } }
+}

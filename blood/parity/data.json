@@ -206,7 +206,7 @@
     "proof": "same-input",
     "check": "Compare file tree after install, download and add.",
     "status": "blocked",
-    "reason": "The folders are the same as LNReader's on an Android emulator, and measure/parts/data.jsonl holds LNReader's file tree. The named check also downloads a chapter and adds a novel, which the port cannot do yet. Cure: run it when downloads and adding novels are built."
+    "reason": "The folders are the same as LNReader's on an Android emulator, and measure/parts/data.jsonl holds LNReader's file tree. The named check also downloads a chapter, which the port cannot do yet, and adds a novel, which it can. Cure: run the whole check when downloads are built."
   },
   {
     "id": "DAT-22",

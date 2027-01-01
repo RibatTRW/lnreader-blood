@@ -11,7 +11,7 @@ Each part of the port owns one Blood package in `parts/<part>/` and one checklis
 | `parts/plugins`         | QuickJS, plugin manager, plugin storage and settings, the Browse tab's frame with its Plugins page                                 | network, data, look, words          |
 | `parts/library`         | Library, categories, updates, upcoming, history                                                                                    | data, look, words                   |
 | `parts/novel`           | Novel page, chapter list, the days new chapters are expected                                                                       | data, look, words, plugins          |
-| `parts/browse`          | Sources, filters, global search, migration                                                                                         | plugins, look, words                |
+| `parts/browse`          | Sources, filters, global search, migration                                                                                         | plugins, novel, look, words         |
 | `parts/settings`        | Settings, statistics, More, About                                                                                                  | data, look, words, network          |
 | `parts/reader`          | Chapter reader, progress, infinite scroll                                                                                          | data, look, words, network, plugins |
 | `parts/reader_settings` | Reader appearance, custom CSS and JS                                                                                               | reader                              |

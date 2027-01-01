@@ -1,0 +1,61 @@
+/// A search through every source at once: which source is asked when, and what each of them found.
+namespace browse
+
+@derive(Eq, Show)
+struct Found { source: Source, loading: bool = true, novels: Vec<plugins.NovelItem> = [], error: Option<str> = .None }
+
+/// `order` has the plugins in the order they are asked; `limit` is how many are asked side by side.
+@derive(Eq, Show)
+struct Search { words: str = "", rows: Vec<Found> = [], order: Vec<str> = [], next: u64 = 0, running: u64 = 0, done: u64 = 0, limit: u64 = 1, serial: u64 = 0 }
+
+/// Starts a search. The same words again do nothing.
+fn Search.start(mut s: Search, words: str, all: [Source], limit: u64) {
+    if s.words == words { return }
+    let rows = [Found { source: a.clone() } for a in all]
+    let order = [(a.by_name.clone(), a.item.id.clone()) for a in all]
+    order.sort_by(|a, b| a.0.cmp(b.0))
+    s = Search { words: words.clone(), rows: move rows, order: [id.clone() for (_, id) in order], limit, serial: s.serial + 1 }
+    s.sort()
+}
+
+/// The next source to ask, with the number that its answer brings back.
+fn Search.ask(mut s: Search) -> Option<(str, u64)> {
+    if s.next >= s.order.len() || s.running >= s.limit { return .None }
+    s.running += 1
+    s.next += 1
+    .Some((s.order[s.next - 1].clone(), s.serial))
+}
+
+/// Takes one source's answer. As in LNReader, one that an earlier search asked for is shown too when it comes
+/// late, until this search's own answer replaces it, and an error stays beside the novels of a later answer.
+fn Search.came(mut s: Search, serial: u64, plugin: str, novels: [plugins.NovelItem], error: Option<str>) {
+    if serial == s.serial { s.running -= 1; s.done += 1 }
+    for i in 0..s.rows.len() {
+        if s.rows[i].source.item.id != plugin { continue }
+        s.rows[i].loading = false
+        s.rows[i].novels = [n.clone() for n in novels]
+        if error is .Some(_) { s.rows[i].error = error.clone() }
+    }
+    s.sort()
+}
+
+/// Sources with novels come first, each half by name.
+fn Search.sort(mut s: Search) { s.rows.sort_by(|a, b| (a.novels.len() == 0).cmp(b.novels.len() == 0).then(a.source.by_name.cmp(b.source.by_name))) }
+
+fn Search.progress(s: Search) -> f32 { if s.order.len() == 0 { 0.0 } else { s.done.to_f32() / s.order.len().to_f32() } }
+
+fn Search.shown(s: Search, only_found: bool) -> Vec<Found> { [r.clone() for r in s.rows if !only_found || !r.loading && r.error is .None && r.novels.len() > 0] }
+
+/// Waits until the words have stood still for 300 ms. Empty words and web addresses are never searched for.
+@derive(Eq, Show)
+struct Typing { text: str = "", due: Option<u64> = .None }
+
+fn Typing.typed(mut t: Typing, text: str, now: u64) {
+    if t.text == text { return }
+    t = Typing { text: text.clone(), due: if text == "" || web(text) is .Some(_) { .None } else { .Some(now + 300) } }
+}
+
+fn Typing.tick(mut t: Typing, now: u64) -> bool {
+    if t.due is .Some(at) { if now >= at { t.due = .None; return true } }
+    false
+}

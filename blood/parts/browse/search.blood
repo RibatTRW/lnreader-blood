@@ -1,0 +1,193 @@
+/// The search through all sources, and the novel that a pasted or copied address leads to.
+namespace browse
+
+/// Reads an address as LNReader does, and finds the longer path a stored novel of Royal Road has.
+fn Pages.resolve(s: Pages, text: str, files: str) -> Option<Address> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let .Some((found, longer)) = address(text, s.all) else { return .None }
+    if longer && found is .Novel { plugin, path } {
+        let own: Option<Option<str>> = try stored(files, path, plugin)
+        if own is .Some(.Some(own)) { return .Some(.Novel { plugin: plugin.clone(), path: own.clone() }) }
+    }
+    .Some(found.clone())
+}
+
+fn stored(files: str, path: str, plugin: str) -> Option<str> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let db = library(files)?
+    defer db.close()
+    if data.novels.by_path_prefix(db, path, plugin)? is .Some(n) { .Some(n.path.clone()) } else { .None }
+}
+
+/// Looks after the page on top: what the words mean, the copied address, and the sources still to ask. It asks no
+/// more sources while another page is on top, as LNReader.
+fn Pages.tend_search(mut s: Pages, i: u64, files: str, now_ns: u64) -> bool needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let anew = false
+    if std.mem.take(mut s.spots[i].look_at_copied) {
+        let text = bridge.ask("browse.clipboard", "") ?? ""
+        s.spots[i].copied = s.resolve(text, files)
+        anew = true
+    }
+    if std.mem.take(mut s.spots[i].unread) {
+        let text = s.spots[i].text.clone()
+        s.spots[i].here = s.resolve(text, files)
+        anew = true
+    }
+    if s.spots[i].typing.tick(now_ns / 1_000_000) {
+        let words = s.spots[i].text.clone()
+        let limit = s.shown.limit
+        s.spots[i].search.start(words, s.sources, limit)
+        s.spots[i].slides.clear()
+        anew = true
+    }
+    if s.spots[i].typing.due is .Some(at) { s.wake(at * 1_000_000) }
+    loop {
+        let .Some((plugin, serial)) = s.spots[i].search.ask() else { break }
+        let words = s.spots[i].search.words.clone()
+        s.jobs.push(Job { act: .Search, at: s.spots[i].no, id: serial, plugin, words })
+        anew = true
+    }
+    anew
+}
+
+/// The keyboard's search key. Words are searched for without it.
+fn Pages.submit(mut s: Pages, i: u64) {
+    match s.spots[i].here.clone() {
+        .Some(.Unknown) => s.says.push(s.w.get(.GlobalSearch_NoSourceForUrl))
+        .Some(found) => s.open_address(found)
+        .None => {}
+    }
+}
+
+/// What the floating button would open: the address in the search bar, or the copied one while the bar is empty.
+fn Spot.offer(s: Spot) -> Option<(Address, bool)> {
+    if s.here is .Some(.Novel { plugin, path }) { return .Some((.Novel { plugin: plugin.clone(), path: path.clone() }, false)) }
+    if s.text == "" && s.copied is .Some(.Novel { plugin, path }) { return .Some((.Novel { plugin: plugin.clone(), path: path.clone() }, true)) }
+    .None
+}
+
+fn Spot.slide_of(s: Spot, plugin: str) -> f32 {
+    for (at, x) in s.slides { if at == plugin { return x } }
+    0.0
+}
+
+fn head_height(l: kit.Look) -> f32 { l.font(kit.PLAIN).line_height + l.font(SMALL).line_height + 20.0 }
+const SMALL: kit.Type = kit.Type { size: 12.0 }
+/// LNReader's red for a source that failed; its search has the two the wrong way round.
+const RED: u32 = 0xB3261EFF
+const PALE: u32 = 0xF2B8B5FF
+
+fn Pages.found_row(s: Pages, l: kit.Look) -> f32 { s.strip(l).row + 16.0 }
+
+fn Pages.search_covers(s: Pages, l: kit.Look, i: u64, scale: f32) -> Vec<kit.Shown> {
+    let g = s.strip(l)
+    let out: Vec<kit.Shown> = []
+    for (r, k) in s.seen(l, i) { out.push(sized(plugins.picture(r.source.item.id, r.novels[k].cover.clone() ?? ""), g.cover_w, g.cover_h, scale)) }
+    out
+}
+
+/// The novels on or near the screen, by their source's row and their place in it.
+fn Pages.seen(s: Pages, l: kit.Look, i: u64) -> Vec<(Found, u64)> {
+    let g = s.strip(l)
+    let o = s.spots[i]
+    let place = l.place(o.rows_id())
+    let out: Vec<(Found, u64)> = []
+    let y: f32 = 0.0
+    for r in o.search.shown(o.only_found) {
+        // Rows without novels are never higher than this, so one is drawn too early at most.
+        let h = head_height(l) + if r.novels.len() > 0 { s.found_row(l) } else { 0.0 }
+        if y + h > place.y - NEAR && y < place.y + std.num.max<f32>(place.view, l.h) + NEAR {
+            let x = o.slide_of(r.source.item.id)
+            for k in 0..r.novels.len() {
+                let from = 8.0 + k.to_f32() * g.wide - x
+                if from < l.w * 1.5 && from + g.wide > -l.w * 0.5 { out.push((r.clone(), k)) }
+            }
+        }
+        y += h
+    }
+    out
+}
+
+fn Pages.search_holds(s: Pages, l: kit.Look, i: u64) -> Vec<(ui.Id, Msg)> {
+    let o = s.spots[i]
+    let content = o.rows_id()
+    [(novel_id(l, content.child("source ${r.source.item.id}"), r.novels.len().to_f32() * s.strip(l).wide + 16.0, l.w, k), .Hold(r.source.item.id.clone(), r.novels[k].clone())) for (r, k) in s.seen(l, i)]
+}
+
+/// The face of the novel `k` in the sideways row of `source`.
+fn novel_id(l: kit.Look, source: ui.Id, content: f32, w: f32, k: u64) -> ui.Id {
+    kit.across_id(l, source.child("novels"), content, w).child("in").child("cell").index(k).child("face")
+}
+
+fn Pages.draw_search(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let o = s.spots[i]
+    let hint = w.get(.BrowseScreen_GlobalSearch)
+    // LNReader's magnifying glass does nothing here.
+    kit.search_bar(l, mut v, "search", o.search_field(), hint, kit.icons.MAGNIFY, w.get(.Common_Search), .Focus, .Clear) { mut _v => }
+    let part = o.search.progress()
+    if part > 0.0 {
+        progress_bar(l, mut v, part)
+        v.row("chips", ui.Box { pad: ui.Insets { left: 14.0, right: 14.0, top: 16.0, specified: true } }) { mut v => kit.chip(l, mut v, "found", "Has results", o.only_found, .OnlyFound, kit.icons.FILTER_VARIANT, false, false) }
+    }
+    // The keyboard covers LNReader's page and moves only the button.
+    v.stack("area", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom - l.keys, specified: true } }) { mut v =>
+        let rows = o.search.shown(o.only_found)
+        if rows.len() == 0 {
+            v.col("none", ui.Box { h: .Fill, pad: ui.Insets { top: 8.0, bottom: 60.0, specified: true } }) { mut v => kit.empty_view(l, mut v, "empty", FACE, "${w.get(.GlobalSearch_SearchIn)} ${w.get(.GlobalSearch_AllSources)}", []) }
+        } else {
+            v.scroll(o.list_key(), ui.Box { h: .Fill }) { mut v =>
+                v.spacer("start", .Fill, .Fixed(8.0))
+                for r in rows { s.draw_source_row(l, covers, mut v, o, r) }
+                v.spacer("end", .Fill, .Fixed(60.0 + l.keys))
+            }
+        }
+        if o.offer() is .Some((_, copied)) {
+            v.col("offer", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: l.edges.right + 16.0, bottom: l.keys + std.num.max<f32>(32.0 - l.edges.bottom, 16.0), specified: true } }) { mut v =>
+                kit.fab(l, mut v, "button", if copied { kit.icons.CONTENT_PASTE } else { kit.icons.BOOK_OPEN_PAGE_VARIANT }, w.get(if copied { .GlobalSearch_OpenCopiedNovel } else { .GlobalSearch_OpenNovel }), "", .Offer)
+            }
+        }
+    }
+}
+
+const FACE: str = "__φ(．．)"
+
+/// One source and what it answered.
+fn Pages.draw_source_row(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, o: Spot, r: Found) {
+    let w = s.w
+    let p = l.t.p
+    let plugin = r.source.item
+    v.col("source ${plugin.id}", ui.Box {}) { mut v =>
+        let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { right: 8.0, specified: true } })
+        v.row("head", ui.Box { align: .Center, style: press }) { mut v =>
+            v.on_click(.Source { id: plugin.id.clone(), latest: false })
+            v.describe_label("${plugin.name}, ${plugin.lang}")
+            v.col("words", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 8.0, bottom: 8.0, specified: true } }) { mut v =>
+                l.line(mut v, "name", plugin.name, kit.PLAIN, p.on_surface, l.w - 72.0)
+                v.decorative()
+                v.spacer("gap", .Fill, .Fixed(4.0))
+                l.line(mut v, "lang", plugin.lang, SMALL, p.on_surface_variant, l.w - 72.0)
+                v.decorative()
+            }
+            l.icon(mut v, "arrow", if l.rtl() { kit.icons.ARROW_LEFT } else { kit.icons.ARROW_RIGHT }, 24.0, p.on_surface)
+        }
+        if r.loading { draw_row_wait(l, mut v, w.get(.Common_Loading)); return }
+        if r.error is .Some(why) {
+            v.col("failed", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 16.0, bottom: 32.0, specified: true } }) { mut v => l.text(mut v, "why", why, kit.PLAIN, kit.Rgba.of(if l.t.dark { RED } else { PALE })) }
+            return
+        }
+        if r.novels.len() == 0 {
+            v.col("none", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 8.0, bottom: 24.0, specified: true } }) { mut v => l.text(mut v, "words", w.get(.SourceScreen_NoResultsFound), kit.PLAIN, p.on_surface_variant.alpha(0.8)) }
+            return
+        }
+        let g = s.strip(l)
+        let x = o.slide_of(plugin.id)
+        kit.across(l, mut v, "novels", x, r.novels.len().to_f32() * g.wide + 16.0, l.w, s.found_row(l), |to| .Slide(plugin.id.clone(), to)) { mut v =>
+            v.row("in", ui.Box { pad: ui.Insets.all(8.0) }) { mut v =>
+                for k in 0..r.novels.len() {
+                    let from = 8.0 + k.to_f32() * g.wide - x
+                    if from > l.w * 1.5 || from + g.wide < -l.w * 0.5 { v.spacer("gap$k", .Fixed(g.wide), .Fixed(1.0)); continue }
+                    s.draw_cell(l, covers, mut v, o, plugin.id, r.novels[k], k, g)
+                }
+            }
+        }
+    }
+}

@@ -141,6 +141,10 @@ final class Covers {
         // "plugin:<id> <address>": the plugin says how its site wants to be asked.
         if (uri.startsWith("plugin:")) return Native.call("plugins.image", uri.substring(7).getBytes(StandardCharsets.UTF_8));
         if (uri.startsWith("http://") || uri.startsWith("https://")) return web(uri);
+        // A picture that is part of the app itself.
+        if (uri.startsWith("asset:")) {
+            try (InputStream in = Shell.context().getAssets().open(uri.substring(6))) { return readAll(in); }
+        }
         if (uri.startsWith("content://")) {
             try (InputStream in = Shell.context().getContentResolver().openInputStream(Uri.parse(uri))) {
                 if (in == null) throw new IOException("nothing there");

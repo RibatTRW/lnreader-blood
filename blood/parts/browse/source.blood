@@ -1,0 +1,447 @@
+/// One source's page: its popular or newest novels, a search of it, and its filters.
+namespace browse
+
+/// What the page shows: the search's list once words were sent, and else the source's own.
+fn Spot.run(s: Spot) -> Option<Run> { if s.found.run is .Some(_) { s.found.run.clone() } else { s.list.run.clone() } }
+
+fn Spot.novels(s: Spot) -> Vec<plugins.NovelItem> { if s.run() is .Some(r) { r.novels.clone() } else { [] } }
+
+fn Spot.sheet_key(s: Spot) -> str { "filters${s.no}" }
+fn Spot.sheet_list(s: Spot) -> ui.Id { over_id(s.sheet_key()).child("at").child("face").child("list") }
+/// The frame of the filter `i`, which its menu and its suggestions stand at.
+fn Spot.filter_box(s: Spot, i: u64) -> ui.Id { s.sheet_list().child("filter$i").child("box") }
+fn Spot.field_id(s: Spot, i: u64) -> ui.Id { s.filter_box(i).child("inner").child("words") }
+
+/// The head of the group `i`, which says where its options are.
+fn Spot.head_id(s: Spot, i: u64) -> ui.Id { s.sheet_list().child("filter$i").child("head") }
+fn choices_id() -> ui.Id { kit.menu_items(ui.key("root").child(OVER), "choices") }
+
+/// A group with more options than this draws only those near the screen: real sources have over 800 in one, and over
+/// 6,000 in one menu.
+const MANY: u64 = 100
+
+fn Spot.has_filters(s: Spot) -> bool { !s.latest && s.filters.is_some() && s.found.run is .None }
+
+fn Spot.shut_sheet(mut s: Spot) {
+    s.sheet = kit.Sheet {}
+    s.menu = .None
+    s.close_hints()
+}
+
+/// Suggestions stand at their field, so they go when it moves.
+fn Spot.close_hints(mut s: Spot) { for k in 0..s.hints.len() { s.hints[k].closed = true } }
+
+/// The heights of the filters' sheet.
+const SNAPS: [f32; 2] = [400.0, 600.0]
+
+fn Pages.on_source(mut s: Pages, mut l: kit.Look, i: u64, msg: Msg) {
+    match msg {
+        .Retry => if s.spots[i].found.run is .Some(_) { let ask = s.spots[i].found.retry(); s.fetch(i, .Search, ask) } else { let ask = s.spots[i].list.retry(); s.fetch(i, .Popular, ask) }
+        .Site => if s.plugin(s.spots[i].plugin) is .Some(p) { s.jobs.push(Job { act: .Site, at: s.spots[i].no, plugin: p.id.clone(), item: .Some(p.clone()) }) }
+        .Filter => s.spots[i].sheet = kit.Sheet { open: true }
+        .Sheet(p) => {
+            s.spots[i].close_hints()
+            s.spots[i].menu = .None
+            s.spots[i].sheet.on(p, kit.sheet_stops(l, SNAPS))
+        }
+        .Reset => {
+            let ask = s.spots[i].list.reset()
+            if ask is .Some(_) { s.spots[i].gate = Gate {} }
+            s.fetch(i, .Popular, ask)
+            if s.spots[i].filters.clone() is .Some(f) { let own = f.clone(); own.reset(); s.spots[i].filters = .Some(own); s.spots[i].open_fields(mut l) }
+        }
+        .Apply => {
+            let asked = if s.spots[i].filters is .Some(f) { f.asked() ?? "" } else { "" }
+            let ask = s.spots[i].list.start(asked)
+            s.spots[i].gate = Gate {}
+            s.fetch(i, .Popular, ask)
+            s.spots[i].shut_sheet()
+        }
+        .Take(k, _) => {
+            s.spots[i].on_filter(mut l, msg)
+            // A touch on the list takes the keyboard from the field, and LNReader leaves it there.
+            s.spots[i].took = true
+            s.wants_keys = .Some(s.spots[i].field_id(k))
+        }
+        _ => s.spots[i].on_filter(mut l, msg)
+    }
+}
+
+/// Opens the fields of the filters with what they hold, in place of the ones before.
+fn Spot.open_fields(mut s: Spot, mut l: kit.Look) {
+    let .Some(f) = s.filters.clone() else { return }
+    s.drafts = []
+    s.hints = []
+    s.menu = .None
+    for i in 0..f.all.len() {
+        let words = if f.all[i].kind is .Text { f.text(i) } else { "" }
+        if f.all[i].kind is .Text || f.all[i].kind is .MultiText { l.edit(s.field_id(i), words.clone(), .Text, .Done) }
+        s.drafts.push(words)
+        s.hints.push(Suggest { plugin: s.plugin.clone(), filter: f.all[i].key.clone() })
+    }
+    l.watch(s.sheet_list())
+}
+
+fn Spot.on_filter(mut s: Spot, mut l: kit.Look, msg: Msg) {
+    let .Some(f) = s.filters.clone() else { return }
+    let now = f.clone()
+    match msg {
+        .Unfold(i) => {
+            if now.all[i].kind is .Picker {
+                s.menu = if s.menu == .Some(i) { .None } else { .Some(i) }
+                l.forget(choices_id())
+                if s.menu is .Some(_) { l.watch(s.filter_box(i)); l.watch(choices_id()) }
+            } else if s.unfolded.contains(i) { s.unfolded.retain(|k| k != i) } else { s.unfolded.push(i); if now.all[i].options.len() > MANY { l.watch(s.head_id(i)) } }
+        }
+        .Choose(i, at) => { s.menu = .None; now.choose(i, now.all[i].options[at].value.clone()) }
+        .Tick(i, at) => now.tick(i, at)
+        .Turn(i, at) => now.turn(i, at)
+        .Flip(i) => now.choose(i, if now.on(i) { "false" } else { "true" })
+        .Drop(i, word) => now.drop(i, word)
+        .Edit(i, word) => { now.drop(i, word); s.write(mut l, i, word) }
+        .Add(i) => { let _ = now.add(i, l.typed(s.field_id(i))); s.write(mut l, i, "") }
+        .Take(i, word) => {
+            if now.all[i].kind is .MultiText { let _ = now.add(i, word); s.write(mut l, i, "") } else { now.choose(i, std.json.encode(word)); s.write(mut l, i, word) }
+            s.hints[i].closed = true
+        }
+        _ => {}
+    }
+    s.filters = .Some(now)
+}
+
+/// Puts words into a filter's field as the person would.
+fn Spot.write(mut s: Spot, mut l: kit.Look, i: u64, words: str) {
+    l.retype(s.field_id(i), words.clone())
+    s.drafts[i] = words.clone()
+    s.hints[i].closed = false
+}
+
+fn Pages.sent_filter(mut s: Pages, mut l: kit.Look, i: u64, id: ui.Id) {
+    let .Some(f) = s.spots[i].filters.clone() else { return }
+    for k in 0..f.all.len() { if f.all[k].kind is .MultiText && s.spots[i].field_id(k) == id { s.spots[i].on_filter(mut l, .Add(k)) } }
+}
+
+/// Looks after the page on top: what was typed into its filters, and whether its list wants more.
+fn Pages.tend_source(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now_ns: u64) -> bool {
+    let anew = s.tend_fields(mut l, i, focused, now_ns / 1_000_000)
+    s.spots[i].watch_list(mut l)
+    let o = s.spots[i]
+    let .Some(run) = o.run() else { return anew }
+    if run.novels.len() == 0 { return anew }
+    let g = s.grid(l)
+    let place = l.place(o.rows_id())
+    if place.view <= 0.0 { return anew }
+    // Worked out here, since the frame that knows the height of new rows is still to come.
+    let left = s.list_height(l, g, run) - place.view - place.y
+    let ready = if o.found.run is .Some(_) { o.found.can_go_on() } else { o.list.can_go_on() }
+    let more = s.spots[i].gate.asks(place.y, left, place.view, run.made, ready) || ready && left + place.y <= 0.0
+    if !more { return anew }
+    if s.spots[i].found.run is .Some(_) { let ask = s.spots[i].found.more(); s.fetch(i, .Search, ask) } else { let ask = s.spots[i].list.more(); s.fetch(i, .Popular, ask) }
+    true
+}
+
+/// How high the list of a source is with what stands under it.
+fn Pages.list_height(_s: Pages, l: kit.Look, g: Cells, run: Run) -> f32 {
+    let rows = ((run.novels.len() + g.cols - 1) / g.cols).to_f32() * g.row
+    rows + 56.0 + if run.loading { g.row } else { 0.0 }
+}
+
+fn Pages.tend_fields(mut s: Pages, mut l: kit.Look, i: u64, focused: ui.Id, now: u64) -> bool {
+    let .Some(f) = s.spots[i].filters.clone() else { return false }
+    if !s.spots[i].sheet.open { return false }
+    let anew = false
+    let busy: Option<u64> = .None
+    for k in 0..f.all.len() { if focused == s.spots[i].field_id(k) { busy = .Some(k) } }
+    if busy != s.spots[i].busy { s.spots[i].busy = busy; anew = true }
+    let filters = f.clone()
+    for k in 0..f.all.len() {
+        let kind = f.all[k].kind
+        if !(kind is .Text) && !(kind is .MultiText) { continue }
+        let words = l.typed(s.spots[i].field_id(k))
+        if words != s.spots[i].drafts[k] {
+            anew = true
+            s.spots[i].drafts[k] = words.clone()
+            s.spots[i].hints[k].closed = false
+            if kind is .Text { filters.choose(k, std.json.encode(words)) } else if words.contains("\n") {
+                // Only pasted words bring a line break; each line is a value.
+                let _ = filters.add(k, words)
+                s.spots[i].write(mut l, k, "")
+            }
+        }
+        if !f.all[k].complete { continue }
+        let here = focused == s.spots[i].field_id(k)
+        if here != s.spots[i].hints[k].focused {
+            anew = true
+            s.spots[i].hints[k].focused = here
+            if here { s.spots[i].hints[k].closed = std.mem.take(mut s.spots[i].took); l.watch(s.spots[i].filter_box(k)) }
+        }
+        let was = s.spots[i].hints[k].clone()
+        s.spots[i].hints[k].typed(s.known, s.spots[i].drafts[k], now)
+        if s.spots[i].hints[k].tick(now) is .Some((id, asked)) {
+            s.jobs.push(Job { act: .Suggest, at: s.spots[i].no, id, plugin: s.spots[i].plugin.clone(), filter: f.all[k].key.clone(), words: asked })
+        }
+        if was != s.spots[i].hints[k] { anew = true }
+        if s.spots[i].hints[k].wakes() is .Some(at) { s.wake(at * 1_000_000) }
+    }
+    if busy.is_some() { s.spots[i].took = false }
+    if anew { s.spots[i].filters = .Some(filters) }
+    anew
+}
+
+fn Pages.near(s: Pages, l: kit.Look, i: u64, g: Cells, count: u64) -> (u64, u64) {
+    let place = l.place(s.spots[i].rows_id())
+    kit.rows_near(kit.Place { view: std.num.max<f32>(place.view, l.h), ..place }, 0.0, g.row, (count + g.cols - 1) / g.cols, 2)
+}
+
+fn Spot.cell(s: Spot, g: Cells, k: u64) -> ui.Id { s.rows_id().child("row").index(k / g.cols).child("cell").index(k % g.cols).child("face") }
+
+fn Pages.source_covers(s: Pages, l: kit.Look, i: u64, scale: f32) -> Vec<kit.Shown> {
+    let g = s.grid(l)
+    let o = s.spots[i]
+    let all = s.spots[i].novels()
+    let (from, to) = s.near(l, i, g, all.len())
+    [sized(plugins.picture(o.plugin, all[k].cover.clone() ?? ""), g.cover_w, g.cover_h, scale) for k in from * g.cols..std.num.min<u64>(to * g.cols, all.len())]
+}
+
+fn Pages.source_holds(s: Pages, l: kit.Look, i: u64) -> Vec<(ui.Id, Msg)> {
+    let g = s.grid(l)
+    let o = s.spots[i]
+    let all = s.spots[i].novels()
+    let (from, to) = s.near(l, i, g, all.len())
+    [(o.cell(g, k), .Hold(o.plugin.clone(), all[k].clone())) for k in from * g.cols..std.num.min<u64>(to * g.cols, all.len())]
+}
+
+fn Pages.draw_source(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let o = s.spots[i]
+    let name = if s.plugin(o.plugin) is .Some(p) { p.name.clone() } else { "" }
+    kit.search_bar(l, mut v, "search", o.search_field(), "${w.get(.Common_Search)} $name", kit.icons.ARROW_LEFT, w.get(.Common_Back), .Back, .Clear) { mut v =>
+        kit.icon_button(l, mut v, "site", kit.icons.EARTH, w.with(.BrowseScreen_OpenWebsite, [("name", name.clone())]), .Site)
+    }
+    let g = s.grid(l)
+    v.stack("area", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
+        let shown = o.run()
+        let waits = match shown { .Some(r) => r.loading && r.novels.len() == 0, .None => true }
+        if waits {
+            v.scroll("waiting", ui.Box { h: .Fill }) { mut v => s.draw_wait(l, mut v, std.f32.ceil(l.h / g.row).to_u64()) }
+        } else if shown is .Some(r) {
+            if r.novels.len() == 0 {
+                let retry: [(str, str, Msg)] = if r.error.is_some() { [(w.get(.Common_Retry), kit.icons.REFRESH, .Retry)] } else { [] }
+                kit.error_view(l, mut v, "none", r.error.clone() ?? w.get(.SourceScreen_NoResultsFound), retry)
+            } else { s.draw_found(l, covers, mut v, i, g, r) }
+        }
+        if o.has_filters() {
+            v.col("filter", ui.Box { h: .Fill, justify: .End, align: .End, pad: ui.Insets { right: l.edges.right + 16.0, bottom: 16.0, specified: true } }) { mut v => kit.fab(l, mut v, "button", kit.icons.FILTER_VARIANT, w.get(.Common_Filter), "", .Filter) }
+        }
+    }
+}
+
+fn Pages.draw_found(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, i: u64, g: Cells, r: Run) {
+    let w = s.w
+    let o = s.spots[i]
+    let rows = (r.novels.len() + g.cols - 1) / g.cols
+    let (from, to) = s.near(l, i, g, r.novels.len())
+    v.scroll(o.list_key(), ui.Box { h: .Fill }) { mut v =>
+        v.spacer("before", .Fill, .Fixed(from.to_f32() * g.row))
+        let side: f32 = if g.mode == LIST { 0.0 } else { 4.0 }
+        for k in from..to {
+            v.row_at("row", k, ui.Box { h: .Fixed(g.row), pad: ui.Insets { left: l.edges.left + side, right: l.edges.right + side, specified: true } }) { mut v =>
+                for n in k * g.cols..std.num.min<u64>((k + 1) * g.cols, r.novels.len()) { s.draw_cell(l, covers, mut v, o, o.plugin, r.novels[n], n % g.cols, g) }
+            }
+        }
+        v.spacer("after", .Fill, .Fixed((rows - to).to_f32() * g.row))
+        if r.error is .Some(why) {
+            v.col("failed", ui.Box { align: .Center, pad: ui.Insets.all(16.0) }) { mut v =>
+                l.centered(mut v, "why", why, kit.PLAIN, l.t.p.on_surface_variant)
+                kit.button(l, mut v, "retry", w.get(.Common_Retry), .Retry, .Text, kit.icons.REFRESH)
+            }
+        } else if r.loading { s.draw_wait(l, mut v, 1) }
+        v.spacer("end", .Fill, .Fixed(56.0))
+    }
+}
+
+/// The filters in their sheet, then what stands over it.
+fn Pages.draw_filters(s: Pages, l: kit.Look, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    let o = s.spots[i]
+    let .Some(f) = o.filters else { return }
+    kit.sheet(l, mut v, o.sheet_key(), o.sheet, SNAPS, o.sheet_list(), w.get(.Common_Filter), |p| .Sheet(p)) { mut v, high =>
+        v.row("top", ui.Box { h: .Fixed(TOP_H), align: .Center, pad: kit.pad(24.0, 0.0) }) { mut v =>
+            kit.button(l, mut v, "reset", w.get(.Common_Reset), .Reset)
+            v.spacer("gap", .Fill, .Fixed(1.0))
+            kit.button(l, mut v, "apply", w.get(.Common_Filter), .Apply, .Contained)
+        }
+        kit.divider(l, mut v, "line")
+        v.scroll("list", ui.Box { h: .Fixed(std.num.max<f32>(high - TOP_H - 1.0, 0.0)) }) { mut v =>
+            for k in 0..f.all.len() { s.draw_filter(l, mut v, o, f, k) }
+        }
+    }
+    if o.menu is .Some(k) && l.rect(o.filter_box(k)) is .Some(at) {
+        let all = [(f.all[k].options[n].label.clone(), Msg.Choose(k, n)) for n in 0..f.all[k].options.len()]
+        kit.menu(l, mut v, "choices", at, all, .Close, true, .Some(l.t.p.surface_variant), .Some(l.t.p.on_surface_variant), .Some(l.place(choices_id())))
+    }
+    for k in 0..o.hints.len() {
+        let found = o.hints[k].shown(s.known)
+        if found.len() > 0 && l.rect(o.filter_box(k)) is .Some(at) { draw_hints(l, mut v, k, at, found) }
+    }
+}
+
+const TOP_H: f32 = 57.0
+
+fn Pages.draw_filter(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, f: Filters, k: u64) {
+    let p = l.t.p
+    let one = f.all[k]
+    let key = "filter$k"
+    match one.kind {
+        .Text => v.col(key, ui.Box { pad: kit.pad(24.0, 8.0) }) { mut v => framed(l, mut v, o.field_id(k), one.label, o.busy == .Some(k), l.typed(o.field_id(k)) != "") { mut _v => } }
+        .Picker => v.col(key, ui.Box { pad: kit.pad(24.0, 8.0) }) { mut v =>
+            let ink = if o.menu == .Some(k) { p.primary } else { p.on_surface }
+            v.stack("box", ui.Box { h: .Fixed(frame_height(l)) }) { mut v =>
+                v.on_click(.Unfold(k))
+                v.describe_label("${one.label}, ${f.picked(k)}")
+                frame(l, mut v, ink)
+                v.row("value", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: 16.0, right: 16.0, top: 8.0, specified: true } }) { mut v => l.line(mut v, "words", f.picked(k), kit.BODY, ink, l.w - 80.0); v.decorative() }
+                floating(l, mut v, one.label, ink)
+            }
+        }
+        .Checkbox | .XCheckbox => v.col(key, ui.Box {}) { mut v =>
+            let open = o.unfolded.contains(k)
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(24.0, 16.0) })
+            v.row("head", ui.Box { align: .Center, style: press }) { mut v =>
+                v.on_click(.Unfold(k))
+                v.describe_label(one.label)
+                v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", one.label, kit.PLAIN, p.on_surface_variant); v.decorative() }
+                l.icon(mut v, "arrow", if open { kit.icons.CHEVRON_UP } else { kit.icons.CHEVRON_DOWN }, 24.0, p.on_surface)
+            }
+            if !open { return }
+            if one.options.len() <= MANY {
+                for n in 0..one.options.len() { draw_option(l, mut v, f, k, n) }
+                return
+            }
+            let high = std.num.max<f32>(kit.TOUCH, 2.0 * l.font(kit.PLAIN).line_height + 12.0)
+            let top = if l.rect(o.head_id(k)) is .Some(at) { at.y + at.h } else { l.h }
+            let (from, to) = kit.rows_near(kit.Place { view: l.h }, top, high, one.options.len(), 4)
+            v.spacer("before", .Fill, .Fixed(from.to_f32() * high))
+            for n in from..to { v.col("place$n", ui.Box { h: .Fixed(high), justify: .Center }) { mut v => draw_option(l, mut v, f, k, n) } }
+            v.spacer("after", .Fill, .Fixed((one.options.len() - to).to_f32() * high))
+        }
+        .Switch => {
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(24.0, 8.0) })
+            v.row(key, ui.Box { align: .Center, style: press }) { mut v =>
+                v.on_click(.Flip(k))
+                v.describe_label(one.label)
+                l.switched(mut v, f.on(k))
+                v.col("words", ui.Box {}) { mut v => l.text(mut v, "in", one.label, kit.Type { size: 16.0 }, p.on_surface); v.decorative() }
+                kit.switch(l, mut v, "switch", f.on(k))
+            }
+        }
+        .MultiText => v.col(key, ui.Box { pad: kit.pad(24.0, 8.0) }) { mut v => s.draw_values(l, mut v, o, f, k) }
+        .Other => {}
+    }
+}
+
+/// One option of a group, to tick, or to include, exclude and leave alone in turn.
+fn draw_option(l: kit.Look, mut v: ui.View<Msg>, f: Filters, k: u64, n: u64) {
+    let one = f.all[k]
+    if one.kind is .Checkbox { kit.checkbox_row(l, mut v, "option$n", one.options[n].label, if f.ticked(k, n) { .On } else { .Off }, .Tick(k, n)); return }
+    let state: kit.Tick = match f.side(k, n) { .Some(true) => .On, .Some(false) => .Some, .None => .Off }
+    kit.checkbox_row(l, mut v, "option$n", one.options[n].label, state, .Turn(k, n))
+}
+
+fn frame_height(l: kit.Look) -> f32 { std.num.max<f32>(48.0, l.sp(24.0) + 20.0) + 8.0 }
+
+/// Paper's outline, under the half of its label that stands above it.
+fn frame(_l: kit.Look, mut v: ui.View<Msg>, ink: kit.Rgba, wide: f32 = 1.0) {
+    v.col("frame", ui.Box { h: .Fill, pad: ui.Insets { top: 8.0, specified: true } }) { mut v =>
+        let line = v.style(ui.Style { radius: 4.0, border_w: wide, border: .Some(ink.ui()) })
+        v.rect("line", ui.Box { h: .Fill, style: line })
+        v.decorative()
+    }
+}
+
+fn floating(l: kit.Look, mut v: ui.View<Msg>, words: str, ink: kit.Rgba) {
+    v.row("label", ui.Box { pad: ui.Insets { left: 12.0, right: 12.0, specified: true } }) { mut v =>
+        let back = v.style(ui.Style { bg: .Some(l.t.surface_container_low.ui()), pad: kit.pad(4.0, 0.0) })
+        v.row("back", ui.Box { w: .Hug, h: .Fixed(l.sp(16.0)), align: .Center, style: back }) { mut v => l.line(mut v, "words", words, kit.Type { size: 12.0, line: 16.0 }, ink, l.w - 90.0) }
+        v.decorative()
+    }
+}
+
+/// A field in Paper's outline, whose label is its hint until there are words or the keyboard. `ends` draws what stands after them.
+fn framed(l: kit.Look, mut v: ui.View<Msg>, id: ui.Id, label: str, busy: bool, filled: bool, ends: |mut ui.View<Msg>| -> ()) {
+    v.stack("box", ui.Box { h: .Fixed(frame_height(l)) }) { mut v =>
+        let ink = l.t.p.on_surface
+        frame(l, mut v, if busy { l.t.p.primary } else { ink }, if busy { 2.0 } else { 1.0 })
+        v.row("inner", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: 8.0, right: 4.0, specified: true } }) { mut v =>
+            kit.field(l, mut v, id, "words", label, if busy { " " } else { label }, 16.0, kit.TOUCH, .Some(ink))
+            ends(mut v)
+        }
+        if filled || busy { floating(l, mut v, label, ink) }
+    }
+}
+
+/// The values of a filter that takes many, over the field for the next one.
+fn Pages.draw_values(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, f: Filters, k: u64) {
+    let w = s.w
+    let p = l.t.p
+    let words = f.words(k)
+    if words.len() > 0 {
+        // As many to a line as fit, since Blood has no box that wraps.
+        let lines: Vec<Vec<str>> = [[]]
+        let used: f32 = 0.0
+        for word in words {
+            let wide = std.num.min<f32>(v.measure_text(word, l.font(kit.PLAIN)), l.w - 90.0) + 42.0
+            if used > 0.0 && used + 8.0 + wide > l.w - 48.0 { lines.push([]); used = 0.0 }
+            let last = lines.len() - 1
+            lines[last].push(word.clone())
+            used += wide + if used > 0.0 { 8.0 } else { 0.0 }
+        }
+        v.col("values", ui.Box { gap: 8.0 }) { mut v =>
+            for n in 0..lines.len() { v.row_at("line", n, ui.Box { gap: 8.0 }) { mut v => for word in lines[n] {
+                let skin = v.style(ui.Style { radius: 8.0, bg: .Some(p.secondary_container.ui()), pad: ui.Insets { left: 10.0, top: 1.0, bottom: 1.0, specified: true } })
+                v.row("value $word", ui.Box { w: .Hug, align: .Center, style: skin }) { mut v =>
+                    v.row("edit", ui.Box { w: .Hug, pad: kit.pad(0.0, 6.0) }) { mut v =>
+                        v.on_click(.Edit(k, word.clone()))
+                        v.describe_label("${w.get(.Common_Edit)} $word")
+                        l.line(mut v, "words", word, kit.PLAIN, p.on_secondary_container, l.w - 90.0)
+                        v.decorative()
+                    }
+                    // A finger has 32 by 32, as in LNReader, of which the chip's own edge is part.
+                    v.stack("remove", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), pad: ui.Insets { left: 6.0, top: 8.0, right: 10.0, bottom: 8.0, specified: true } }) { mut v =>
+                        v.on_click(.Drop(k, word.clone()))
+                        v.describe_label("${w.get(.Common_Remove)} $word")
+                        l.icon(mut v, "icon", kit.icons.CLOSE, 16.0, p.on_secondary_container)
+                    }
+                }
+            } } }
+        }
+        v.spacer("values gap", .Fill, .Fixed(8.0))
+    }
+    let typed = l.typed(o.field_id(k))
+    framed(l, mut v, o.field_id(k), f.all[k].label, o.busy == .Some(k), typed != "") { mut v =>
+        kit.icon_button(l, mut v, "add", kit.icons.PLUS, w.get(.Common_Add), .Add(k), .None, 24.0, std.text.trim_matches(typed, data.SPACE) != "")
+    }
+}
+
+fn draw_hints(l: kit.Look, mut v: ui.View<Msg>, k: u64, field: ui.Rect, found: [plugins.Suggestion]) {
+    let p = l.t.p
+    let at = list_place(field, ui.Rect { x: l.edges.left, y: l.edges.top, w: l.w - l.edges.left - l.edges.right, h: l.h - l.edges.top - l.edges.bottom }, found.len())
+    let skin = v.style(ui.Style { radius: 4.0, bg: .Some(p.surface_variant.ui()), border_w: 1.0, border: .Some(p.outline_variant.ui()), clip_children: true, overlay: true, blocks_input: true, shadow_blur: 4.0, shadow_dy: 2.0, shadow_alpha: 0.2 })
+    // The rectangle is the screen's own, while a padding counts from where a line starts.
+    let from = if l.rtl() { l.w - at.x - at.w } else { at.x }
+    v.col("hints$k", ui.Box { h: .Fill, pad: ui.Insets { left: from, top: at.y, specified: true } }) { mut v =>
+        v.col("face", ui.Box { w: .Fixed(at.w), h: .Fixed(at.h), style: skin }) { mut v =>
+            v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+                for n in 0..found.len() {
+                    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 10.0) })
+                    v.row_at("hint", n, ui.Box { style: press }) { mut v =>
+                        v.on_click(.Take(k, found[n].value.clone()))
+                        v.describe_label(found[n].label)
+                        l.line(mut v, "words", found[n].label, kit.PLAIN, p.on_surface_variant, at.w - 26.0)
+                        v.decorative()
+                    }
+                }
+            }
+        }
+    }
+}

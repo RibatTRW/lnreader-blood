@@ -152,7 +152,7 @@ pub fn entries(installed: [Row], offered: [Row], search: str) -> Vec<Entry> {
 }
 
 /// The names of LNReader's languages by their codes, as repositories write them.
-const LANGUAGES: [(str, str); 16] = [
+pub const LANGUAGES: [(str, str); 16] = [
     ("id", "Bahasa Indonesia"), ("en", "English"), ("es", "Español"), ("fr", "Français"), ("pl", "Polski"), ("pt", "Português")
     ("vi", "Tiếng Việt"), ("tr", "Türkçe"), ("ru", "Русский"), ("uk", "Українська"), ("ab", "\u{200e}العربية"), ("th", "ไทย")
     ("zh", "中文, 汉语, 漢語"), ("ja", "日本語"), ("ko", "조선말, 한국어"), ("multi", "Multi"),

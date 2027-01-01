@@ -1,0 +1,205 @@
+/// The novels of a source as covers, in a grid or in a row, with LNReader's sizes.
+namespace browse
+
+const TITLE: kit.Type = kit.Type { size: 14.0, line: 18.1, face: kit.NARROW }
+const ROW_TITLE: kit.Type = kit.Type { size: 15.0 }
+const BADGE: kit.Type = kit.Type { size: 12.0 }
+
+/// `edge` lies around a cell's face, which has 4.8 more inside it.
+@derive(Copy)
+struct Cells { cols: u64, wide: f32, cover_w: f32, cover_h: f32, row: f32, mode: i64, edge: f32 }
+
+fn title_height(l: kit.Look, mode: i64) -> f32 { if mode == COMFORTABLE { 2.0 * l.font(TITLE).line_height + 8.0 } else { 0.0 } }
+
+/// The grid of a source's page, which follows the library's settings.
+fn Pages.grid(s: Pages, l: kit.Look) -> Cells {
+    let mode = s.set.display_mode
+    let room = l.w - l.edges.left - l.edges.right
+    if mode == LIST { return Cells { cols: 1, wide: room, cover_w: 40.0, cover_h: 40.0, row: std.num.max<f32>(40.0, l.font(ROW_TITLE).line_height) + 16.0, mode, edge: 0.0 } }
+    let cols = if l.w > l.h { 6 } else { std.num.max<i64>(s.set.novels_per_row, 1).to_u64() }
+    let wide = (room - 8.0) / cols.to_f32()
+    let cover_h = l.w / cols.to_f32() * 4.0 / 3.0
+    Cells { cols, wide, cover_w: wide - 13.6, cover_h, row: cover_h + 13.6 + title_height(l, mode), mode, edge: 2.0 }
+}
+
+/// The row of one source in the search, which shows covers even when the library is a list.
+fn Pages.strip(s: Pages, l: kit.Look) -> Cells {
+    let mode = s.set.display_mode
+    let wide = l.w / 3.0 - 16.0
+    let cover_h = wide * 4.0 / 3.0
+    Cells { cols: 3, wide, cover_w: wide - 9.6, cover_h, row: cover_h + 9.6 + title_height(l, mode), mode, edge: 0.0 }
+}
+
+fn Cells.name_room(g: Cells, badge: f32) -> f32 {
+    match g.mode { COMFORTABLE => g.cover_w - 8.0, LIST if g.cols == 1 => g.wide - 88.0 - badge, _ => g.cover_w - 16.0 }
+}
+
+fn key_of(name: str, width: f32, size: f32) -> str { "$width $size $name" }
+
+/// The two lines of a name, from `set_names` when it measured them already.
+fn Pages.lines(s: Pages, l: kit.Look, mut v: ui.View<Msg>, name: str, width: f32) -> (str, str) {
+    let font = l.font(TITLE)
+    if s.cut.get_view(key_of(name, width, font.size_pt)) is .Some(had) { return (had.0.clone(), had.1.clone()) }
+    kit.two_lines(name, TITLE.size, width, |part| v.measure_text(part, font))
+}
+
+/// Measures the names about to be drawn, before every frame and with a ruler that answers at once, so that a fling
+/// does not draw each frame twice.
+pub fn Pages.set_names(mut s: Pages, l: kit.Look, measure: |str, ui.Font| -> f32) {
+    let .Some(i) = s.top() else { return }
+    let font = l.font(TITLE)
+    let (g, names): (Cells, Vec<str>) = match s.page {
+        one if one == SOURCE_PAGE => {
+            let g = s.grid(l)
+            let all = s.spots[i].novels()
+            let (from, to) = s.near(l, i, g, all.len())
+            (g, [all[k].name.clone() for k in from * g.cols..std.num.min<u64>(to * g.cols, all.len())])
+        }
+        _ => return
+    }
+    if g.mode == LIST { return }
+    // Enough for a long list, and a list longer than that measures again.
+    if s.cut.len() > 3000 { s.cut.clear() }
+    let width = g.name_room(0.0)
+    for n in names {
+        let key = key_of(n, width, font.size_pt)
+        if s.cut.contains(key) { continue }
+        s.cut.insert(move key, kit.two_lines(n, TITLE.size, width, |part| measure(part, font)))
+    }
+}
+
+/// What a screen reader says of a novel, whose mark is a picture.
+fn Pages.told(s: Pages, plugin: str, n: plugins.NovelItem) -> str {
+    if s.has_kept(plugin, n.path) { "${n.name}, ${s.w.get(.NovelScreen_InLibaray)}" } else { n.name.clone() }
+}
+
+fn Pages.has_kept(s: Pages, plugin: str, path: str) -> bool { s.kept.contains((plugin.clone(), path.clone())) }
+
+fn Spot.is_moving(s: Spot, plugin: str, path: str) -> bool {
+    for m in s.moving { if m.0 == plugin && m.1 == path { return true } }
+    false
+}
+
+/// The marks on a cover: in the library, and on its way there or out.
+fn Pages.badges(s: Pages, l: kit.Look, mut v: ui.View<Msg>, o: Spot, plugin: str, n: plugins.NovelItem) {
+    let p = l.t.p
+    if s.has_kept(plugin, n.path) {
+        let skin = v.style(ui.Style { radius: 4.0, bg: .Some(p.primary.ui()), pad: kit.pad(4.0, 2.0) })
+        v.row("kept", ui.Box { w: .Hug, style: skin }) { mut v => l.hug(mut v, "words", s.w.get(.NovelScreen_InLibaray), BADGE, p.on_primary) }
+    }
+    if o.is_moving(plugin, n.path) {
+        v.spacer("gap", .Fixed(4.0), .Fixed(1.0))
+        let skin = v.style(ui.Style { radius: 4.0, bg: .Some(p.primary.ui()), pad: ui.Insets.all(4.0) })
+        v.stack("moving", ui.Box { w: .Fixed(20.0), h: .Fixed(20.0), style: skin }) { mut v =>
+            let turn = v.style(ui.Style { rotation: if l.calm { 0.0 } else { kit.spin(l, mut v) } })
+            v.stack("turn", ui.Box { style: turn }) { mut v => l.icon(mut v, "icon", kit.icons.LOADING, 12.0, p.on_primary) }
+        }
+    }
+}
+
+/// One novel. Its face is the child "face" of the cell, which `at` numbers.
+fn Pages.draw_cell(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, o: Spot, plugin: str, n: plugins.NovelItem, at: u64, g: Cells) {
+    let p = l.t.p
+    let faded = v.style(ui.Style { opacity: if s.has_kept(plugin, n.path) { 0.5 } else { 1.0 } })
+    let uri = plugins.picture(plugin, n.cover.clone() ?? "")
+    if g.mode == LIST && g.cols == 1 {
+        v.col_at("cell", at, ui.Box { h: .Fixed(g.row) }) { mut v =>
+            let face = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 8.0) })
+            v.row("face", ui.Box { h: .Fill, align: .Center, style: face }) { mut v =>
+                s.answers(mut v, plugin, n)
+                v.stack("faded", ui.Box { w: .Hug, h: .Hug, style: faded }) { mut v => kit.cover(l, mut v, "cover", covers, uri, 40.0, 40.0, 4.0, 20.0) }
+                let used = if s.has_kept(plugin, n.path) { 8.0 + v.measure_text(s.w.get(.NovelScreen_InLibaray), l.font(BADGE)) } else { 0.0 }
+                v.col("name", ui.Box { pad: ui.Insets { left: 16.0, right: 8.0, specified: true } }) { mut v =>
+                    l.line(mut v, "words", n.name, ROW_TITLE, p.on_surface, g.name_room(used))
+                    v.decorative()
+                }
+                v.row("badges", ui.Box { w: .Hug }) { mut v => s.kept_badge(l, mut v, plugin, n); v.decorative() }
+            }
+        }
+        return
+    }
+    v.col_at("cell", at, ui.Box { w: .Fixed(g.wide), h: .Fixed(g.row), pad: ui.Insets.all(g.edge) }) { mut v =>
+        let face = v.style(ui.Style { radius: 6.0, clip_children: true, pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets.all(4.8) })
+        v.col("face", ui.Box { style: face }) { mut v =>
+            s.answers(mut v, plugin, n)
+            v.stack("top", ui.Box { w: .Fixed(g.cover_w), h: .Fixed(g.cover_h) }) { mut v =>
+                v.stack("faded", ui.Box { style: faded }) { mut v => kit.cover(l, mut v, "cover", covers, uri, g.cover_w, g.cover_h) }
+                v.row("badges", ui.Box { pad: ui.Insets { left: 5.2, top: 5.2, specified: true } }) { mut v => s.badges(l, mut v, o, plugin, n); v.decorative() }
+                if g.mode == COMPACT {
+                    v.col("low", ui.Box { h: .Fill, justify: .End }) { mut v =>
+                        let shade = v.style(ui.Style { radius: 4.0, gradient: .Some(ui.Gradient { from: ui.Color.srgb(0, 0, 0, 0.0), to: ui.Color.srgb(0, 0, 0, 0.7), vertical: true }), pad: ui.Insets.all(8.0) })
+                        v.col("shade", ui.Box { style: shade }) { mut v => s.title(l, mut v, n.name, kit.Rgba { r: 255, g: 255, b: 255, a: 255 }, g) }
+                    }
+                }
+            }
+            if g.mode == COMFORTABLE { v.col("name", ui.Box { pad: ui.Insets.all(4.0) }) { mut v => s.title(l, mut v, n.name, p.on_surface, g) } }
+        }
+    }
+}
+
+/// LNReader's list has no mark for a novel on its way.
+fn Pages.kept_badge(s: Pages, l: kit.Look, mut v: ui.View<Msg>, plugin: str, n: plugins.NovelItem) {
+    if !s.has_kept(plugin, n.path) { return }
+    let skin = v.style(ui.Style { radius: 4.0, bg: .Some(l.t.p.primary.ui()), pad: kit.pad(4.0, 2.0) })
+    v.row("kept", ui.Box { w: .Hug, style: skin }) { mut v => l.hug(mut v, "words", s.w.get(.NovelScreen_InLibaray), BADGE, l.t.p.on_primary) }
+}
+
+fn Pages.answers(s: Pages, mut v: ui.View<Msg>, plugin: str, n: plugins.NovelItem) {
+    v.on_click(.Novel(plugin.clone(), n.clone()))
+    v.on_right_click(.Hold(plugin.clone(), n.clone()))
+    v.describe_label(s.told(plugin, n))
+}
+
+fn Pages.title(s: Pages, l: kit.Look, mut v: ui.View<Msg>, name: str, ink: kit.Rgba, g: Cells) {
+    let (one, two) = s.lines(l, mut v, name, g.name_room(0.0))
+    l.hug(mut v, "one", one, TITLE, ink)
+    v.decorative()
+    if two != "" { l.hug(mut v, "two", two, TITLE, ink); v.decorative() }
+}
+
+/// Rows of grey shapes where a source's novels will be.
+fn Pages.draw_wait(s: Pages, l: kit.Look, mut v: ui.View<Msg>, rows: u64) {
+    let g = s.grid(l)
+    v.col("wait", ui.Box { pad: kit.pad(if g.mode == LIST { 0.0 } else { 4.0 }, 0.0) }) { mut v =>
+        v.describe_label(s.w.get(.Common_Loading))
+        for r in 0..rows {
+            v.row_at("row", r, ui.Box { h: .Fixed(g.row) }) { mut v =>
+                for c in 0..g.cols {
+                    v.col_at("cell", c, ui.Box { w: .Fixed(g.wide), pad: ui.Insets.all(6.8), gap: 8.0 }) { mut v =>
+                        if g.mode == LIST { kit.skeleton(l, mut v, "line", g.wide - 13.6, g.row - 13.6, 4.0) } else { kit.skeleton(l, mut v, "cover", g.cover_w, g.cover_h, 4.0) }
+                        if g.mode == COMFORTABLE { kit.skeleton(l, mut v, "name", g.cover_w, 16.0, 4.0) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The four grey covers where one source's answer to a search will be.
+fn draw_row_wait(l: kit.Look, mut v: ui.View<Msg>, words: str) {
+    let clip = v.style(ui.Style { clip_children: true })
+    v.row("wait", ui.Box { h: .Fixed(WAIT_H), pad: ui.Insets { left: 7.0, right: 7.0, top: 6.0, bottom: 6.0, specified: true }, style: clip }) { mut v =>
+        v.describe_label(words)
+        for i in 0..4u64 {
+            v.col_at("one", i, ui.Box { w: .Fixed(109.6), pad: ui.Insets.all(4.8), gap: 8.0 }) { mut v =>
+                kit.skeleton(l, mut v, "cover", 100.0, 153.1, 4.0)
+                kit.skeleton(l, mut v, "name", 100.0, 16.0, 4.0)
+            }
+        }
+    }
+}
+
+const WAIT_H: f32 = 199.0
+
+fn sized(uri: str, w: f32, h: f32, scale: f32) -> kit.Shown { kit.Shown { uri: uri.clone(), w: (w * scale).to_u32(), h: (h * scale).to_u32() } }
+
+/// LNReader's thin bar for a search under way.
+fn progress_bar(l: kit.Look, mut v: ui.View<Msg>, part: f32) {
+    let p = l.t.p
+    let track = v.style(ui.Style { bg: .Some(p.surface_variant.ui()), clip_children: true })
+    let filled = v.spring("progress", part, l.pace(motion.SWIFT))
+    v.row("progress", ui.Box { h: .Fixed(4.0), style: track }) { mut v =>
+        v.describe_label("${(part * 100.0).to_u32()}%")
+        kit.block(mut v, "done", .Fixed(std.num.max<f32>(l.w * std.num.min<f32>(filled, 1.0), 0.0)), .Fill, p.primary)
+    }
+}

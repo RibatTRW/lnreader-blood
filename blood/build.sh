@@ -101,7 +101,7 @@ for dir in shell/res parts/*/shell/res "../assets/android-icons/$kind/res" "$wor
   overlays+=(-R "$work/res/$n.zip")
 done
 for dir in parts/*/shell/assets; do cp -r "$dir/." "$work/assets/"; done
-cp ../assets/reader/fonts/pt-sans-bold.ttf "$work/assets/"
+cp ../assets/reader/fonts/pt-sans-bold.ttf ../assets/anilist.png ../assets/mal.png "$work/assets/"
 # The reader's page is LNReader's own, with the addresses it has there.
 cp -r ../assets/reader/{js,css,fonts} "$work/assets/"
 # The About page and the crash report read these lines: the kind, the commit and the day.

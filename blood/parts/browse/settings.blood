@@ -1,0 +1,31 @@
+/// The settings of the Browse tab.
+namespace browse
+
+fn Pages.draw_settings(s: Pages, l: kit.Look, mut v: ui.View<Msg>, i: u64) {
+    let w = s.w
+    kit.app_bar(l, mut v, w.get(.BrowseSettings), .Some(.Back), .Small) { mut _v => }
+    v.scroll(s.spots[i].list_key(), ui.Box { h: .Fill }) { mut v =>
+        kit.subheader(l, mut v, "search", w.get(.BrowseScreen_GlobalSearch))
+        kit.list_row(l, mut v, "limit", w.get(.BrowseSettingsScreen_ConcurrentSearches), "${s.shown.limit}", .Some(.Limit))
+        kit.divider(l, mut v, "line")
+        kit.subheader(l, mut v, "discover", w.get(.BrowseScreen_Discover))
+        let show = w.get(.Common_Show)
+        s.draw_switch(l, mut v, "anilist", "$show $ANILIST", s.shown.anilist, .Show("showAniList", !s.shown.anilist))
+        s.draw_switch(l, mut v, "mal", "$show $MAL", s.shown.mal, .Show("showMyAnimeList", !s.shown.mal))
+        kit.divider(l, mut v, "line 2")
+        kit.subheader(l, mut v, "languages", w.get(.BrowseSettingsScreen_Languages))
+        for (_, lang) in plugins.LANGUAGES { s.draw_switch(l, mut v, "language $lang", s.language(lang), has(s.languages, lang), .Language(lang.clone())) }
+        v.spacer("end", .Fill, .Fixed(40.0))
+    }
+}
+
+fn Pages.draw_switch(_s: Pages, l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg) { kit.list_row(l, mut v, key, words, "", .Some(move msg), "", .Switch(on)) }
+
+/// How many sources a search asks at once. A pick shows at once and leaves the list open.
+fn Pages.draw_limit(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    kit.dialog(l, mut v, "limit", s.w.get(.BrowseSettingsScreen_ConcurrentSearches), .Some(.Close), |mut v, room| {
+        kit.dialog_list(l, mut v, "list", 10.0 * tick_row(l), std.num.min<f32>(room, 480.0)) { mut v =>
+            for n in 1..11u64 { kit.radio_row(l, mut v, "row$n", "$n", s.shown.limit == n, .Pick(n)) }
+        }
+    }, |mut _v| {}, -1.0)
+}

@@ -10,7 +10,7 @@ impl ui.App<Did> for Desk {
     fn draw(s: Desk, mut v: ui.View<Did>) {
         s.shell.draw(mut v, |m| Did.Went(m.clone()), |mut v, p| {
             if p.name != "browse" && p.name != "plugin" { return false }
-            v.scope("plugins", |move m: Act| -> Did { .Acted(move m) }) { mut v => if p.name == "browse" { s.screens.draw(s.shell.look, s.covers, mut v) } else { s.screens.draw_plugin(s.shell.look, s.covers, mut v) } }
+            v.scope("plugins", |move m: Act| -> Did { .Acted(move m) }) { mut v => if p.name == "browse" { s.screens.draw(s.shell.look, s.covers, mut v) { mut _v => } } else { s.screens.draw_plugin(s.shell.look, s.covers, mut v) } }
             true
         }, |mut _v| {})
     }

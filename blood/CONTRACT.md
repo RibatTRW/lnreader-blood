@@ -53,6 +53,8 @@
 - `installed`, `install`, `update`, `uninstall`, `refresh` and `reload` are in `manager.blood`. Call `reload` after a restore: it drops installed plugins whose code did not come back and answers their IDs.
 - Show a plugin's cover through `picture(id, url)`, which gives `Covers` an address that loads with the headers, method and body the plugin wants.
 - The Browse tab is `plugins.Screens`. `parts/browse` draws its first page, Sources.
+- Open a source, the search or a migration with `kit.Page`: `source` with `{"plugin","latest"}`, `globalSearch` with the words to search for, `migration` with a novel's ID. `parts/browse` opens the page `novel` with `{"pluginId","path","name","cover"}`, since the novel may not be stored yet, with an empty `cover` for one without a picture, and the trackers' cards open `BrowseAL` and `BrowseMal`.
+- `parts/browse` only queues a `MIGRATE_NOVEL` task, in the form LNReader stores. `parts/tasks` runs it.
 - What plugins store is in the settings under `.Plugins`, as `<plugin>_DB_<key>`. Kept page storage belongs to `parts/network`.
 
 ## The screen
@@ -124,7 +126,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 
 ## Settings
 
-- `parts/settings` draws every page `settings.owns` names, and the rows that lead to other parts. A page has one name, whichever part opens it. A part gives its page the name its row already opens, such as `task queue` or `custom code`; the page for a search in all sources is `global search`.
+- `parts/settings` draws every page `settings.owns` names, and the rows that lead to other parts. A page has one name, whichever part opens it. A part gives its page the name its row already opens, such as `task queue` or `custom code`; the page for a search in all sources is `globalSearch`.
 - A setting is saved under LNReader's key as soon as it is chosen. The part it is about reads it from `Shell.prefs`, or from `data.settings` beside the screen, and does what it says.
 - After a repository changes, `settings.Pages.renew` is set, and `main` hands it to `plugins.Screens.renew`, which reads the repositories again.
 - `build.sh` writes the kind of build, its commit and its date to the asset `settings_build.txt`, which About and the crash report show.
