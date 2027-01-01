@@ -9,7 +9,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
@@ -44,7 +46,7 @@ public final class Calls {
                 tools.ask(text);
             }); break;
             case "plain": MAIN.post(Calls::plain); break;
-            case "close": MAIN.post(Calls::close); break;
+            case "close": MAIN.post(() -> { unwatch(); close(); }); break;
             case "pick": MAIN.post(() -> pick(text)); break;
             default: throw new IllegalArgumentException("the reader's settings have no " + name);
         }
@@ -58,14 +60,41 @@ public final class Calls {
         for (int i = 0; i < view.getChildCount(); i++) {
             if (!(view.getChildAt(i) instanceof EditText)) continue;
             EditText field = (EditText) view.getChildAt(i);
-            int type = field.getInputType();
-            if ((type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) continue;
-            int still = type & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
             // A restart loses keys that are on their way and may move the keyboard, which would bring us back here.
-            if (type == still) continue;
-            field.setRawInputType(still);
-            field.getContext().getSystemService(InputMethodManager.class).restartInput(field);
+            if (quiet(field)) field.getContext().getSystemService(InputMethodManager.class).restartInput(field);
+            if ((field.getInputType() & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0 || quieted == field) continue;
+            unwatch();
+            quieted = field;
+            field.addTextChangedListener(QUIET);
         }
+    }
+
+    /** Turns corrections off in a field of several lines, and tells whether they were on. */
+    private static boolean quiet(EditText field) {
+        int type = field.getInputType();
+        if ((type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) return false;
+        int still = type & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        if (type == still) return false;
+        field.setRawInputType(still);
+        return true;
+    }
+
+    /**
+     * Blood turns corrections on and then gives the field its new words, all in one go. Android starts checking
+     * their spelling within that, and a later plain() does not take its red lines away.
+     */
+    private static final TextWatcher QUIET = new TextWatcher() {
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { quiet(quieted); }
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+        @Override public void afterTextChanged(Editable s) {}
+    };
+
+    /** The field QUIET listens to. Blood uses one field for every page, so leaving the code has to let go of it. */
+    private static EditText quieted;
+
+    private static void unwatch() {
+        if (quieted != null) quieted.removeTextChangedListener(QUIET);
+        quieted = null;
     }
 
     private static void close() {
