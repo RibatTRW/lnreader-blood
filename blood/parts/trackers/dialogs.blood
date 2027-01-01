@@ -7,7 +7,9 @@ const HELP: kit.Type = kit.Type { size: 13.0 }
 const HIT_H: f32 = 166.0
 const LIST_TOP: f32 = 500.0
 
-fn row_high(l: kit.Look) -> f32 { std.num.max<f32>(kit.TOUCH, l.font(kit.PLAIN).line_height + 12.0) }
+fn row_high(l: kit.Look) -> f32 { std.num.max<f32>(36.0, l.font(NAME).line_height) + 4.0 }
+
+fn draw_choice(l: kit.Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg) { kit.radio_row(l, mut v, key, words, on, move msg, NAME, 24.0, 2.0) }
 
 fn Pages.near_hits(s: Pages, l: kit.Look) -> (u64, u64) {
     let place = l.place(hits_id())
@@ -83,13 +85,13 @@ fn Pages.draw_ends(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
 
 fn Pages.draw_status(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
     kit.dialog(l, mut v, "status", "Status", .Some(.Close), |mut v, _room| v.col("list", ui.Box {}) { mut v =>
-        for state in STATES { kit.radio_row(l, mut v, state, novel.tracked_status(state), s.tying.status == state, .Status(state.clone())) }
+        for state in STATES { draw_choice(l, mut v, state, novel.tracked_status(state), s.tying.status == state, .Status(state.clone())) }
     }) { mut v => s.draw_ends(l, mut v) }
 }
 
 fn Pages.draw_chapters(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
     kit.dialog(l, mut v, "chapters", "Chapters", .Some(.Close), |mut v, _room| v.col("form", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
-        kit.box_field(l, mut v, box_id("chapters", "count"), "count", "Chapters", false, 56.0)
+        kit.box_field(l, mut v, box_id("chapters", "count"), "count", "Chapters", false, 56.0, 0.0, false, .None, false)
     } }) { mut v => s.draw_ends(l, mut v) }
 }
 
@@ -100,7 +102,7 @@ fn Pages.draw_score(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
             v.col("form", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
                 l.text(mut v, "help", "Enter a score between 0 and 10 (decimals allowed, e.g., 7.5)", HELP, l.t.p.on_surface_variant)
                 v.spacer("gap", .Fill, .Fixed(16.0))
-                kit.box_field(l, mut v, box_id("score", "score"), "score", "0.0 - 10.0", s.tying.error != "", 56.0)
+                kit.box_field(l, mut v, box_id("score", "score"), "score", "0.0 - 10.0", s.tying.error != "", 56.0, 0.0, false, .None, false)
                 if s.tying.error == "" { return }
                 v.spacer("gap 2", .Fill, .Fixed(4.0))
                 l.text(mut v, "error", s.tying.error, FACT, l.t.p.error)
@@ -115,5 +117,5 @@ fn Pages.draw_score(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
 }
 
 fn Pages.draw_scores(s: Pages, l: kit.Look, mut v: ui.View<Msg>, scale: Scale) {
-    for n in 0..scale.count() { kit.radio_row(l, mut v, "row$n", scale.label(n), s.tying.score == scale.score(n), .Score(n)) }
+    for n in 0..scale.count() { draw_choice(l, mut v, "row$n", scale.label(n), s.tying.score == scale.score(n), .Score(n)) }
 }

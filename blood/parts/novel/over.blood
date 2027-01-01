@@ -447,7 +447,7 @@ pub fn score_words(tracker: str, counts: str, score: f64) -> str {
 }
 
 fn Pages.draw_trackers(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Act>, i: u64) {
-    v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { top: 16.0, bottom: l.edges.bottom, specified: true } }) { mut v =>
+    v.scroll("list", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets { bottom: 8.0 + l.edges.bottom, specified: true } }) { mut v =>
         for k in 0..s.all[i].trackers.len() {
             let t = s.all[i].trackers[k]
             match t.on {
@@ -469,7 +469,7 @@ fn Pages.draw_trackers(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View
                         v.row("title", ui.Box { align: .Center, gap: 4.0, pad: ui.Insets.all(4.0) }) { mut v =>
                             mark(covers, mut v, t.name)
                             l.centered(mut v, "words", on.title, kit.PLAIN, l.t.p.on_surface_variant)
-                            kit.icon_button(l, mut v, "gone", kit.icons.CLOSE, "${l.tr(.Common_Remove)} ${t.name}", Act.Untrack(t.name.clone()), .Some(l.t.p.on_surface_variant), 21.0)
+                            v.col("end", ui.Box { w: .Hug, pad: ui.Insets.all(6.0) }) { mut v => kit.icon_button(l, mut v, "gone", kit.icons.CLOSE, "${l.tr(.Common_Remove)} ${t.name}", Act.Untrack(t.name.clone()), .Some(l.t.p.on_surface_variant), 21.0) }
                         }
                         kit.block(mut v, "line", .Fill, .Fixed(1.0), EDGE)
                         let total = if (on.total_chapters ?? 0.0) > 0.0 { figure(on.total_chapters ?? 0.0) } else { "-" }
@@ -502,11 +502,13 @@ const LOGO: f32 = 40.0
 pub fn logo_of(tracker: str) -> str { "asset:${match tracker { "AniList" => "anilist", "MyAnimeList" => "mal", "MangaUpdates" => "mangaupdates", _ => "kitsu" }}.png" }
 
 fn mark(covers: kit.Covers, mut v: ui.View<Act>, name: str) {
-    v.stack("mark", ui.Box { w: .Fixed(LOGO), h: .Fixed(LOGO) }) { mut v =>
+    // A picture is drawn with square corners, so what holds it has to cut them.
+    let round = v.style(ui.Style { radius: 8.0, clip_children: true })
+    v.stack("mark", ui.Box { w: .Fixed(LOGO), h: .Fixed(LOGO), style: round }) { mut v =>
         v.decorative()
         let id = covers.of(logo_of(name))
         if id.is_none() { return }
-        v.image_styled("picture", ui.Size { w: LOGO, h: LOGO }, id, v.style(ui.Style { radius: 8.0 }))
+        v.image_styled("picture", ui.Size { w: LOGO, h: LOGO }, id, round)
         v.decorative()
     }
 }

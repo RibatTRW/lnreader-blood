@@ -64,7 +64,7 @@ fn Pages.draw_list(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
     if o.list.loading { draw_wait(l, mut v, w.get(.Common_Loading)); return }
     if o.list.novels.len() == 0 {
         v.col("empty", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
-            kit.error_view(l, mut v, "none", if o.list.error == "" { "No results found" } else { o.list.error.clone() }, [("Retry", kit.icons.RELOAD, .Retry)])
+            draw_fault(l, mut v, if o.list.error == "" { "No results found" } else { o.list.error.clone() })
             if o.list.text == "" { draw_more(l, mut v) }
         }
         return
@@ -103,6 +103,26 @@ fn Pages.draw_card(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg
                         l.line(mut v, "said", said, FACT, p.on_surface_variant, name_room(l) - used)
                     }
                 }
+            }
+        }
+    }
+}
+
+/// These two pages have a face of their own for a fault: its words are bold, and smaller under the button.
+fn draw_fault(l: kit.Look, mut v: ui.View<Msg>, words: str) {
+    let p = l.t.p
+    v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        l.centered(mut v, "face", "ಥ_ಥ", kit.Type { size: 45.0 }, p.outline)
+        v.decorative()
+        v.col("why", ui.Box { pad: ui.Insets { left: 30.0, right: 30.0, top: 10.0, specified: true } }) { mut v => l.centered(mut v, "words", words, kit.Type { size: 14.0, face: kit.BOLD }, p.outline) }
+        v.col("space", ui.Box { w: .Hug, pad: ui.Insets.all(16.0) }) { mut v =>
+            let press = v.style(ui.Style { radius: 4.0, pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 20.0, right: 20.0, top: 8.0, bottom: 8.0, specified: true } })
+            v.col("action", ui.Box { w: .Hug, min_w: 100.0, align: .Center, gap: 8.0, style: press }) { mut v =>
+                v.on_click(.Retry)
+                v.describe_label("Retry")
+                l.icon(mut v, "glyph", kit.icons.RELOAD, 24.0, p.on_surface_variant)
+                l.hug(mut v, "words", "Retry", FACT, p.outline)
+                v.decorative()
             }
         }
     }

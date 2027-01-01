@@ -27,11 +27,13 @@ fn Pages.draw_service(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<
         v.on_click(.Service(t))
         v.describe_label(t.name())
         l.selected(mut v, on)
-        v.stack("logo", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0) }) { mut v =>
+        // A picture is drawn with square corners, so what holds it has to cut them.
+        let round = v.style(ui.Style { radius: 4.0, clip_children: true })
+        v.stack("logo", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: round }) { mut v =>
             v.decorative()
             let id = covers.of(novel.logo_of(t.name()))
             if id.is_none() { return }
-            v.image_styled("picture", ui.Size { w: 32.0, h: 32.0 }, id, v.style(ui.Style { radius: 4.0 }))
+            v.image_styled("picture", ui.Size { w: 32.0, h: 32.0 }, id, round)
             v.decorative()
         }
         l.text(mut v, "words", t.name(), kit.BODY, l.t.p.on_surface)
@@ -50,15 +52,16 @@ fn Pages.draw_sign_in(s: Pages, l: kit.Look, mut v: ui.View<Msg>, t: Tracker) {
     let busy = s.entering.busy
     kit.dialog(l, mut v, "sign in", "Login to ${t.name()}", .Some(.Close), |mut v, _room| v.col("form", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
         for i in 0..FIELDS.len() {
-            if i > 0 { v.spacer("gap$i", .Fill, .Fixed(16.0)) }
+            if i > 0 { v.spacer("gap$i", .Fill, .Fixed(32.0)) }
             let name = if i == 0 { name_word(t) } else { "Password" }
             kit.box_field(l, mut v, box_id("sign in", FIELDS[i]), FIELDS[i], name)
         }
         if s.entering.error != "" {
-            v.spacer("gap", .Fill, .Fixed(16.0))
+            v.spacer("gap", .Fill, .Fixed(24.0))
             l.text(mut v, "error", s.entering.error, kit.SUPPORT, l.t.p.error)
             v.describe_live_polite()
         }
+        v.spacer("end", .Fill, .Fixed(16.0))
     } }) { mut v =>
         kit.button(l, mut v, "no", s.w.get(.Common_Cancel), .Close, .Text, "", .None, .Hug, !busy)
         kit.button(l, mut v, "yes", if busy { "Logging in..." } else { "Login" }, .Yes, .Text, "", .None, .Hug, !busy)
