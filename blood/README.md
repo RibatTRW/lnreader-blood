@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader, the settings, the statistics and About. A chosen migration waits in the task queue until the part that runs tasks is built. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader, the settings, the statistics and About. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -46,7 +46,7 @@ python3 tools/checklist_test.py && python3 tools/checklist.py
 
 `measure/parts/novel.jsonl` holds what LNReader's own screens and row text answered for the novel page. `measure/record_novel_rows.sh` records it again, and `parts/novel/recorded_tests.blood` asks the port the same.
 
-In a preview or debug build, More offers two pages a release build does not have: "Controls" shows every shared control, and "Phone checks" tries what the app needs from Android and shows a few labels and dates in the app's language. There, "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
+In a preview or debug build, More offers three pages a release build does not have there. "Task Queue" shows the background work; the More page itself will offer it later. "Controls" shows every shared control, and "Phone checks" tries what the app needs from Android and shows a few labels and dates in the app's language. There, "Run the phone checks" runs `folders`, `wal`, `https` and `refused_https`, and "Schedule a background job" runs `job`. With adb, one check at a time, here in the preview build:
 
 ```bash
 adb install -r out/lnreader-blood-preview.apk
@@ -93,6 +93,10 @@ The first also runs for every pull request. It asks in nine time zones, because 
 `parts/plugins/runtime/` bundles LNReader's own plugin modules for QuickJS into one file, which the repository holds. After a change there, in LNReader's `src/plugins` or in one of the packages, run `pnpm install` in the repository's root and `node blood/parts/plugins/runtime/build.mjs`. Every pull request checks that the file is up to date.
 
 `parts/plugins/compare/README.md` says how every public plugin and recorded call is compared with Node, and the Plugins page with LNReader.
+
+## Background work
+
+`parts/tasks/fixtures/` holds what LNReader's own update, migration and queue code answered, and the tests in `parts/tasks` compare everything that comes of the same inputs here. Like those of `parts/data`, they need `TZ=UTC`. `parts/tasks/compare/README.md` says how to record them again, how to fill and steer the queue with adb, and how the two apps are compared on an emulator.
 
 ## Read next
 

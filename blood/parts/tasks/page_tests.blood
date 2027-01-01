@@ -1,0 +1,149 @@
+/// Intent: "1:1 parity" of the Task Queue screen, rows TASK-01 to TASK-04. The steps are the checklist's own, done
+/// with a finger; what each should do is LNReader's TaskQueueScreen.
+namespace tasks
+
+@derive(Eq) enum Did { Went(kit.Go), Pressed(Press) }
+
+struct Desk { shell: kit.Shell, page: Page = Page {} }
+
+impl ui.App<Did> for Desk {
+    fn draw(s: Desk, mut v: ui.View<Did>) {
+        s.shell.draw(mut v, |m| Did.Went(m.clone()), |mut v, p| {
+            if p.name != "task queue" { return false }
+            v.scope("tasks", |move m: Press| -> Did { .Pressed(move m) }) { mut v => s.page.draw(s.shell.look, mut v) }
+            true
+        }, |_| {})
+    }
+    fn on(mut s: Desk, msg: Did, mut _cmds: ui.Cmds<Did>) {
+        match msg { .Went(m) => s.shell.on(m), .Pressed(m) => s.page.on(s.shell.look, m) }
+    }
+}
+
+struct Hand { d: Desk, w: ui.Scene<Did>, sh: ui.FakeShell = ui.FakeShell {}, t: u64 = 1_000_000_000 }
+
+fn hand(rows: [Notice]) -> Hand {
+    let shell = kit.Shell { startup: kit.Startup { step: .Ready }, look: kit.Look.new(kit.theme(kit.Choice {}, false, .None)) }
+    shell.look.w = 400.0
+    shell.look.h = 800.0
+    shell.prefs.set("IS_ONBOARDED", .Flag(true))
+    shell.settle()
+    shell.on(.Open(kit.Page { name: "task queue" }))
+    let r = Hand { d: Desk { shell }, w: ui.Scene.open<Did>(4096, 400.0, 800.0) }
+    r.d.page.enter(mut r.d.shell.look, 1)
+    let _ = r.asked()
+    r.hear(rows)
+    r
+}
+
+fn Hand.wait(mut r: Hand, frames: u64) {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.shell.look.follow(mut r.w, r.t)
+        r.d.page.follow(mut r.d.shell.look)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+    }
+}
+
+fn Hand.hear(mut r: Hand, rows: [Notice]) {
+    r.d.page.heard(std.bytes.of_str(std.json.encode(rows.to_vec())))
+    r.w.invalidate()
+    r.wait(30)
+}
+
+fn Hand.tap(mut r: Hand, id: ui.Id) needs { std.test.Asserts } {
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(30)
+}
+
+fn Hand.asked(mut r: Hand) -> str { std.text.join(["${a.0} ${a.1}" for a in std.mem.take(mut r.d.page.asks)], "; ") }
+fn Hand.toasts(mut r: Hand) -> str { std.text.join(std.mem.take(mut r.d.page.said), "; ") }
+
+fn scope_at() -> ui.Id { ui.key("root").child("page1").child("in").child("tasks") }
+fn row_at(id: str) -> ui.Id { scope_at().child("queue").child("page").child("list").child("task $id") }
+fn filled(id: str) -> ui.Id { row_at(id).child("words").child("bar").child("on").child("fill") }
+fn button_at() -> ui.Id { scope_at().child("queue").child("over").child("go") }
+
+fn noticed(id: str, title: str, state: str, progress: Option<f64>, said: Option<str>) -> Notice {
+    Notice { id: id.clone(), state: state.clone(), title: title.clone(), text: "", percent: 0, progress, progress_text: said.clone() }
+}
+
+/// Two downloads and an update, as they stand while the first download and the update run.
+fn three() -> Vec<Notice> {
+    [noticed("a", "Downloading: Amber Road", "running", .Some(0.25), .Some("Chapter 4")), noticed("b", "Downloading: Copper Moon", "queued", .None, .None), noticed("c", "Updating Library", "running", .None, .Some("Weekly One\nDawn Harbor"))]
+}
+
+test "the queue shows each task's words and how far it is" {
+    let r = hand(three())
+    // 400 less the row's edges and its button leaves 320.
+    assert (r.w.rect_of(filled("a")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }).w.round() == 80.0
+    assert r.w.rect_of(filled("b")) is .None
+    assert r.w.rect_of(row_at("b").child("words").child("said")) is .None
+    // The update cannot say how far it is, so its bar runs.
+    let before = r.w.rect_of(filled("c"))
+    // The piece is out of the track for part of each round, so a single later look can find it where it was.
+    let runs = false
+    for _ in 0..10u64 {
+        r.wait(8)
+        if r.w.rect_of(filled("c")) != before { runs = true }
+    }
+    assert runs
+    r.hear([])
+    assert r.w.rect_of(button_at()) is .None
+    assert r.w.rect_of(scope_at().child("queue").child("page").child("empty")) is .Some(_)
+}
+
+test "a task is cancelled only after the question" {
+    let r = hand(three())
+    let answers = scope_at().child("cancel task").child("viewport").child("face").child("actions").child("answers")
+    r.tap(row_at("b").child("close"))
+    assert r.asked() == ""
+    r.tap(answers.child("answer0"))
+    assert r.asked() == ""
+    r.tap(row_at("b").child("close"))
+    r.tap(answers.child("answer1"))
+    assert r.asked() == "tasks.act {\"act\":\"cancel\",\"id\":\"b\",\"type\":null,\"busy\":[]}"
+    assert r.w.rect_of(answers) is .None
+    // The task ends by itself while the question shows.
+    r.tap(row_at("a").child("close"))
+    r.hear([three()[1].clone()])
+    assert r.w.rect_of(answers) is .None
+}
+
+test "the menu cancels everything and says so" {
+    let r = hand(three())
+    r.tap(scope_at().child("queue").child("page").child("app_bar").child("controls").child("more"))
+    r.tap(scope_at().child("options").child("at").child("face").child("items").child("item").index(0))
+    assert r.asked() == "tasks.act {\"act\":\"cancel\",\"id\":\"\",\"type\":null,\"busy\":[]}"
+    assert r.toasts() == "Downloads cancelled."
+}
+
+test "the button pauses what runs or waits, and resumes when all are paused" {
+    let r = hand(three())
+    r.tap(button_at())
+    assert r.asked() == "tasks.act {\"act\":\"pause\",\"id\":\"\",\"type\":null,\"busy\":[]}"
+    r.hear([Notice { state: "paused", ..t.clone() } for t in three()])
+    r.tap(button_at())
+    assert r.asked() == "tasks.act {\"act\":\"resume\",\"id\":\"\",\"type\":null,\"busy\":[]}"
+}
+
+/// Intent: "all the functions work correctly", rows BG-02 and SET-29: LNReader's settings page sets the clock when an
+/// interval is picked and updates at once when "update on launch" is switched on.
+test "a changed setting sets the clock or starts an update, and one that stays does nothing" {
+    let r = hand([])
+    let p = kit.Prefs.of([("APP_SETTINGS", .Text("{\"automaticLibraryUpdateIntervalHours\":24,\"updateLibraryOnLaunch\":true}"))])
+    r.d.page.chosen(p)
+    assert r.asked() == ""
+    p.put(kit.APP, [("automaticLibraryUpdateIntervalHours", "72")])
+    r.d.page.chosen(p)
+    assert r.asked() == "tasks.schedule 72"
+    p.put(kit.APP, [("automaticLibraryUpdateIntervalHours", "0"), ("updateLibraryOnLaunch", "false")])
+    r.d.page.chosen(p)
+    assert r.asked() == "tasks.schedule 0"
+    p.put(kit.APP, [("updateLibraryOnLaunch", "true")])
+    r.d.page.chosen(p)
+    assert r.asked() == "tasks.enqueue {\"payloads\":[\"{\\\"name\\\":\\\"UPDATE_LIBRARY\\\"}\"],\"told\":true}"
+}

@@ -54,8 +54,21 @@
 - Show a plugin's cover through `picture(id, url)`, which gives `Covers` an address that loads with the headers, method and body the plugin wants.
 - The Browse tab is `plugins.Screens`. `parts/browse` draws its first page, Sources.
 - Open a source, the search or a migration with `kit.Page`: `source` with `{"plugin","latest"}`, `globalSearch` with the words to search for, `migration` with a novel's ID. `parts/browse` opens the page `novel` with `{"pluginId","path","name","cover"}`, since the novel may not be stored yet, with an empty `cover` for one without a picture, and the trackers' cards open `BrowseAL` and `BrowseMal`.
-- `parts/browse` only queues a `MIGRATE_NOVEL` task, in the form LNReader stores. `parts/tasks` runs it.
+- `parts/browse` only asks for a `MIGRATE_NOVEL` task, in the form LNReader stores. `main` hands it to `tasks.add`, and `parts/tasks` runs it.
 - What plugins store is in the settings under `.Plugins`, as `<plugin>_DB_<key>`. Kept page storage belongs to `parts/network`.
+
+## Background tasks
+
+`parts/tasks` keeps LNReader's queue: its table, kinds, payloads and order. Java's `Keeper` runs what may start, in a data service while the app may hold one, and otherwise in a job that Android starts again.
+
+- Add work with `tasks.add([payload])` from anywhere but `App.on`, where a page pushes the same request to its outbox. A payload is LNReader's JSON, such as `{"name":"UPDATE_LIBRARY"}`; `download_payloads` makes those of downloads, a hundred chapters in each. Rows written with `data.tasks.add` alone would wait until the next `tasks.kick`.
+- Some kinds are done by other parts. Java calls `<part>.work` with the task's ID on a thread of its own: `downloads`, `epub`, `backup` or `cloud_backup`, as `parts/tasks/kinds.blood` names them. It answers `tasks.Ended` as JSON. A part that has no `work` yet lets the task fail and say so.
+- While it works, it calls `tasks.progress`, `tasks.checkpoint` and `tasks.warn`. The first two fail with `tasks.Stopped` once the person paused or cancelled the task or Android took the time away: clean up and let it through.
+- A checkpoint is any text of the part's own. Save one after every piece that should not be done twice. After a pause, a kill or Android's time limit the task starts again and finds it in the row. A library update differs from LNReader here on purpose: after Android stops it, it goes on with the novels left, because one that began again each time would never finish a large library. One that a person paused and resumed begins again, as in LNReader.
+- A task cut off by a kill goes back into the queue when several of its kind may wait. One that runs alone, such as an update or a backup, is marked failed and says so, as in LNReader.
+- `tasks.downloading` names the chapters that wait or are at work, for the marks in chapter lists. While the app is open, the news code `TASKS` brings the whole list at every change, and once more after `bridge.ask("tasks.watch", "")`. `app/main.blood` hands it to the Task Queue page, and its length to the More page; a page that wants it too adds itself there.
+- `bridge.ask("tasks.schedule", "<hours>")` sets the updates by the clock: 12, 24, 48, 72 or 168, and 0 for none. The app sets it again when it starts, because a force stop takes it away. The settings page only stores `automaticLibraryUpdateIntervalHours` and `updateLibraryOnLaunch`; `tasks.Page.chosen` sees the change and sets the clock or starts an update, as LNReader does.
+- The Task Queue page is `kit.Page { name: "task queue" }`.
 
 ## The screen
 
@@ -72,7 +85,7 @@
 - A control that a finger drags up or down sets `Look.grab` while it handles the touch down, so that the page under it does not scroll.
 - Pages list the covers in sight with `Covers.show` every frame. The host holds 16 MiB of pictures; covers get 13.
 - Open a page with `kit.Go.Open`, and answer Back in the topmost layer as the Escape key.
-- A page of a part is drawn and fed in `app/main.blood`, as those of `parts/library` are, and its dialogs and sheets in the last argument of `Shell.draw`, which stands above the page and the bar. It may not call out either: it lists what it wants (`jobs`, `goes`, `says`), and the host carries that out after each event. What it shows it reads in `refresh`, when `data.version`, its settings or the day changed.
+- A page of a part is drawn and fed in `app/main.blood`, as those of `parts/library` are, and its dialogs and sheets in the last argument of `Shell.draw`, which stands above the page and the bar. It may not call out either: it lists what it wants (`jobs`, `tasks`, `goes`, `says`), and the host carries that out after each event. What it shows it reads in `refresh`, when `data.version`, its settings or the day changed.
 - A page with something for Back to leave first, such as a selection, sets `Shell.inner_back` and hears `Want.Left`. A tab pressed again arrives as `Want.Again`.
 - A long press is a press of the right button: answer it with `on_right_click`. `kit.Rest` makes it from the resting finger, and the page says so in `App.held`, so that the lift is no press.
 - `MainActivity` is `singleTop`, so the app's icon brings back the screen the person left, such as a site check. `singleTask` would close every screen above the main one. An intent that must reach `MainActivity` needs `FLAG_ACTIVITY_CLEAR_TOP`, and closes those screens.
@@ -104,7 +117,7 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 - `novel.Pages` holds every open novel page. What it wants done is in `goes`, `says`, `calls` and `jobs`; `main` empties these after each message and each reading.
 - A `Job` changes the library, a file or a source. In Java, `novel.work` runs them one after another on one thread beside the screen. `novel.start` takes those `Do.is_slow` names, which wait for a site or a file, and runs each on a thread of its own. The answer is the same `Job`, and comes back as the news `NOVEL`.
 - `schedule.update(db, id, found, manual)` works out when a novel's next chapters are expected. Call it after every check of a source, as `services/updates` does in LNReader; `schedule.is_due` says whether an update of the library looks at a novel.
-- `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `parts/tasks` runs them.
+- `next_ones` picks the chapters that "Next 5" and downloading ahead mean, and `queue` puts them into `data.tasks` with LNReader's payload. `main` calls `tasks.kick` when a job ends, and `parts/tasks` runs them.
 - `Covers` takes two prefixes before an address: `whole:` for a picture that is not cropped, and `back:` for one in the shape of the space behind the novel's details.
 
 ## Storage

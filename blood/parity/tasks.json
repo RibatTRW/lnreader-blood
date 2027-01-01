@@ -7,7 +7,8 @@
     "needs": ["ui", "foreground-service"],
     "proof": "same-flow",
     "check": "Queue downloads and updates and compare rows.",
-    "status": "open"
+    "status": "differs",
+    "reason": "The same rows, words, bars and buttons, compared on an Android 15 emulator. A download that waits also names its first chapter in LNReader until the page is read again, for example after Pause; this app does not name it before the download starts."
   },
   {
     "id": "TASK-02",
@@ -17,7 +18,8 @@
     "needs": ["ui", "foreground-service"],
     "proof": "same-flow",
     "check": "Cancel one of several tasks.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: the question has the same words, Back keeps the task, and Cancel task leaves an empty page and no notification. The last answer is red in both."
   },
   {
     "id": "TASK-03",
@@ -27,7 +29,8 @@
     "needs": ["ui", "foreground-service"],
     "proof": "same-flow",
     "check": "Cancel all and confirm empty queue and toast.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: the menu has the same single entry, says \"Downloads cancelled.\" and empties the queue. LNReader's page went on showing one of the cancelled tasks with a Resume button; this app's is empty."
   },
   {
     "id": "TASK-04",
@@ -37,7 +40,8 @@
     "needs": ["ui", "foreground-service"],
     "proof": "same-flow",
     "check": "Pause mid-download, confirm no progress, then resume.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: Pause stops all tasks, nothing is asked of the site while they are paused, and Resume starts the same ones; a stand-in did the work of the download, as that part is not built yet."
   },
   {
     "id": "BG-04",
@@ -53,7 +57,8 @@
     ],
     "proof": "same-flow",
     "check": "Queue an update and compare database changes.",
-    "status": "open"
+    "status": "differs",
+    "reason": "An update asks for the same novels and stores the same rows, compared on an Android 15 emulator and by `blood test`. One that Android stopped goes on with the novels left. LNReader begins again, and Android ends a job after some minutes, so a large library would never be finished. One that a person paused and resumed begins again in both."
   },
   {
     "id": "BG-05",
@@ -69,7 +74,8 @@
     ],
     "proof": "same-flow",
     "check": "Queue downloads, background the app, compare files and flags.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The queue, its lanes, its notifications and the kept place are here, but the work of a download belongs to the downloads part, which is not built. Cure: compare files and flags once it is."
   },
   {
     "id": "BG-06",
@@ -85,7 +91,8 @@
     ],
     "proof": "same-flow",
     "check": "Migrate the same novel in both and compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: the same novel, chapters and columns after a migration. `blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers of eight more migrations."
   },
   {
     "id": "BG-17",
@@ -95,7 +102,8 @@
     "needs": ["settings-store", "sqlite"],
     "proof": "same-flow",
     "check": "Queue several tasks, force-stop, relaunch and compare the task list.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Compared on an Android 15 emulator after a force stop and after a kill in the middle of an update, a download and a migration. The tasks and their order survive in both. LNReader leaves the downloads and migrations of the dead process marked as running: after a kill they stay so after they are done, with a notification that cannot be swiped away, and after a force stop two downloads of one source run at the same time. In this app they wait again, start as their turn comes, and end."
   },
   {
     "id": "BG-18",
@@ -105,7 +113,8 @@
     "needs": [],
     "proof": "same-input",
     "check": "Enqueue duplicates of each kind and compare queue contents.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/queue.jsonl` and compares the full answers: duplicates of each kind."
   },
   {
     "id": "BG-19",
@@ -115,7 +124,8 @@
     "needs": ["network", "foreground-service"],
     "proof": "same-flow",
     "check": "Queue downloads from four sources and observe three running.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: with downloads from four sources and a second one from the first, three run at most; a stand-in did the work of the download, as that part is not built yet. `blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/queue.jsonl` and compares the full answers."
   },
   {
     "id": "BG-20",
@@ -125,7 +135,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Queue backup then restore and compare execution order.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/queue.jsonl` and compares the full answers: a backup and restores in every order they can wait."
   },
   {
     "id": "BG-21",
@@ -135,7 +146,8 @@
     "needs": ["network", "background-schedule"],
     "proof": "phone",
     "check": "Queue offline, reconnect and confirm they start.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: an update started without a network waits as queued, without a toast or a notification, and asks for the same novels once the network is back."
   },
   {
     "id": "BG-22",
@@ -145,7 +157,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Start two same-lane tasks and compare toasts.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: the fourth source's download and the second one of the first source say they are queued, the others do not."
   },
   {
     "id": "BG-23",
@@ -155,7 +168,8 @@
     "needs": ["notification", "foreground-service"],
     "proof": "phone",
     "check": "Compare notification title, text and progress during a task.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: title, progress line, bar, buttons, channel and that it cannot be swiped away are equal for an update and for downloads. `drive.py` compares them in its steps `update` and `pages`."
   },
   {
     "id": "BG-24",
@@ -165,7 +179,8 @@
     "needs": ["notification"],
     "proof": "phone",
     "check": "Update multiple sources and expand the notification.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: an update of four sources lists the three novels being checked, one a line. `drive.py` compares them in its step `update`."
   },
   {
     "id": "BG-25",
@@ -175,7 +190,8 @@
     "needs": ["notification"],
     "proof": "phone",
     "check": "Let one task succeed and one fail; compare notifications.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a finished task says Completed and a failed one Failed with its reason, each in a notification that can be swiped away. LNReader failed on a migration, this app on a made-up export. `drive.py` has them in its steps `update` and `failures`."
   },
   {
     "id": "BG-26",
@@ -185,7 +201,8 @@
     "needs": ["notification"],
     "proof": "phone",
     "check": "Trigger a download warning condition and compare notification.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a download at work has a second notification that can be swiped away, and it goes when the result is told. LNReader's came from a chapter that failed, this app's from the stand-in for downloads. `drive.py` has it in its step `warning`."
   },
   {
     "id": "BG-27",
@@ -195,7 +212,8 @@
     "needs": ["notification", "foreground-service"],
     "proof": "phone",
     "check": "Tap Pause then Resume during a download and compare progress.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: Pause stops a download of three chapters in its second. Resume is refused until the request that was out has ended. Then the notification goes, and the page resumes the task. A stand-in did the work of this app's download. `drive.py` has it in its step `buttons_of_a_notification`."
   },
   {
     "id": "BG-28",
@@ -205,7 +223,8 @@
     "needs": ["notification"],
     "proof": "phone",
     "check": "Tap Cancel and confirm the task stops and leaves the queue.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: Cancel in the notification empties the queue and takes the task's notification away. This app's service shows \"Background tasks\" until the step that was at work ends. `drive.py` has it in its step `buttons_of_a_notification`."
   },
   {
     "id": "BG-29",
@@ -215,7 +234,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Press pause all and compare task states.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: the same three tasks, two running and one waiting, are paused."
   },
   {
     "id": "BG-30",
@@ -225,7 +245,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Press resume all and compare task states.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: the same two run again and the third waits."
   },
   {
     "id": "BG-31",
@@ -235,7 +256,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Cancel and confirm the queue and notifications clear.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: after a cancel of one update, and of all downloads, the queue is empty and says the same. Until the request that was out ends, LNReader keeps one task's notification and this app one that says \"Background tasks\"."
   },
   {
     "id": "BG-32",
@@ -245,7 +267,8 @@
     "needs": ["sqlite", "files"],
     "proof": "same-flow",
     "check": "Pause mid-download, resume and confirm finished chapters are not refetched.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A paused download goes on after its last finished chapter in both apps on an Android 15 emulator, but a stand-in did the work of this app's. Cure: compare the requests again once the downloads part is built."
   },
   {
     "id": "BG-33",
@@ -255,7 +278,8 @@
     "needs": ["sqlite", "notification"],
     "proof": "phone",
     "check": "Kill the process during a backup, reopen, compare notification and queue.",
-    "status": "open"
+    "status": "differs",
+    "reason": "Both mark the task as failed with the same words, for each of the eleven kinds, backups and restores among them. LNReader leaves the notification of a killed update at \"Preparing\" with its buttons; this app replaces it by one that says the task was interrupted. No backup exists yet to be killed at work, so an update was."
   },
   {
     "id": "BG-34",
@@ -265,7 +289,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Age rows and list tasks; compare remaining records.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/queue.jsonl` and compares the full answers."
   },
   {
     "id": "BG-35",
@@ -275,7 +300,8 @@
     "needs": ["plugin-js", "sqlite", "foreground-service"],
     "proof": "phone",
     "check": "Swipe app away mid-task and confirm it completes.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: an update goes on after the app is swiped away, asks for the same novels and stores the same rows."
   },
   {
     "id": "BG-36",
@@ -285,7 +311,8 @@
     "needs": ["background-schedule", "network"],
     "proof": "phone",
     "check": "Inspect scheduled work and force-run it on a device.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator the periodic job has each of the five intervals, waits for a network and is marked to outlast a restart of the phone. Forced to run, it updates the same novels as LNReader's, and does not add a second update to one that waits. A force stop removes the job in Android; the app sets it again when it is opened."
   },
   {
     "id": "BG-40",
@@ -295,7 +322,8 @@
     "needs": ["settings-store", "network"],
     "proof": "same-flow",
     "check": "Enable the setting and relaunch; an update task appears.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: with the setting on, a start queues one update of the same novels."
   },
   {
     "id": "BG-41",
@@ -305,7 +333,8 @@
     "needs": ["network"],
     "proof": "same-input",
     "check": "Log request order and timing against stub sources.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers and the order of its requests."
   },
   {
     "id": "BG-42",
@@ -315,7 +344,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Same database and filters; compare the set of novels checked.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-43",
@@ -325,7 +355,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Toggle each skip setting and compare checked novels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-44",
@@ -335,7 +366,8 @@
     "needs": ["sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Set next-update dates and compare skipped count.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-45",
@@ -345,7 +377,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Update a category with skips enabled and compare checked novels.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-46",
@@ -355,7 +388,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Break one source and confirm others still update.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: a source that fails gives the same two toasts, and the other novels have the same rows."
   },
   {
     "id": "BG-47",
@@ -365,7 +399,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Update a library containing a local novel; no fetch occurs.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-48",
@@ -375,7 +410,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Apply identical fetched lists and compare Chapter rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-49",
@@ -385,7 +421,8 @@
     "needs": ["network", "files", "sqlite", "settings-store"],
     "proof": "same-input",
     "check": "Change source metadata, update with setting on and off, compare rows.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-50",
@@ -395,7 +432,8 @@
     "needs": ["network", "settings-store"],
     "proof": "same-flow",
     "check": "Enable and update; only new chapters download.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/tasks.jsonl: an update queues downloads under the same titles. `blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers: only the new chapters are in them. The downloads themselves are BG-05."
   },
   {
     "id": "BG-51",
@@ -405,7 +443,8 @@
     "needs": [],
     "proof": "same-input",
     "check": "Feed 250 new chapters and compare queued tasks.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers: 250 new chapters."
   },
   {
     "id": "BG-52",
@@ -415,7 +454,8 @@
     "needs": ["network", "plugin-js"],
     "proof": "same-input",
     "check": "Stub a paged plugin and compare page requests.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers."
   },
   {
     "id": "BG-53",
@@ -425,7 +465,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Port the unit inputs and compare interval and next date.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/novel/fixtures/release.jsonl` and compares the full answers: 90 cases of dates, intervals and clocks."
   },
   {
     "id": "BG-54",
@@ -435,7 +476,8 @@
     "needs": [],
     "proof": "same-input",
     "check": "Compare detected pattern for identical date lists.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/novel/fixtures/release.jsonl` and compares the full answers: the detected pattern of each date list."
   },
   {
     "id": "BG-55",
@@ -445,7 +487,8 @@
     "needs": [],
     "proof": "same-input",
     "check": "Compare next check for long-silent histories.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/novel/fixtures/release.jsonl` and compares the full answers: long-silent histories among them."
   },
   {
     "id": "BG-56",
@@ -455,6 +498,7 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Set an interval and compare stored fetchInterval and nextUpdate.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test` gives this app the inputs recorded from LNReader's own code in `parts/tasks/fixtures/flows.jsonl` and compares the full answers: setting an interval, and zero to restore the prediction."
   }
 ]

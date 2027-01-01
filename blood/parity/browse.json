@@ -591,7 +591,7 @@
     "proof": "same-flow",
     "check": "Migrate with each option; compare cover.",
     "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: migrate with each choice and compare the cover."
+    "reason": "`parts/tasks` runs the migration now, and `blood test` finds the same rows, queue and settings as LNReader's recorded ones for both choices. To close: make the move by hand in both apps on an emulator and compare the cover."
   },
   {
     "id": "MIG-07",
@@ -602,7 +602,7 @@
     "proof": "same-flow",
     "check": "Migrate with each; compare summary, author, artist, status, genres.",
     "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: migrate with each choice and compare the details."
+    "reason": "`parts/tasks` runs the migration now, and `blood test` finds the same rows, queue and settings as LNReader's recorded ones for both choices. To close: make the move by hand in both apps on an emulator and compare the details."
   },
   {
     "id": "MIG-08",
@@ -613,7 +613,7 @@
     "proof": "same-flow",
     "check": "Migrate with downloads, on and off; compare queue.",
     "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: migrate with downloaded chapters, on and off, and compare the queue."
+    "reason": "`parts/tasks` runs the migration now, and `blood test` finds the same rows, queue and settings as LNReader's recorded ones for both choices. To close: make the move by hand in both apps on an emulator and compare the queue."
   },
   {
     "id": "MIG-09",
@@ -623,8 +623,8 @@
     "needs": ["background-schedule", "notification", "foreground-service"],
     "proof": "same-flow",
     "check": "Start migration and watch task queue.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: start a migration and watch its progress."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: a migration chosen on a novel's page runs as a task of its own, asks for the same pages, leaves the same rows and ends with the same notification (step `migration` of parts/tasks/compare/drive.py)."
   },
   {
     "id": "MIG-10",
@@ -634,8 +634,8 @@
     "needs": ["network", "plugin-js", "sqlite"],
     "proof": "same-input",
     "check": "Paged source, one failing page: nothing changes.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: let one page of a paged source fail and compare that nothing changed."
+    "status": "passed",
+    "evidence": "`blood test` gives this app the same library and source as LNReader's own migration code and compares the whole answer with what that recorded (`parts/tasks/fixtures/flows.jsonl`): every page is loaded before the move, and when one page or the source fails, the library stays as it was."
   },
   {
     "id": "MIG-11",
@@ -645,8 +645,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Same chapter lists; compare pairs.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the matched chapters over the same two lists."
+    "status": "passed",
+    "evidence": "`blood test` gives this app the same library and source as LNReader's own migration code and compares the whole answer with what that recorded (`parts/tasks/fixtures/flows.jsonl`): the chapters are paired alike, by their stored number or the one in their name, and a chapter without a number is left out."
   },
   {
     "id": "MIG-12",
@@ -656,8 +656,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Same starting DB; compare resulting DB.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the database after a migration from the same start."
+    "status": "passed",
+    "evidence": "`blood test` gives this app the same library and source as LNReader's own migration code and compares the whole answer with what that recorded (`parts/tasks/fixtures/flows.jsonl`): the new chapters carry the same bookmark, read state, read time, time spent and progress."
   },
   {
     "id": "MIG-13",
@@ -667,8 +667,8 @@
     "needs": ["sqlite"],
     "proof": "same-input",
     "check": "Compare DB after success and injected failure.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the database after a success and after an injected failure."
+    "status": "passed",
+    "evidence": "`blood test` gives this app the same library and source as LNReader's own migration code and compares the whole answer with what that recorded (`parts/tasks/fixtures/flows.jsonl`): the new novel has the same categories and pins and the old one is gone, and after a failure nothing has changed."
   },
   {
     "id": "MIG-14",
@@ -679,7 +679,7 @@
     "proof": "same-flow",
     "check": "Set sort and filter, migrate, check destination.",
     "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: set a sort and a filter, migrate and look at the new novel's."
+    "reason": "`parts/tasks` runs the migration now, and `blood test` finds the same rows, queue and settings as LNReader's recorded ones for both choices. To close: make the move by hand in both apps on an emulator and compare the new novel's sort, filter and last chapter."
   },
   {
     "id": "MIG-15",
@@ -689,7 +689,7 @@
     "needs": ["notification", "i18n"],
     "proof": "same-input",
     "check": "Destination missing a read chapter; compare message.",
-    "status": "blocked",
-    "reason": "Its task is stored as LNReader stores it and waits. To close when `parts/tasks` runs the queue: compare the closing message when a read chapter has no match."
+    "status": "passed",
+    "evidence": "`blood test` gives this app the same library and source as LNReader's own migration code and compares the whole answer with what that recorded (`parts/tasks/fixtures/flows.jsonl`): the closing message names the same number of read chapters without a match."
   }
 ]

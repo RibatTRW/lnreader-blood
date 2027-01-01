@@ -315,8 +315,8 @@
     "needs": ["ui", "settings-store", "network"],
     "proof": "same-flow",
     "check": "Enable, relaunch, confirm an update task starts.",
-    "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, relaunch with it on and see that one starts."
+    "status": "passed",
+    "evidence": "Same steps in both apps on an Android 15 emulator: switching it on starts an update at once, and so does the next start of the app. Switching it off starts none (steps `by_settings` and `launch` of parts/tasks/compare/drive.py)."
   },
   {
     "id": "SET-30",
@@ -349,7 +349,7 @@
     "proof": "phone",
     "check": "Set each interval and inspect the scheduled job.",
     "status": "blocked",
-    "reason": "Not proven on a phone, which this check asks for. The six choices are the same and are saved as the same hours. To close: when library updates are built, set each interval on a phone and look at the planned job."
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator a pick of 12 hours or a week plans Android's job with the same hours as LNReader's, and Off removes it. To close: set each interval on a phone and look at the planned job."
   },
   {
     "id": "SET-33",
@@ -360,7 +360,7 @@
     "proof": "same-flow",
     "check": "Set tri-state boxes, run update, compare novels checked.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with a category taken in and one left out and compare the novels checked."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. With the same saved setting, an update asks for the same novels as LNReader's recorded one (`blood test` of parts/tasks), but the two halves have not been compared in one go. To close: run an update in both apps with a category taken in and one left out and compare the novels checked."
   },
   {
     "id": "SET-34",
@@ -371,7 +371,7 @@
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. With the same saved setting, an update asks for the same novels as LNReader's recorded one (`blood test` of parts/tasks), but the two halves have not been compared in one go. To close: run an update in both apps with it on and compare the novels checked."
   },
   {
     "id": "SET-35",
@@ -382,7 +382,7 @@
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. With the same saved setting, an update asks for the same novels as LNReader's recorded one (`blood test` of parts/tasks), but the two halves have not been compared in one go. To close: run an update in both apps with it on and compare the novels checked."
   },
   {
     "id": "SET-36",
@@ -393,7 +393,7 @@
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. With the same saved setting, an update asks for the same novels as LNReader's recorded one (`blood test` of parts/tasks), but the two halves have not been compared in one go. To close: run an update in both apps with it on and compare the novels checked."
   },
   {
     "id": "SET-37",
@@ -404,7 +404,7 @@
     "proof": "same-flow",
     "check": "Enable, run update, compare novels checked.",
     "status": "blocked",
-    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. What it changes is not built yet. To close: when library updates are built, run one with it on and compare the novels checked."
+    "reason": "The control shows, starts and saves as in LNReader on an Android 15 emulator (recorded in measure/parts/settings.jsonl), and parts/settings/pages_tests.blood covers its key. With the same saved setting, an update asks for the same novels as LNReader's recorded one (`blood test` of parts/tasks), but the two halves have not been compared in one go. To close: run an update in both apps with it on and compare the novels checked."
   },
   {
     "id": "SET-38",
@@ -668,7 +668,7 @@
     "proof": "same-flow",
     "check": "Tap each row and compare destination.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator (recorded in measure/parts/settings.jsonl): Categories, Statistics, Settings and About open the same pages, and the row shows the count from the saved tasks. Task Queue and Downloads open empty pages of those names. To close: compare those two when they are built."
+    "reason": "Same steps in both apps on an Android 15 emulator (recorded in measure/parts/settings.jsonl): Categories, Statistics, Settings and About open the same pages, and the row shows the count from the saved tasks. Task Queue opens the queue with the same rows, buttons and menu (comparison step pages). Downloads still opens an empty page of that name. To close: compare Downloads when it is built."
   },
   {
     "id": "MORE-04",

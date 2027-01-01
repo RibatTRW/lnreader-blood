@@ -100,8 +100,8 @@ pub struct Pages {
     dns: u64 = 0
     agent: str = ""
     sharing: bool = false
-    /// Tasks still to do, for More.
-    waiting: u64 = 0
+    /// Tasks still to do, for More: read when it opens, then set by the app at every change of the queue.
+    pub waiting: u64 = 0
     /// "Custom build 2.1.5" and the like.
     version: str = ""
     /// The library's genres, for the genre groups page.

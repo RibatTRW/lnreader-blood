@@ -1,5 +1,171 @@
-/// Queued work, schedules and notifications.
+/// Queued work, schedules and notifications. `queue.blood` holds the rules, and Java runs what they start.
 namespace tasks
 
-/// Answers `tasks.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+pub layer Android: Phone needs { bridge.Java } {
+    fn toast(text: str) { told("look.toast", text) }
+    fn show(notice: Notice) { told("tasks.show", std.json.encode(notice)) }
+    fn dismiss(id: str) { told("tasks.dismiss", id) }
+    fn withdraw(id: str) { told("tasks.withdraw", id) }
+    fn warn(id: str, title: str, message: str) { told("tasks.warn", std.json.encode(Warning { id: id.clone(), title: title.clone(), message: message.clone() })) }
+    fn kick() { told("tasks.kick", "") }
+    fn online() -> bool { (bridge.ask("tasks.online", "") ?? "") == "yes" }
+    fn lanes(id: str, count: u64) -> str {
+        let said = bridge.ask("plugins.side_by_side", std.json.encode([Lane { arg: id.clone() } for _ in 0..count])) catch { bridge.Refused { why } => return why }
+        for why in std.json.decode<Vec<str>>(said) ?? ["The update's threads answered nothing that can be read."] { if why != "" { return why.clone() } }
+        ""
+    }
+}
+
+@derive(std.Json)
+struct Warning { id: str, title: str, message: str }
+
+@derive(std.Json)
+struct Lane { op: str = "tasks.lane", arg: str }
+
+/// The screens and notifications of a phone that refuses something still show the rest.
+fn told(op: str, arg: str) needs { bridge.Java } {
+    if (try bridge.ask(op, arg)) is .Err(e) { let _ = bridge.ask("app.log", "$op: ${e.why}") ?? "" }
+}
+
+pub layer Plugins: update.Sources needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    fn novel(plugin: str, path: str) -> Option<plugins.SourceNovel> fails { plugins.Failed } { plugins.novel(plugin, path)? }
+    fn page(plugin: str, path: str, page: str) -> plugins.SourcePage fails { plugins.Failed } { plugins.novel_page(plugin, path, page)? }
+    fn has_pages(plugin: str) -> bool { match try plugins.about(plugin) { .Ok(a) => a.pages, .Err(_) => false } }
+    fn save_cover(plugin: str, url: str, novel: i64) -> str fails { plugins.Failed } {
+        let folders = data.storage.folders() catch { bridge.Refused { why } => fail plugins.Failed { why } }
+        let folder = data.storage.novel(folders.novels(), plugin, novel)
+        std.sys.Fs.make_dir_all(folder) catch { std.sys.IoError { kind, path } => fail plugins.Failed { why: "$kind at $path" } }
+        let ask = match try plugins.about(plugin) { .Ok(a) => a.image.clone(), .Err(_) => plugins.ImageRequest {} }
+        let body: network.Body = match ask.body { .Some(b) => .Text(b.clone()), .None => .Absent }
+        network.download_file(url, "$folder/cover.png", network.Init { method: ask.method.clone(), headers: .Plain(ask.headers.clone()), body }) catch { network.Failed { why } => fail plugins.Failed { why } }
+        "file://$folder/cover.png"
+    }
+    fn rest(ms: i64) { std.sys.Clock.sleep(std.time.millis(ms)) }
+}
+
+struct Wrong { why: str }
+
+fn files() -> str needs { bridge.Java } fails { Wrong } { bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Wrong { why } } }
+
+pub fn open() -> data.Db needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong, data.SqlError, std.sys.IoError } { data.tasks.open(files()?, now_ms())? }
+
+fn books(w: words.Words) -> update.Books needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { Wrong, data.SqlError, std.sys.IoError } {
+    let files = files()?
+    let library = data.open_library(files, data.BuiltIn { default: w.get(.Categories_Default), local: w.get(.Categories_Local) })?
+    errdefer library.close()
+    let tasks_db = data.tasks.open(files, now_ms())?
+    errdefer tasks_db.close()
+    let settings = data.settings.open(files)?
+    update.Books.of(move library, move tasks_db, move settings)
+}
+
+/// Which bodies of Java's threads have not ended, by task and by queue, and whether the internet is there.
+@derive(std.Json)
+struct Now { ids: Vec<str> = [], queues: Vec<str> = [], online: bool = true }
+
+@derive(std.Json)
+struct Asked { payloads: Vec<str>, told: bool = false }
+
+/// `id` is empty for all tasks. `type` limits a cancel to one kind.
+@derive(std.Json)
+struct Act { act: str, id: str = "", type: Option<str> = .None, busy: Vec<str> = [] }
+
+@derive(std.Json)
+struct End { id: str, said: str }
+
+/// The body of a task that this part does itself.
+fn work(w: words.Words, id: str) -> Ended
+    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources }
+    fails { Wrong, data.SqlError, std.sys.IoError, std.json.Bad, std.os.Errno, plugins.Failed, Stopped } {
+    let b = books(w)?
+    defer b.close()
+    let t = match data.tasks.get(b.tasks, id)? { .Some(t) => t, .None => return .Stopped }
+    if t.type == MIGRATE_NOVEL { return migrate.run(b, w, id, t.payload)? }
+    let about = std.json.decode<Payload>(t.payload)?.data
+    update.run(b, w, id, if about is .Some(d) { d.category_id } else { .None })?
+}
+
+fn serve(name: str, arg: str, w: words.Words) -> Option<str>
+    needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources }
+    fails { Wrong, data.SqlError, std.sys.IoError, std.json.Bad, std.os.Errno, plugins.Failed, Stopped } {
+    match name {
+        "work" => return .Some(std.json.encode(work(w, arg)?))
+        "lane" => {
+            let b = books(w)?
+            defer b.close()
+            update.lane(b, w, arg)?
+            return .Some("")
+        }
+        "launch" => {
+            let settings = data.settings.open(files()?)?
+            defer settings.close()
+            let hours = update.scheduled_hours(settings)?
+            if hours > 0 { told("tasks.schedule_again", "$hours") }
+            if update.on_launch(settings)? { add(["{\"name\":\"$UPDATE_LIBRARY\"}"]) }
+            return .Some("")
+        }
+        _ => {}
+    }
+    let db = open()?
+    defer db.close()
+    match name {
+        "practice" => return .Some(std.json.encode(practice(db, arg)?))
+        "list" => return .Some(std.json.encode(list(db)?))
+        "start" => { let now = std.json.decode<Now>(arg)?; return .Some(std.json.encode(start_ready(db, now.queues, now.online)?)) }
+        "enqueue" => { let a = std.json.decode<Asked>(arg)?; return .Some("${enqueue(db, w, a.payloads, a.told)?}") }
+        "ended" => {
+            let e = std.json.decode<End>(arg)?
+            // Only a part that is not built yet answers nothing.
+            let how: Ended = match try std.json.decode<Ended>(e.said) { .Ok(how) => how, .Err(_) => .Failed { why: if e.said == "" { "This part of the app is not built yet." } else { e.said.clone() } } }
+            ended(db, w, e.id, how)?
+        }
+        "recover" => recover(db)?
+        "requeue" => requeue_all(db, arg == "network")?
+        "act" => {
+            let a = std.json.decode<Act>(arg)?
+            match (a.act, a.id) {
+                ("pause", "") => pause_all(db)?
+                ("pause", _) => pause(db, a.id)?
+                ("resume", "") => resume_all(db, a.busy)?
+                ("resume", _) => if !has(a.busy, a.id) { resume(db, a.id)? }
+                ("cancel", "") => cancel_all(db, a.type)?
+                ("cancel", _) => cancel(db, a.id)?
+                _ => {}
+            }
+        }
+        _ => return .None
+    }
+    .Some("")
+}
+
+/// Answers `tasks.name` calls from Java, with `Android` and `Plugins` provided by the app. `.None` means this
+/// part has no such operation. A body that fails answers its `Ended`; any other operation that fails writes
+/// why into the phone's log.
+pub fn call(name: str, arg: [u8], language: str) -> Option<Vec<u8>> needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone, Phone, update.Sources } {
+    let said = serve(name, std.text.from_utf8_lossy(arg), words.open(language)) catch {
+        Stopped {} => return .Some(raw(if name == "work" || name == "practice" { std.json.encode(Ended.Stopped) } else { "" }))
+        Wrong { why } => why_of(name, why)
+        data.SqlError { code, why } => why_of(name, "SQLite error $code: $why")
+        std.sys.IoError { kind, path } => why_of(name, "$kind at $path")
+        std.json.Bad { .. } => why_of(name, "A task's text cannot be read.")
+        std.os.Errno { .. } => why_of(name, "Android gave no random numbers.")
+        plugins.Failed { why } => why_of(name, why)
+    }
+    if said is .Some(s) { .Some(raw(s)) } else { .None }
+}
+
+fn why_of(name: str, why: str) -> Option<str> needs { bridge.Java, Phone } {
+    if name == "work" || name == "practice" { return .Some(std.json.encode(Ended.Failed { why: why.clone() })) }
+    let _ = bridge.ask("app.log", "tasks.$name: $why") ?? ""
+    if name == "enqueue" { Phone.toast(why) }
+    .Some(if name == "lane" { why.clone() } else { "" })
+}
+
+fn raw(s: str) -> Vec<u8> { std.bytes.of_str(s) }
+
+/// Has the queue looked at again after rows were added with `data.tasks.add`.
+pub fn kick() needs { bridge.Java } { told("tasks.kick", "") }
+
+/// Adds tasks by their payloads: what a person starts, with a message when it has to wait. Java asks once
+/// whether notifications may be shown before the first one.
+pub fn add(move payloads: Vec<str>) needs { bridge.Java } { told("tasks.enqueue", std.json.encode(Asked { payloads, told: true })) }
