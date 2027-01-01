@@ -48,6 +48,38 @@ test "a call that nothing can answer any more fails, and the plugin goes on" {
     }
 }
 
+test "a plugin's error keeps its message, its code and the site's status, and others bring neither" {
+    provide { Js, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live } {
+        modules()?
+        let code = std.sys.Fs.read_text("parts/plugins/fixtures/counts.js")?
+        let h = Js.open(raw("limited"), 3_000)
+        defer Js.close(h)
+        let limited = try asked(h, "limited", code, "chapter", "[\"limited\"]")
+        assert limited == .Err(Failed { why: "Slow down", code: .Some("Too many requests (429). Please try again later."), status: .Some(429) })
+        assert (try asked(h, "limited", code, "chapter", "[\"odd\"]")) == .Err(Failed { why: "Odd" })
+        assert (try asked(h, "limited", code, "chapter", "[\"never\"]")) == .Err(Failed { why: "The plugin stopped without an answer." })
+    }
+}
+
+/// What LNReader's own downloadChapter.ts wrote for the same chapter when the second picture could not be downloaded.
+test "a downloaded chapter is saved as LNReader saves it" {
+    provide { Js, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live } {
+        modules()?
+        let code = std.sys.Fs.read_text("parts/plugins/fixtures/flows.js")?
+        let h = Js.open(raw("flows"), 3_000)
+        defer Js.close(h)
+        let html = std.json.encode("<p>第 &amp; 1<p><img src='/a.png'><img><img src='https://c.example.com/gone.png' alt=old><img src='http://'>")
+        let first = read<SavedPage>(asked(h, "flows", code, "saved", "[$html,\"/n/7/9\",[]]")?)?
+        assert first.pictures == [
+            SavedPicture { file: "0.b64.png", url: "https://flows.example.com/a.png" }
+            SavedPicture { file: "2.b64.png", url: "https://c.example.com/gone.png" }
+        ]
+        first.pictures[1].error = .Some("Error: Failed to download: 404")
+        let page = read<SavedPage>(asked(h, "flows", code, "saved", "[$html,\"/n/7/9\",${std.json.encode(first.pictures)}]")?)?
+        assert page.html == "<html><head></head><body><p>第 &amp; 1</p><p><img src=\"file:///n/7/9/0.b64.png\"><img><img src=\"file:///n/7/9/2.b64.png\" alt=\"Error: Failed to download: 404\"><img src=\"file:///n/7/9/3.b64.png\" alt=\"TypeError: Invalid URL: http://\"></p></body></html>"
+    }
+}
+
 /// The order is that of React Native's own FileReader.
 test "a plugin hears that a wait was given up and that a blob was read" {
     provide { Js, bridge.Java, data.Sqlite, std.sys.SystemFs, std.sys.Clock.Live } {

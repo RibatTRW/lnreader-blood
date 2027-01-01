@@ -10,7 +10,7 @@ namespace plugins
 priv struct Trial { number: u64, id: str, code: str, flow: str, args: str }
 
 @derive(std.Json)
-priv struct Tried { number: u64, ok: bool, said: str, ms: u64 }
+priv struct Tried { number: u64, ok: bool, said: str, ms: u64, code: Option<str> = .None, status: Option<i64> = .None }
 
 /// The inputs of the recorded rows PLG-01, 02 and 13, by their names there.
 @derive(std.Json)
@@ -37,7 +37,11 @@ priv fn probe(url: str) needs { Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sy
         let t = std.json.decode_bytes<Trial>(r.body) catch { b => { log("probe: $b"); return } }
         let from = std.sys.Clock.now()
         let done = try trial(t, "$url/ask?number=${t.number}")
-        let told = Tried { number: t.number, ok: done is .Ok(_), said: match done { .Ok(s) => s.clone(), .Err(e) => e.why.clone() }, ms: (std.sys.Clock.now() - from) / 1_000_000 }
+        let told = Tried { number: t.number, ok: true, said: "", ms: (std.sys.Clock.now() - from) / 1_000_000 }
+        match done {
+            .Ok(s) => told.said = s.clone()
+            .Err(e) => { told.ok = false; told.said = e.why.clone(); told.code = e.code.clone(); told.status = e.status }
+        }
         let _ = network.fetch("$url/done", network.Init { method: "POST", headers: .Plain([]), body: .Text(std.json.encode(told)) }) catch { network.Failed { why } => { log("probe: $why"); return } }
     }
 }
@@ -89,6 +93,7 @@ priv fn all_answers(id: str) -> str needs { Js, bridge.Java, data.Sqlite, std.sy
         chapter(id, "c/1")?
         std.json.encode(suggestions(id, "tag", "ro")?)
         resolve_url(id, "n/1", true)
+        std.json.encode(saved_page(id, "a<img src=b>", "/n", [SavedPicture { file: "0.b64.png", url: "", error: .Some("Error: c") }])?)
         std.json.encode(about(id)?)
     ]
     std.json.encode(all)

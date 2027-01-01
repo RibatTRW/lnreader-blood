@@ -25,6 +25,10 @@ exports.default = {
       }
     }
     if (what === 'never') await new Promise(() => {});
+    if (what === 'limited') {
+      throw require('@libs/pluginError').httpError(429, 'Slow down');
+    }
+    if (what === 'odd') throw { message: 'Odd', code: 7, status: '429' };
     return String(n);
   },
 };

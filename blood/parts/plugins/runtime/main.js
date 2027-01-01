@@ -216,6 +216,31 @@ const flows = {
           value: text(o.value),
         }))
       : [],
+  /**
+   * The page LNReader's downloadChapter.ts writes for a chapter kept in `folder`, and the pictures it downloads.
+   * `failed` are those that could not be downloaded, with the error LNReader then shows in their place.
+   */
+  saved: async (p, html, folder, failed) => {
+    const page = cheerioLoad(html);
+    const pictures = [];
+    page('img')
+      .toArray()
+      .forEach((img, i) => {
+        const elem = page(img);
+        const src = elem.attr('src');
+        if (!src) return;
+        const file = `${i}.b64.png`;
+        elem.attr('src', `file://${folder}/${file}`);
+        try {
+          pictures.push({ file, url: new URL(src, p.site).href });
+        } catch (e) {
+          elem.attr('alt', String(e));
+        }
+        const why = failed.find(f => f.file === file)?.error;
+        if (why != null) elem.attr('alt', why);
+      });
+    return { html: page.html(), pictures };
+  },
   resolve: async (p, path, isNovel) => text(resolveUrl(p, path, isNovel)),
   about: async p => about(p),
   /** Any function of the plugin, answered as it is. `"$filters"` stands for the plugin's own filters. */
@@ -237,6 +262,19 @@ const why = e => {
   }
 };
 
+/** What LNReader goes by in a plugin error beside its message, as JSON. */
+const marks = e => {
+  try {
+    const { code, status } = Object(e);
+    return JSON.stringify({
+      code: typeof code === 'string' ? code : null,
+      status: Number.isSafeInteger(status) ? status : null,
+    });
+  } catch {
+    return '';
+  }
+};
+
 const start = (call, id, flow, args) => {
   const p = plugins[id];
   if (!p) {
@@ -252,7 +290,7 @@ const start = (call, id, flow, args) => {
     )
     .then(
       v => host.done(call, true, v),
-      e => host.done(call, false, why(e)),
+      e => host.done(call, false, why(e), marks(e)),
     );
 };
 

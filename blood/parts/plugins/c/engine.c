@@ -33,7 +33,7 @@ typedef struct Call {
   int64_t id;
   // `heard`: what the plugin stored before it ended is stored, so the waiting thread may go.
   bool ended, heard, ok;
-  Bytes text;
+  Bytes text, marks;
 } Call;
 
 typedef struct Engine {
@@ -280,26 +280,27 @@ static JSValue host_post(JSContext *c, JSValueConst self, int n, JSValueConst *v
   return JS_UNDEFINED;
 }
 
+// done(call, ok, text, marks): what the call answered, or why it failed and the marks of that error.
 static JSValue host_done(JSContext *c, JSValueConst self, int n, JSValueConst *v) {
-  (void)self; (void)n;
+  (void)self;
   Engine *e = of(c);
   int64_t id = 0;
   if (JS_ToInt64(c, &id, v[0])) return JS_EXCEPTION;
-  Bytes text = bytes_of(c, v[2]);
+  Bytes text = bytes_of(c, v[2]), marks = n > 3 ? bytes_of(c, v[3]) : (Bytes){0};
   pthread_mutex_lock(&e->lock);
   for (Call *k = e->calls; k; k = k->next) {
     // A plugin that catches the refusal that ended its engine has nothing more to say.
     if (k->id != id || k->ended || e->dead) continue;
     k->ended = true;
     k->ok = JS_ToBool(c, v[1]);
-    k->text = text;
-    text = (Bytes){0};
+    k->text = text, k->marks = marks;
+    text = marks = (Bytes){0};
   }
   e->spent = 0;
   e->turn_start = worked_ms();
   pthread_cond_broadcast(&e->news);
   pthread_mutex_unlock(&e->lock);
-  let_go(&text);
+  let_go(&text), let_go(&marks);
   return JS_UNDEFINED;
 }
 
@@ -456,7 +457,7 @@ int32_t lnb_js_set_runtime(const uint8_t *source, size_t len) {
 static void add_host(Engine *e) {
   static const struct { const char *name; int args; JSCFunction *run; } all[] = {
     {"now", 0, host_now}, {"encode", 1, host_encode}, {"decode", 1, host_decode}, {"isUtf8", 1, host_is_utf8},
-    {"base64", 1, host_base64}, {"post", 4, host_post}, {"done", 3, host_done}, {"java", 3, host_java},
+    {"base64", 1, host_base64}, {"post", 4, host_post}, {"done", 4, host_done}, {"java", 3, host_java},
   };
   static const char *const words[] = {"agent", "zone", "language"};
   JSContext *c = e->cx;
@@ -479,7 +480,7 @@ static void destroy(Engine *e) {
   }
   if (e->rt) JS_FreeRuntime(e->rt);
   drop_list(&e->starts), drop_list(&e->answers), drop_list(&e->asks), drop_list(&e->writes);
-  for (Call *k; (k = e->calls);) { e->calls = k->next; let_go(&k->text); free(k); }
+  for (Call *k; (k = e->calls);) { e->calls = k->next; let_go(&k->text), let_go(&k->marks); free(k); }
   let_go(&e->name), let_go(&e->agent), let_go(&e->zone), let_go(&e->language), let_go(&e->said);
   pthread_cond_destroy(&e->news);
   pthread_mutex_destroy(&e->lock);
@@ -608,7 +609,7 @@ void lnb_js_answer(uint64_t h, int64_t id, int32_t ok, const uint8_t *head, size
 }
 
 // Waits for the next thing the thread of call `id` has to do. ASKED puts a request in `took`; DONE and FAILED
-// put the call's words there, and forget the call.
+// put the call's words and marks there, and forget the call.
 int32_t lnb_js_wait(uint64_t h, int64_t id, uint64_t *took) {
   Engine *e = (Engine *)h;
   int32_t what = 0;
@@ -632,7 +633,7 @@ int32_t lnb_js_wait(uint64_t h, int64_t id, uint64_t *took) {
     if (fail) { k->text = copy(fail, strlen(fail)); what = FAILED; }
     if (what) {
       Item *i = item(id, what == DONE);
-      if (k) { i->head = k->text; *at = k->next; free(k); }
+      if (k) { i->head = k->text, i->body = k->marks; *at = k->next; free(k); }
       *took = (uint64_t)i;
       break;
     }
