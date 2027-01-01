@@ -165,7 +165,7 @@ test "the lock's delay saves LNReader's milliseconds" {
 }
 
 /// SET-08: LNReader's `DownloadCooldownModal` asks for the `decimal-pad`, as half a second is a fair pause.
-/// Since Blood 0.0.29 its `.Number` has no key for the point.
+/// Since Blood 0.0.29 its `.Number` tells Android that only whole numbers go in.
 test "the pause between downloads asks for a keyboard with a decimal point" {
     let r = flow("general settings")
     r.tap(row("general settings", "chapterDownloadCooldownMs"))

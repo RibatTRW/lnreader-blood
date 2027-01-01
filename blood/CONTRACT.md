@@ -171,4 +171,4 @@ Blood is pinned to 0.0.30 in `workspace.blood` and `versions.env`, and `build.sh
 
 Blood 0.0.30 refuses to work in a folder pinned to an older version, such as a branch that still has 0.0.28. In a checkout you trust, put `BLOOD_TOOLCHAIN=0.0.28` before the command until the branch is rebased. An installed 0.0.28 works in both: it hands over to 0.0.30 where that is pinned and installed.
 
-Since 0.0.29 a field's `.Number` keyboard has no key for the decimal point, as with LNReader's `number-pad`. Use `.Decimal` where LNReader has `decimal-pad` or `numeric`.
+Since 0.0.29 a field with the `.Number` keyboard tells Android that it takes whole numbers, as LNReader's `number-pad` does. Google's keyboard still draws the key for the decimal point there, but the key types nothing. Use `.Decimal` where LNReader has `decimal-pad` or `numeric`.
