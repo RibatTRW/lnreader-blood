@@ -1,0 +1,88 @@
+/// What the trackers' pages have done beside them. Java runs `work` on a thread and brings the job back with how it
+/// went; changes at one tracker wait for each other there.
+namespace trackers
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Do {
+    /// The address of a service's own page to sign in on.
+    Page
+    SignIn, Renew
+    /// The Discover pages.
+    List
+    /// A novel at its tracker.
+    Find, Link, Update
+}
+
+/// One piece of work, sent to its thread as JSON and back.
+@derive(Eq, Show, std.Json)
+pub struct Job {
+    pub act: Do
+    pub tracker: Tracker = .AniList
+    /// The page or dialog that asked, and which of its questions this is.
+    pub at: u64 = 0
+    /// The sign-in to ask with, and for `SignIn` and `Renew` the one that came of it.
+    pub auth: str = ""
+    /// What is searched for, the name to sign in with, the address the browser came back with or is to open.
+    pub words: str = ""
+    /// The password. It never comes back.
+    pub secret: str = ""
+    pub challenge: str = ""
+    pub want: Want = Want {}
+    /// The novel in the library, the one at the tracker, how its entry was last seen and how it is now.
+    pub novel: i64 = 0
+    pub item: Hit = Hit { id: "", title: "" }
+    pub had: Entry = Entry {}
+    pub entry: Entry = Entry {}
+    pub change: Change = Change {}
+
+    /// Why it failed.
+    pub why: Option<str> = .None
+    pub novels: Vec<Found> = []
+    pub more: bool = false
+    pub hits: Vec<Hit> = []
+}
+
+/// Whether a job has to wait for the one before it at the same tracker.
+pub fn Do.in_turn(d: Do) -> bool { d is .Link | .Update }
+
+pub fn work(mut job: Job) needs { Web, bridge.Java, std.sys.Clock, std.sys.Random } {
+    if (try carry_out(mut job)) is .Err(e) { job.why = .Some(e.why.clone()) }
+    job.secret = ""
+    if !(job.act is .SignIn || job.act is .Renew) { job.auth = "" }
+}
+
+/// The app's registration at a service, which the build brings along.
+fn client(t: Tracker) -> str needs { bridge.Java } fails { Failed } {
+    let id = bridge.ask("trackers.client", t.name()) ?? ""
+    if id == "" { fail Failed { why: "${t.name()} client ID is not configured" } }
+    id
+}
+
+fn carry_out(mut job: Job) needs { Web, bridge.Java, std.sys.Clock, std.sys.Random } fails { Failed } {
+    let t = job.tracker
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    match job.act {
+        .Page => {
+            let id = client(t)?
+            if t is .MyAnimeList { job.challenge = challenge()?; job.words = mal_page(id, job.challenge) } else { job.words = anilist_page(id) }
+        }
+        .SignIn => {
+            let words = std.mem.take(mut job.words)
+            job.auth = match t {
+                .AniList => anilist_sign_in(words)?
+                .MyAnimeList => mal_sign_in(words, client(t)?, job.challenge, now)?
+                .MangaUpdates => mu_sign_in(words, job.secret, now)?
+                .Kitsu => kitsu_sign_in(words, job.secret)?
+            }
+        }
+        .Renew => job.auth = if t is .Kitsu { kitsu_renew(job.auth)? } else { mal_renew(job.auth, client(t)?, now)? }
+        .List => if t is .AniList {
+            let (novels, more) = anilist_top(job.want, job.auth)?
+            job.novels = novels
+            job.more = more
+        } else { job.novels = if job.want.top { mal_top(job.want.page)? } else { mal_find(job.want.words)? } }
+        .Find => job.hits = search(t, job.words, job.auth)?
+        .Link => job.entry = entry(t, job.item.id, job.auth)?
+        .Update => job.entry = update(t, job.item.id, job.change, job.had, job.auth)?
+    }
+}

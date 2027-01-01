@@ -63,6 +63,8 @@ public final class Shell {
     public static final int TASKS = 13;
     /** The reader's settings hear from their code tools or from the file somebody chose. */
     public static final int ADJUST = 14;
+    /** A job of the trackers ended, and its answer can be taken; or a browser came back with the address of a sign-in. */
+    public static final int TRACKERS = 15;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

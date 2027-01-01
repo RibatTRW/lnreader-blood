@@ -1,0 +1,139 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for the two Discover lists and for where the
+/// sign-ins are kept. The steps, pages and expected values are `measure/record_tracker_rows.test.tsx`'s, taken from
+/// LNReader's own screens, scraper and hooks.
+namespace trackers
+
+/// Checklist BRW-21 and BRW-23.
+test "MyAnimeList's pages give the same novels as LNReader's scraper" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        for (id, rows) in [("BRW-21", 3u64), ("BRW-23", 2u64)] {
+            let all = row(id)?
+            assert all.len() == rows
+            for (from, want) in all {
+                let d = std.r#test.TempDir.with_prefix("trackers")?
+                defer d.close_quiet()
+                std.sys.write_text(d.join("replies.json"), "[{\"text\":${at(from, "text").encode()}}]")?
+                std.sys.write_text(d.join("asked"), "")?
+                let page = at(from, "page")
+                provide { Played(d.path()) } {
+                    let got = if page.is_number() { mal_top((page.as_f64() ?? 0.0).to_i64())? } else { mal_find(page.as_str() ?? "")? }
+                    let said = [object([("novelName", quoted(n.name)), ("novelCover", quoted(n.cover)), ("score", quoted(n.score)), ("info", if page.is_number() { std.json.encode(n.info) } else { "" })]) for n in got]
+                    assert same(std.json.Value.parse("[${std.text.join(said, ",")}]")?, at(want, "result"))
+                }
+                let asked = std.sys.Fs.read_text(d.join("asked"))?.lines()
+                assert asked.len() == 1 && same(std.json.Value.parse(asked[0])?, items(at(want, "calls"))[0])
+            }
+        }
+    }
+}
+
+/// Checklist BRW-17.
+test "AniList's novels show their volumes, score and dates as LNReader writes them" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let (from, want) = row("BRW-17")?[1].clone()
+        let d = std.r#test.TempDir.with_prefix("trackers")?
+        defer d.close_quiet()
+        std.sys.write_text(d.join("replies.json"), at(from, "replies").encode())?
+        std.sys.write_text(d.join("asked"), "")?
+        provide { Played(d.path()) } {
+            let (got, _) = anilist_top(Want { page: 1 }, auth_of(.AniList))?
+            let all = items(at(want, "novels"))
+            assert got.len() == 4 && all.len() == 4
+            let en = words.Words.open("en", "en-US")
+            for i in 0..4 { assert [got[i].name.clone(), got[i].cover.clone(), got[i].score.clone()] == [word(all[i], "novelName"), word(all[i], "novelCover"), word(all[i], "score")] }
+            for i in 0..4 { assert [got[i].info[0].clone(), got[i].info[1].clone(), got[i].published(en)] == [(x.as_str() ?? "") for x in items(at(all[i], "info"))] }
+            assert got[0].published(words.Words.open("fr", "fr-FR")) == "avr. 2009- août 2020"
+        }
+        let asked = std.sys.Fs.read_text(d.join("asked"))?.lines()
+        assert same(std.json.Value.parse(asked[0])?, items(at(want, "calls"))[0])
+    }
+}
+
+/// What the recording's made-up sites answer: MyAnimeList two novels for each part, AniList one and no page after the third.
+fn List.hear(mut d: List, asked: [Want], mut toasts: Vec<str>) {
+    for w in asked {
+        if w.words == "broken" { d.failed(w, "no network"); toasts.push("no network"); continue }
+        let names: Vec<str> = if w.words == "none" { [] } else if d.anilist { [if w.top { "top ${w.page}" } else { "${w.words} ${w.page}" }] } else if w.top { ["Salt & Road ${w.page}: \"灯台\" 'x' é", "Salt & Road ${w.page + 1}: \"灯台\" 'x' é"] } else { ["Found"] }
+        d.came(w, [Found { name: n.clone() } for n in names], d.anilist && w.top && w.page < 3)
+    }
+}
+
+/// Checklist BRW-18, BRW-19, BRW-22 and the lists' part of BRW-26.
+test "the Discover lists ask, join and empty as LNReader's do, step by step" {
+    provide { std.sys.SystemFs } {
+        for (id, anilist, steps) in [("BRW-18", true, 17u64), ("BRW-22", false, 16u64)] {
+            let all = items(row(id)?[0].1)
+            assert all.len() == steps
+            let d = List.of(anilist)
+            for s in all {
+                let step = [(x.as_str() ?? "") for x in items(at(s, "step"))]
+                let toasts: Vec<str> = []
+                let asks: Vec<Want> = match step[0] {
+                    "open" => [d.first()]
+                    "end" => d.ended()
+                    "type" => d.typed(step[1])
+                    "send" => [d.sent()]
+                    "clear" => d.cleared()
+                    "retry" => [d.again()]
+                    _ => []
+                }
+                assert asks.len() == at(s, "calls").len()
+                if anilist { for i in 0..asks.len() { assert number(items(at(s, "calls"))[i], "page") == asks[i].page.to_f64() && word(items(at(s, "calls"))[i], "search") == asks[i].words } }
+                if !anilist { for i in 0..asks.len() { assert items(at(s, "calls"))[i].as_str() == .Some(if asks[i].top { "$MAL_SITE&limit=${asks[i].page}" } else { "https://myanimelist.net/manga.php?q=${asks[i].words}&cat=manga&type=2" }) } }
+                d.hear(asks, mut toasts)
+                let names = [(x.as_str() ?? "") for x in items(at(s, "names"))]
+                assert [n.name.clone() for n in d.novels] == names
+                assert (at(s, "empty").as_str() ?? "") == (if d.novels.len() == 0 { or(d.error, "No results found") } else { "" })
+                assert (d.text == "") == (at(s, "spins").as_bool() ?? false)
+                assert toasts == [(x.as_str() ?? "") for x in items(at(s, "toasts"))]
+            }
+        }
+    }
+}
+
+/// Checklist BRW-18 and BRW-22. The place read right after an answer is still that of the list before it grew.
+test "one end of a Discover list asks for one more part, whenever its new height is known" {
+    for (anilist, asks) in [(true, 1u64), (false, 2u64)] {
+        let d = List.of(anilist)
+        let novels = [Found { name: "$i" } for i in 0..50]
+        d.came(d.first(), novels, true)
+        let end = kit.Place { y: 4000.0, most: 4000.0, view: 800.0 }
+        let wants = d.tend(end)
+        assert wants.len() == asks
+        for w in wants { d.came(w, novels, true) }
+        assert d.tend(end).len() == 0
+        assert d.tend(kit.Place { most: 9000.0, ..end }).len() == 0
+        assert d.tend(kit.Place { y: 9000.0, most: 9000.0, view: 800.0 }).len() == asks
+    }
+}
+
+/// Checklist TRK-05 and TRK-06: a sign-in is added to the others, and a sign-out leaves them.
+test "signing in and out keeps the other trackers and passes on which one is the active" {
+    provide { std.sys.SystemFs } {
+        let (steps, wants) = { let r = row("TRK-05")?; (items(r[0].0), items(r[0].1)) }
+        assert steps.len() == 9
+        let p = kit.Prefs.of([])
+        for i in 0..steps.len() {
+            let t = Tracker.named(steps[i].at(1)?.as_str() ?? "") ?? .AniList
+            if steps[i].at(0)?.as_str() == .Some("add") { sign(mut p, t, auth_of(t)) } else { sign_out(mut p, t) }
+            assert names_in(p.text(SIGNED) ?? "") == [(x.as_str() ?? "") for x in items(wants[i].at(0)?)]
+            assert p.text(ACTIVE) == wants[i].at(1)?.as_str()
+            assert (sign_in(p, t) is .Some(_)) == (steps[i].at(0)?.as_str() == .Some("add"))
+        }
+        assert !p.has(SIGNED, "AniList") && p.text(SIGNED) is .None
+    }
+}
+
+/// Checklist TRK-08.
+test "the one sign-in of an older LNReader is taken over once" {
+    provide { std.sys.SystemFs } {
+        let all = row("TRK-08")?
+        assert all.len() == 4
+        for (from, want) in all {
+            let p = kit.Prefs.of([])
+            for key in [ONLY, SIGNED, ACTIVE, MOVED] { let v = at(from, key); if !v.is_null() { p.set(key, .Text(if v.is_str() { v.as_str() ?? "" } else { v.encode() })) } }
+            take_over(mut p)
+            for key in [ONLY, SIGNED, ACTIVE, MOVED] { assert p.text(key) == at(want, key).as_str() }
+        }
+    }
+}

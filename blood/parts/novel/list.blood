@@ -268,6 +268,7 @@ fn px(scale: f32, dp: f32) -> u32 { std.f32.round(dp * scale).to_u32() }
 pub fn Pages.shown(s: Pages, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
     let out: Vec<kit.Shown> = []
     let .Some(i) = s.top() else { return out }
+    if s.sheet.open && s.drawer is .Trackers { for t in s.all[i].trackers { out.push(kit.Shown { uri: logo_of(t.name), w: px(scale, LOGO), h: px(scale, LOGO) }) } }
     let uri = s.all[i].picture()
     if kit.no_cover(s.all[i].cover()) { return out }
     if s.over is .Cover { out.push(kit.Shown { uri: whole(uri), w: px(scale, l.w), h: px(scale, l.h) }) }

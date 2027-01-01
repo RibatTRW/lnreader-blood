@@ -1,0 +1,80 @@
+/// The sign-ins and the linked novels, in the settings where LNReader keeps them, so that its backups still fit.
+namespace trackers
+
+const SIGNED: str = "TRACKERS"
+const ACTIVE: str = "ACTIVE_TRACKER"
+/// The one sign-in of older LNReaders, and the mark that it was taken over.
+const ONLY: str = "TRACKER"
+const MOVED: str = "TRACKER_MIGRATION_V1_COMPLETED"
+
+/// What LNReader keeps under `auth`, as JSON; none when the person is not signed in there.
+fn sign_in(p: kit.Prefs, t: Tracker) -> Option<str> {
+    if !p.has(SIGNED, t.name()) { return .None }
+    .Some(at(std.json.Value.parse(p.json(SIGNED, t.name())) ?? std.json.Value.Null, "auth").encode())
+}
+
+fn active(p: kit.Prefs) -> Option<Tracker> { Tracker.named(p.text(ACTIVE) ?? "") }
+
+fn sign(mut p: kit.Prefs, t: Tracker, auth: str) {
+    p.put(SIGNED, [(t.name(), object([("name", quoted(t.name())), ("auth", auth.clone())]))])
+    p.set(ACTIVE, .Text(t.name()))
+}
+
+/// Forgets a sign-in. What the novels are linked to there stays.
+fn sign_out(mut p: kit.Prefs, t: Tracker) {
+    p.put(SIGNED, [(t.name(), "")])
+    let left = names_in(p.text(SIGNED) ?? "")
+    if left.len() == 0 { p.remove(SIGNED); p.remove(ACTIVE) } else if p.text(ACTIVE) == .Some(t.name()) { p.set(ACTIVE, .Text(left[0].clone())) }
+}
+
+fn names_in(json: str) -> Vec<str> {
+    if (std.json.Value.parse(json) ?? std.json.Value.Null) is .Object { keys, .. } {
+        let out: Vec<str> = []
+        for i in 0..keys.len() { out.push(keys[i].clone()) }
+        return out
+    }
+    []
+}
+
+/// Takes over the sign-in of an LNReader that knew only one at a time.
+fn take_over(mut p: kit.Prefs) {
+    if p.text(MOVED) == .Some("true") { return }
+    let was = std.json.Value.parse(p.text(ONLY) ?? "") ?? std.json.Value.Null
+    let name = word(was, "name")
+    if name != "" && !at(was, "auth").is_null() {
+        p.put(SIGNED, [(name.clone(), was.encode())])
+        p.set(ACTIVE, .Text(name))
+        p.remove(ONLY)
+    }
+    p.set(MOVED, .Text("true"))
+}
+
+fn linked_key(novel: i64, t: Tracker) -> str { "TRACKED_NOVEL_PREFIX_${novel}_${t.name()}" }
+
+/// A novel as it is linked to one at a tracker.
+@derive(Eq, Show)
+struct Linked { id: str, entry: Entry }
+
+fn linked(p: kit.Prefs, novel: i64, t: Tracker) -> Option<Linked> {
+    let v = std.json.Value.parse(p.text(linked_key(novel, t)) ?? "") ?? std.json.Value.Null
+    if !v.is_object() { return .None }
+    .Some(Linked { id: at(v, "id").encode(), entry: Entry { status: word(v, "status"), progress: number(v, "progress"), score: number(v, "score"), total: at(v, "totalChapters").as_f64() } })
+}
+
+/// Stores a new link the way LNReader joins the two: the entry's count of chapters over the search's.
+fn link(mut p: kit.Prefs, novel: i64, t: Tracker, h: Hit, e: Entry) {
+    let total = if e.total is .Some(_) { e.total } else { h.total }
+    p.set(linked_key(novel, t), .Text(object([("id", h.id.clone()), ("title", quoted(h.title)), ("coverImage", quoted(h.cover)), ("totalChapters", match total { .Some(n) => digits(n), .None => "" }), ("status", quoted(e.status)), ("progress", digits(e.progress)), ("score", digits(e.score))])))
+}
+
+/// Keeps what an entry became, unless the novel was unlinked or linked to another one meanwhile. What the job neither
+/// changed nor saw change may have been changed by the job before it, so that stays as it is stored.
+fn keep(mut p: kit.Prefs, j: Job) {
+    let .Some(now) = linked(p, j.novel, j.tracker) else { return }
+    if now.id != j.item.id { return }
+    let fields: Vec<(str, str)> = []
+    if j.change.progress is .Some(_) || j.entry.progress != j.had.progress { fields.push(("progress", digits(j.entry.progress))) }
+    if j.change.score is .Some(_) || j.entry.score != j.had.score { fields.push(("score", digits(j.entry.score))) }
+    if j.change.status is .Some(_) || j.entry.status != j.had.status { fields.push(("status", quoted(j.entry.status))) }
+    p.put(linked_key(j.novel, j.tracker), fields)
+}

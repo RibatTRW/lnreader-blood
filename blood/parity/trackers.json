@@ -7,7 +7,8 @@
     "needs": ["network", "oauth"],
     "proof": "account",
     "check": "Signed in, compare list; signed out, see Please login.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. LNReader asks with the sign-in of whichever tracker was used last, which fails after another sign-in; here it is always AniList's. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, sign in and compare the list, then sign out and see Please login."
   },
   {
     "id": "BRW-18",
@@ -17,7 +18,8 @@
     "needs": ["ui", "gestures", "network"],
     "proof": "account",
     "check": "Scroll to end; compare appended items.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, sign in, scroll to the end and compare the novels added."
   },
   {
     "id": "BRW-19",
@@ -27,7 +29,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Search a title and clear.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A page test searches and clears the field, which brings the popular list back. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, sign in and search for a title in both apps, then clear it."
   },
   {
     "id": "BRW-20",
@@ -37,7 +40,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap globe.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: the globe on AniList's page opened anilist.co in the browser."
   },
   {
     "id": "BRW-21",
@@ -47,7 +51,8 @@
     "needs": ["network"],
     "proof": "same-input",
     "check": "Feed saved HTML to both scrapers; compare entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same made-up pages of MyAnimeList's shape went through LNReader's scraper and this one (measure/parts/trackers.jsonl), and every entry is the same: parts/trackers/lists_tests.blood."
   },
   {
     "id": "BRW-22",
@@ -57,7 +62,8 @@
     "needs": ["ui", "gestures", "network"],
     "proof": "same-flow",
     "check": "Scroll to bottom; compare appended entries.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: scrolling to about the sixtieth novel asked for the parts at 0, 50 and 50 again and added the same novels. A test holds that one end asks once."
   },
   {
     "id": "BRW-23",
@@ -67,7 +73,8 @@
     "needs": ["network"],
     "proof": "same-input",
     "check": "Same HTML; compare parsed results.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same made-up search pages went through LNReader's scraper and this one (measure/parts/trackers.jsonl), and every result is the same: parts/trackers/lists_tests.blood."
   },
   {
     "id": "BRW-24",
@@ -77,7 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap globe.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: the globe on MyAnimeList's page opened myanimelist.net in the browser."
   },
   {
     "id": "BRW-25",
@@ -87,7 +95,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Tap a card on both AniList and MAL screens.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: a tapped novel on each of the two pages opened the global search with its title."
   },
   {
     "id": "BRW-26",
@@ -97,7 +106,8 @@
     "needs": ["ui", "network"],
     "proof": "same-flow",
     "check": "Go offline, open, retry online.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the sites, both apps did the same: without a connection the page showed the same message with Retry, which loaded the list once the connection was back, and a search that finds nothing showed No results found with Retry."
   },
   {
     "id": "TRK-01",
@@ -107,7 +117,8 @@
     "needs": ["oauth", "deep-link", "network", "settings-store"],
     "proof": "account",
     "check": "Log in and confirm checkmark.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. When AniList refuses the sign-in, the reason is told here, while LNReader says nothing. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, sign in and see the checkmark."
   },
   {
     "id": "TRK-02",
@@ -117,7 +128,8 @@
     "needs": ["oauth", "deep-link", "network", "settings-store"],
     "proof": "account",
     "check": "Log in and confirm checkmark.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the address with its PKCE challenge and the requests are the same here. LNReader adds the sign-in's lifetime in seconds to a clock in milliseconds, so it holds every sign-in for expired at once; here it lasts as long as MyAnimeList says. The app has no registration at MyAnimeList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/MAL, put its ID in versions.env, sign in and see the checkmark."
   },
   {
     "id": "TRK-03",
@@ -127,7 +139,8 @@
     "needs": ["ui", "network", "settings-store"],
     "proof": "account",
     "check": "Log in with good and bad credentials.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. No real account was used yet. To close: sign in to MangaUpdates with a right and a wrong password in both apps."
   },
   {
     "id": "TRK-04",
@@ -137,7 +150,8 @@
     "needs": ["ui", "network", "settings-store"],
     "proof": "account",
     "check": "Log in with good and bad credentials.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. No real account was used yet. To close: sign in to Kitsu with a right and a wrong password in both apps."
   },
   {
     "id": "TRK-05",
@@ -147,7 +161,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Log out each and confirm state.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator with made-up sign-ins, each of the four was logged out after the question, Cancel kept it, and the others stayed signed in. A test plays LNReader's recorded sign-ins and sign-outs and keeps the same ones."
   },
   {
     "id": "TRK-06",
@@ -157,7 +172,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "account",
     "check": "Log into two and compare track sheet.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A test signs in to several trackers, each keeps its own sign-in, and the sheet lists a card for each. No real account was used yet. To close: sign in to MangaUpdates and Kitsu in both apps and compare the sheet."
   },
   {
     "id": "TRK-07",
@@ -167,7 +183,8 @@
     "needs": ["ui", "network", "settings-store"],
     "proof": "account",
     "check": "Expire the token and revalidate.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: Kitsu's renewal is the same here. MyAnimeList's fails in LNReader, which leaves out the client ID; here the ID is sent, and a failed renewal is told. LNReader also never offers Revalidate for a sign-in kept from before a restart, since it compares the stored text with a date; here it does. No real account was used yet. To close: sign in to Kitsu and to MyAnimeList, move the stored end of each sign-in into the past and press Revalidate."
   },
   {
     "id": "TRK-08",
@@ -177,7 +194,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Seed old TRACKER key and compare TRACKERS.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same old TRACKER values were given to LNReader's migration and to this one (measure/parts/trackers.jsonl), and the TRACKERS and TRACKED_NOVEL_ values they store are the same, also when run twice: parts/trackers/lists_tests.blood."
   },
   {
     "id": "TRK-10",
@@ -187,7 +205,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Search the same title and compare results.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A page test finds the novel's name filled in, searches for another and links the result it picks. No real account was used yet. To close: search for the same title in both apps and compare the results."
   },
   {
     "id": "TRK-11",
@@ -197,7 +216,8 @@
     "needs": ["network"],
     "proof": "account",
     "check": "Run identical queries and compare result lists.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, search for the same title in both apps and compare the results."
   },
   {
     "id": "TRK-12",
@@ -207,7 +227,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Link a listed and unlisted title and compare.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, link a title that is on the list and one that is not, in both apps."
   },
   {
     "id": "TRK-13",
@@ -217,7 +238,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Change each field and verify on the website.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: a change of all fields is the same here. LNReader sends every field with each change, so setting a status could put an old chapter or score back. Here only what the person changed is sent. A refused change is told here; LNReader stores it as an entry with no status and chapter 0. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, change each field of one title, see it on the website and undo it."
   },
   {
     "id": "TRK-14",
@@ -227,7 +249,8 @@
     "needs": ["network"],
     "proof": "account",
     "check": "Run identical queries and compare result lists.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. The app has no registration at MyAnimeList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/MAL, put its ID in versions.env, search for the same title in both apps and compare the results."
   },
   {
     "id": "TRK-15",
@@ -237,7 +260,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Link a listed and unlisted title and compare.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and answers are the same here, except that a novel being read again is shown as rereading. LNReader shows it as reading, and its next change ends the rereading. The app has no registration at MyAnimeList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/MAL, put its ID in versions.env, link a title that is on the list and one that is not, in both apps."
   },
   {
     "id": "TRK-16",
@@ -247,7 +271,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Change each field and verify on the website.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: a change of all fields is the same here. LNReader sends every field with each change, so setting a status could put an old chapter or score back. Here only what the person changed is sent. A refused change is told here; LNReader stores it as an entry with no status and chapter 0. The app has no registration at MyAnimeList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/MAL, put its ID in versions.env, change each field of one title, see it on the website and undo it."
   },
   {
     "id": "TRK-17",
@@ -257,7 +282,8 @@
     "needs": ["network"],
     "proof": "account",
     "check": "Run identical queries and compare result lists.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. No real account was used yet. To close: search MangaUpdates for the same title in both apps and compare the results."
   },
   {
     "id": "TRK-18",
@@ -267,7 +293,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Link a listed and unlisted title and compare.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. No real account was used yet. To close: link a MangaUpdates title that is on a list and one that is not, in both apps."
   },
   {
     "id": "TRK-19",
@@ -277,7 +304,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Change each field and verify on the website.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: a change of all fields is the same here. LNReader sends its stored list and chapter with every change, so setting a status could put an old chapter back. MangaUpdates takes the two only together, so the one left alone is read there first. A refused change is told here; LNReader stores it as an entry with no status and chapter 0. No real account was used yet. To close: change each field of one title, see it on the website and undo it."
   },
   {
     "id": "TRK-20",
@@ -287,7 +315,8 @@
     "needs": ["network"],
     "proof": "account",
     "check": "Run identical queries and compare result lists.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. No real account was used yet. To close: search Kitsu for the same title in both apps and compare the results."
   },
   {
     "id": "TRK-21",
@@ -297,7 +326,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Link a listed and unlisted title and compare.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the requests and the answers made of them are the same here. No real account was used yet. To close: link a Kitsu title that is on the list and one that is not, in both apps."
   },
   {
     "id": "TRK-22",
@@ -307,7 +337,8 @@
     "needs": ["network", "ui"],
     "proof": "account",
     "check": "Change each field and verify on the website.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: a change of all fields is the same here. LNReader sends every field with each change, so setting a status could put an old chapter or score back. Here only what the person changed is sent. A refused change is told here; LNReader stores it as an entry with no status and chapter 0. No real account was used yet. To close: change each field of one title, see it on the website and undo it."
   },
   {
     "id": "TRK-23",
@@ -317,7 +348,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Set each status and verify remotely.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "The six statuses and their words are LNReader's, and a test sets one and sees only the status sent. No real account was used yet. To close: set each status on all four trackers and see it on the website."
   },
   {
     "id": "TRK-24",
@@ -327,7 +359,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Enter valid and invalid numbers.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A test enters numbers and words: a number is sent and stored, anything else is refused with LNReader's message. No real account was used yet. To close: enter both and see the number on each website."
   },
   {
     "id": "TRK-25",
@@ -337,7 +370,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Change account format and compare picker.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the choices of all five formats are the same here. LNReader sends a decimal score ten times too high, so picking 8.5 asks for 85; here the number shown is sent. The app has no registration at AniList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/AL, put its ID in versions.env, change the account's format and compare the choices and the stored score."
   },
   {
     "id": "TRK-26",
@@ -347,7 +381,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Compare picker and saved score.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the eleven choices and their words are the same here. The app has no registration at MyAnimeList yet, so nobody can sign in. To close: register the app there with the address lnreaderblood://tracker/MAL, put its ID in versions.env, compare the saved score on the website."
   },
   {
     "id": "TRK-27",
@@ -357,7 +392,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Compare picker and saved score.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "Recorded from LNReader's own code against made-up services in measure/parts/trackers.jsonl: the twenty-one choices are the same here. LNReader sends a score twice as high as the one picked, and shows half of what it stored; here the number shown is sent and stored. No real account was used yet. To close: pick a score and see it on the website."
   },
   {
     "id": "TRK-28",
@@ -367,7 +403,8 @@
     "needs": ["ui", "network"],
     "proof": "account",
     "check": "Enter boundary and decimal values.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A test types 0, 10, 7.5, numbers below 0 and above 10 and a lone point: the first three are sent, the others are refused with LNReader's messages. No real account was used yet. To close: do the same with a real entry."
   },
   {
     "id": "TRK-29",
@@ -377,7 +414,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Unlink and confirm remote entry remains.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On an Android 15 emulator, with a local server in place of the services, unlinking a novel from each of the four took the link away and sent the service nothing, as LNReader's code does."
   },
   {
     "id": "TRK-30",
@@ -387,6 +425,7 @@
     "needs": ["network", "settings-store", "webview"],
     "proof": "account",
     "check": "Read a later chapter and verify each service.",
-    "status": "open"
+    "status": "blocked",
+    "reason": "A test reads chapters to their end: each linked tracker behind it is told, and one that is further on is left alone. LNReader looks only at one tracker and then sends the chapter to all, which could lower another's. It sends MyAnimeList, MangaUpdates and Kitsu the status Reading with the chapter, and so does this app, save for a novel that is being read again on MyAnimeList. LNReader also takes the stored scores on MyAnimeList and Kitsu away; here they stay. No real account was used yet. To close: read a later chapter and see it on each website."
   }
 ]

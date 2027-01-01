@@ -89,6 +89,8 @@ pub struct Reader {
     pub ops: Vec<(str, str)> = []
     /// A page to open over the reader.
     pub opens: Option<kit.Page> = .None
+    /// Chapters that were read to their end: the novel's id and name, and the chapter's name.
+    pub ended: Vec<(i64, str, str)> = []
     /// The search field wants the keyboard, or wants to be rid of it.
     pub focus: Option<bool> = .None
 
@@ -594,6 +596,7 @@ fn Reader.save(mut r: Reader, at: i64, id: Option<i64>) {
     if at < READ_AT || r.marked == c.id { return }
     r.marked = c.id
     r.mark(.Read { id: c.id })
+    if r.book is .Some(b) { r.ended.push((c.novel_id, b.novel.name.clone(), c.name.clone())) }
 }
 
 // The bars.

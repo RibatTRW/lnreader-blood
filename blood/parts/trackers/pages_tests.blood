@@ -1,0 +1,376 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for what a finger does on the trackers' page, the
+/// Discover pages and a novel's tracker dialogs. The checklist rows are named at each test. What the services answer is
+/// given by the test; names, novels and sign-ins are made up.
+namespace trackers
+
+/// The pages without Android: the page open, its dialogs over it, and what `main` does around them.
+struct Desk { s: Pages, look: kit.Look, prefs: kit.Prefs, covers: kit.Covers, open: Vec<kit.Page> }
+
+impl ui.App<Msg> for Desk {
+    fn draw(d: Desk, mut v: ui.View<Msg>) {
+        v.stack("root", ui.Box { h: .Fill }) { mut v =>
+            v.scope("open", |move m: Msg| -> Msg { move m }) { mut v => for p in d.open { let _ = d.s.draw(d.look, d.covers, mut v, p) } }
+            v.scope(OVER, |move m: Msg| -> Msg { move m }) { mut v => d.s.draw_over(d.look, d.covers, mut v) }
+        }
+    }
+    fn on(mut d: Desk, msg: Msg, mut _cmds: ui.Cmds<Msg>) { d.s.on(mut d.look, mut d.prefs, msg) }
+}
+
+struct Flow { d: Desk, w: ui.Scene<Msg>, sh: ui.FakeShell, t: u64 = 1_000_000_000, asked: Vec<Job> = [], calls: Vec<(str, str)> = [], went: Vec<kit.Go> = [], said: Vec<str> = [] }
+
+fn flow(page: str, signed: [Tracker]) -> Flow needs { std.sys.Clock } {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 800.0
+    let prefs = kit.Prefs.of([("TRACKER_MIGRATION_V1_COMPLETED", .Text("true"))])
+    for t in signed { sign(mut prefs, t, auth_of(t)) }
+    let r = Flow { d: Desk { s: Pages.open(words.Words.open("en", "en-US")), look, prefs, covers: kit.Covers.new(), open: if page == "" { [] } else { [kit.Page { name: page.clone() }] } }, w: ui.Scene.open<Msg>(8192, 400.0, 800.0), sh: ui.FakeShell {} }
+    r.wait(4)
+    r
+}
+
+fn Flow.wait(mut r: Flow, frames: u64) needs { std.sys.Clock } {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.look.now_ns = r.t
+        r.d.s.follow(mut r.d.look, r.d.prefs, [(ui.key("root").child("open"), p.clone()) for p in r.d.open])
+        if r.d.s.refresh(mut r.d.look, mut r.d.prefs, r.t) { r.w.invalidate() }
+        r.d.look.follow(mut r.w, r.t)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        r.d.s.set_names(r.d.look, |words, _font| words.len().to_f32() * 7.0)
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+        r.asked.append_move(std.mem.take(mut r.d.s.jobs))
+        r.calls.append_move(std.mem.take(mut r.d.s.calls))
+        r.went.append_move(std.mem.take(mut r.d.s.goes))
+        r.said.append_move(std.mem.take(mut r.d.s.says))
+    }
+}
+
+/// Brings the oldest job back with what `how` makes of it.
+fn Flow.answer(mut r: Flow, how: |mut Job| -> ()) -> Job needs { std.sys.Clock, std.test.Asserts } {
+    if r.asked.len() == 0 { std.test.fail_msg("nothing was asked"); return Job { act: .List } }
+    let job = r.asked[0].clone()
+    r.asked = [r.asked[i].clone() for i in 1..r.asked.len()]
+    let was = job.clone()
+    how(mut job)
+    job.secret = ""
+    r.d.s.done(mut r.d.look, mut r.d.prefs, job)
+    r.w.invalidate()
+    r.wait(35)
+    was
+}
+
+fn Flow.named(r: Flow, words: str) -> Option<ui.Id> {
+    let (nodes, gone, bytes): (Vec<ui.engine.A11yNode>, Vec<u64>, Vec<u8>) = ([], [], [])
+    let _ = r.w.a11y.pack_full(mut nodes, mut gone, mut bytes)
+    let found: Option<ui.Id> = .None
+    for n in nodes {
+        let a = n.label_at.to_u64()
+        if (bytes[a..a + n.label_len.to_u64()].to_vec().to_str() ?? "") == words { found = .Some(ui.Id { bits: n.id }) }
+    }
+    found
+}
+fn Flow.shows(r: Flow, words: str) -> bool { r.named(words) is .Some(_) }
+
+fn Flow.press(mut r: Flow, words: str) needs { std.sys.Clock, std.test.Asserts } {
+    let .Some(id) = r.named(words) else { std.test.fail_msg("nothing is called $words"); return }
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(35)
+}
+
+fn Flow.type(mut r: Flow, id: ui.Id, words: str, frames: u64 = 4) needs { std.sys.Clock } {
+    r.d.look.retype(id, words.clone())
+    r.wait(frames)
+}
+
+/// LNReader's two fields for numbers ask for the `numeric` and the `decimal-pad` keyboard, and Blood's `.Number` types no point.
+fn Flow.takes_point(r: Flow, id: ui.Id) -> bool { [f.editor.keyboard for f in r.d.look.fields if f.id == id] == [.Decimal] }
+
+/// What the tracker last said of novel 7, as LNReader stores it.
+fn Flow.link(mut r: Flow, t: Tracker, e: Entry) { link(mut r.d.prefs, 7, t, Hit { id: "55", title: "Salt Road" }, e) }
+
+fn Flow.tie(mut r: Flow, t: Tracker, what: novel.Tie) needs { std.sys.Clock } {
+    r.d.s.tie(mut r.d.look, r.d.prefs, novel.Tied { novel: 7, name: "Salt Road", tracker: t.name(), what })
+    r.w.invalidate()
+    r.wait(35)
+}
+
+fn labels(id: str) -> Vec<Vec<str>> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, NotFound } {
+    [[(one.as_str() ?? "") for one in items(want)] for (_, want) in row(id)?]
+}
+
+/// Checklist TRK-03, TRK-04, TRK-05.
+test "a name and a password sign in, a wrong one is told in the dialog, and a question comes before signing out" {
+    provide { std.sys.Clock.Test } {
+        for (t, label) in [(Tracker.MangaUpdates, "Username"), (Tracker.Kitsu, "Email")] {
+            let name = t.name()
+            let r = flow(TRACKING, [])
+            assert r.shows("AniList") && r.shows("MyAnimeList") && r.shows("MangaUpdates") && r.shows("Kitsu")
+            r.press(name)
+            assert r.shows("Login to $name")
+            r.type(box_id("sign in", "name"), "  ")
+            r.press("Login")
+            assert r.shows("$label and password are required") && r.asked.len() == 0
+            r.type(box_id("sign in", "name"), " reader ")
+            r.type(box_id("sign in", "password"), " made-up ")
+            r.press("Login")
+            assert r.shows("Logging in...") && !r.shows("$label and password are required")
+            let job = r.answer(|mut j| j.why = .Some("Not that one"))
+            assert job.act is .SignIn && job.tracker == t && job.words == "reader" && job.secret == " made-up "
+            assert r.shows("Not that one") && sign_in(r.d.prefs, t) is .None
+            r.press("Login")
+            let _ = r.answer(|mut j| j.auth = auth_of(t))
+            assert !r.shows("Login to $name") && r.said == ["Successfully logged in to $name"]
+            assert active(r.d.prefs) == .Some(t) && sign_in(r.d.prefs, t) is .Some(_)
+            r.press(name)
+            r.press("Cancel")
+            assert sign_in(r.d.prefs, t) is .Some(_)
+            r.press(name)
+            assert r.shows("Logout")
+            r.press("Logout")
+            assert sign_in(r.d.prefs, t) is .None && active(r.d.prefs) is .None
+        }
+    }
+}
+
+/// Checklist TRK-01 and TRK-02.
+test "the browser signs in, and only its own answer counts" {
+    provide { std.sys.Clock.Test } {
+        for (t, back) in [(Tracker.AniList, "lnreaderblood://tracker/AL#access_token=made-up"), (Tracker.MyAnimeList, "lnreaderblood://tracker/MAL?code=made-up")] {
+            let r = flow(TRACKING, [])
+            r.press(t.name())
+            let _ = r.answer(|mut j| j.why = .Some("${j.tracker.name()} client ID is not configured"))
+            assert r.said == ["${t.name()} client ID is not configured"] && r.calls.len() == 0
+            // Nobody is signing in, so an address that another app opens does nothing.
+            r.d.s.returned(back)
+            r.wait(4)
+            assert r.asked.len() == 0
+            r.press(t.name())
+            let _ = r.answer(|mut j| { j.words = "https://service.example/sign-in"; j.challenge = "a-secret" })
+            assert r.calls == [(BROWSER, "https://service.example/sign-in")]
+            // The person came back without signing in, so a later address is not theirs.
+            r.d.s.front()
+            r.d.s.returned(back)
+            r.wait(4)
+            assert r.asked.len() == 0
+            r.press(t.name())
+            let _ = r.answer(|mut j| { j.words = "https://service.example/sign-in"; j.challenge = "a-secret" })
+            r.d.s.returned("lnreaderblood://tracker/other")
+            r.d.s.returned(back)
+            r.d.s.returned(back)
+            r.wait(4)
+            assert r.asked.len() == 1
+            let job = r.answer(|mut j| j.auth = auth_of(t))
+            assert job.act is .SignIn && job.words == back && job.challenge == "a-secret"
+            assert sign_in(r.d.prefs, t) is .Some(_) && active(r.d.prefs) == .Some(t)
+        }
+    }
+}
+
+/// Checklist TRK-07. LNReader never shows these rows, because it compares a text with a date.
+test "a session that ran out can be renewed, and Kitsu's is given up when that fails" {
+    provide { std.sys.Clock.Test } {
+        let r = flow(TRACKING, [])
+        for (t, until) in [(Tracker.AniList, "1960-01-01T00:00:00.000Z"), (Tracker.MyAnimeList, "1960-01-01T00:00:00.000Z"), (Tracker.Kitsu, "1960-01-01T00:00:00.000Z"), (Tracker.MangaUpdates, "2960-01-01T00:00:00.000Z")] {
+            sign(mut r.d.prefs, t, object([("accessToken", quoted("made-up")), ("expiresAt", quoted(until))]))
+        }
+        r.wait(35)
+        assert r.shows("Revalidate MyAnimeList") && r.shows("Revalidate Kitsu") && !r.shows("Revalidate AniList") && !r.shows("Revalidate MangaUpdates")
+        r.press("Revalidate MyAnimeList")
+        let _ = r.answer(|mut j| j.auth = object([("accessToken", quoted("newer")), ("expiresAt", quoted("2960-01-01T00:00:00.000Z"))]))
+        assert !r.shows("Revalidate MyAnimeList") && active(r.d.prefs) == .Some(.MyAnimeList)
+        r.press("Revalidate Kitsu")
+        let _ = r.answer(|mut j| j.why = .Some("no"))
+        assert r.said == ["Failed to refresh Kitsu session. Please log in again."]
+        assert sign_in(r.d.prefs, .Kitsu) is .None && !r.shows("Revalidate Kitsu")
+    }
+}
+
+fn some(from: u64, count: u64) -> Vec<Found> { [Found { name: "Harbor $i", cover: "", score: "8.1", info: ["", "Light Novel (3 Vols)", "Jan 2019"] } for i in from..from + count] }
+
+/// Checklist BRW-17 to BRW-20, BRW-22, BRW-24 to BRW-26.
+test "a Discover page lists, grows, searches, opens its site and searches the sources for a novel" {
+    provide { std.sys.Clock.Test } {
+        for (page, t, site) in [(ANILIST_PAGE, Tracker.AniList, "https://anilist.co/search/manga?format=NOVEL&sort=POPULARITY_DESC"), (MAL_LIST_PAGE, Tracker.MyAnimeList, "https://myanimelist.net/topmanga.php?type=lightnovels")] {
+            // Another tracker is the newest, and AniList must not be given its key.
+            let r = flow(page, [.AniList, .MangaUpdates])
+            assert r.shows("Loading ...")
+            let first = r.answer(|mut j| { j.novels = some(1, 50); j.more = true })
+            assert first.tracker == t && first.want.top && first.auth.contains("al-token") == (t is .AniList) && !first.auth.contains("mu-token")
+            assert r.shows("Harbor 1, Score: 8.1, Type: Light Novel (3 Vols), Published: Jan 2019") && !r.shows("Harbor 40, Score: 8.1, Type: Light Novel (3 Vols), Published: Jan 2019")
+            for _ in 0..8 { r.w.input(mut r.d, .Wheel { x: 200.0, y: 500.0, dx: 0.0, dy: 2000.0, precise: true }); r.wait(12) }
+            assert r.asked.len() > 0
+            let _ = r.answer(|mut j| { j.novels = some(51, 50); j.more = false })
+            assert r.d.s.spots[0].list.novels.len() == 100
+            r.asked.clear()
+            r.press("Open the website for ${t.name()}")
+            assert r.calls == [(BROWSER, site.clone())]
+            let field = r.d.s.spots[0].search_field()
+            r.type(field, "lantern")
+            r.asked.clear()
+            r.d.s.sent(r.d.look, r.d.prefs, field)
+            r.wait(4)
+            let search = r.answer(|mut j| j.novels = [Found { name: "A Lantern", cover: "", score: "7", info: [] }])
+            assert !search.want.top && search.want.words == "lantern"
+            r.press("A Lantern, Score: 7")
+            assert r.went == [.Open(kit.Page { name: "globalSearch", arg: "A Lantern" })]
+            r.press("Clear")
+            assert r.asked.len() > 0 && r.asked[0].want.top && r.d.look.typed(field) == ""
+        }
+    }
+}
+
+/// Checklist BRW-17 and BRW-26.
+test "a Discover page says what went wrong and tries again" {
+    provide { std.sys.Clock.Test } {
+        let r = flow(ANILIST_PAGE, [.MangaUpdates])
+        assert r.shows("Please login!") && r.asked.len() == 0 && r.said.len() == 0
+        let m = flow(MAL_LIST_PAGE, [])
+        let _ = m.answer(|mut j| j.why = .Some("no network"))
+        assert m.shows("no network") && m.said == ["no network"]
+        m.press("Retry")
+        let _ = m.answer(|mut j| j.novels = some(1, 1))
+        assert !m.shows("no network") && m.shows("Harbor 1, Score: 8.1, Type: Light Novel (3 Vols), Published: Jan 2019")
+    }
+}
+
+/// Checklist TRK-10.
+test "a novel is searched for by its name or another, and the one picked is linked" {
+    provide { std.sys.Clock.Test } {
+        let r = flow("", [.Kitsu])
+        r.tie(.Kitsu, .Find)
+        assert r.shows("Kitsu") && r.d.look.typed(find_id()) == "Salt Road" && r.asked.len() == 1
+        let first = r.asked[0].clone()
+        r.type(find_id(), "Salt", 2)
+        r.type(find_id(), " Salt R ", 2)
+        // Each letter waits a little, and then one search asks for all of them.
+        r.wait(15)
+        assert r.asked.len() == 1
+        r.wait(15)
+        assert r.asked.len() == 2 && r.asked[1].words == "Salt R"
+        let _ = r.answer(|mut j| j.hits = [Hit { id: "1", title: "Too late" }])
+        assert first.words == "Salt Road" && !r.shows("Too late")
+        let _ = r.answer(|mut j| j.hits = [Hit { id: "55", title: "Salt Road" }, Hit { id: "56", title: "Salt Road of the long and winding Sea of Lanterns", total: .Some(40.0) }])
+        r.press("Salt Road of the long and winding Sea of Lanterns")
+        r.press("Remove")
+        r.press("OK")
+        assert r.asked.len() == 0 && !r.d.s.inner_back()
+        r.tie(.Kitsu, .Find)
+        let _ = r.answer(|mut j| j.hits = [Hit { id: "56", title: "Salt Road II", total: .Some(40.0) }])
+        r.press("Salt Road II")
+        r.press("OK")
+        let link = r.answer(|mut j| j.entry = Entry { status: "PAUSED", progress: 12.0, score: 7.5 })
+        assert link.act is .Link && link.item.id == "56"
+        assert r.d.prefs.text("TRACKED_NOVEL_PREFIX_7_Kitsu") == .Some(r#"{"id":56,"title":"Salt Road II","coverImage":"","totalChapters":40,"status":"PAUSED","progress":12,"score":7.5}"#)
+        r.tie(.Kitsu, .Find)
+        let _ = r.answer(|mut j| j.why = .Some("no network"))
+        assert r.said == ["Failed to fetch search results from Kitsu: no network"]
+    }
+}
+
+/// Checklist TRK-23 and TRK-24. LNReader sends its defaults for what was not changed, and so loses them.
+test "a status and a count of chapters change only themselves" {
+    provide { std.sys.Clock.Test } {
+        let r = flow("", [.AniList])
+        r.link(.AniList, Entry { status: "COMPLETED", progress: 311.0, score: 9.0 })
+        r.tie(.AniList, .Status)
+        for name in ["Reading", "Plan to read", "Completed", "Dropped", "On Hold", "Rereading"] { assert r.shows(name) }
+        r.press("On Hold")
+        r.press("Save")
+        assert !r.d.s.inner_back()
+        r.tie(.AniList, .Chapters)
+        assert r.takes_point(box_id("chapters", "count"))
+        r.type(box_id("chapters", "count"), "12x")
+        r.press("Save")
+        assert r.said == ["Enter a valid number"] && r.asked.len() == 1
+        r.type(box_id("chapters", "count"), "320")
+        r.press("Save")
+        assert r.d.s.inner_back() && r.asked.len() == 2
+        let first = r.answer(|mut j| j.entry = Entry { status: "PAUSED", progress: 311.0, score: 9.0 })
+        assert first.change == Change { status: .Some("PAUSED") } && first.had == Entry { status: "COMPLETED", progress: 311.0, score: 9.0 }
+        // The second was asked before the first was answered, and its service tells only what it was sent.
+        let second = r.answer(|mut j| j.entry = Entry { progress: 320.0, ..j.had.clone() })
+        assert second.change == Change { progress: .Some(320.0) }
+        assert linked(r.d.prefs, 7, .AniList) == .Some(Linked { id: "55", entry: Entry { status: "PAUSED", progress: 320.0, score: 9.0 } })
+        r.tie(.AniList, .Status)
+        r.press("Dropped")
+        r.press("Save")
+        let _ = r.answer(|mut j| j.why = .Some("no network"))
+        assert r.said[1] == "Failed to update AniList: no network"
+        assert linked(r.d.prefs, 7, .AniList) == .Some(Linked { id: "55", entry: Entry { status: "PAUSED", progress: 320.0, score: 9.0 } })
+    }
+}
+
+/// Checklist TRK-25 to TRK-27, whose rows are LNReader's. The value is the one the service takes, where LNReader sends
+/// the row's number.
+test "the list of scores follows the tracker and the account" {
+    provide { std.sys.Clock.Test, std.sys.SystemFs } {
+        let all = labels("TRK-25")?
+        assert all.len() == 5
+        let (worth, halves) = (labels("TRK-26")?, labels("TRK-27")?)
+        let cases: Vec<(Tracker, str, Vec<str>, str, f64)> = [(.AniList, "POINT_100", all[0].clone(), "4", 4.0), (.AniList, "POINT_10_DECIMAL", all[1].clone(), "0.4", 0.4), (.AniList, "POINT_10", all[2].clone(), "4", 4.0), (.AniList, "POINT_5", all[3].clone(), "★★★★", 4.0), (.AniList, "POINT_3", all[4].clone(), "😐", 2.0), (.MyAnimeList, "", worth[0].clone(), "(4) Bad", 4.0), (.Kitsu, "", halves[0].clone(), "4.5", 4.5)]
+        for (t, format, rows, pick, score) in cases {
+            let scale = Scale.of(t, format)
+            assert [scale.label(n) for n in 0..scale.count()] == rows
+            let r = flow("", [t])
+            sign(mut r.d.prefs, t, object([("accessToken", quoted("made-up")), ("meta", object([("userId", "77"), ("scoreFormat", quoted(format))]))]))
+            r.link(t, Entry { progress: 3.0 })
+            r.tie(t, .Score)
+            r.press(pick)
+            r.press("Save")
+            let job = r.answer(|mut j| j.entry = Entry { score: 1.0, ..j.had.clone() })
+            assert job.change == Change { score: .Some(score) }
+        }
+    }
+}
+
+/// Checklist TRK-28.
+test "MangaUpdates takes a score from 0 to 10 with a point in it" {
+    provide { std.sys.Clock.Test } {
+        for (typed, error, worth) in [("7.5", "", 7.5f64), ("10", "", 10.0f64), ("0", "", 0.0f64), ("", "", 0.0f64), ("10.1", "Score must be between 0 and 10", 6.0f64), ("-1", "Score must be between 0 and 10", 6.0f64), (".", "Invalid number", 6.0f64), ("8x", "", 8.0f64)] {
+            let r = flow("", [.MangaUpdates])
+            r.link(.MangaUpdates, Entry { progress: 3.0, score: 6.0 })
+            r.tie(.MangaUpdates, .Score)
+            assert r.takes_point(box_id("score", "score"))
+            assert r.d.look.typed(box_id("score", "score")) == "6"
+            r.type(box_id("score", "score"), typed)
+            assert error == "" || r.shows(error)
+            r.press("Save")
+            assert r.asked.len() == 1 && r.asked[0].change == Change { score: .Some(worth) }
+        }
+    }
+}
+
+/// Checklist TRK-30. LNReader looks at one tracker's count alone and takes the others back to this chapter.
+test "a chapter read to its end reaches each tracker that is behind it" {
+    provide { std.sys.Clock.Test } {
+        let r = flow("", [.AniList, .MyAnimeList, .Kitsu])
+        r.link(.AniList, Entry { progress: 3.0 })
+        r.link(.MyAnimeList, Entry { progress: 30.0 })
+        r.link(.MangaUpdates, Entry { progress: 3.0 })
+        r.d.s.read(r.d.prefs, 7, "Salt Road", "Chapter 12: The Mill")
+        r.d.s.read(r.d.prefs, 7, "Salt Road", "Chapter 11: The Ford")
+        r.d.s.read(r.d.prefs, 7, "Salt Road", "Chapter 13: The Gate")
+        r.wait(2)
+        assert [(j.tracker, j.change.progress ?? 0.0) for j in r.asked] == [(Tracker.AniList, 12.0), (Tracker.AniList, 13.0)]
+        let _ = r.answer(|mut j| j.why = .Some("no network"))
+        let _ = r.answer(|mut j| j.entry = Entry { progress: 13.0, ..j.had.clone() })
+        assert r.said == ["Failed to update AniList: no network"]
+        assert linked(r.d.prefs, 7, .AniList) == .Some(Linked { id: "55", entry: Entry { progress: 13.0 } })
+        r.d.s.read(r.d.prefs, 7, "Salt Road", "Chapter 12: The Mill")
+        r.wait(2)
+        assert r.asked.len() == 0
+        // What is read is being read, save at AniList, which LNReader sends no status, and in a reread.
+        for (t, was, sent) in [(Tracker.AniList, "PAUSED", ""), (Tracker.MyAnimeList, "PAUSED", "CURRENT"), (Tracker.MyAnimeList, "REPEATING", ""), (Tracker.MangaUpdates, "PLANNING", "CURRENT"), (Tracker.Kitsu, "COMPLETED", "CURRENT")] {
+            let one = flow("", [t])
+            one.link(t, Entry { status: was.clone(), progress: 3.0, score: 6.0 })
+            one.d.s.read(one.d.prefs, 7, "Salt Road", "Chapter 12: The Mill")
+            one.wait(2)
+            let change = one.answer(|mut j| j.entry = j.had.clone()).change
+            assert (change.status.clone() ?? "") == sent && change.progress == .Some(12.0) && change.score is .None
+        }
+    }
+}

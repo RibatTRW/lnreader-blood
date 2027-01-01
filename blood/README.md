@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, the statistics and About. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, the statistics, About, the four trackers and the two Discover pages. Signing in to AniList and MyAnimeList waits for the app's registration there. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -43,6 +43,12 @@ python3 tools/checklist_test.py && python3 tools/checklist.py
 `parts/data/fixtures/` holds what LNReader's own code answered and stored: 481 query calls, 37 old or interrupted databases and 1,000 chapter names. The tests in `parts/data` run the same inputs through Blood and compare every answer, table and row. Where LNReader leaves the order of rows to SQLite, any order passes, and where a limit cuts such rows off, any of them that the tables hold. Some answers are local days, so the calls were recorded in UTC and the test fails in another time zone.
 
 `parts/reader/fixtures/` holds chapters that LNReader's own code cleaned and whole reader pages it built. The tests in `parts/reader` make the same ones and compare them to the byte.
+
+`measure/parts/trackers.jsonl` holds the requests LNReader's own code sent to made-up tracker services and what it made of their answers. `parts/trackers` asks the port the same. To record it again, run this in the repository's root after `pnpm install`:
+
+```bash
+LNB_TRACKER_ROWS=blood/measure/parts/trackers.jsonl npx jest -c blood/measure/jest.trackers.config.js
+```
 
 `measure/parts/novel.jsonl` holds what LNReader's own screens and row text answered for the novel page. `measure/record_novel_rows.sh` records it again, and `parts/novel/recorded_tests.blood` asks the port the same.
 

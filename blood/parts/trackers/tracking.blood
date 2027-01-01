@@ -1,0 +1,74 @@
+/// The page where a person signs in to the trackers and out again.
+namespace trackers
+
+const NOTE: kit.Type = kit.Type { size: 12.0 }
+
+fn Pages.draw_tracking(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>) {
+    let w = s.w
+    kit.app_bar(l, mut v, w.get(.Tracking), .Some(.Back), .Small) { mut _v => }
+    v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: 8.0, bottom: 8.0 + l.edges.bottom, specified: true } }) { mut v =>
+        kit.subheader(l, mut v, "services", w.get(.TrackingScreen_Services))
+        for t in ALL { s.draw_service(l, covers, mut v, t) }
+        v.col("info", ui.Box { pad: kit.pad(16.0, 12.0) }) { mut v =>
+            l.icon(mut v, "icon", kit.icons.INFORMATION_OUTLINE, 20.0, l.t.p.primary)
+            v.spacer("gap", .Fill, .Fixed(12.0))
+            l.text(mut v, "words", w.get(.TrackingScreen_Info), NOTE, l.t.p.on_surface_variant)
+        }
+        if s.expired.len() == 0 { return }
+        kit.subheader(l, mut v, "settings", w.get(.Common_Settings))
+        for t in s.expired { kit.list_row(l, mut v, "renew ${t.name()}", "${w.get(.TrackingScreen_Revalidate)} ${t.name()}", "", .Some(.Renew(t))) }
+    }
+}
+
+fn Pages.draw_service(s: Pages, l: kit.Look, covers: kit.Covers, mut v: ui.View<Msg>, t: Tracker) {
+    let on = has(s.signed, t)
+    let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(16.0, 8.0) })
+    v.row(t.name(), ui.Box { min_h: 56.0, align: .Center, gap: 16.0, style: press }) { mut v =>
+        v.on_click(.Service(t))
+        v.describe_label(t.name())
+        l.selected(mut v, on)
+        // A picture is drawn with square corners, so what holds it has to cut them.
+        let round = v.style(ui.Style { radius: 4.0, clip_children: true })
+        v.stack("logo", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: round }) { mut v =>
+            v.decorative()
+            let id = covers.of(novel.logo_of(t.name()))
+            if id.is_none() { return }
+            v.image_styled("picture", ui.Size { w: 32.0, h: 32.0 }, id, round)
+            v.decorative()
+        }
+        l.text(mut v, "words", t.name(), kit.BODY, l.t.p.on_surface)
+        v.decorative()
+        if on { l.icon(mut v, "on", kit.icons.CHECK, 24.0, l.t.p.primary) }
+    }
+}
+
+fn has(all: [Tracker], t: Tracker) -> bool {
+    for a in all { if a == t { return true } }
+    false
+}
+
+/// A name and a password, for the trackers that take them from the app itself.
+fn Pages.draw_sign_in(s: Pages, l: kit.Look, mut v: ui.View<Msg>, t: Tracker) {
+    let busy = s.entering.busy
+    kit.dialog(l, mut v, "sign in", "Login to ${t.name()}", .Some(.Close), |mut v, _room| v.col("form", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
+        for i in 0..FIELDS.len() {
+            if i > 0 { v.spacer("gap$i", .Fill, .Fixed(32.0)) }
+            let name = if i == 0 { name_word(t) } else { "Password" }
+            kit.box_field(l, mut v, box_id("sign in", FIELDS[i]), FIELDS[i], name)
+        }
+        if s.entering.error != "" {
+            v.spacer("gap", .Fill, .Fixed(24.0))
+            l.text(mut v, "error", s.entering.error, kit.SUPPORT, l.t.p.error)
+            v.describe_live_polite()
+        }
+        v.spacer("end", .Fill, .Fixed(16.0))
+    } }) { mut v =>
+        kit.button(l, mut v, "no", s.w.get(.Common_Cancel), .Close, .Text, "", .None, .Hug, !busy)
+        kit.button(l, mut v, "yes", if busy { "Logging in..." } else { "Login" }, .Yes, .Text, "", .None, .Hug, !busy)
+    }
+}
+
+fn Pages.draw_sign_out(s: Pages, l: kit.Look, mut v: ui.View<Msg>, t: Tracker) {
+    let out = s.w.get(.Common_Logout)
+    kit.alert(l, mut v, "sign out", out, s.w.with(.TrackingScreen_LogOutMessage, [("name", t.name())]), [(s.w.get(.Common_Cancel), Msg.Close), (out.clone(), Msg.Yes)], .Some(.Close), true)
+}

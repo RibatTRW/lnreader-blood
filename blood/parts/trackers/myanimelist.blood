@@ -1,0 +1,93 @@
+/// MyAnimeList, which takes forms and answers JSON.
+namespace trackers
+
+const MAL_PAGE: str = "https://myanimelist.net/v1/oauth2/authorize"
+const MAL_TOKEN: str = "https://myanimelist.net/v1/oauth2/token"
+const MAL_API: str = "https://api.myanimelist.net/v2"
+
+pub fn mal_page(client: str, challenge: str) -> str { "$MAL_PAGE?response_type=code&client_id=$client&code_challenge_method=plain&code_challenge=$challenge" }
+
+/// Letters and digits to prove with that the app that asked is the one that comes back.
+pub fn challenge() -> str needs { std.sys.Random } fails { Failed } {
+    let out = ""
+    while out.len() < 88 {
+        let b = (std.sys.Random.bytes(1) catch { _ => fail Failed { why: "Android gave no random number" } })[0].to_u64()
+        // The last bytes would make the first letters likelier.
+        if b < 248 { out.push(network.BOUNDARY_CHARS[b % 62..b % 62 + 1]) }
+    }
+    out
+}
+
+/// What the browser came back with, up to the first `&`.
+fn code_of(back: str) -> Option<str> {
+    let from = back.find("=") catch { std.NotFound { .. } => return .None }
+    let rest: str = back[from + 1..].clone()
+    let code = rest.split("&").get_cloned(0) ?? ""
+    if code.is_empty() { .None } else { .Some(code) }
+}
+
+pub fn mal_sign_in(back: str, client: str, challenge: str, now: i64) -> str needs { Web } fails { Failed } {
+    let .Some(code) = code_of(back) else { fail Failed { why: "Failed to extract authorization code from URL" } }
+    mal_token([("client_id", client.clone()), ("grant_type", "authorization_code"), ("code", code), ("code_verifier", challenge.clone())], now)?
+}
+
+/// LNReader leaves the client out, which MyAnimeList refuses, and then stores a sign-in without a token.
+pub fn mal_renew(auth: str, client: str, now: i64) -> str needs { Web } fails { Failed } {
+    mal_token([("grant_type", "refresh_token"), ("refresh_token", Auth.of(auth).refresh), ("client_id", client.clone())], now)?
+}
+
+fn mal_token(fields: [(str, str)], now: i64) -> str needs { Web } fails { Failed } {
+    let said = Web.ask(Ask { method: "POST", url: MAL_TOKEN.clone(), headers: [head("Content-Type", FORM)], body: .Some(form(fields)) })?
+    let v = said.json("MyAnimeList answered ${said.status}")?
+    if word(v, "access_token").is_empty() { fail mal_refusal(v, said.status) }
+    // `expires_in` counts seconds, which LNReader takes for thousandths.
+    kept_auth(word(v, "access_token"), word(v, "refresh_token"), .Some(now + number(v, "expires_in").to_i64() * 1000), "")
+}
+
+fn mal_refusal(v: std.json.Value, status: u64) -> Failed {
+    let why = or(word(v, "message"), word(v, "error"))
+    Failed { why: if why.is_empty() { "MyAnimeList answered $status" } else { why } }
+}
+
+fn mal_search(words: str, a: Auth) -> Vec<Hit> needs { Web } fails { Failed } {
+    // LNReader does not encode the words either; Android's web client does what an address needs.
+    let said = Web.ask(Ask { url: "$MAL_API/manga?q=$words&fields=id,title,main_picture,media_type", headers: [bearer(a.token)] })?
+    if said.status != 200 { return [] }
+    let all = [at(e, "node") for e in items(at(said.json("MyAnimeList sent no list")?, "data"))]
+    [Hit { id: at(n, "id").encode(), title: word(n, "title"), cover: word(n, "main_picture.large") } for n in all if word(n, "media_type") == "light_novel"]
+}
+
+fn mal_status(said: str) -> str { match said { "reading" => "CURRENT", "completed" => "COMPLETED", "on_hold" => "PAUSED", "dropped" => "DROPPED", "plan_to_read" => "PLANNING", _ => "" } }
+
+/// An entry out of the service's own words. LNReader shows a novel that is read again as `Reading`, and the next
+/// change would then end that.
+fn mal_said(list: std.json.Value) -> Entry {
+    let again = at(list, "is_rereading").as_bool() ?? false
+    Entry { status: if again { "REPEATING" } else { or(mal_status(word(list, "status")), "CURRENT") }, progress: number(list, "num_chapters_read"), score: number(list, "score") }
+}
+
+fn mal_entry(id: str, a: Auth) -> Entry needs { Web } fails { Failed } {
+    let said = Web.ask(Ask { url: "$MAL_API/manga/${plain(id)}?fields=id,num_chapters,my_list_status{start_date,finish_date}", headers: [bearer(a.token), head("Content-Type", FORM)] })?
+    let v = said.json("MyAnimeList answered ${said.status}")?
+    // Without this an expired sign-in would pass for a novel that is not listed, which is then listed anew.
+    if said.status != 200 { fail mal_refusal(v, said.status) }
+    let total: Option<f64> = at(v, "num_chapters").as_f64()
+    let list = at(v, "my_list_status")
+    if list.is_null() { return Entry { total, ..mal_update(id, Change { status: .Some("CURRENT"), progress: .Some(0.0), score: .Some(0.0) }, Entry {}, a)? } }
+    Entry { total, ..mal_said(list) }
+}
+
+fn mal_update(id: str, c: Change, had: Entry, a: Auth) -> Entry needs { Web } fails { Failed } {
+    let fields: Vec<(str, str)> = []
+    if c.status is .Some(s) {
+        fields.push(("status", (match s { "COMPLETED" => "completed", "PAUSED" => "on_hold", "DROPPED" => "dropped", "PLANNING" => "plan_to_read", _ => "reading" }).clone()))
+        fields.push(("is_rereading", if s == "REPEATING" { "true" } else { "false" }))
+    }
+    if c.progress is .Some(n) { fields.push(("num_chapters_read", digits(n))) }
+    if c.score is .Some(n) { fields.push(("score", digits(n))) }
+    let said = Web.ask(Ask { method: "PUT", url: "$MAL_API/manga/${plain(id)}/my_list_status", headers: [bearer(a.token), head("Content-Type", FORM)], body: .Some(form(fields)) })?
+    let v = said.json("MyAnimeList answered ${said.status}")?
+    if said.status != 200 { fail mal_refusal(v, said.status) }
+    let (now, asked) = (mal_said(v), c.over(had))
+    Entry { status: now.status.clone(), progress: at(v, "num_chapters_read").as_f64() ?? asked.progress, score: at(v, "score").as_f64() ?? asked.score }
+}

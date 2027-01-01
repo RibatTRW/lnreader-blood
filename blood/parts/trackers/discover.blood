@@ -1,0 +1,128 @@
+/// The two Discover lists: what each asks its site for, and what the answers make of it. The steps are LNReader's,
+/// with those that look odd: what is typed on AniList asks for the first page again, and MyAnimeList is asked twice.
+namespace trackers
+
+const AL_SITE: str = "https://anilist.co/search/manga?format=NOVEL&sort=POPULARITY_DESC"
+
+/// One question: a page of the popular novels, or a search. AniList counts pages, MyAnimeList the novels before it.
+@derive(Eq, Show, std.Json)
+pub struct Want { pub top: bool = true, pub page: i64 = 0, pub words: str = "", pub frees: bool = false }
+
+struct List {
+    anilist: bool
+    loading: bool = true
+    /// AniList has more pages.
+    more: bool = true
+    novels: Vec<Found> = []
+    error: str = ""
+    limit: i64
+    /// The words in the search bar as the list knows them.
+    text: str = ""
+    /// MyAnimeList's next part is on its way.
+    growing: bool = false
+    /// How tall the list was when its end was last reached, so that one end asks once: an answer's novels are in the
+    /// list a frame before its height is.
+    asked_at: Option<f32> = .None
+}
+
+fn List.of(anilist: bool) -> List { List { anilist, limit: if anilist { 50 } else { 0 } } }
+
+fn List.first(d: List) -> Want { Want { page: if d.anilist { 1 } else { d.limit } } }
+
+fn List.typed(mut d: List, words: str) -> Vec<Want> {
+    if d.text == words { return [] }
+    d.text = words.clone()
+    if d.anilist { [d.first()] } else { [] }
+}
+
+fn List.sent(mut d: List) -> Want {
+    if !d.anilist { d.loading = true }
+    Want { top: false, page: 1, words: d.text.clone() }
+}
+
+fn List.cleared(mut d: List) -> Vec<Want> {
+    let all = [d.first()]
+    if d.anilist {
+        d.novels.clear()
+        d.more = true
+        if d.text != "" { all.push(d.first()) }
+    }
+    d.loading = true
+    d.text = ""
+    all
+}
+
+fn List.again(mut d: List) -> Want {
+    d.loading = true
+    d.error = ""
+    d.first()
+}
+
+/// The end of the list came near.
+fn List.ended(mut d: List) -> Vec<Want> {
+    if d.text != "" { return [] }
+    if d.anilist {
+        if !d.more { return [] }
+        d.limit += 50
+        return [Want { page: (d.limit + 49) / 50 }]
+    }
+    if d.growing { return [] }
+    d.growing = true
+    d.limit += 50
+    [Want { page: d.limit }, Want { page: d.limit, frees: true }]
+}
+
+fn List.came(mut d: List, w: Want, novels: [Found], more: bool) {
+    if w.frees { d.growing = false }
+    if !w.top { d.novels.clear() }
+    for n in novels { d.novels.push(n.clone()) }
+    d.more = more
+    d.loading = false
+}
+
+fn List.failed(mut d: List, w: Want, why: str) {
+    if w.frees { d.growing = false }
+    d.error = why.clone()
+    d.novels.clear()
+    d.loading = false
+}
+
+/// The question to ask when the list stands at `place`; AniList's within 0.3 of a screen of the end, MyAnimeList's
+/// within 20 and only once the finger moved it.
+fn List.tend(mut d: List, place: kit.Place) -> Vec<Want> {
+    if d.loading || d.novels.len() == 0 || place.view <= 0.0 { return [] }
+    let left = place.most - place.y
+    let near = if d.anilist { left <= place.view * 0.3 } else { left <= 20.0 && place.y > 0.0 }
+    if !near { d.asked_at = .None; return [] }
+    let tall = place.most + place.view
+    if d.asked_at is .Some(was) && (was - tall).abs() < 1.0 { return [] }
+    d.asked_at = .Some(tall)
+    d.ended()
+}
+
+fn month_of(date: std.json.Value) -> Month { Month { year: number(date, "year").to_i64(), month: number(date, "month").to_i64() } }
+
+fn Month.words(m: Month, w: words.Words) -> str { if m.year == 0 || m.month < 1 || m.month > 12 { "" } else { "${w.month_short((m.month - 1).to_u64())} ${m.year}" } }
+
+/// When a novel came out, from its first month to its last.
+fn Found.published(n: Found, w: words.Words) -> str {
+    if n.dates.len() < 2 { return n.info.get_cloned(2) ?? "" }
+    let (from, to) = (n.dates[0], n.dates[1])
+    "${from.words(w)}${if from == to { "" } else { "- ${to.words(w)}" }}"
+}
+
+/// AniList's novels, and whether there are more.
+fn anilist_top(w: Want, auth: str) -> (Vec<Found>, bool) needs { Web } fails { Failed } {
+    let v = al_data(anilist(AL_TOP, object([("search", if w.top { "" } else { quoted(w.words) }), ("page", "${w.page}")]), Auth.of(auth).token)?, "Page")?
+    let all: Vec<Found> = []
+    for m in items(at(v, "media")) {
+        let volumes = count(m, "volumes")
+        all.push(Found {
+            name: word(m, "title.userPreferred"), cover: word(m, "coverImage.extraLarge"), score: "${at(m, "averageScore").encode()}%"
+            // The first is for MyAnimeList's list, whose first piece is empty.
+            info: ["", "Light Novel (${match volumes { .Some(n) => digits(n), .None => "?" }} Vols)"]
+            dates: [month_of(at(m, "startDate")), month_of(at(m, "endDate"))]
+        })
+    }
+    (all, at(v, "pageInfo.hasNextPage").as_bool() ?? false)
+}

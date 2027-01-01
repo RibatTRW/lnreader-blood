@@ -544,8 +544,9 @@ test "a page of the source that cannot be had leaves the former chapters listed,
     }
 }
 
-/// Checklist NOV-26 and NOV-27, from LNReader's TrackedItemCard.
-test "a tracker's card shows the score as that tracker counts" {
+/// Checklist NOV-26 and NOV-27, from LNReader's TrackedItemCard. Its card halves the score Kitsu gave; here it stands as
+/// the person gave it.
+test "a tracker's card shows the score as that tracker counts and opens its dialogs" {
     provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
@@ -556,12 +557,20 @@ test "a tracker's card shows the score as that tracker counts" {
         r.d.prefs.set("TRACKERS", .Text(r#"{"AniList":{"name":"AniList","auth":{"accessToken":"made-up","meta":{"userId":1,"scoreFormat":"POINT_5"}}},"Kitsu":{"name":"Kitsu","auth":{"accessToken":"made-up"}},"MyAnimeList":{"name":"MyAnimeList","auth":{"accessToken":"made-up","meta":null}}}"#))
         r.wait(45)
         assert r.shows("Tracking")
-        for (name, score) in [("AniList", "4"), ("Kitsu", "15")] {
+        for (name, score) in [("AniList", "4"), ("Kitsu", "7.5")] {
             r.d.prefs.set("TRACKED_NOVEL_PREFIX_1_$name", .Text("{\"title\":\"A Lantern\",\"status\":\"CURRENT\",\"progress\":3,\"totalChapters\":12,\"score\":$score}"))
         }
         r.wait(45)
         r.press("Tracked")
         assert r.shows("4★") && r.shows("7.5") && r.shows("3/12") && r.shows("Reading")
+        for (words, what) in [("7.5", Tie.Score), ("3/12", Tie.Chapters), ("Reading", Tie.Status)] {
+            r.press(words)
+            assert r.d.s.ties == [Tied { novel: 1, name: r.d.s.all[0].title(), tracker: "Kitsu", what }] && !r.d.s.sheet.open
+            r.d.s.ties.clear()
+            r.press("Tracked")
+        }
+        r.press("MyAnimeList, Add Tracking")
+        assert r.d.s.ties.len() == 1 && r.d.s.ties[0].tracker == "MyAnimeList" && r.d.s.ties[0].what is .Find
     }
 }
 

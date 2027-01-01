@@ -8,7 +8,7 @@
     "proof": "same-flow",
     "check": "Open each menu entry and compare the screen reached.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the menu has the same ten rows in the same order, and General, Appearance, Library and Repositories open the same pages. Reader, Custom Code and Tracking only say that they are not in the app yet. To close: when those three pages are built, compare them."
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the menu has the same ten rows in the same order, and General, Appearance, Library and Repositories open the same pages. Tracking opens its page since the trackers part was built. Reader and Custom Code only say that they are not in the app yet. To close: when those two pages are built, compare all three."
   },
   {
     "id": "SET-02",

@@ -1,0 +1,201 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for what the trackers' services are asked and
+/// what becomes of their answers. Each test gives Blood the calls LNReader's own code was given, with the same made-up
+/// answers, and compares every request and result with what `measure/record_tracker_rows.test.tsx` recorded.
+namespace trackers
+
+priv fn row(id: str) -> Vec<(std.json.Value, std.json.Value)> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, NotFound } {
+    for l in std.sys.Fs.read_text("measure/parts/trackers.jsonl")?.lines() {
+        if !l.starts_with("{\"id\":\"$id\"") { continue }
+        let r = std.json.Value.parse(l)?
+        let (from, want) = (items(at(r, "inputs")), items(at(r, "expected")))
+        return [(from[i].clone(), want[i].clone()) for i in 0..from.len()]
+    }
+    fail NotFound {}
+}
+
+/// Answers each request with the next answer in `replies.json`, and keeps what was asked in `asked`, one line for each.
+layer Played(dir: str): Web needs { std.sys.Fs } {
+    fn ask(r: Ask) -> Said fails { Failed } {
+        let before = std.sys.Fs.read_text("$dir/asked") ?? ""
+        let n = before.lines().len()
+        before.push("${written(r)}\n")
+        std.sys.write_text("$dir/asked", before) catch { _ => fail Failed { why: "the test's folder is gone" } }
+        let replies = items(std.json.Value.parse(std.sys.Fs.read_text("$dir/replies.json") ?? "[]") ?? std.json.Value.Null)
+        let .Some(reply) = replies.get_cloned(n) else { fail Failed { why: "no answer left for ${r.url}" } }
+        if at(reply, "fails").as_str() is .Some(why) { fail Failed { why } }
+        Said { status: at(reply, "status").as_u64() ?? 200, text: at(reply, "text").as_str() ?? at(reply, "body").encode() }
+    }
+}
+
+/// A request as the recording has it.
+fn written(r: Ask) -> str {
+    let heads = ["[${quoted(h.name)},${quoted(h.value)}]" for h in r.headers]
+    object([("method", quoted(r.method)), ("url", quoted(r.url)), ("headers", "[${std.text.join(heads, ",")}]"), ("body", match r.body { .Some(b) => quoted(b), .None => "" })])
+}
+
+/// Gives one call's answers and returns what it asked, then its result or error.
+struct Turn { asked: Vec<str>, result: std.json.Value, error: str }
+
+fn now() -> i64 { 1_800_001_800_000 }
+
+fn auth_of(t: Tracker) -> str {
+    match t {
+        .AniList => r#"{"accessToken":"al-token","meta":{"userId":77,"scoreFormat":"POINT_100"}}"#
+        .MyAnimeList => r#"{"accessToken":"mal-token","refreshToken":"mal-refresh+/="}"#
+        .MangaUpdates => r#"{"accessToken":"mu-token"}"#
+        .Kitsu => r#"{"accessToken":"ki-token","refreshToken":"ki-refresh","meta":{"userId":"991","refreshToken":"ki-refresh","createdAt":1700000000}}"#
+    }.clone()
+}
+
+fn entry_json(e: Entry, total: bool) -> str {
+    object([("status", quoted(e.status)), ("progress", digits(e.progress)), ("score", digits(e.score)), ("totalChapters", if !total { "" } else { match e.total { .Some(n) => digits(n), .None => "null" } })])
+}
+fn change_of(v: std.json.Value) -> Change { Change { status: at(v, "status").as_str(), progress: at(v, "progress").as_f64(), score: at(v, "score").as_f64() } }
+
+/// What was last seen of the entry, before a change that names only some of it.
+const HAD: Entry = Entry { status: "COMPLETED", progress: 311.0, score: 9.0 }
+
+fn called(from: std.json.Value) -> str needs { Web } fails { Failed } {
+    let t = Tracker.named(word(from, "tracker")) ?? .AniList
+    let args = items(at(from, "args"))
+    let (auth, back) = (auth_of(t), word(from, "back"))
+    match word(from, "op") {
+        "handleSearch" => "[${std.text.join([object([("id", h.id.clone()), ("title", quoted(h.title)), ("coverImage", quoted(h.cover)), ("totalChapters", match h.total { .Some(n) => digits(n), .None => "" })]) for h in search(t, args[0].as_str() ?? "", auth)?], ",")}]"
+        "getUserListEntry" => entry_json(entry(t, args[0].encode(), auth)?, t is .AniList | .MyAnimeList)
+        "updateUserListEntry" => entry_json(update(t, args[0].encode(), change_of(args[1]), HAD, auth)?, false)
+        "login" => if t is .Kitsu { kitsu_sign_in(args[0].as_str() ?? "", args[1].as_str() ?? "")? } else { mu_sign_in(args[0].as_str() ?? "", args[1].as_str() ?? "", now())? }
+        "authenticate" => if t is .AniList { anilist_sign_in(back)? } else { mal_sign_in(back, "made-up-client", "f".repeat(88), now())? }
+        "revalidate" => if t is .Kitsu { kitsu_renew(auth)? } else { mal_renew(auth, "made-up-client", now())? }
+        _ => "null"
+    }
+}
+
+fn play(from: std.json.Value) -> Turn needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let d = std.r#test.TempDir.with_prefix("trackers")?
+    defer d.close()?
+    std.sys.write_text(d.join("replies.json"), at(from, "replies").encode())?
+    std.sys.write_text(d.join("asked"), "")?
+    let (result, error): (str, str) = ("null", "")
+    provide { Played(d.path()) } { match try called(from) { .Ok(s) => result = s.clone(), .Err(e) => error = e.why.clone() } }
+    Turn { asked: std.sys.Fs.read_text(d.join("asked"))?.lines(), result: std.json.Value.parse(result)?, error }
+}
+
+/// Whether two JSON values say the same, whatever the order of their fields.
+fn same(a: std.json.Value, b: std.json.Value) -> bool {
+    if a.is_number() && b.is_number() { return a.as_f64() == b.as_f64() }
+    if a.is_array() && b.is_array() { let (x, y) = (items(a), items(b)); if x.len() != y.len() { return false }; for i in 0..x.len() { if !same(x[i], y[i]) { return false } }; return true }
+    if a is .Object { keys: names, values } && b is .Object { keys: others, .. } {
+        if names.len() != others.len() { return false }
+        for i in 0..names.len() { if !same(values[i], b.get(names[i]) ?? std.json.Value.Null) { return false } }
+        return true
+    }
+    a.encode() == b.encode()
+}
+
+fn is_asked(t: Turn, want: std.json.Value) -> bool {
+    let calls = items(at(want, "calls"))
+    if calls.len() != t.asked.len() { return false }
+    for i in 0..calls.len() { if !same(std.json.Value.parse(t.asked[i]) ?? std.json.Value.Null, calls[i]) { return false } }
+    true
+}
+
+/// The calls of a row whose requests or result are not LNReader's, by their place in it.
+fn unlike(id: str) -> Vec<i64> needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.json.Bad, NotFound } {
+    let out: Vec<i64> = []
+    let all = row(id)?
+    for i in 0..all.len() {
+        let (from, want) = (all[i].0.clone(), all[i].1.clone())
+        let t = play(from)?
+        // `engine` stands for a JavaScript error, which has no words of its own to keep.
+        let error = word(want, "error")
+        let ends = if error.is_empty() { t.error.is_empty() && same(t.result, at(want, "result")) } else if error == "engine" { !t.error.is_empty() } else { t.error == error }
+        if !is_asked(t, want) || !ends { out.push(i.to_i64()) }
+    }
+    out
+}
+
+test "every recorded call is asked and answered as in LNReader, save those the next tests name" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        // A browser that was closed never reaches the service here, so the last call of TRK-01 and TRK-02 is not one.
+        let all: Vec<(str, Vec<i64>)> = [
+            ("TRK-01", [2]), ("TRK-02", [0, 2]), ("TRK-03", []), ("TRK-04", []), ("TRK-07", [0])
+            ("TRK-11", []), ("TRK-12", []), ("TRK-13", [6, 8, 9]), ("TRK-14", []), ("TRK-15", [5]), ("TRK-16", [5, 6, 7, 8, 9])
+            ("TRK-17", []), ("TRK-18", []), ("TRK-19", [7, 8, 9]), ("TRK-20", []), ("TRK-21", []), ("TRK-22", [8, 9, 10])
+        ]
+        for (id, save) in all {
+            assert "$id ${unlike(id)?}" == "$id $save"
+        }
+    }
+}
+
+/// What one call asks beyond its address, and how it ends, for answers typed here.
+fn asks(t: Tracker, op: str, args: str, replies: str) -> (Vec<str>, str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let said = play(std.json.Value.parse(object([("tracker", quoted(t.name())), ("op", quoted(op)), ("args", args.clone()), ("replies", replies.clone())]))?)?
+    let asked = ["${word(a, "method")} ${last_of(word(a, "url"))} ${variables(word(a, "body"))}" for a in [(std.json.Value.parse(l) ?? std.json.Value.Null) for l in said.asked]]
+    (asked, if said.error.is_empty() { said.result.encode() } else { said.error })
+}
+fn last_of(url: str) -> str { let parts = url.split("/"); parts.get_cloned(parts.len() - 1) ?? "" }
+fn variables(body: str) -> str { let v = at(std.json.Value.parse(body) ?? std.json.Value.Null, "variables"); if v.is_null() { body.clone() } else { v.encode() } }
+
+test "a change sends only what the person changed, so a finished novel keeps its chapter" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let al = r#"[{"body":{"data":{"SaveMediaListEntry":{"status":"COMPLETED","progress":311,"score":60}}}}]"#
+        assert asks(.AniList, "updateUserListEntry", r#"[11,{"score":60}]"#, al)? == ([r#"POST graphql.anilist.co {"id":11,"score":60}"#], r#"{"status":"COMPLETED","progress":311,"score":60}"#)
+        assert asks(.AniList, "updateUserListEntry", r#"[11,{"status":"PAUSED"}]"#, al)?.0 == [r#"POST graphql.anilist.co {"id":11,"status":"PAUSED"}"#]
+        let mal = r#"[{"body":{"status":"completed","score":6,"num_chapters_read":311,"is_rereading":false}}]"#
+        assert asks(.MyAnimeList, "updateUserListEntry", r#"[21,{"score":6}]"#, mal)? == (["PUT my_list_status score=6"], r#"{"status":"COMPLETED","progress":311,"score":6}"#)
+        assert asks(.MyAnimeList, "updateUserListEntry", r#"[21,{"progress":8}]"#, mal)?.0 == ["PUT my_list_status num_chapters_read=8"]
+        assert asks(.MyAnimeList, "updateUserListEntry", r#"[21,{"status":"PAUSED"}]"#, mal)?.0 == ["PUT my_list_status status=on_hold&is_rereading=false"]
+        let ki = r#"[{"body":{"data":[{"id":"8001","attributes":{"status":"completed","progress":311}}]}},{"body":{}}]"#
+        let (asked, now) = asks(.Kitsu, "updateUserListEntry", r#"[31,{"score":6.5}]"#, ki)?
+        assert asked[1] == r#"PATCH 8001 {"data":{"type":"libraryEntries","id":"8001","attributes":{"ratingTwenty":13}}}"#
+        assert now == r#"{"status":"COMPLETED","progress":311,"score":6.5}"#
+        assert asks(.Kitsu, "updateUserListEntry", r#"[31,{"status":"PAUSED"}]"#, ki)?.0[1] == r#"PATCH 8001 {"data":{"type":"libraryEntries","id":"8001","attributes":{"status":"on_hold"}}}"#
+        assert asks(.Kitsu, "updateUserListEntry", r#"[31,{"progress":8}]"#, ki)?.0[1] == r#"PATCH 8001 {"data":{"type":"libraryEntries","id":"8001","attributes":{"progress":8}}}"#
+    }
+}
+
+test "MangaUpdates takes the list and the chapter together, so the one left alone is read first" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let there = r#"[{"body":{"list_id":4,"status":{"chapter":41}}},{"body":{}},{"body":{}}]"#
+        assert asks(.MangaUpdates, "updateUserListEntry", r#"[7,{"progress":42}]"#, there)?
+            == (["GET 7 ", r#"POST update [{"series":{"id":7},"list_id":4,"status":{"chapter":42}}]"#], r#"{"status":"PAUSED","progress":42,"score":9}"#)
+        assert asks(.MangaUpdates, "updateUserListEntry", r#"[7,{"status":"COMPLETED"}]"#, there)?.0[1] == r#"POST update [{"series":{"id":7},"list_id":2,"status":{"chapter":41}}]"#
+        assert asks(.MangaUpdates, "updateUserListEntry", r#"[7,{"score":6.5}]"#, there)?.0 == [r#"PUT rating {"rating":6.5}"#]
+    }
+}
+
+test "a refusal is told and never passes for an entry without progress" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let refused = r#"[{"status":401,"body":{"errors":[{"message":"Invalid token","status":401}],"data":{"MediaList":null},"error":"invalid_token"}}]"#
+        assert asks(.AniList, "getUserListEntry", "[11]", refused)?.1 == "Invalid token"
+        assert asks(.AniList, "updateUserListEntry", r#"[11,{"progress":9}]"#, refused)?.1 == "Invalid token"
+        // One request only: an unlisted novel would be listed anew at chapter 0.
+        assert asks(.MyAnimeList, "getUserListEntry", "[21]", refused)? == (["GET 21?fields=id,num_chapters,my_list_status{start_date,finish_date} "], "invalid_token")
+        assert asks(.MyAnimeList, "updateUserListEntry", r#"[21,{"progress":9}]"#, refused)?.1 == "invalid_token"
+        assert asks(.MangaUpdates, "getUserListEntry", "[7]", refused)?.1 == "MangaUpdates answered 401"
+        assert asks(.MangaUpdates, "updateUserListEntry", r#"[7,{"progress":9}]"#, refused)?.1 == "Failed to update MangaUpdates entry"
+        assert asks(.Kitsu, "getUserListEntry", r#"["31"]"#, refused)?.1 == "Session expired, please re-authenticate"
+        // LNReader calls it a success when the series was listed and the chapter was then refused.
+        let half = r#"[{"status":400,"body":{}},{"body":{}},{"status":500,"body":{}}]"#
+        assert asks(.MangaUpdates, "updateUserListEntry", r#"[7,{"status":"CURRENT","progress":9}]"#, half)?.1 == "Failed to update MangaUpdates entry"
+    }
+}
+
+test "MyAnimeList says when a novel is read again" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let again = r#"[{"body":{"num_chapters":88,"my_list_status":{"status":"reading","score":0,"num_chapters_read":7,"is_rereading":true}}}]"#
+        assert asks(.MyAnimeList, "getUserListEntry", "[21]", again)?.1 == r#"{"status":"REPEATING","progress":7,"score":0,"totalChapters":88}"#
+        let said = r#"[{"body":{"status":"reading","score":0,"num_chapters_read":7,"is_rereading":true}}]"#
+        assert asks(.MyAnimeList, "updateUserListEntry", r#"[21,{"status":"REPEATING"}]"#, said)?.0 == ["PUT my_list_status status=reading&is_rereading=true"]
+    }
+}
+
+test "MyAnimeList's sign-in lasts the seconds it names, and is renewed for the app that asked" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        // 2,678,400 seconds are 31 days after 15 January 2027, 08:30.
+        let given = r#"[{"body":{"expires_in":2678400,"access_token":"mal-a","refresh_token":"mal-r"}}]"#
+        assert asks(.MyAnimeList, "revalidate", "[]", given)? == (["POST token grant_type=refresh_token&refresh_token=mal-refresh%2B%2F%3D&client_id=made-up-client"], r#"{"accessToken":"mal-a","refreshToken":"mal-r","expiresAt":"2027-02-15T08:30:00.000Z"}"#)
+        assert asks(.MyAnimeList, "revalidate", "[]", r#"[{"status":400,"body":{"error":"invalid_request","message":"Client is missing"}}]"#)?.1 == "Client is missing"
+    }
+}

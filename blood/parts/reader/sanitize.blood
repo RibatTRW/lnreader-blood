@@ -646,6 +646,22 @@ struct Entity { taken: u64, text: str }
 
 fn none() -> Entity { Entity { taken: 0, text: "" } }
 
+/// A page's text, or an attribute's value, with its entities read.
+pub fn entities_read(html: str, attribute: bool) -> str {
+    let out = ""
+    let (from, i) = (0u64, 0u64)
+    while i < html.len() {
+        let e = if html.byte(i) == 38 { entity(html, i + 1, attribute) } else { none() }
+        if e.taken == 0 { i += 1; continue }
+        out.push(html[from..i])
+        out.push(e.text)
+        i += e.taken
+        from = i
+    }
+    out.push(html[from..html.len()])
+    out
+}
+
 /// Reads what follows an `&` at `at - 1`. In an attribute, a name without `;` counts only where an address cannot go on.
 fn entity(html: str, at: u64, attribute: bool) -> Entity {
     if at < html.len() && html.byte(at) == 35 { number(html, at) } else { named(html, at, attribute) }

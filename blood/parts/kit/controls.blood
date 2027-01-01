@@ -229,19 +229,19 @@ pub fn checkbox_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, sta
     v.end(move g)
 }
 
-/// One choice of several.
-pub fn radio_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, type: Type = PLAIN) {
+/// One choice of several. `side` and `around` are the space beside the row and above and below its glyph.
+pub fn radio_row<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, move msg: Msg, type: Type = PLAIN, side: f32 = 16.0, around: f32 = 6.0) {
     let p = l.t.p
-    let g = open_pick(l, mut v, key, move msg, true)
+    let g = open_pick(l, mut v, key, move msg, true, side, around)
     v.describe_label(words)
     l.picked(mut v, on)
     pick_words(l, mut v, words, "", if on { kit.icons.RADIOBOX_MARKED } else { kit.icons.RADIOBOX_BLANK }, if on { p.primary } else { p.on_surface_variant }, true, type)
     v.end(move g)
 }
 
-fn open_pick<Msg>(l: Look, mut v: ui.View<Msg>, key: str, move msg: Msg, enabled: bool) -> ui.Group {
-    let s = v.style(ui.Style { pressed_bg: if enabled { .Some(l.pressed(.None)) } else { .None }, pad: pad(16.0, 6.0) })
-    let g = v.open_row(key, ui.Box { gap: 12.0, align: .Center, style: s, min_h: TOUCH })
+fn open_pick<Msg>(l: Look, mut v: ui.View<Msg>, key: str, move msg: Msg, enabled: bool, side: f32 = 16.0, around: f32 = 6.0) -> ui.Group {
+    let s = v.style(ui.Style { pressed_bg: if enabled { .Some(l.pressed(.None)) } else { .None }, pad: pad(side, around) })
+    let g = v.open_row(key, ui.Box { gap: 12.0, align: .Center, style: s, min_h: 36.0 + 2.0 * around })
     if enabled { v.on_click(move msg) }
     dim(mut v, enabled)
     g

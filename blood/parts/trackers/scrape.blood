@@ -1,0 +1,219 @@
+/// MyAnimeList's pages for everyone, which LNReader reads as HTML because the site has no open list of light novels.
+namespace trackers
+
+/// An element of a page. Its descendants follow it up to `end`; a piece of text is a node without a name.
+struct Node { name: str, attrs: Vec<(str, str)> = [], words: str = "", up: Option<u64> = .None, end: u64 = 0 }
+
+/// The elements that never hold any, so their start is their end.
+const EMPTY_TAGS: [str; 14] = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+/// Their content is no HTML.
+const RAW_TAGS: [str; 4] = ["script", "style", "textarea", "title"]
+
+fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' || b == 12 }
+fn is_letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
+fn is_one(all: [str], name: str) -> bool { for one in all { if one == name { return true } }; false }
+
+/// Where `what` ends after `from`, or the page's end.
+fn past(html: str, from: u64, what: str) -> u64 {
+    if from >= html.len() { return html.len() }
+    match try html[from..].find(what) { .Ok(at) => from + at + what.len(), .Err(_) => html.len() }
+}
+
+struct Reading { all: Vec<Node> = [], open: Vec<u64> = [] }
+
+fn Reading.add(mut r: Reading, move n: Node) {
+    if r.open.len() > 0 { n.up = .Some(r.open[r.open.len() - 1]) }
+    n.end = r.all.len() + 1
+    r.all.push(move n)
+}
+
+fn Reading.words(mut r: Reading, raw: str) { if raw != "" { r.add(Node { name: "", words: reader.entities_read(raw, false) }) } }
+
+/// Ends the newest open element with one of these names and those in it, but no table around it.
+fn Reading.shut(mut r: Reading, names: [str]) {
+    let at = r.open.len()
+    while at > 0 {
+        at -= 1
+        let name = r.all[r.open[at]].name.clone()
+        if is_one(names, name) {
+            for k in at..r.open.len() { let n = r.open[k]; r.all[n].end = r.all.len() }
+            r.open.truncate(at)
+            return
+        }
+        if name == "table" { return }
+    }
+}
+
+/// Reads a page in one pass. Every sign that counts is one byte, and no other sign of a text has such a byte in it.
+fn read_page(html: str) -> Vec<Node> {
+    let r = Reading {}
+    let b = std.bytes.of_str(html)
+    let (i, text): (u64, u64) = (0, 0)
+    while i < b.len() {
+        if b[i] != '<' || i + 1 >= b.len() { i += 1; continue }
+        let next = b[i + 1]
+        if !is_letter(next) && next != '/' && next != '!' && next != '?' { i += 1; continue }
+        r.words(html[text..i])
+        if next == '!' || next == '?' {
+            i = if html[i..].starts_with("<!--") { past(html, i + 4, "-->") } else { past(html, i + 2, ">") }
+            text = i
+            continue
+        }
+        let closing = next == '/'
+        let from = if closing { i + 2 } else { i + 1 }
+        let to = from
+        while to < b.len() && !is_space(b[to]) && b[to] != '>' && b[to] != '/' { to += 1 }
+        let name = std.text.lower(html[from..to])
+        let (attrs, after) = read_attrs(html, b, to)
+        i = after
+        text = i
+        if closing { r.shut([name]); continue }
+        // The end tag of a cell or a row may be left out.
+        if name == "td" || name == "th" { r.shut(["td", "th"]) } else if name == "tr" { r.shut(["tr"]) }
+        let at = r.all.len()
+        r.add(Node { name: name.clone(), attrs })
+        if is_one(RAW_TAGS, name) {
+            let end = match try std.text.lower(html[i..]).find("</$name") { .Ok(n) => i + n, .Err(_) => b.len() }
+            if name == "title" || name == "textarea" { r.open.push(at); r.words(html[i..end]); r.shut([name]) }
+            i = past(html, end, ">")
+            text = i
+        } else if !is_one(EMPTY_TAGS, name) { r.open.push(at) }
+    }
+    r.words(html[text..])
+    for n in r.open { r.all[n].end = r.all.len() }
+    let Reading { all, .. } = move r
+    all
+}
+
+/// The attributes of a tag from `at`, and where the tag ends.
+fn read_attrs(html: str, b: [u8], at: u64) -> (Vec<(str, str)>, u64) {
+    let out: Vec<(str, str)> = []
+    let i = at
+    while i < b.len() {
+        while i < b.len() && (is_space(b[i]) || b[i] == '/') { i += 1 }
+        if i >= b.len() || b[i] == '>' { return (out, i + 1) }
+        let from = i
+        i += 1
+        while i < b.len() && !is_space(b[i]) && b[i] != '=' && b[i] != '>' && b[i] != '/' { i += 1 }
+        let name = std.text.lower(html[from..i])
+        while i < b.len() && is_space(b[i]) { i += 1 }
+        let value = ""
+        if i < b.len() && b[i] == '=' {
+            i += 1
+            while i < b.len() && is_space(b[i]) { i += 1 }
+            let start = i
+            if i < b.len() && (b[i] == '"' || b[i] == 39) {
+                let mark = b[i]
+                i += 1
+                while i < b.len() && b[i] != mark { i += 1 }
+                let raw: str = html[start + 1..i].clone()
+                value = reader.entities_read(raw, true)
+                i += 1
+            } else {
+                while i < b.len() && !is_space(b[i]) && b[i] != '>' { i += 1 }
+                let raw: str = html[start..i].clone()
+                value = reader.entities_read(raw, true)
+            }
+        }
+        out.push((move name, move value))
+    }
+    (out, b.len())
+}
+
+fn Node.attr(n: Node, name: str) -> Option<str> {
+    for (one, value) in n.attrs { if one == name { return .Some(value.clone()) } }
+    .None
+}
+fn Node.is_of(n: Node, class: str) -> bool { is_one((n.attr("class") ?? "").replace("\n", " ").replace("\t", " ").split(" "), class) }
+
+/// The elements inside the one at `i`.
+fn inside(all: [Node], i: u64) -> Vec<u64> { [k for k in i + 1..all[i].end if all[k].name != ""] }
+/// cheerio's `text()` of these elements together.
+fn text_of(all: [Node], them: [u64]) -> str {
+    let out = ""
+    for i in them { for k in i + 1..all[i].end { out.push(all[k].words) } }
+    out
+}
+fn parent_is(all: [Node], i: u64, is: |Node| -> bool) -> bool { match all[i].up { .Some(up) => is(all[up]), .None => false } }
+
+/// A month as AniList names it, from 1. What it does not know is 0.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Month { pub year: i64, pub month: i64 }
+
+/// A novel of a Discover page. MyAnimeList's page words its dates itself, in `info`; AniList's first and last are in `dates`.
+@derive(Eq, Show, std.Json)
+pub struct Found { pub name: str, pub cover: str = "", pub score: str = "", pub info: Vec<str> = [], pub dates: Vec<Month> = [] }
+
+/// The picture's address in full size, made from the small one that the page names.
+fn picture_of(all: [Node], row: u64) -> str fails { Failed } {
+    let from: Option<str> = .None
+    for i in inside(all, row) { if all[i].name == "img" { from = all[i].attr("data-src"); break } }
+    let parts = (from ?? "").split("/")
+    // The words of the JavaScript error that LNReader shows here.
+    if parts.len() < 9 { fail Failed { why: "Cannot read property 'split' of undefined" } }
+    let name = parts[8].split(".").get_cloned(0) ?? ""
+    "https://cdn.myanimelist.net/images/manga/${parts[7]}/$name.jpg"
+}
+
+/// JavaScript's `split(/\s\s+/)`.
+fn split_at_gaps(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let (word, gap, wide): (str, str, u64) = ("", "", 0)
+    for c in s.chars() {
+        let one = ""
+        one.push_char(c)
+        if data.SPACE.contains(one) { gap.push(one); wide += 1; continue }
+        if wide > 1 { out.push(std.mem.take(mut word)) } else { word.push(gap) }
+        gap = ""
+        wide = 0
+        word.push(one)
+    }
+    if wide > 1 { out.push(std.mem.take(mut word)) } else { word.push(gap) }
+    out.push(move word)
+    out
+}
+
+fn top_novels(html: str) -> Vec<Found> fails { Failed } {
+    let all = read_page(html)
+    let out: Vec<Found> = []
+    for row in 0..all.len() {
+        if all[row].name != "tr" || !all[row].is_of("ranking-list") { continue }
+        let own = inside(all, row)
+        let cover = picture_of(all, row)?
+        out.push(Found {
+            name: text_of(all, [i for i in own if all[i].name == "h3"]), cover
+            score: text_of(all, [i for i in own if all[i].name == "span" && all[i].is_of("score-label") && parent_is(all, i, |n| n.is_of("js-top-ranking-score-col"))])
+            info: split_at_gaps(text_of(all, [i for i in own if all[i].name == "div" && all[i].is_of("information")]))
+        })
+    }
+    out
+}
+
+fn searched_novels(html: str) -> Vec<Found> fails { Failed } {
+    let all = read_page(html)
+    let out: Vec<Found> = []
+    let past_list: u64 = 0
+    for i in 0..all.len() {
+        if all[i].is_of("list") && all[i].end > past_list { past_list = all[i].end }
+        if all[i].name != "tr" || i >= past_list { continue }
+        let own = inside(all, i)
+        let name = text_of(all, [k for k in own if all[k].name == "strong" && parent_is(all, k, |n| n.name == "a")])
+        if name == "" { continue }
+        let cover = picture_of(all, i)?
+        out.push(Found { name, cover, score: std.text.trim_matches(text_of(all, [k for k in own if all[k].name == "td" && place_in(all, k) == 5]), data.SPACE) })
+    }
+    out
+}
+
+/// Which child of its parent an element is, from 1.
+fn place_in(all: [Node], i: u64) -> u64 {
+    let n: u64 = 0
+    for k in match all[i].up { .Some(up) => up + 1, .None => 0 }..i + 1 { if all[k].name != "" && all[k].up == all[i].up { n += 1 } }
+    n
+}
+
+const MAL_SITE: str = "https://myanimelist.net/topmanga.php?type=lightnovels"
+
+fn mal_top(from: i64) -> Vec<Found> needs { Web } fails { Failed } { top_novels(Web.ask(Ask { url: "$MAL_SITE&limit=$from" })?.text)? }
+/// LNReader does not encode the words; Android's web client does what an address needs.
+fn mal_find(words: str) -> Vec<Found> needs { Web } fails { Failed } { searched_novels(Web.ask(Ask { url: "https://myanimelist.net/manga.php?q=$words&cat=manga&type=2" })?.text)? }

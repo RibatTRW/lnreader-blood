@@ -294,7 +294,7 @@
     "proof": "account",
     "check": "Log into two trackers and open the sheet.",
     "status": "blocked",
-    "reason": "The sheet lists a card for each signed-in tracker, seen with two stored by hand beside LNReader. No tracker can be signed in to yet, and the logos are letter tiles. To close: when the trackers part signs in, sign in to two and compare the sheet."
+    "reason": "The sheet lists a card with its logo for each signed-in tracker, seen with two stored by hand beside LNReader. The trackers part can sign in, but no real account was used yet. To close: sign in to two and compare the sheet."
   },
   {
     "id": "NOV-33",

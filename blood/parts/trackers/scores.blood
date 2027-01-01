@@ -1,0 +1,33 @@
+/// The scores a person can choose from, as each tracker counts them.
+namespace trackers
+
+const WORTH: [str; 11] = ["No Score", "Apalling", "Horrible", "Very Bad", "Bad", "Average", "Fine", "Good", "Very Good", "Great", "Masterpiece"]
+
+@derive(Copy, Eq, Show)
+enum Scale { Hundred, Tenths, Ten, Stars, Faces, Worth, Halves }
+
+/// MangaUpdates has a field instead of a list. An AniList account whose scale is not known counts to 100, where
+/// LNReader's list fails.
+fn Scale.of(t: Tracker, format: str) -> Scale {
+    match t {
+        .MyAnimeList => .Worth
+        .Kitsu => .Halves
+        _ => match format { "POINT_10_DECIMAL" => .Tenths, "POINT_10" => .Ten, "POINT_5" => .Stars, "POINT_3" => .Faces, _ => .Hundred }
+    }
+}
+
+fn Scale.count(s: Scale) -> u64 { match s { .Hundred | .Tenths => 101, .Ten | .Worth => 11, .Stars => 6, .Faces => 4, .Halves => 21 } }
+
+/// The score of a row as the tracker takes it. LNReader sends the row's number, ten or two times too much, where a row
+/// is a part of a point.
+fn Scale.score(s: Scale, row: u64) -> f64 { row.to_f64() / (match s { .Tenths => 10.0, .Halves => 2.0, _ => 1.0 }) }
+
+fn Scale.label(s: Scale, row: u64) -> str {
+    if s is .Worth { return "($row) ${WORTH[std.num.min<u64>(row, 10)]}" }
+    if row == 0 { return "-" }
+    match s {
+        .Stars => std.text.join(["★" for _ in 0..row], "")
+        .Faces => (if row == 1 { "☹️" } else if row == 2 { "😐" } else { "😃" }).clone()
+        _ => digits(s.score(row))
+    }
+}
