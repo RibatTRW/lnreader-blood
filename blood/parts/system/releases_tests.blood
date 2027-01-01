@@ -1,0 +1,26 @@
+namespace system
+
+const SAID: str = r#"{"tag_name":"v0.2.0","body":"Notes","draft":false,"assets":[
+    {"name":"app-v0.2.0-arm64-v8a.apk","browser_download_url":"https://example.invalid/arm64.apk","size":1},
+    {"name":"app-v0.2.0-armeabi-v7a.apk","browser_download_url":"https://example.invalid/armv7.apk"},
+    {"name":"app-v0.2.0-universal.apk","browser_download_url":"https://example.invalid/universal.apk"},
+    {"name":"checksums.txt","browser_download_url":"https://example.invalid/checksums.txt"}]}"#
+
+test "APP-46: the package follows the phone's own order, then the one for all phones, then any" {
+    assert (release_of(SAID, ["arm64-v8a", "armeabi-v7a"]) ?? Release { tag: "", body: "", url: "" }) == Release { tag: "v0.2.0", body: "Notes", url: "https://example.invalid/arm64.apk" }
+    let all = (std.json.decode<Listed>(SAID) ?? Listed {}).assets.clone() ?? []
+    assert apk(all, ["armeabi-v7a"]) == "https://example.invalid/armv7.apk"
+    assert apk(all, ["x86_64"]) == "https://example.invalid/universal.apk"
+    assert apk([all[1].clone()], ["x86_64"]) == "https://example.invalid/armv7.apk"
+    assert apk([all[3].clone()], ["arm64-v8a"]) == ""
+}
+
+test "APP-45: one look a day, and only a newer version that was not skipped is offered" {
+    assert is_due(.None, 5.0) && is_due(.Some(0.0), 5.0)
+    assert !is_due(.Some(1000.0), 86400999.0) && is_due(.Some(1000.0), 86401000.0)
+    let r = release_of(SAID, []) ?? Release { tag: "", body: "", url: "" }
+    assert is_offered(r, "0.1.0", "")
+    assert !is_offered(r, "0.2.0", "") && !is_offered(r, "0.3.0", "")
+    assert !is_offered(r, "0.1.0", "v0.2.0") && is_offered(r, "0.1.0", "v0.1.5")
+    assert release_of("{\"message\":\"Not Found\"}", []) is .None
+}

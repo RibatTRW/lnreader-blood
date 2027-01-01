@@ -23,8 +23,8 @@ public final class Calls {
         String text = new String(arg, StandardCharsets.UTF_8);
         Context app = Shell.context();
         switch (name) {
-            case "unlock": Unlock.ask(text); return new byte[0];
-            case "report": Report.share(new JSONObject(text)); return new byte[0];
+            case "unlock": Unlock.ask(text, (ok, why) -> tell("unlock", ok, why)); return new byte[0];
+            case "report": Report.share(new JSONObject(text), (ok, why) -> tell("report", ok, why)); return new byte[0];
             case "clear_cookies": clearCookies(app); return new byte[0];
             case "clean":
                 Native.start("clean", () -> {

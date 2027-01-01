@@ -71,6 +71,8 @@ public final class Shell {
     public static final int BACKUP = 17;
     /** A job of the cloud backups ended, and its answer can be taken. */
     public static final int CLOUD = 18;
+    /** A link or a shared text came, the person left and came back, or something asked of the system part is over. */
+    public static final int SYSTEM = 19;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

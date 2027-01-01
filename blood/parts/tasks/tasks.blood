@@ -112,6 +112,7 @@ fn serve(name: str, arg: str, w: words.Words) -> Option<str>
     defer db.close()
     match name {
         "practice" => return .Some(std.json.encode(practice(db, arg)?))
+        "updating" => return .Some(update.far(db)?)
         "list" => return .Some(std.json.encode(list(db)?))
         "start" => { let now = std.json.decode<Now>(arg)?; return .Some(std.json.encode(start_ready(db, now.queues, now.online)?)) }
         "enqueue" => { let a = std.json.decode<Asked>(arg)?; return .Some("${enqueue(db, w, a.payloads, a.told)?}") }

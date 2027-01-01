@@ -137,6 +137,24 @@ test "each kind of task is named, queued and counted as in LNReader" {
     }
 }
 
+/// Checklist APP-38.
+test "the widgets hear how far a library update is, and nothing of one that is paused" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, Frozen } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.tasks.open(dir.path(), 0)?
+        defer db.close()
+        assert update.far(db)? == ""
+        let _ = data.tasks.add(db, data.tasks.Task { id: "a", type: UPDATE_LIBRARY, payload: "{}", title: "", description: "", queue_name: "q", created_at: 0, updated_at: 0 }, false)?
+        assert update.far(db)? == r#"{"done":0,"total":0}"#
+        let run = update.Run { total: 5, lines: [update.Line { plugin: "harbor", left: [3, 4] }] }
+        let _ = db.exec("UPDATE background_tasks SET checkpoint = ? WHERE id = 'a'", [.Text(std.json.encode(run))])?
+        assert update.far(db)? == r#"{"done":3,"total":5}"#
+        let _ = db.exec("UPDATE background_tasks SET state = 'paused' WHERE id = 'a'", [])?
+        assert update.far(db)? == ""
+    }
+}
+
 /// The recorded case called `name`.
 fn case_of(name: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     for c in lines_of("flows.jsonl")? { if said(c, "case") == name { return c.clone() } }

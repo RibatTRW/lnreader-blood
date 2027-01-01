@@ -1,0 +1,41 @@
+/// The app lock: when the app is locked, and the page that stands over it then.
+namespace system
+
+/// Below 0 the app locks only when it starts.
+pub fn should_relock(gone_ms: i64, delay_ms: i64) -> bool { delay_ms >= 0 && gone_ms >= delay_ms }
+
+/// What the lock wants of Android: nothing, or the phone's own question.
+@derive(Copy, Eq, Show)
+pub enum Ask { Nothing, Prompt }
+
+pub struct Lock { pub locked: bool = false }
+
+/// The person came back after `gone_ms`. `asked` tells that a question of the app's was open when they left, and
+/// `proved` that it was answered rightly: the phone's own page for the code takes the app off the screen too.
+pub fn Lock.back(mut l: Lock, on: bool, gone_ms: i64, delay_ms: i64, asked: bool, proved: bool) -> Ask {
+    if !on { return .Nothing }
+    // The question that was open settles the lock itself. Another one after a refusal would never end.
+    if l.locked { return if asked { .Nothing } else { .Prompt } }
+    if asked && proved || !should_relock(gone_ms, delay_ms) { return .Nothing }
+    l.locked = true
+    .Prompt
+}
+
+@derive(Copy, Eq)
+pub enum LockPress { Unlock }
+
+/// The page over the whole app.
+pub fn draw_lock(l: kit.Look, mut v: ui.View<LockPress>, logo: ui.ImageId) {
+    let p = l.t.p
+    let skin = v.style(ui.Style { bg: .Some(p.background.ui()), pad: ui.Insets { left: 32.0 + l.edges.left, right: 32.0 + l.edges.right, top: 32.0 + l.edges.top, bottom: 32.0 + l.edges.bottom } })
+    v.col("locked", ui.Box { h: .Fill, align: .Center, justify: .Center, style: skin }) { mut v =>
+        if logo.is_none() { v.spacer("logo", .Fixed(96.0), .Fixed(96.0)) } else {
+            v.image("logo", ui.Size { w: 96.0, h: 96.0 }, logo)
+            v.decorative()
+        }
+        v.spacer("a", .Fixed(1.0), .Fixed(24.0))
+        l.centered(mut v, "title", l.tr(.AppLock_Locked), kit.Type { size: 20.0 }, p.on_background)
+        v.spacer("b", .Fixed(1.0), .Fixed(24.0))
+        kit.button(l, mut v, "unlock", l.tr(.AppLock_Unlock), .Unlock, .Contained, kit.icons.LOCK_OPEN_OUTLINE)
+    }
+}

@@ -438,10 +438,20 @@ fn Reader.unfulfilled(mut r: Reader, why: str, p: Purpose) {
     }
 }
 
-fn Reader.scroll_failed(mut r: Reader, after: i64, why: str) { r.run("window.continuousScroll?.fail($after, ${std.json.encode(why)}); true;") }
+fn Reader.scroll_failed(mut r: Reader, after: i64, why: str) {
+    r.note("reader.infiniteScroll", why)
+    r.run("window.continuousScroll?.fail($after, ${std.json.encode(why)}); true;")
+}
+
+@derive(std.Json)
+struct Noted { source: str, words: str }
+
+/// Keeps an error for the crash report, under the name LNReader gives its place.
+fn Reader.note(mut r: Reader, place: str, why: str) { r.op("system.error", std.json.encode(Noted { source: place.clone(), words: "Error: $why" })) }
 
 /// Shows an error in place of the page.
 fn Reader.fail(mut r: Reader, why: str) {
+    r.note("reader.loadChapter", why)
     r.error = if why.is_empty() { "Error" } else { why.clone() }
     r.loading = false
     if r.aloud.moving is .Some(_) { r.hush() }
@@ -941,8 +951,12 @@ fn Reader.recover(mut r: Reader, s: kit.Shell) {
     if r.base is .None { return }
     let now = r.now
     r.recoveries.retain(|at| now - at < RECOVERY_MS)
-    if r.recoveries.len() >= RECOVERIES { return }
+    if r.recoveries.len() >= RECOVERIES {
+        r.note("reader.webViewRecovery", "Gave up reloading the reader after repeated the render process was lost")
+        return
+    }
     r.recoveries.push(now)
+    r.note("reader.webViewRecovery", "Reloading the reader after the render process was lost")
     r.reload(s)
 }
 
@@ -1067,7 +1081,7 @@ fn Reader.broke(mut r: Reader, mut s: kit.Shell, job: i64, why: str, move wait: 
         // The chapter itself is there; only the person's patterns could not be applied.
         .Dressed { purpose, raw } => r.fulfil(mut s, raw, raw, purpose)
         .Rebuilt { doc, chapter, raw } => if doc == r.doc { r.write(s, chapter, raw) }
-        .Spoken(load) => if r.aloud.moving == .Some(load) { r.hush() }
+        .Spoken(load) => if r.aloud.moving == .Some(load) { r.note("reader.ttsTransition", why); r.hush() }
         .Image | .Quiet => toast(mut s, why.clone())
         .Linked { url, or } => r.otherwise(url, or)
         // Chapters beside this one are a help, not a need.

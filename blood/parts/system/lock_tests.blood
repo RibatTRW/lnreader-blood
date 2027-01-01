@@ -1,0 +1,21 @@
+namespace system
+
+test "APP-50: the lock comes back after its delay, from the moment the app was left" {
+    assert !should_relock(9999999, -1)
+    assert should_relock(0, 0)
+    assert !should_relock(59999, 60000)
+    assert should_relock(60000, 60000)
+    let l = Lock {}
+    assert l.back(false, 100, 0, false, false) == .Nothing && !l.locked
+    assert l.back(true, 59999, 60000, false, false) == .Nothing && !l.locked
+    assert l.back(true, 60000, 60000, false, false) == .Prompt && l.locked
+}
+
+test "APP-50: the phone's own question neither locks the app again nor asks twice" {
+    let open = Lock {}
+    assert open.back(true, 5000, 0, true, true) == .Nothing && !open.locked
+    assert open.back(true, 5000, 0, true, false) == .Prompt && open.locked
+    let shut = Lock { locked: true }
+    assert shut.back(true, 5000, 0, true, false) == .Nothing && shut.locked
+    assert shut.back(true, 0, -1, false, false) == .Prompt && shut.locked
+}

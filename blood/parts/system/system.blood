@@ -1,5 +1,53 @@
 /// Widgets, app lock, links and crash reports.
 namespace system
 
-/// Answers `system.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+/// What Java tells the screen: one of the operations in `CONTRACT.md` with what belongs to it.
+@derive(std.Json)
+pub struct News { pub op: str, pub text: str = "", pub ok: bool = false, pub gone: i64 = 0, pub asked: bool = false }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Shelf { incognito_mode: Option<bool> = .None }
+
+struct Wrong { why: str }
+
+fn of_sql(e: data.SqlError) -> Wrong { Wrong { why: "SQLite error ${e.code}: ${e.why}" } }
+fn of_file(e: std.sys.IoError) -> Wrong { Wrong { why: "${e.kind} at ${e.path}" } }
+
+fn incognito(settings: data.Db) -> bool needs { data.Sqlite } fails { Wrong } {
+    let kept = data.settings.text(settings, "LIBRARY_SETTINGS") catch { e => fail of_sql(e) }
+    (std.json.decode<Shelf>(kept ?? "{}") ?? Shelf {}).incognito_mode ?? false
+}
+
+/// The widgets as they stand now.
+fn widgets(files: str, settings: data.Db, w: words.Words) -> Snapshot needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
+    let db = data.open_library(files, data.BuiltIn { default: w.get(.Categories_Default), local: w.get(.Categories_Local) }) catch { data.SqlError { code, why } => fail Wrong { why: "SQLite error $code: $why" }, std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" } }
+    defer db.close()
+    loop {
+        let hidden = incognito(settings)?
+        let b = if hidden { Books {} } else { read_books(db) catch { e => fail of_sql(e) } }
+        // Incognito may have been turned on while the library was read, and nothing read before that may be shown.
+        if incognito(settings)? == hidden { return snapshot(w, b, hidden, std.sys.Clock.wall().ns / 1_000_000, |n| bridge.ask("system.number", "$n") ?? "$n") }
+    }
+}
+
+fn serve(name: str, arg: str, language: str) -> Option<str>
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } fails { Wrong } {
+    if name != "widgets" && name != "release" { return .None }
+    let files = bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => fail Wrong { why } }
+    let settings = data.settings.open(files) catch { data.SqlError { code, why } => fail Wrong { why: "SQLite error $code: $why" }, std.sys.IoError { kind, path } => fail Wrong { why: "$kind at $path" } }
+    defer settings.close()
+    if name == "widgets" { return .Some(std.json.encode(widgets(files, settings, words.open(language))?)) }
+    let version = (bridge.ask("look.version", "") ?? "").split(" ")[0].split("-")[0].clone()
+    let found = look_for_release(settings, version, std.json.decode<Vec<str>>(arg) ?? []) catch { e => fail of_sql(e) }
+    .Some(if found is .Some(r) { std.json.encode(r) } else { "" })
+}
+
+/// Answers `system.name` calls from Java. `.None` means this part has no such operation. One that fails answers
+/// nothing and writes why into the phone's log: the widgets then keep what they show.
+pub fn call(name: str, arg: [u8], language: str) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random, words.Zone } {
+    let said = serve(name, std.text.from_utf8_lossy(arg), language) catch {
+        Wrong { why } => { let _ = bridge.ask("app.log", "system.$name: $why") ?? ""; .Some("") }
+    }
+    if said is .Some(s) { .Some(std.bytes.of_str(s)) } else { .None }
+}

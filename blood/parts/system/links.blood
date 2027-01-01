@@ -1,0 +1,66 @@
+namespace system
+
+@derive(Copy, Eq, Show)
+pub enum WidgetTarget { Library, Updates, History, Browse, Search, Downloads, Random, Chapter }
+
+pub fn WidgetLink.destination(link: WidgetLink, show_updates: bool, show_history: bool) -> WidgetTarget {
+    match link.target {
+        "updates" => if show_updates { .Updates } else { .Library }
+        "history" => if show_history { .History } else { .Library }
+        "browse" => .Browse
+        "search" => .Search
+        "downloads" => .Downloads
+        "random" => .Random
+        "chapter" => .Chapter
+        _ => .Library
+    }
+}
+
+pub struct WidgetLink {
+    pub target: str = ""
+    pub params: Map<str, str> = Map.new()
+}
+
+pub fn widget_link(url: str) -> Option<WidgetLink> {
+    let prefix = "lnreader://widget/"
+    if !url.starts_with(prefix) { return .None }
+    let rest = url[prefix.len()..url.len()].clone()
+    let pieces = rest.split("?")
+    let target = pieces[0].clone()
+    while target.ends_with("/") { target = target[0..target.len() - 1].clone() }
+    if target.is_empty() { return .None }
+    let params: Map<str, str> = Map.new()
+    if pieces.len() > 1 {
+        for pair in pieces[1].split("&") {
+            if pair.is_empty() { continue }
+            let parts = pair.split("=")
+            let key = ""
+            let value = ""
+            std.url.decode_component(parts[0], mut key) catch { std.Malformed { .. } => return .None }
+            if parts.len() > 1 { std.url.decode_component(parts[1], mut value) catch { std.Malformed { .. } => return .None } }
+            params.insert(move key, move value)
+        }
+    }
+    .Some(WidgetLink { target, params })
+}
+
+/// A whole number the link carries, or 0, which no row has.
+pub fn WidgetLink.number(link: WidgetLink, name: str) -> i64 { std.text.parse_i64(link.params.get(name) ?? "") ?? 0 }
+
+/// The address that `lnreader://repo/add` asks to add, or "" when it names none. `.None` is any other link.
+pub fn repository(url: str) -> Option<str> {
+    let start = "lnreader://repo/add"
+    if !url.starts_with(start) { return .None }
+    let rest = url[start.len()..url.len()].clone()
+    if rest != "" && !rest.starts_with("?") && rest != "/" && !rest.starts_with("/?") { return .None }
+    let pieces = rest.split("?")
+    if pieces.len() > 1 {
+        for pair in pieces[1].split("&") {
+            if !pair.starts_with("url=") { continue }
+            let value = ""
+            std.url.decode_component(pair[4..pair.len()], mut value) catch { std.Malformed { .. } => return .Some("") }
+            return .Some(value)
+        }
+    }
+    .Some("")
+}

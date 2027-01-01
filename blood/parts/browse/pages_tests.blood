@@ -591,6 +591,19 @@ test "an address in the search or among what was copied leads to its novel, and 
     }
 }
 
+/// Checklist BG-01.
+test "a text shared by another app opens its novel or the search for its address, and any other text nothing" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let _ = sql(dir.path(), NOVELS)?
+        let all = std.json.decode<Vec<plugins.PluginItem>>(PLUGINS)?
+        assert shared("https://harbor.example/n/salt-road", all, dir.path()) == .Some(kit.Page { name: "novel", arg: r#"{"pluginId":"harbor","path":"n/salt-road","name":"","cover":""}"# })
+        assert shared(" https://nobody.example/n/salt-road ", all, dir.path()) == .Some(kit.Page { name: GLOBAL_PAGE, arg: "https://nobody.example/n/salt-road" })
+        assert shared("Salt Road", all, dir.path()) is .None && shared("", all, dir.path()) is .None
+    }
+}
+
 /// Checklist MIG-01 to MIG-08, up to the task that the migration waits in.
 test "a novel migrates from its source to a candidate of another, with what the review says to keep" {
     provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone } {

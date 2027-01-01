@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:baselineAligned="false" android:id="@+id/system_page" android:padding="12dp">
+    <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/system_widget_cover14" android:layout_marginEnd="16dp">
+        <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@drawable/system_widget_ic_menu_book" android:tint="@color/system_widget_on_container" android:importantForAccessibility="no" android:id="@+id/system_icon" android:layout_gravity="center" />
+        <ImageView android:id="@+id/system_cover" android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:layout_weight="1" android:paddingTop="6dp" android:paddingEnd="6dp">
+        <TextView android:id="@+id/system_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="@color/system_widget_on" android:maxLines="2" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/system_chapter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/system_widget_on_variant" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+        <TextView android:id="@+id/system_progress" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/system_widget_on_variant" android:maxLines="1" android:ellipsize="end" />
+        <ProgressBar style="@android:style/Widget.Material.ProgressBar.Horizontal" android:id="@+id/system_bar" android:layout_width="match_parent" android:layout_height="4dp" android:minHeight="4dp" android:maxHeight="4dp" android:max="1000" android:progressDrawable="@drawable/system_widget_bar" android:importantForAccessibility="no" android:layout_marginTop="8dp" android:layout_marginBottom="4dp" />
+        <FrameLayout android:layout_width="wrap_content" android:layout_height="48dp" android:id="@+id/system_button">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="40dp" android:orientation="horizontal" android:baselineAligned="false" android:layout_gravity="center_vertical" android:gravity="center_vertical" android:background="@drawable/system_widget_resume" android:paddingStart="12dp" android:paddingEnd="18dp">
+                <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/system_widget_ic_play_arrow" android:tint="@color/system_widget_on_primary" android:importantForAccessibility="no" android:layout_marginEnd="6dp" />
+                <TextView android:id="@+id/system_action" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/system_widget_on_primary" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

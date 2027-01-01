@@ -11,6 +11,7 @@ import android.util.Log;
 import android.webkit.WebView;
 import io.github.ribattrw.lnreaderblood.Native;
 import io.github.ribattrw.lnreaderblood.Shell;
+import io.github.ribattrw.lnreaderblood.system.Crash;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -29,10 +30,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The report LNReader's "Share crash logs" writes, with the same limits. LNReader adds sections for the current
- * exception, the last fatal crash and recent errors when it has recorded any; this app records none.
+ * The report LNReader's "Share crash logs" writes, with the same limits.
  */
-final class Report {
+public final class Report {
     private static final int MOST_LETTERS = 256 * 1024;
     private static final int MOST_LOG = 512 * 1024;
     private static final Pattern HEADER = Pattern.compile("(?im)(authorization|cookie|set-cookie)(\\s*[:=]\\s*).*$");
@@ -40,14 +40,17 @@ final class Report {
 
     private Report() {}
 
-    /** {@code plugins} holds the lists {@code installed} and {@code available} as LNReader keeps them. */
-    static void share(JSONObject plugins) {
+    /**
+     * {@code about} holds the plugin lists {@code installed} and {@code available} as LNReader keeps them, and the
+     * {@code exception} on the error screen when that asks.
+     */
+    public static void share(JSONObject about, Unlock.Answer then) {
         Native.start("report", () -> {
             try {
                 Context app = Shell.context();
                 File file = ReportFile.of(app);
                 Files.createDirectories(file.getParentFile().toPath());
-                String words = text(app, plugins);
+                String words = text(app, about);
                 words = redacted(words.substring(0, Math.min(words.length(), MOST_LETTERS)).replaceAll("\\s+$", ""));
                 Files.write(file.toPath(), (words + "\n\n[App-accessible logcat]\n" + logcat(app)).getBytes(StandardCharsets.UTF_8));
                 Uri uri = Uri.parse("content://" + app.getPackageName() + ".crash-logs/" + file.getName());
@@ -55,10 +58,10 @@ final class Report {
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 send.setClipData(ClipData.newRawUri("LNReader crash logs", uri));
                 app.startActivity(Intent.createChooser(send, "Share crash logs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                Calls.tell("report", true, "");
+                then.told(true, "");
             } catch (Exception e) {
                 Log.e("LNReaderBlood", "the crash report could not be shared", e);
-                Calls.tell("report", false, e.toString());
+                then.told(false, e.toString());
             }
         });
     }
@@ -67,9 +70,11 @@ final class Report {
         return QUERY.matcher(HEADER.matcher(s).replaceAll("$1$2[REDACTED]")).replaceAll("$1?[REDACTED]");
     }
 
-    private static String text(Context app, JSONObject plugins) throws IOException, PackageManager.NameNotFoundException {
+    private static String text(Context app, JSONObject about) throws IOException, PackageManager.NameNotFoundException {
         AppBuild b = AppBuild.of(app);
         PackageInfo me = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+        String exception = about.optString("exception");
+        String crash = Crash.pending();
         PackageInfo web = WebView.getCurrentWebViewPackage();
         return String.join("\n",
                 "LNReader diagnostic report",
@@ -92,12 +97,16 @@ final class Report {
                 "WebView: " + (web == null ? "Unknown" : web.versionName),
                 "",
                 "[Problematic plugins]",
-                problems(list(plugins, "installed"), list(plugins, "available")),
-                "",
+                problems(list(about, "installed"), list(about, "available")),
+                section("Current exception", exception) + section("Previous fatal crash", crash.equals(exception) ? "" : crash)
+                        + section("Recent non-fatal errors", Crash.errors()),
                 "[Privacy notice]",
                 "This report does not intentionally include library data, cookies, plugin settings, or browsing history. "
                         + "Logcat may still contain data written by app or system components; review the file before sending it.");
     }
+
+    /** Ends in a line of its own, so the next heading follows an empty one. */
+    private static String section(String title, String words) { return words.isEmpty() ? "" : "\n[" + title + "]\n" + words + "\n"; }
 
     private static String known(String s) { return s.isEmpty() ? "Unknown" : s; }
 

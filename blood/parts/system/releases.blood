@@ -1,0 +1,70 @@
+/// The app's own releases: whether there is a newer one, and the dialog that offers it.
+namespace system
+
+const LATEST: str = "https://api.github.com/repos/RibatTRW/lnreader-blood/releases/latest"
+const LAST_CHECK: str = "LAST_UPDATE_CHECK"
+pub const IGNORED: str = "IGNORED_UPDATE_VERSION"
+const DAY_MS: f64 = 86400000.0
+
+/// What GitHub says of a release. Any of it may be missing.
+@derive(std.Json)
+struct Asset { name: Option<str> = .None, browser_download_url: Option<str> = .None }
+@derive(std.Json)
+struct Listed { tag_name: Option<str> = .None, body: Option<str> = .None, assets: Option<Vec<Asset>> = .None }
+
+/// `url` is the file to install, empty when the release has none.
+@derive(std.Json, Eq, Show)
+pub struct Release { pub tag: str, pub body: str, pub url: str }
+
+/// The package for the first of `abis` that has one, else the one for all phones, else any.
+fn apk(assets: [Asset], abis: [str]) -> str {
+    let ends = ["-$abi.apk" for abi in abis]
+    ends.push("-universal.apk")
+    ends.push(".apk")
+    for end in ends {
+        for a in assets {
+            let url = a.browser_download_url.clone() ?? ""
+            if url != "" && (a.name.clone() ?? "").ends_with(end) { return url }
+        }
+    }
+    ""
+}
+
+/// Once a day; `last` is the time of the last look that found a release.
+fn is_due(last: Option<f64>, now: f64) -> bool { (last ?? 0.0) == 0.0 || now - (last ?? 0.0) >= DAY_MS }
+
+fn release_of(said: str, abis: [str]) -> Option<Release> {
+    let r = std.json.decode<Listed>(said) catch { std.json.Bad { .. } => return .None }
+    let tag = r.tag_name.clone() ?? ""
+    if tag == "" { return .None }
+    .Some(Release { tag, body: r.body.clone() ?? "", url: apk(r.assets.clone() ?? [], abis) })
+}
+
+fn is_offered(r: Release, version: str, ignored: str) -> bool { r.tag != ignored && plugins.newer(r.tag, version) }
+
+/// Looks for a release newer than `version` when a day has passed. Without the internet it stays silent, as LNReader.
+fn look_for_release(settings: data.Db, version: str, abis: [str]) -> Option<Release>
+    needs { bridge.Java, data.Sqlite, std.sys.Clock, std.sys.Random } fails { data.SqlError } {
+    let now = std.sys.Clock.wall().ns / 1_000_000
+    if !is_due(data.settings.number(settings, LAST_CHECK)?, now.to_f64()) { return .None }
+    let said = network.fetch(LATEST, network.Init {}) catch { network.Failed { .. } => return .None }
+    if !said.ok() { return .None }
+    let .Some(r) = release_of(std.text.from_utf8_lossy(said.body), abis) else { return .None }
+    data.settings.set(settings, LAST_CHECK, .Number(now.to_f64()))?
+    if is_offered(r, version, data.settings.text(settings, IGNORED)? ?? "") { .Some(r) } else { .None }
+}
+
+@derive(Copy, Eq)
+pub enum Offer { Later, Skip, Install }
+
+pub fn draw_release(l: kit.Look, mut v: ui.View<Offer>, r: Release) {
+    kit.dialog(l, mut v, "release", "${l.tr(.Common_NewUpdateAvailable)} ${r.tag}", .Some(Offer.Later), |mut v, _room| v.col("notes area", ui.Box {}) { mut v =>
+        kit.divider(l, mut v, "above")
+        v.scroll("notes", ui.Box { h: .Hug, max_h: l.h / 2.0, pad: kit.pad(24.0, 16.0) }) { mut v => l.sided(mut v, "words", std.text.trim_matches(r.body, data.SPACE), kit.SUPPORT, l.t.p.on_surface_variant) }
+        kit.divider(l, mut v, "below")
+    }, |mut v| {
+        kit.button(l, mut v, "later", l.tr(.Common_Later), .Later)
+        kit.button(l, mut v, "skip", l.tr(.Common_SkipVersion), .Skip)
+        kit.button(l, mut v, "install", l.tr(.Common_Install), .Install, .Text, "", .None, .Hug, r.url != "")
+    })
+}

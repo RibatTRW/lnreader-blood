@@ -2,6 +2,7 @@ package io.github.ribattrw.lnreaderblood;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
@@ -9,6 +10,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
 import io.github.ribattrw.lnreaderblood.reader.Layers;
+import io.github.ribattrw.lnreaderblood.system.Calls;
 import org.bloodlang.ui.BloodView;
 
 public final class MainActivity extends Activity {
@@ -37,6 +39,7 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
+        if (saved == null) Calls.arrive(getIntent(), true);
         view = new BloodView(this, BloodView.Blending.SRGB, BloodView.SurfaceMode.TRANSLUCENT);
         view.setDarkStatusBarIcons(!Shell.isDark(this));
         drawBehindBars();
@@ -57,6 +60,11 @@ public final class MainActivity extends Activity {
             root.setSystemUiVisibility(root.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        Calls.arrive(intent, false);
     }
 
     @Override protected void onResume() {

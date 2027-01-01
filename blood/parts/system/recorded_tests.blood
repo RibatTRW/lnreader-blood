@@ -1,0 +1,76 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for what LNReader decides about the app lock, a
+/// new release, the reading streak and the rows of Continue Reading. `compare/record_system.test.ts` runs LNReader's
+/// own code and writes `fixtures/decisions.jsonl`.
+namespace system
+
+priv fn at(v: std.json.Value, key: str) -> std.json.Value { v.get(key) ?? std.json.Value.Null }
+priv fn all(v: std.json.Value) -> Vec<std.json.Value> { [v.at(i) ?? std.json.Value.Null for i in 0..v.len()] }
+priv fn word(v: std.json.Value) -> str { (v.as_str() ?? "").clone() }
+priv fn num(v: std.json.Value) -> i64 { v.as_i64() ?? 0 }
+
+/// As `toLocaleString` in English with at most one decimal.
+priv fn in_english(n: f64) -> str {
+    let tenths = (n * 10.0 + 0.5).floor().to_i64()
+    let whole = tenths / 10
+    let head = if whole >= 1000 { "${whole / 1000},${"${1000 + whole % 1000}"[1..4]}" } else { "$whole" }
+    if tenths % 10 == 0 { head } else { "$head.${tenths % 10}" }
+}
+
+priv fn release_said(given: std.json.Value) -> str {
+    let asked = is_due(at(given, "last").as_f64(), at(given, "now").as_f64() ?? 0.0)
+    let found: Option<Release> = if asked && num(at(given, "status")) == 200 { release_of(word(at(given, "release")), [word(a) for a in all(at(given, "abis"))]) } else { .None }
+    match found {
+        .Some(r) if is_offered(r, word(at(given, "version")), word(at(given, "ignored"))) => "$asked ${r.tag} ${r.body} ${r.url}"
+        _ => "$asked"
+    }
+}
+
+priv fn release_wanted(said: std.json.Value) -> str {
+    let asked = at(said, "asked").as_bool() ?? false
+    let o = at(said, "offer")
+    if o == std.json.Value.Null { "$asked" } else { "$asked ${word(at(o, "tag"))} ${word(at(o, "body"))} ${word(at(o, "url"))}" }
+}
+
+priv fn reading_said(given: std.json.Value) -> str {
+    let r = reading_row(words.Words.open("en", ""), data.widgets.Reading {
+        novel_id: 1, novel_name: "Salt Road", novel_cover: .None, total_chapters: num(at(given, "totalChapters")), chapter_id: 2, chapter_name: word(at(given, "chapterName"))
+        chapter_number: at(given, "chapterNumber").as_f64(), chapter_position: num(at(given, "chapterPosition")), progress: at(given, "progress").as_i64(), read_time: .None
+    }, in_english)
+    "${r.label} | ${r.progress} | ${r.bar}"
+}
+
+/// The same row in the words that LNReader's ContinueReadingWidget.kt makes of the recorded numbers.
+priv fn reading_wanted(given: std.json.Value, said: std.json.Value) -> str {
+    let number = word(at(said, "number"))
+    let label = if number == "" { word(at(given, "chapterName")) } else { "Ch. $number" }
+    let .Some(far) = at(said, "novelProgress").as_f64() else { return "$label | $label | ${at(said, "chapterProgress").as_f64() ?? 0.0}" }
+    let percent = (far.to_f32() * 100.0).to_i64()
+    let total = if at(said, "showTotal").as_bool() ?? false { " of ${in_english(num(at(given, "totalChapters")).to_f64())}" } else { "" }
+    "$label | ${if number == "" { label.clone() } else { "$label$total · $percent%" }} | $far"
+}
+
+test "APP-36, APP-42, APP-45, APP-46, APP-50: every decision is the one LNReader makes" {
+    provide { std.sys.SystemFs, std.sys.SystemStdio, words.Zone } {
+        let counts: Map<str, i64> = Map.new()
+        let wrong: i64 = 0
+        for line in std.sys.Fs.read_text("parts/system/fixtures/decisions.jsonl")?.lines() {
+            let c = std.json.Value.parse(line)?
+            let kind = word(at(c, "kind"))
+            let given = at(c, "given")
+            let said = at(c, "said")
+            let (want, got) = match kind {
+                "relock" => ("${said.as_bool() ?? false}", "${should_relock(num(at(given, "gone")), num(at(given, "delay")))}")
+                "release" => (release_wanted(said), release_said(given))
+                "streak" => ("${num(said)}", "${streak([word(d) for d in all(at(given, "dates"))], words.day(num(at(given, "now"))))}")
+                _ => (reading_wanted(given, said), reading_said(given))
+            }
+            counts.insert(kind.clone(), (counts.get(kind) ?? 0) + 1)
+            if want != got {
+                wrong += 1
+                std.sys.Stdio.eprintln("${given.encode()}\n    LNReader $want\n    Blood    $got")
+            }
+        }
+        assert wrong == 0
+        assert (counts.get("relock") ?? 0) == 54 && (counts.get("release") ?? 0) == 19 && (counts.get("streak") ?? 0) == 10 && (counts.get("reading") ?? 0) == 9
+    }
+}

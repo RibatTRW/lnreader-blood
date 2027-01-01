@@ -1,0 +1,67 @@
+/// Where a link, a widget or a text from another app leads.
+namespace app
+
+/// Opens what the app was called with, as LNReader's navigator does: a page of the same kind on top gives way to it,
+/// and a tab closes the pages over it.
+fn App.open_arrived(mut s: App, n: system.News, files: str) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    if n.op == "share" {
+        let all = plugins.read_items(s.shell.prefs.text(plugins.INSTALLED) ?? "") ?? []
+        if browse.shared(n.text, all, files) is .Some(page) { s.put_on_top(page.clone()) }
+        return
+    }
+    if system.repository(n.text) is .Some(url) { s.put_on_top(kit.Page { name: "repositories", arg: url.clone() }); return }
+    let .Some(link) = system.widget_link(n.text) else { return }
+    let p = s.shell.prefs
+    match link.destination(p.on(kit.APP, "showUpdatesTab", true), p.on(kit.APP, "showHistoryTab", true)) {
+        .Updates => s.open_tab(.Updates)
+        .History => s.open_tab(.History)
+        .Browse => s.open_tab(.Browse)
+        .Library => s.open_tab(.Library)
+        .Search => s.put_on_top(kit.Page { name: browse.GLOBAL_PAGE.clone() })
+        .Downloads => s.put_on_top(kit.Page { name: "downloads" })
+        .Random => match random_page(files) { .Some(page) => s.put_on_top(page.clone()), .None => s.open_tab(.Library) }
+        .Chapter => match chapter_page(files, link.number("novelId"), link.number("chapterId")) {
+            .Some(page) => s.put_on_top(page.clone())
+            .None => {
+                // It was deleted since the widget was drawn.
+                s.open_tab(.Library)
+                s.outbox.push(("system.sync", "now"))
+            }
+        }
+    }
+}
+
+fn App.put_on_top(mut s: App, move page: kit.Page) {
+    s.shell.ask = .None
+    let top = s.shell.top()
+    if top == page { return }
+    if s.shell.pages.len() > 0 && top.name == page.name { s.shut_page() }
+    s.move_to(.Open(move page))
+}
+
+fn App.open_tab(mut s: App, tab: kit.Tab) {
+    s.shell.ask = .None
+    while s.shell.pages.len() > 0 { s.shut_page() }
+    if s.shell.tab != tab { s.move_to(.Tab(tab)) }
+}
+
+/// Closes the page on top even when something of its own is open.
+fn App.shut_page(mut s: App) {
+    s.shell.inner_back = false
+    s.close_page()
+}
+
+fn random_page(files: str) -> Option<kit.Page> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let db = data.open_library(files, data.BuiltIn { default: "Default", local: "Local" }) catch { data.SqlError { .. } => return .None, std.sys.IoError { .. } => return .None }
+    defer db.close()
+    let .Some(n) = data.widgets.random(db) ?? .None else { return .None }
+    .Some(kit.Page { name: "novel", arg: "${n.id}" })
+}
+
+fn chapter_page(files: str, novel: i64, chapter: i64) -> Option<kit.Page> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let db = data.open_library(files, data.BuiltIn { default: "Default", local: "Local" }) catch { data.SqlError { .. } => return .None, std.sys.IoError { .. } => return .None }
+    defer db.close()
+    if (data.novels.by_id(db, novel) ?? .None) is .None { return .None }
+    if (data.chapters.by_id(db, chapter) ?? .None) is .None { return .None }
+    .Some(kit.shortcut(chapter))
+}

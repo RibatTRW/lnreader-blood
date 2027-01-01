@@ -158,6 +158,16 @@ A page opens with `kit.Go.Open(kit.Page { name, arg })`, whichever part draws it
 - The browser comes back from AniList and MyAnimeList to `lnreaderblood://tracker/AL` and `lnreaderblood://tracker/MAL`. The app takes such an address only while it waits for one, and stops waiting when it is in front again.
 - The app's IDs at both services are in `versions.env`. Without one the page says that the client ID is missing. Kitsu and MangaUpdates need none.
 
+## Widgets, lock, links and crashes
+
+- Java draws the widgets, and `system.snapshot` decides every word, number and row in them. `system.widgets` answers it as JSON. Nothing of the library is in that while incognito is on.
+- The app sends `system.sync` with `soon` after the library, the history or the updates changed, which waits three seconds for more changes, and with `now` where a widget must not lag. `tasks.updating` tells the widgets how far a library update is, and `""` without one.
+- Java tells the screen what happened as the news `SYSTEM`, a `system.News` as JSON. Its `op` is `link` or `share` with the `text`, `back` with the milliseconds away in `gone`, `unlock`, `release` or `report`.
+- `DoorActivity` takes `lnreader://widget/…`, `lnreader://repo/add` and shared text, and hands them to `MainActivity`. A link that started the app waits in Java until Blood asks for it with `system.arrived`. `App.open_arrived` opens what it names, and holds it back while the app is locked.
+- While `App.is_shut()` only the lock's page is drawn, and the readers, dialogs and sheets are neither shown nor touched. `system.Stage` hides the app's other Android screens, such as a site check, and brings the one on top back after the lock.
+- An error the app goes on after is sent to `system.error` with its `source` and `words`. The crash report lists the last twenty. `system.crash` answers the crash of the last run, which the next start shows before anything else.
+- The update check asks for the newest release of this app's own repository.
+
 ## Storage
 
 - `data.Db` is the only way to SQLite. Open one per piece of work, close it, and never share it between threads.

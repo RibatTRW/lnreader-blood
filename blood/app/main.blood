@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press), Cloud(cloud_backup.Msg) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press), Cloud(cloud_backup.Msg), Lock(system.LockPress), Offer(system.Offer) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -35,6 +35,9 @@ pub struct App {
     pub tasks: tasks.Page = tasks.Page {}
     voice: speech.Player = speech.Player {}
     pub backup: backup.Page = backup.Page {}
+    lock: system.Lock = system.Lock {}
+    /// A newer version of the app, while its dialog is open.
+    release: Option<system.Release> = .None
 }
 
 impl ui.App<Msg> for App {
@@ -86,6 +89,17 @@ impl ui.App<Msg> for App {
             .Library(m) => {
                 s.shelf(m)
                 if std.mem.take(mut s.library.wants_keys) is .Some(id) { cmds.focus(id) }
+            }
+            .Lock(_) => s.ask_to_unlock()
+            .Offer(answer) => {
+                if s.release.clone() is .Some(r) {
+                    match answer {
+                        .Later => {}
+                        .Skip => s.shell.prefs.set(system.IGNORED, .Text(r.tag.clone()))
+                        .Install => { s.outbox.push(("settings.open", r.url.clone())); return }
+                    }
+                }
+                s.release = .None
             }
             .Test(m) => match m {
                 .Back => s.go(.Back)
@@ -211,8 +225,15 @@ fn App.obey(mut s: App) {
     for words in std.mem.take(mut s.cloud.says) { s.shell.wants.push(.Toast(words.clone())) }
 }
 
+/// The phone's own question for its finger, face or code.
+fn App.ask_to_unlock(mut s: App) { s.outbox.push(("system.unlock", s.shell.look.tr(.AppLock_UnlockPrompt))) }
+
 pub fn draw(s: App, mut v: ui.View<Msg>) {
     let l = s.shell.look
+    if s.is_shut() {
+        v.scope("lock", |move m: system.LockPress| -> Msg { .Lock(move m) }) { mut v => system.draw_lock(l, mut v, s.shell.logo) }
+        return
+    }
     s.shell.draw(mut v, |m| .Go(m.clone()), |mut v, page| {
         match page.name {
             "gallery" => {
@@ -256,8 +277,12 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.scope(browse.OVER, |move m: browse.Msg| -> Msg { .Browse(move m) }) { mut v => s.browse.draw_over(l, mut v) }
         v.scope(trackers.OVER, |move m: trackers.Msg| -> Msg { .Trackers(move m) }) { mut v => s.trackers.draw_over(l, s.covers, mut v) }
         v.scope(cloud_backup.OVER, |move m: cloud_backup.Msg| -> Msg { .Cloud(move m) }) { mut v => s.cloud.draw_over(l, s.shell.prefs, mut v) }
+        if s.release is .Some(r) { v.scope("release", |move m: system.Offer| -> Msg { .Offer(move m) }) { mut v => system.draw_release(l, mut v, r) } }
     })
 }
+
+/// Whether the page of the app lock stands in place of every other.
+fn App.is_shut(s: App) -> bool { s.lock.locked && !s.shell.starting() && s.shell.fault is .None }
 
 /// Codes for `BloodView.postEvent`, matched by `Shell.java`.
 const TOLD: i32 = 1
@@ -278,6 +303,7 @@ const TRACKERS: i32 = 15
 const SPEECH: i32 = 16
 const BACKUP: i32 = 17
 const CLOUD: i32 = 18
+const SYSTEM: i32 = 19
 
 pub struct Host {
     pub app: App
@@ -286,6 +312,19 @@ pub struct Host {
     files: str
     /// `look.settings_version` when the settings were last read.
     settings: u64
+    /// The link, or the text from another app, that the app was opened with. It waits for the first screen.
+    arrived: Option<system.News> = .None
+    /// Java was asked once, now that there is a screen, to fill the widgets and to look for a release.
+    looked: bool = false
+    /// What the widgets and the window were last told.
+    shelf: u64 = 0
+    hidden: bool = false
+    secure: Option<bool> = .None
+    shut: bool = false
+    /// The app opened locked, and the phone was not asked yet.
+    locked_start: bool = false
+    /// What is copied when its report cannot be shared.
+    crash: str = ""
     /// The splash was told to go.
     drawn: bool = false
     fonts: bool = false
@@ -332,6 +371,8 @@ pub fn open(_snapshot: [u8]) -> u64 {
             .Ok(p) => shell.prefs = p
             .Err(e) => shell.fault = .Some(kit.Fault { why: "The saved settings could not be read.", trace: e.why.clone() })
         }
+        let crash = bridge.ask("system.crash", "") ?? ""
+        if crash != "" { shell.fault = .Some(kit.Fault { why: "LNReader stopped unexpectedly on its last run.", trace: crash }) }
         if (bridge.ask("look.test_build", "") ?? "0") == "1" {
             shell.extras = [kit.Page { name: "gallery", arg: "Controls" }, kit.Page { name: "checks", arg: "Phone checks" }]
         }
@@ -345,8 +386,11 @@ pub fn open(_snapshot: [u8]) -> u64 {
         app.tasks.chosen(app.shell.prefs)
         let backups = app.shell.prefs.whole(kit.APP, "automaticBackupIntervalHours") ?? 0
         if backups > 0 { let _ = bridge.ask("backup.schedule_again", "$backups") ?? "" }
+        let arrived: Option<system.News> = match try std.json.decode<system.News>(bridge.ask("system.arrived", "") ?? "") { .Ok(n) => .Some(n.clone()), .Err(_) => .None }
+        app.lock.locked = app.shell.prefs.on(kit.APP, "appLockEnabled", false)
+        let locked_start = app.lock.locked
         app.arrive("")
-        let h = Host { app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
+        let h = Host { arrived, locked_start, hidden: app.shell.prefs.on("LIBRARY_SETTINGS", "incognitoMode", false), app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
             .Ok(id) => id
             .Err(_) => 0
@@ -439,11 +483,12 @@ fn Host.reread(mut h: Host) needs { bridge.Java, data.Sqlite, std.sys.Fs } {
 /// Lets the pages of the library, of the novels and of the sources read what they show.
 fn Host.read(mut h: Host, now_ns: u64) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } {
     if h.app.shell.starting() || !(h.app.shell.fault is .None) || !h.app.shell.onboarded() { return }
+    if std.mem.take(mut h.arrived) is .Some(n) { h.app.open_arrived(n, h.files) }
     h.app.library.follow(mut h.app.shell.look, h.app.shell.top().name, h.app.shell.top_id().child("library").child("page"))
     h.app.novels.follow(mut h.app.shell.look, h.app.open_novels(), h.app.shell.top().name == "novel")
     h.app.browse.follow(mut h.app.shell.look, h.app.open_pages("browse"))
     h.app.trackers.follow(mut h.app.shell.look, h.app.shell.prefs, h.app.open_pages("trackers"))
-    let inner = h.app.library.inner_back() || h.app.novels.inner_back() || h.app.browse.inner_back() || h.app.trackers.inner_back() || h.app.cloud.inner_back()
+    let inner = h.app.library.inner_back() || h.app.novels.inner_back() || h.app.browse.inner_back() || h.app.trackers.inner_back() || h.app.cloud.inner_back() || h.app.release is .Some(_)
     if inner != h.app.shell.inner_back { h.app.shell.inner_back = inner; h.surface.inner.window.invalidate() }
     if h.app.library.refresh(mut h.app.shell.look, mut h.app.shell.prefs, h.files, now_ns) { h.surface.inner.window.invalidate() }
     if h.app.novels.refresh(mut h.app.shell.look, mut h.app.shell.prefs, h.files, now_ns) { h.surface.inner.window.invalidate() }
@@ -633,6 +678,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         TRACKERS => h.tracked(text)
         BACKUP => h.app.backup.heard()
         CLOUD => h.clouded(text)
+        SYSTEM => h.phone_says(text)
         _ => return
     }
     h.changed()
@@ -682,13 +728,82 @@ fn Host.clouded(mut h: Host, number: [u8]) needs { bridge.Java, words.Zone, word
     h.app.obey()
 }
 
+/// Links, the app lock, the widgets and reports have news.
+fn Host.phone_says(mut h: Host, text: [u8]) needs { bridge.Java } {
+    let n = std.json.decode<system.News>(text.to_vec().to_str() ?? "") catch { std.json.Bad { .. } => return }
+    match n.op {
+        "link" | "share" => h.arrived = .Some(n)
+        "back" => {
+            let p = h.app.shell.prefs
+            let delay = p.whole(kit.APP, "appLockDelayMs") ?? 0
+            if h.app.lock.back(p.on(kit.APP, "appLockEnabled", false), n.gone, delay, n.asked, n.ok) == .Prompt { h.app.ask_to_unlock() }
+        }
+        "unlock" => {
+            if n.ok { h.app.lock.locked = false }
+            // Without a code on the phone the lock could never open again, so LNReader lets it go.
+            if n.text == "none" {
+                h.app.shell.prefs.put(kit.APP, [("appLockEnabled", "false")])
+                h.app.lock.locked = false
+                h.toast(h.app.shell.look.tr(.AppLock_DisabledNoDeviceLock))
+            }
+        }
+        "release" => h.app.release = match try std.json.decode<system.Release>(n.text) { .Ok(r) => .Some(r.clone()), .Err(_) => .None }
+        "report" => h.reported(n.ok)
+        _ => {}
+    }
+}
+
+/// Android shows the crash report's file, or its words are copied instead.
+fn Host.reported(mut h: Host, ok: bool) needs { bridge.Java } {
+    if !ok {
+        let copied = (try bridge.call("look.copy", std.bytes.of_str(h.crash))) is .Ok(_)
+        h.toast(h.app.shell.look.tr(if copied { .ErrorBoundary_ShareCrashLogsFailed } else { .ErrorBoundary_ShareCrashLogsFailedWithoutCopy }))
+    }
+    h.app.shell.sharing = false
+    h.surface.inner.window.invalidate()
+}
+
+@derive(std.Json)
+struct Crash { installed: str, available: str, exception: str }
+
+/// Keeps the widgets, the window and the lock in step with the app.
+fn Host.keep_system(mut h: Host) needs { bridge.Java, data.Sqlite } {
+    let p = h.app.shell.prefs
+    let secure = p.on(kit.APP, "secureScreen", false)
+    if h.secure != .Some(secure) { h.secure = .Some(secure); tell("system.secure", if secure { "1" } else { "0" }) }
+    let shut = h.app.is_shut()
+    if shut != h.shut {
+        h.shut = shut
+        // The editor and the keyboard of Android's would stay above the lock.
+        if shut { h.surface.inner.window.input(mut h.app, .Focus { id: ui.Id.none() }) }
+        tell("system.shut", if shut { "1" } else { "0" })
+        h.surface.inner.window.invalidate()
+    }
+    if shut && h.drawn && std.mem.take(mut h.locked_start) { h.app.ask_to_unlock() }
+    if h.app.shell.starting() || !(h.app.shell.fault is .None) || !h.app.shell.onboarded() { return }
+    let shelf = data.version(["Chapter", "Novel"])
+    let hidden = h.app.shell.prefs.on("LIBRARY_SETTINGS", "incognitoMode", false)
+    if !h.looked {
+        h.looked = true
+        tell("system.sync", "all")
+        tell("system.look_for_release", "")
+    } else if hidden != h.hidden { tell("system.sync", "now") } else if shelf != h.shelf { tell("system.sync", "soon") }
+    h.shelf = shelf
+    h.hidden = hidden
+}
+
+/// For what the screen can do without.
+fn tell(op: str, arg: str) needs { bridge.Java } {
+    if (try bridge.call(op, std.bytes.of_str(arg))) is .Err(e) { let _ = bridge.ask("app.log", "$op failed: $e") ?? "" }
+}
+
 /// Carries out what the last message asked for.
 fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     needs { ui.WindowHost, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.ShortDates, words.Zone } {
     if settings.run(h.files, mut h.app.settings, mut h.app.shell, std.sys.Clock.wall().ns / 1_000_000) { h.surface.inner.window.invalidate() }
     let covered = match h.app.front() {
-        .Some(i) => h.app.readers[i].covered(h.app.shell.look, h.app.adjust.over.open)
-        .None => if h.app.adjust.sees_page() { h.app.adjust.covered(h.app.shell.look) } else { "" }
+        .Some(i) => h.app.readers[i].covered(h.app.shell.look, h.app.adjust.over.open || h.app.is_shut())
+        .None => if h.app.adjust.sees_page() && !h.app.is_shut() { h.app.adjust.covered(h.app.shell.look) } else { "" }
     }
     if covered != h.covered && covered != "" { h.app.outbox.push(("reader.cover", covered.clone())) }
     h.covered = covered
@@ -751,24 +866,23 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
             .Again(.Browse) => { h.app.go(.Open(kit.Page { name: browse.GLOBAL_PAGE.clone() })); h.surface.inner.window.invalidate() }
             .Again(_) => { h.app.library.again(mut h.app.shell.look); h.app.obey(); h.surface.inner.window.invalidate() }
             .Left => {
-                if h.app.trackers.inner_back() { h.app.trackers.left(mut h.app.shell.look) } else if h.app.cloud.inner_back() { h.app.cloud.left(mut h.app.shell.look) } else if h.app.browse.inner_back() { h.app.browse.left() } else if h.app.library.inner_back() { h.app.library.left(mut h.app.shell.look) } else { h.app.novels.left(mut h.app.shell.look) }
+                if h.app.release is .Some(_) { h.app.release = .None } else if h.app.trackers.inner_back() { h.app.trackers.left(mut h.app.shell.look) } else if h.app.cloud.inner_back() { h.app.cloud.left(mut h.app.shell.look) } else if h.app.browse.inner_back() { h.app.browse.left() } else if h.app.library.inner_back() { h.app.library.left(mut h.app.shell.look) } else { h.app.novels.left(mut h.app.shell.look) }
                 h.surface.inner.window.invalidate()
             }
-            .Restart => { let _ = bridge.call("look.restart", []) ?? [] }
+            .Restart => { tell("system.crash_seen", ""); let _ = bridge.call("look.restart", []) ?? [] }
             .Start(step) => if (try bridge.call("look.start", std.bytes.of_str(step))) is .Err(e) {
                 h.app.shell.started(step, .Some(e.why.clone()), .None, now_ns)
                 h.surface.inner.window.invalidate()
             }
             .ShareCrash(report) => {
-                if (try bridge.call("look.share", std.bytes.of_str(report))) is .Err(_) {
-                    let copied = (try bridge.call("look.copy", std.bytes.of_str(report))) is .Ok(_)
-                    h.toast(h.app.shell.look.tr(if copied { .ErrorBoundary_ShareCrashLogsFailed } else { .ErrorBoundary_ShareCrashLogsFailedWithoutCopy }))
-                }
-                h.app.shell.sharing = false
-                h.surface.inner.window.invalidate()
+                let p = h.app.shell.prefs
+                let whole = std.json.encode(Crash { installed: p.text("INSTALL_PLUGINS") ?? "[]", available: p.text("AVAILABLE_PLUGINS") ?? "[]", exception: report.clone() })
+                h.crash = report.clone()
+                if (try bridge.call("system.report", std.bytes.of_str(whole))) is .Err(_) { h.reported(false) }
             }
         }
     }
+    h.keep_system()
     let starting = h.app.shell.starting()
     if h.starting != starting {
         h.starting = starting
@@ -905,7 +1019,7 @@ fn Host.typing(h: Host) -> ui.Id {
 /// What Android needs to know after an event: when to draw next, and who gets Back and the finger.
 fn Host.reply(mut h: Host, handle: u64, ev: ui.engine.HostEvent) -> u32 needs { ui.AndroidViewHost } {
     let flags = h.surface.view_requests(handle, if h.editing() { 1 } else { 0 }, false)
-    if h.app.shell.goes_back() { flags = flags | ui.android.REQ_BACK }
+    if h.app.shell.goes_back() && !h.app.is_shut() { flags = flags | ui.android.REQ_BACK }
     if ev.kind == ui.engine.EV_DOWN && h.app.shell.look.grab { flags = flags | ui.android.REQ_CAPTURE }
     let due = h.app.shell.look.wake_ns
     for other in [h.app.library.due_ns, h.app.novels.due_ns, h.app.browse.due_ns, h.app.trackers.due_ns, h.rest.due_ns, h.app.adjust.due_ns] { if other > ev.t_ns && (due <= ev.t_ns || other < due) { due = other } }

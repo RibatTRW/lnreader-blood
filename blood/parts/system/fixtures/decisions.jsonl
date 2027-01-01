@@ -1,0 +1,92 @@
+{"kind":"relock","given":{"gone":0,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":1,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":29999,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":30000,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":59999,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":60000,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":299999,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":300000,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":900001,"delay":-1},"said":false}
+{"kind":"relock","given":{"gone":0,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":1,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":29999,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":30000,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":59999,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":60000,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":299999,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":300000,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":900001,"delay":0},"said":true}
+{"kind":"relock","given":{"gone":0,"delay":30000},"said":false}
+{"kind":"relock","given":{"gone":1,"delay":30000},"said":false}
+{"kind":"relock","given":{"gone":29999,"delay":30000},"said":false}
+{"kind":"relock","given":{"gone":30000,"delay":30000},"said":true}
+{"kind":"relock","given":{"gone":59999,"delay":30000},"said":true}
+{"kind":"relock","given":{"gone":60000,"delay":30000},"said":true}
+{"kind":"relock","given":{"gone":299999,"delay":30000},"said":true}
+{"kind":"relock","given":{"gone":300000,"delay":30000},"said":true}
+{"kind":"relock","given":{"gone":900001,"delay":30000},"said":true}
+{"kind":"relock","given":{"gone":0,"delay":60000},"said":false}
+{"kind":"relock","given":{"gone":1,"delay":60000},"said":false}
+{"kind":"relock","given":{"gone":29999,"delay":60000},"said":false}
+{"kind":"relock","given":{"gone":30000,"delay":60000},"said":false}
+{"kind":"relock","given":{"gone":59999,"delay":60000},"said":false}
+{"kind":"relock","given":{"gone":60000,"delay":60000},"said":true}
+{"kind":"relock","given":{"gone":299999,"delay":60000},"said":true}
+{"kind":"relock","given":{"gone":300000,"delay":60000},"said":true}
+{"kind":"relock","given":{"gone":900001,"delay":60000},"said":true}
+{"kind":"relock","given":{"gone":0,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":1,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":29999,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":30000,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":59999,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":60000,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":299999,"delay":300000},"said":false}
+{"kind":"relock","given":{"gone":300000,"delay":300000},"said":true}
+{"kind":"relock","given":{"gone":900001,"delay":300000},"said":true}
+{"kind":"relock","given":{"gone":0,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":1,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":29999,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":30000,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":59999,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":60000,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":299999,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":300000,"delay":900000},"said":false}
+{"kind":"relock","given":{"gone":900001,"delay":900000},"said":true}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"body\":\"Notes\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"Notes","url":"https://files.example/app-v9.0.0-arm64-v8a.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"body\":\"Notes\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["armeabi-v7a","arm64-v8a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"Notes","url":"https://files.example/app-v9.0.0-armeabi-v7a.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["x86_64"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-universal.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":[],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-universal.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":[],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-universal.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"}]}","abis":["x86_64"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-armeabi-v7a.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":""}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"a-arm64-v8a.apk\"},{\"browser_download_url\":\"https://files.example/x\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-universal.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\"}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":""}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"99.0.0","body":"","url":"https://files.example/app-v9.0.0-arm64-v8a.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v0.0.1\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":null}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v2.1.5\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":null}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"v99.0.0","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":null}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"v98.0.0","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-arm64-v8a.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":1772452800001,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":false,"offer":null}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":1772452800000,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":{"tag":"v99.0.0","body":"","url":"https://files.example/app-v9.0.0-arm64-v8a.apk"}}}
+{"kind":"release","given":{"release":"{\"tag_name\":\"v99.0.0\",\"assets\":[{\"name\":\"notes.txt\",\"browser_download_url\":\"https://files.example/notes.txt\"},{\"name\":\"app-v9.0.0-universal.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-universal.apk\"},{\"name\":\"app-v9.0.0-armeabi-v7a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-armeabi-v7a.apk\"},{\"name\":\"app-v9.0.0-arm64-v8a.apk\",\"browser_download_url\":\"https://files.example/app-v9.0.0-arm64-v8a.apk\"}]}","abis":["arm64-v8a","armeabi-v7a"],"last":1772625600000,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":false,"offer":null}}
+{"kind":"release","given":{"release":"{\"message\":\"Not Found\"}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":200,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":null}}
+{"kind":"release","given":{"release":"{\"message\":\"rate limit\"}","abis":["arm64-v8a","armeabi-v7a"],"last":null,"ignored":"","status":403,"version":"2.1.5","now":1772539200000},"said":{"asked":true,"offer":null}}
+{"kind":"streak","given":{"dates":[],"now":1772539200000},"said":0}
+{"kind":"streak","given":{"dates":["2026-03-03"],"now":1772539200000},"said":1}
+{"kind":"streak","given":{"dates":["2026-03-02"],"now":1772539200000},"said":1}
+{"kind":"streak","given":{"dates":["2026-03-01"],"now":1772539200000},"said":0}
+{"kind":"streak","given":{"dates":["2026-03-03","2026-03-02","2026-03-01"],"now":1772539200000},"said":3}
+{"kind":"streak","given":{"dates":["2026-03-02","2026-03-01","2026-02-28","2026-02-26"],"now":1772539200000},"said":3}
+{"kind":"streak","given":{"dates":["2026-03-03","2026-03-01"],"now":1772539200000},"said":1}
+{"kind":"streak","given":{"dates":["2026-03-01","2026-02-28","2026-02-27"],"now":1772539200000},"said":0}
+{"kind":"streak","given":{"dates":["2026-03-03","2026-03-02","2026-03-01","2026-02-28","2026-02-27","2026-02-26","2026-02-25","2026-02-24","2026-02-23","2026-02-22"],"now":1772539200000},"said":10}
+{"kind":"streak","given":{"dates":["2026-03-04","2026-03-03","2026-03-02"],"now":1772539200000},"said":0}
+{"kind":"reading","given":{"chapterName":"Chapter 7 - The Gate","chapterNumber":null,"chapterPosition":7,"totalChapters":24,"progress":40},"said":{"number":"7","novelProgress":0.2916666666666667,"showTotal":true,"chapterProgress":0.4}}
+{"kind":"reading","given":{"chapterName":"Chapter 412","chapterNumber":412,"chapterPosition":29,"totalChapters":100,"progress":5},"said":{"number":"412","novelProgress":0.29,"showTotal":false,"chapterProgress":0.05}}
+{"kind":"reading","given":{"chapterName":"Epilogue","chapterNumber":null,"chapterPosition":null,"totalChapters":null,"progress":55},"said":{"number":"","novelProgress":null,"showTotal":false,"chapterProgress":0.55}}
+{"kind":"reading","given":{"chapterName":"Side 2.5","chapterNumber":2.5,"chapterPosition":300,"totalChapters":200,"progress":null},"said":{"number":"2.5","novelProgress":1,"showTotal":false,"chapterProgress":0}}
+{"kind":"reading","given":{"chapterName":"Chapter 1,234","chapterNumber":1234,"chapterPosition":1234,"totalChapters":2000,"progress":120},"said":{"number":"1,234","novelProgress":0.617,"showTotal":true,"chapterProgress":1}}
+{"kind":"reading","given":{"chapterName":"Chapter 3.14","chapterNumber":3.14,"chapterPosition":3,"totalChapters":9,"progress":-5},"said":{"number":"3.1","novelProgress":0.3333333333333333,"showTotal":false,"chapterProgress":0}}
+{"kind":"reading","given":{"chapterName":"Volume 2 Chapter 10","chapterNumber":null,"chapterPosition":29,"totalChapters":50,"progress":0},"said":{"number":"10","novelProgress":0.58,"showTotal":false,"chapterProgress":0}}
+{"kind":"reading","given":{"chapterName":"Prologue","chapterNumber":0,"chapterPosition":1,"totalChapters":3,"progress":100},"said":{"number":"0","novelProgress":0.3333333333333333,"showTotal":false,"chapterProgress":1}}
+{"kind":"reading","given":{"chapterName":"Notice","chapterNumber":-1,"chapterPosition":2,"totalChapters":3,"progress":10},"said":{"number":"","novelProgress":0.6666666666666666,"showTotal":false,"chapterProgress":0.1}}
