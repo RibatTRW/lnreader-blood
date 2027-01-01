@@ -1,5 +1,179 @@
-/// Local backup and restore.
+/// Local backup and restore, in LNReader's own format, by hand and by the clock.
+///
+/// `zip.blood` reads and writes the file, `create.blood` and `restore.blood` are the two tasks, and `page.blood` is the
+/// screen. A backup to a server makes and reads the same file: `create` and `restore` take a path as well.
 namespace backup
 
-/// Answers `backup.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+pub layer Android: Device, zip.Documents needs { bridge.Java, plugins.Js, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    fn copy(from: str, to: str) fails { zip.Failed } { let _ = answered("backup.copy", std.json.encode(Copy { from: from.clone(), to: to.clone() }))? }
+    fn reload() -> Vec<str> fails { zip.Failed } { plugins.reload() catch { _ => fail zip.Failed { why: "The plugins could not be loaded again." } } }
+    fn open(uri: str) -> Option<zip.Opened> fails { zip.Failed } {
+        let said = answered("backup.open", uri)?
+        if said == "" { return .None }
+        .Some(std.json.decode<zip.Opened>(said) catch { std.json.Bad { .. } => fail zip.Failed { why: "Android answered \"$said\" for a file." } })
+    }
+    fn read(number: i64, at: u64, len: u64) -> Vec<u8> fails { zip.Failed } {
+        bridge.call("backup.read", std.bytes.of_str(std.json.encode(Piece { number, at, len }))) catch { bridge.Refused { why } => fail zip.Failed { why } }
+    }
+    fn close(number: i64) { let _ = bridge.ask("backup.close", "$number") ?? "" }
+}
+
+@derive(std.Json)
+struct Copy { from: str, to: str }
+
+@derive(std.Json)
+struct Piece { number: i64, at: u64, len: u64 }
+
+fn answered(op: str, arg: str) -> str needs { bridge.Java } fails { zip.Failed } { bridge.ask(op, arg) catch { bridge.Refused { why } => fail zip.Failed { why } } }
+
+@derive(std.Json)
+struct Here { cache: str, version: str }
+
+pub fn places() -> Places needs { bridge.Java } fails { zip.Failed } {
+    let said = answered("backup.places", "")?
+    let here = std.json.decode<Here>(said) catch { std.json.Bad { .. } => fail zip.Failed { why: "Android did not say where the cache is." } }
+    Places { folders: data.storage.folders() catch { bridge.Refused { why } => fail zip.Failed { why } }, cache: here.cache.clone(), version: here.version.clone() }
+}
+
+const LOCAL_BACKUP: str = "LOCAL_BACKUP"
+const LOCAL_RESTORE: str = "LOCAL_RESTORE"
+
+/// A task as LNReader writes it into its queue.
+@derive(std.Json)
+struct Payload { name: str, data: About = About {} }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct About {
+    @std.Json(omit_empty)
+    destination_uri: Option<str> = .None
+    @std.Json(omit_empty)
+    source_uri: Option<str> = .None
+    @std.Json(omit_empty)
+    options: Option<Options> = .None
+    @std.Json(omit_empty)
+    automatic: Option<bool> = .None
+}
+
+fn work(w: words.Words, id: str) -> tasks.Ended
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents }
+    fails { zip.Failed, tasks.Wrong, data.SqlError, std.sys.IoError, std.json.Bad, tasks.Stopped } {
+    let b = tasks.books(w)?
+    defer b.close()
+    let row = match data.tasks.get(b.tasks, id)? { .Some(row) => row, .None => return .Stopped }
+    let about = std.json.decode<Payload>(row.payload)?
+    let t = Task { id: id.clone(), w: w.clone() }
+    if about.name == LOCAL_RESTORE {
+        let from = about.data.source_uri.clone() ?? ""
+        defer release(b.tasks, id, from)
+        return .Done { said: .Some(restore(b, t, places()?, from)?) }
+    }
+    let to = about.data.destination_uri.clone() ?? ""
+    defer release(b.tasks, id, to)
+    if !(about.data.automatic ?? false) { return .Done { said: .Some(create(b, t, places()?, to, about.data.options ?? Options {})?) } }
+    let p = app_settings(b.settings)?
+    let said = create(b, t, places()?, to, options_of(p.json(kit.APP, "automaticBackupOptions")))?
+    keep(b.settings, [("lastAutomaticBackupAt", "${tasks.now_ms()}")])?
+    .Done { said: .Some(said) }
+}
+
+/// The permission for a picked file lasts until its task is over. One that was paused needs it again.
+fn release(db: data.Db, id: str, uri: str) needs { bridge.Java, data.Sqlite } {
+    if zip.local(uri) is .None && !comes_back(db, id) { let _ = bridge.ask("backup.release", uri) ?? "" }
+}
+
+/// Whether a task whose body has ended will start again. A row that cannot be read may.
+fn comes_back(db: data.Db, id: str) -> bool needs { data.Sqlite } {
+    match data.tasks.get(db, id) catch { data.SqlError { .. } => return true } {
+        .Some(row) => row.state == data.tasks.PAUSED || row.state == data.tasks.QUEUED
+        .None => false
+    }
+}
+
+fn app_settings(db: data.Db) -> kit.Prefs needs { data.Sqlite } fails { data.SqlError } {
+    kit.Prefs.of([(kit.APP.clone(), kit.Kept.Text(data.settings.text(db, kit.APP)? ?? "{}"))])
+}
+
+/// Writes JSON texts into fields of the app's settings, beside what is there now.
+fn keep(db: data.Db, fields: [(str, str)]) needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let p = app_settings(db)?
+    p.put(kit.APP, fields)
+    data.settings.set(db, kit.APP, .Text(p.text(kit.APP) ?? "{}"))?
+}
+
+/// What was chosen about automatic backups, once Android's clock is set for it.
+@derive(std.Json)
+struct Chosen { hours: i64, folder: str = "", name: str = "" }
+
+/// `ask` adds the task, and is empty when a backup is under way already.
+@derive(std.Json)
+struct Due { ask: str = "", why: str = "" }
+
+@derive(std.Json)
+struct Added { payloads: Vec<str> }
+
+@derive(std.Json)
+struct Made { folder: str, name: str }
+
+/// Makes the empty file for an automatic backup, in the folder that was picked or else among the app's own.
+fn due() -> str needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { zip.Failed, tasks.Wrong, data.SqlError, std.sys.IoError } {
+    let db = tasks.open()?
+    defer db.close()
+    if data.tasks.active_of_type(db, LOCAL_BACKUP)? is .Some(_) { return "" }
+    let settings = data.settings.open(app_files()?)?
+    defer settings.close()
+    let folder = app_settings(settings)?.field(kit.APP, "automaticBackupDirectoryUri")
+    let name = "lnreader_backup_${tasks.now_ms()}.zip"
+    let to = if folder == "" {
+        let own = "${places()?.folders.root}/Backups"
+        zip.folder(own)?
+        "$own/$name"
+    } else { answered("backup.make", std.json.encode(Made { folder, name }))? }
+    std.json.encode(Added { payloads: [std.json.encode(Payload { name: LOCAL_BACKUP.clone(), data: About { destination_uri: .Some(to), automatic: .Some(true) } })] })
+}
+
+fn app_files() -> str needs { bridge.Java } fails { zip.Failed } { answered("app.files_dir", "")? }
+
+fn chosen(c: Chosen) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } fails { zip.Failed, data.SqlError, std.sys.IoError } {
+    let settings = data.settings.open(app_files()?)?
+    defer settings.close()
+    if c.folder == "" { keep(settings, [("automaticBackupIntervalHours", "${c.hours}")])? } else {
+        keep(settings, [("automaticBackupDirectoryName", std.json.encode(c.name.clone())), ("automaticBackupDirectoryUri", std.json.encode(c.folder.clone()))])?
+    }
+}
+
+fn serve(name: str, arg: str, w: words.Words) -> Option<str>
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents }
+    fails { zip.Failed, tasks.Wrong, data.SqlError, std.sys.IoError, std.json.Bad, tasks.Stopped } {
+    match name {
+        "work" => .Some(std.json.encode(work(w, arg)?))
+        "due" => .Some(std.json.encode(Due { ask: due()? }))
+        "chosen" => { chosen(std.json.decode<Chosen>(arg)?)?; .Some("") }
+        _ => .None
+    }
+}
+
+/// Answers `backup.name` calls from Java, with `Android` provided by the app. `.None` means this part has no such
+/// operation.
+pub fn call(name: str, arg: [u8], language: str) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents } {
+    let said = serve(name, std.text.from_utf8_lossy(arg), words.open(language)) catch {
+        tasks.Stopped {} => .Some(std.json.encode(tasks.Ended.Stopped))
+        zip.Failed { why } => why_of(name, why)
+        tasks.Wrong { why } => why_of(name, why)
+        data.SqlError { code, why } => why_of(name, "SQLite error $code: $why")
+        std.sys.IoError { kind, path } => why_of(name, "$kind at $path")
+        std.json.Bad { .. } => why_of(name, "A task's text cannot be read.")
+    }
+    if said is .Some(s) { .Some(std.bytes.of_str(s)) } else { .None }
+}
+
+fn why_of(name: str, why: str) -> Option<str> needs { bridge.Java } {
+    match name {
+        "work" => .Some(std.json.encode(tasks.Ended.Failed { why: why.clone() }))
+        "due" => .Some(std.json.encode(Due { why: why.clone() }))
+        _ => {
+            let _ = bridge.ask("look.toast", why) ?? ""
+            .Some("")
+        }
+    }
+}

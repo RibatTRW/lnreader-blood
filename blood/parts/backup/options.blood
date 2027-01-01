@@ -1,0 +1,81 @@
+/// What a backup holds, and the words that tell how one went.
+namespace backup
+
+/// The names inside LNReader's backup.
+const VERSION: str = "Version.json"
+const CATEGORIES: str = "Category.json"
+const SETTINGS: str = "Setting.json"
+const PLUGIN_LIST: str = "Plugins.json"
+const COVERS: str = "Covers"
+const NOVELS: str = "NovelAndChapters"
+const PLUGIN_FILES: str = "plugins.zip"
+const NOVEL_FILES: str = "novel-files.zip"
+/// Downloads and plugins in one, as LNReader 2 before its version 2.1 made them.
+const LEGACY_FILES: str = "download.zip"
+/// Stands alone in a zip that would be empty, which Android 9 and older cannot open.
+const EMPTY: str = ".lnreader-empty-section"
+
+/// What the person chose to back up. What is not said is chosen.
+@derive(std.Json, Copy, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Options { pub library: bool = true, pub settings: bool = true, pub plugins: bool = true, pub downloaded_files: bool = true }
+
+/// Downloaded chapters cannot be given back without the library they belong to.
+pub fn Options.resolved(o: Options) -> Options { Options { downloaded_files: o.library && o.downloaded_files, ..o } }
+pub fn Options.any(o: Options) -> bool { o.library || o.settings || o.plugins || o.downloaded_files }
+pub fn Options.all(o: Options) -> bool { o.library && o.settings && o.plugins && o.downloaded_files }
+
+/// The options in a JSON text, or everything when there are none.
+pub fn options_of(said: str) -> Options { (std.json.decode<Options>(said) ?? Options {}).resolved() }
+
+/// Settings that belong to one phone, or that hold a password.
+const KEPT_BACK: [str; 7] = ["APP_SERVICE", "TRACKED_NOVEL_PREFIX", "SELF_HOST_BACKUP", "WEBDAV_BACKUP_CONFIG", "S3_BACKUP_CONFIG", "LAST_UPDATE_TIME", plugins.INSTALLED]
+const LAST_READ: str = "LAST_READ_PREFIX_"
+
+fn kept_back(key: str) -> bool {
+    for k in KEPT_BACK { if k == key { return true } }
+    false
+}
+
+/// What did not make it into a backup.
+@derive(Copy, Eq, Show)
+struct Missed { novels: i64 = 0, sections: i64 = 0 }
+
+fn created(w: words.Words, m: Missed) -> str {
+    let all: Vec<str> = []
+    if m.novels > 0 { all.push(w.count(.BackupScreen_NovelsBackupFailedSummary, m.novels, [])) }
+    if m.sections > 0 { all.push(w.count(.BackupScreen_SectionsBackupFailedSummary, m.sections, [])) }
+    if all.is_empty() { w.get(.BackupScreen_BackupCreated) } else { w.with(.BackupScreen_BackupCreatedWithWarnings, [("warnings", std.text.join(all, "; "))]) }
+}
+
+/// What a restore brought back, and what it could not.
+@derive(Eq)
+struct Back {
+    /// Above 1 for a backup with a manifest of its own.
+    format: i64 = 1
+    sections: Options = Options {}
+    novels: i64 = 0
+    failed_novels: i64 = 0
+    failed_categories: i64 = 0
+    settings: bool = true
+    failed_sections: i64 = 0
+    /// The sources of all the novels, each once.
+    sources: Vec<str> = []
+    moved: Vec<data.restore.Restored> = []
+}
+
+fn restored(w: words.Words, b: Back, missing: [str]) -> str {
+    let all: Vec<str> = []
+    if b.failed_novels > 0 { all.push(w.count(.BackupScreen_NovelsRestoreFailedSummary, b.failed_novels, [])) }
+    if b.failed_categories > 0 { all.push(w.count(.BackupScreen_CategoriesRestoreFailedSummary, b.failed_categories, [])) }
+    if !b.settings { all.push(w.get(.BackupScreen_SettingsRestoreFailedSummary)) }
+    if b.failed_sections > 0 { all.push(w.count(.BackupScreen_SectionsRestoreFailedSummary, b.failed_sections, [])) }
+    if missing.len() > 0 { all.push(w.with(.BackupScreen_MissingPluginsAfterRestore, [("plugins", std.text.join(missing.to_vec(), ", "))])) }
+    let warnings = std.text.join(all, "; ")
+    match (b.sections.library, all.is_empty()) {
+        (false, true) => w.get(.BackupScreen_BackupRestored)
+        (false, false) => w.with(.BackupScreen_BackupRestoredSelectedWithWarnings, [("warnings", warnings)])
+        (true, true) => w.count(.BackupScreen_BackupRestoredSummary, b.novels, [])
+        (true, false) => w.count(.BackupScreen_BackupRestoredWithWarnings, b.novels, [("warnings", warnings)])
+    }
+}

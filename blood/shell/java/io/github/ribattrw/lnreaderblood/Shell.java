@@ -67,6 +67,8 @@ public final class Shell {
     public static final int TRACKERS = 15;
     /** The engine, the notification or another app's sound has news for the speech. */
     public static final int SPEECH = 16;
+    /** A choice about automatic backups was kept. */
+    public static final int BACKUP = 17;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

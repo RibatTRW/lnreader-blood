@@ -45,9 +45,9 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 
 - **Blood:** 0.0.28, Android 15 x86_64 emulator
 - **What happened:** `std.sys.Fs.make_dir_all` fails with "File exists". The same APK passes on an ARM64 phone, so the cause may be the emulator's translation and not Blood. `std.sys.Fs.write` fails there too, with "Invalid argument", after the file is complete: a system call trace shows its last step, opening the folder, with `O_DIRECT` in place of `O_DIRECTORY`. That flag's number on ARM (0x4000) is `O_DIRECT` on Intel, so it seems to be passed on untranslated. A trace of `make_dir_all` for `Novels/harbor/22` in the app's shared folder shows it try the whole path, find its parent missing, try `/storage`, which exists, and give up there.
-- **`std.sys.Fs.remove_tree` ends the app there.** Blood asks the running system for its processor (`getauxval`, then `uname`) to pick the number of `getdents64`: 61 on ARM, 217 on Intel. The translation passes calls on by their ARM numbers but the answer it gives makes Blood pick 217, which on ARM is `add_key`, and Android stops any app that makes that call. A trace shows it as Intel's 248. On a phone the answer and the numbers agree. When the advanced settings deleted the files of read chapters, it answered "Invalid argument" there instead and removed nothing; we have not traced why the two differ.
+- **`std.sys.Fs.remove_tree` ends the app there.** Blood asks the running system for its processor (`getauxval`, then `uname`) to pick the number of `getdents64`: 61 on ARM, 217 on Intel. The translation passes calls on by their ARM numbers but the answer it gives makes Blood pick 217, which on ARM is `add_key`, and Android stops any app that makes that call. A trace shows it as Intel's 248. On a phone the answer and the numbers agree. `std.sys.Fs.list` makes the same call and ends the app in the same way (0.0.30). When the advanced settings deleted the files of read chapters, it answered "Invalid argument" there instead and removed nothing; we have not traced why the two differ.
 - **Reproduce:** run the `folders` check from `README.md` on that emulator.
-- **What we do:** prove file and folder behavior on a real ARM64 device, or on the emulator with a tracer that corrects the flag and the number; deleting a downloaded chapter was seen working that way. `parts/data` makes its folder only when it is not there yet, and `parts/plugins`, `parts/novel` and `parts/browse` make one folder at a time.
+- **What we do:** prove file and folder behavior on a real ARM64 device, or on the emulator with a tracer that corrects the flag and the number; deleting a downloaded chapter, and backups and restores, were seen working that way. `parts/data` makes its folder only when it is not there yet, and `parts/plugins`, `parts/novel` and `parts/browse` make one folder at a time.
 
 ## The clock does not say what part of a zone's offset is summer time
 
@@ -225,3 +225,10 @@ Add yours when you hit it, not later: give the Blood version, what happened, how
 
 - **Reproduce:** `python3 experiments/sqlite/compare.py speed`. It also times five tasks that take less than twice as long.
 - **What we do:** nothing. [grierj/blood-sqlite](https://github.com/grierj/blood-sqlite), a version rebuilt for speed, is no faster at these: the figures are in `experiments/sqlite/README.md`. The patches do not change it either. They turn off Blood's prepared fast writes on a connection with an update hook, as this test has, so we also timed the unpatched engine, in turn with the patched one. The middle of seven runs was 32.8 ms unpatched and 32.3 ms patched for the first task, 2.5 and 2.9 for the second, 55.6 and 54.8 for the third, and 3.9 and 3.7 for the last.
+
+## `std.sys.Fs.copy_file` cannot be used on Android before version 14
+
+- **Blood:** 0.0.30
+- **What happened:** an app that uses it does not link for Android 9, the oldest this app supports: `copy_file_range` is missing. Android's C library has that function only since API 34.
+- **Reproduce:** call `std.sys.Fs.copy_file` from `parts/backup` and run `build.sh debug`.
+- **What we do:** `zip.copy` in `parts/backup/zip.blood` copies a file in pieces. Tests on a computer may use `copy_file`.

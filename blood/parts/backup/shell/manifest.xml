@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <service
+        android:name="io.github.ribattrw.lnreaderblood.backup.BackupJob"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="false"/>
+    <activity
+        android:name="io.github.ribattrw.lnreaderblood.backup.PickActivity"
+        android:exported="false"
+        android:theme="@android:style/Theme.Translucent.NoTitleBar"
+        android:excludeFromRecents="true"
+        android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection|navigation"/>
+  </application>
+</manifest>

@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, the statistics, About, the four trackers and the two Discover pages. Signing in to AniList and MyAnimeList waits for the app's registration there. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file and restore from one, the statistics, About, the four trackers and the two Discover pages. Signing in to AniList and MyAnimeList waits for the app's registration there. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -118,6 +118,10 @@ node blood/parts/speech/tools/record_queue.mjs > blood/parts/speech/fixtures/que
 The first writes the table of letters in `letters.blood` again. With a count and a seed the second makes up chapters instead, and `LNB_QUEUES` names such a file for `blood test -k speech`.
 
 The debug build brings a silent speech engine for the emulator. It writes what it was asked to speak to the log under `SilentEngine`, whichever app asked, and its voice `test-broken` fails.
+
+## Backup
+
+A backup made here restores in LNReader, and LNReader's restores here, also one in its first format. `parts/backup/fixtures/` holds 54 backups and restores done by LNReader's own code: what the app held, the backup, and every table, file, setting and message that came of it. The tests in `parts/backup` do the same and compare all of it. They need `TZ=UTC`. `parts/backup/compare/README.md` says how to record them again and how the two apps are compared on an emulator.
 
 ## Custom code
 

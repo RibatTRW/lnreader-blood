@@ -1,0 +1,58 @@
+/// Intent: "1:1 parity" of what the Backup page does with each choice, rows BAK-01, BAK-02 and BAK-25 to BAK-27.
+namespace backup
+
+test "a backup holds what was ticked, and downloads only with their library" {
+    let s = Page {}
+    let p = kit.Prefs.of([])
+    s.on(mut p, .Create)
+    assert s.options.all()
+    s.on(mut p, .Flip(.Library))
+    assert s.options == Options { library: false, downloaded_files: false }
+    s.on(mut p, .Flip(.Library))
+    assert s.options == Options { downloaded_files: false }
+    s.on(mut p, .Flip(.Everything))
+    assert s.options.all()
+    s.on(mut p, .Flip(.Everything))
+    s.on(mut p, .Yes)
+    assert s.asks.is_empty() && s.ask is .Manual
+    s.on(mut p, .Flip(.Settings))
+    s.on(mut p, .Yes)
+    let task = "{\"name\":\"LOCAL_BACKUP\",\"data\":{\"options\":{\"library\":false,\"settings\":true,\"plugins\":false,\"downloadedFiles\":false}}}"
+    assert s.asks == [("backup.pick", "{\"what\":\"create\",\"hours\":0,\"task\":$task}")]
+    assert s.ask is .Nothing
+}
+
+test "the choices for automatic backups are kept apart, and an interval only once the clock is set" {
+    let s = Page {}
+    let p = kit.Prefs.of([(kit.APP.clone(), .Text("{\"automaticBackupIntervalHours\":24}"))])
+    s.on(mut p, .Contents)
+    assert s.options.all()
+    s.on(mut p, .Flip(.Plugins))
+    s.on(mut p, .Yes)
+    assert options_of(p.json(kit.APP, "automaticBackupOptions")) == Options { plugins: false }
+    s.on(mut p, .Create)
+    assert s.options.all()
+    s.on(mut p, .Close)
+    s.on(mut p, .Folder)
+    s.on(mut p, .Frequency)
+    s.on(mut p, .Every(48))
+    assert s.asks == [("backup.pick", "{\"what\":\"folder\",\"hours\":24}"), ("backup.schedule", "{\"hours\":48,\"folder\":\"\",\"name\":\"\"}")]
+    assert hours(p) == 24 && s.ask is .Frequency
+    s.heard()
+    assert s.ask is .Nothing
+}
+
+test "a backup says what it missed in LNReader's words" {
+    let w = words.Words.open("en", "")
+    assert created(w, Missed {}) == "Backup created successfully"
+    assert created(w, Missed { novels: 1 }) == "Backup created with warnings: 1 novel failed"
+    assert created(w, Missed { novels: 2 }) == "Backup created with warnings: 2 novels failed"
+    assert created(w, Missed { sections: 1 }) == "Backup created with warnings: 1 backup section failed"
+    assert created(w, Missed { novels: 2, sections: 3 }) == "Backup created with warnings: 2 novels failed; 3 backup sections failed"
+}
+
+/// Intent: a backup gives back what the person chose. LNReader leaves these three out, see BAK-07.
+test "numbers, empty texts and switches that are off are backed up, and secrets are not" {
+    let all: Vec<(str, data.settings.Setting)> = [("OFF", .Flag(false)), ("COUNT", .Number(1.5)), ("EMPTY", .Text("")), ("S3_BACKUP_CONFIG", .Text("secret"))]
+    assert settings_text(all) == "{\"OFF\":false,\"COUNT\":1.5,\"EMPTY\":\"\"}"
+}
