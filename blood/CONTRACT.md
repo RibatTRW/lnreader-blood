@@ -167,4 +167,4 @@ Every part adds the faults and gaps it meets in Blood itself to `BLOOD-ISSUES.md
 
 ## Versions
 
-Blood is pinned to 0.0.28 in `workspace.blood` and `versions.env`, and `build.sh` refuses any other. `jni/` is a copy from that release, which offers it only inside its own workspace.
+Blood is pinned to 0.0.30 in `workspace.blood` and `versions.env`, and `build.sh` refuses any other. `jni/` is a copy from that release, which offers it only inside its own workspace.

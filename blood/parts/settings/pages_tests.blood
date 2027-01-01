@@ -164,6 +164,15 @@ test "the lock's delay saves LNReader's milliseconds" {
     assert flow("general settings").w.rect_of(row("general settings", "appLockDelayMs")) is .None
 }
 
+/// SET-08: LNReader's `DownloadCooldownModal` asks for the `decimal-pad`, as half a second is a fair pause.
+/// Since Blood 0.0.29 its `.Number` has no key for the point.
+test "the pause between downloads is typed with a decimal point" {
+    let r = flow("general settings")
+    r.tap(row("general settings", "chapterDownloadCooldownMs"))
+    let asked = [f.editor.keyboard for f in r.d.sh.look.fields if f.id == cooldown_id(r.d.sh)]
+    assert asked.len() == 1 && asked[0] == .Decimal
+}
+
 /// SET-08, with what LNReader's `DownloadCooldownModal` makes of the same keys.
 test "the pause between downloads takes seconds and saves milliseconds" {
     for (typed, saved) in [("2", "2000"), ("0.5", "500"), (".25", "250"), ("1.2.3", "1230"), ("1,5s", "15000"), ("", "1000"), (".", "1000")] {

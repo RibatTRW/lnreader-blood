@@ -50,7 +50,7 @@ To change the engine, apply the patches to that commit, commit there, and write 
 
 ## A faster version we tried
 
-[grierj/blood-sqlite](https://github.com/grierj/blood-sqlite) is `bsqlite` with much of its reading and writing rebuilt for speed. We moved the first seven patches to its commit `f093a62fa3c4` and compared both. It also gives C SQLite's answer to all 13,217 recorded statements, but it is no faster at LNReader's work, except for the last row. These are the middle times of seven runs of `speed.c` in turns, on Linux x86_64, in milliseconds:
+[grierj/blood-sqlite](https://github.com/grierj/blood-sqlite) is `bsqlite` with much of its reading and writing rebuilt for speed. We moved the first seven patches to its commit `f093a62fa3c4` and compared both. It also gives C SQLite's answer to all 13,217 recorded statements, but it is no faster at LNReader's work, except for the last row. These are the middle times of seven runs of `speed.c` in turns, with Blood 0.0.28 on Linux x86_64, in milliseconds:
 
 | Task                              | C SQLite | Patches 1 to 7 | The same on grierj/blood-sqlite | Patches 1 to 8 |
 | --------------------------------- | -------- | -------------- | ------------------------------- | -------------- |

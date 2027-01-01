@@ -401,7 +401,7 @@ fn Pages.get(mut s: Pages, mut l: kit.Look, i: u64, k: u64) {
         2 => s.jobs.push(s.queue(i, .Next { count: 10, only_unread: false }))
         3 => {
             s.over = .Amount
-            l.edit(amount_id(), "0", .Number, .Done)
+            l.edit(amount_id(), "0", .Decimal, .Done)
         }
         4 => s.jobs.push(s.queue(i, .Unread))
         5 => s.jobs.push(s.queue(i, .All))

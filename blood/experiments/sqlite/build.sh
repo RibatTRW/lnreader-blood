@@ -7,10 +7,12 @@ cd "$(dirname "$0")"
 . ../../versions.env
 # The commit behind Blood's release tag. The package that Blood fetches is the same source without
 # the cabi/ and compat/ folders the C library is built from, so the source comes from the repository.
-COMMIT=c3b7430d145ebedb7248e0b92a86780d14c8c211
+COMMIT=c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
 stop() { echo "build.sh: $*" >&2; exit 1; }
 
 blood=${BLOOD:-$(command -v blood || echo "$HOME/.blood/bin/blood")}
+# Blood's own source names no version, so there `blood` would run the default one, whatever this folder is pinned to.
+export BLOOD_TOOLCHAIN=${BLOOD_TOOLCHAIN:-$BLOOD_VERSION}
 [ -x "$blood" ] || stop "Blood $BLOOD_VERSION is not installed; see blood/README.md"
 [ "$("$blood" --version | awk '{print $2}')" = "$BLOOD_VERSION" ] || stop "$blood is not Blood $BLOOD_VERSION"
 export BLOOD="$blood"
@@ -49,7 +51,8 @@ stamp=$(cat build.sh patches/*.patch ${broken:+"$broken"} | sha256sum)
 [ "$(cat "out/$name/stamp" 2>/dev/null)" != "$stamp" ] || exit 0
 
 rm -rf "out/$name" out/src && mkdir -p "out/$name" out/src
-if [ ! -d out/source.git ]; then
+if ! git -C out/source.git cat-file -e "$COMMIT" 2>/dev/null; then
+  rm -rf out/source.git
   git init -q --bare out/source.git
   git -C out/source.git fetch -q --depth 1 https://github.com/anomalyco/blood "$COMMIT" || { rm -rf out/source.git; stop "cannot fetch Blood's source"; }
 fi
