@@ -385,6 +385,24 @@ def downloads(p: Crew) -> dict:
 
 
 @step
+def more(p: Crew) -> dict:
+    """The count beside Task Queue on the open More page, until the queue is empty."""
+    # LNReader's screens need up to a minute to start them all.
+    p.shop.takes["chapter"] = 60 if p.app == "lnreader" else 8
+    for s in ("river", "hill", "river"):
+        p.download(s)
+    p.tap("More")
+    p.shop.takes["chapter"] = 4
+    out = []
+    end = time.time() + 240
+    while time.time() < end and (not out or out[-1]):
+        now = [n for w in p.words() for n in re.findall(r"(\d+) remaining", w)]
+        if not out or out[-1] != now:
+            out.append(now)
+    return {"remaining": out, "left": p.states()}
+
+
+@step
 def pages(p: Crew) -> dict:
     """The page's own buttons, on work that lasts."""
     p.shop.takes["chapter"] = 60
