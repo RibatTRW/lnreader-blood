@@ -326,8 +326,8 @@
     "needs": ["ui", "webview", "settings-store", "tts"],
     "proof": "same-flow",
     "check": "Change settings and confirm the preview updates identically.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: all four tabs show the same words and the sample chapter follows each change."
+    "status": "differs",
+    "reason": "All four tabs show the same words and the sample chapter follows each change, but for one snippet. LNReader puts the saved snippets into the preview's own script as they are, so \"</script>\" inside one ends that script early and the preview's scripts fail. Here it is written as an escape, as LNReader's own reader does, and the preview works. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-31",
@@ -447,8 +447,8 @@
     "needs": ["ui", "webview"],
     "proof": "same-flow",
     "check": "Change preview and compare reader behaviour and persisted value in both apps.",
-    "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/reader_settings.jsonl: the example shows the unsaved snippet on the sample chapter and the code is still there afterwards."
+    "status": "differs",
+    "reason": "The example shows the unsaved snippet on the sample chapter and the code is still there afterwards, in both. It is the same preview as in RDS-30. LNReader puts the saved snippets into the preview's own script as they are, so \"</script>\" inside one ends that script early and the preview's scripts fail. Here it is written as an escape, as LNReader's own reader does, and the preview works. To close: nothing, this fault is mended on purpose."
   },
   {
     "id": "RDS-42",
