@@ -99,7 +99,8 @@ pub fn Page.on(mut s: Page, mut p: kit.Prefs, m: Press) {
 
 fn Page.pick(mut s: Page, what: Pick) { s.asks.push(("backup.pick", std.json.encode(what))) }
 
-fn flipped(o: Options, f: Field) -> Options {
+/// `o` after a touch on `f`.
+pub fn flipped(o: Options, f: Field) -> Options {
     match f {
         .Everything => { let on = !o.all(); Options { library: on, settings: on, plugins: on, downloaded_files: on } }
         .Library => Options { library: !o.library, downloaded_files: o.downloaded_files && !o.library, ..o }
@@ -150,7 +151,7 @@ fn frequency(w: words.Words, hours: i64) -> str {
 }
 
 /// How high `words` stand when they wrap at `wide`; a line breaks a little before its edge.
-fn height(l: kit.Look, mut v: ui.View<Press>, words: str, t: kit.Type, wide: f32) -> f32 {
+fn height<Msg>(l: kit.Look, mut v: ui.View<Msg>, words: str, t: kit.Type, wide: f32) -> f32 {
     let long = v.measure_text(words, l.font(t)) / std.num.max<f32>(wide, 1.0)
     (if long <= 1.0 { 1.0 } else { std.f32.ceil(long * 1.1) }) * l.font(t).line_height
 }
@@ -173,27 +174,42 @@ fn draw_frequency(l: kit.Look, now: i64, mut v: ui.View<Press>) {
     }, |mut v| kit.button(l, mut v, "cancel", w.get(.Common_Cancel), .Close))
 }
 
-fn draw_options(l: kit.Look, o: Options, automatic: bool, mut v: ui.View<Press>) {
+const CHOICES: [(str, words.Text, words.Text, Field); 4] = [
+    ("library", .BackupScreen_Options_Library, .BackupScreen_Options_LibraryDescription, .Library)
+    ("settings", .BackupScreen_Options_Settings, .BackupScreen_Options_SettingsDescription, .Settings)
+    ("plugins", .BackupScreen_Options_Plugins, .BackupScreen_Options_PluginsDescription, .Plugins)
+    ("files", .BackupScreen_Options_DownloadedFiles, .BackupScreen_Options_DownloadedFilesDescription, .Files)
+]
+
+fn Options.has(o: Options, f: Field) -> bool {
+    match f { .Everything => o.all(), .Library => o.library, .Settings => o.settings, .Plugins => o.plugins, .Files => o.downloaded_files }
+}
+
+/// The choice of what goes into a backup, for a list in a dialog.
+pub fn option_rows<Msg>(l: kit.Look, o: Options, mut v: ui.View<Msg>, send: |Field| -> Msg, enabled: bool = true) {
     let w = l.words
-    let all = [
-        ("library", w.get(.BackupScreen_Options_Library), w.get(.BackupScreen_Options_LibraryDescription), o.library, Field.Library)
-        ("settings", w.get(.BackupScreen_Options_Settings), w.get(.BackupScreen_Options_SettingsDescription), o.settings, .Settings)
-        ("plugins", w.get(.BackupScreen_Options_Plugins), w.get(.BackupScreen_Options_PluginsDescription), o.plugins, .Plugins)
-        ("files", w.get(.BackupScreen_Options_DownloadedFiles), w.get(.BackupScreen_Options_DownloadedFilesDescription), o.downloaded_files, .Files)
-    ]
+    v.col("in", ui.Box { pad: ui.Insets.all(8.0) }) { mut v =>
+        kit.checkbox_row(l, mut v, "all", w.get(.BackupScreen_Options_SelectAll), if o.all() { .On } else if o.any() { .Some } else { .Off }, send(.Everything), "", enabled)
+        v.col("line", ui.Box { pad: kit.pad(16.0, 4.0) }) { mut v => kit.divider(l, mut v, "in") }
+        for (key, name, detail, field) in CHOICES { kit.checkbox_row(l, mut v, key, w.get(name), if o.has(field) { .On } else { .Off }, send(field), w.get(detail), enabled && (o.library || !(field is .Files))) }
+    }
+}
+
+/// How high `option_rows` are.
+pub fn option_rows_high<Msg>(l: kit.Look, mut v: ui.View<Msg>) -> f32 {
     // The list keeps 8 dp around its rows, and a row's words stand 96 dp from both edges together.
     let room = l.dialog_width() + 48.0 - 16.0 - 80.0
     let high = 16.0 + kit.TOUCH + 9.0
-    for a in all { high += std.num.max<f32>(kit.TOUCH, height(l, mut v, a.1, kit.PLAIN, room) + height(l, mut v, a.2, kit.Type { size: 13.0, line: 18.0 }, room) + 12.0) }
+    for (_, name, detail, _) in CHOICES { high += std.num.max<f32>(kit.TOUCH, height(l, mut v, l.words.get(name), kit.PLAIN, room) + height(l, mut v, l.words.get(detail), kit.Type { size: 13.0, line: 18.0 }, room) + 12.0) }
+    high
+}
+
+fn draw_options(l: kit.Look, o: Options, automatic: bool, mut v: ui.View<Press>) {
+    let w = l.words
     let (title, detail): (words.Text, words.Text) = if automatic { (.BackupScreen_AutomaticBackupContents, .BackupScreen_AutomaticBackupContentsDescription) } else { (.BackupScreen_Options_Title, .BackupScreen_Options_Description) }
-    asked(l, mut v, "options", w.get(title), w.get(detail), high, |mut v| {
-        v.col("in", ui.Box { pad: ui.Insets.all(8.0) }) { mut v =>
-            kit.checkbox_row(l, mut v, "all", w.get(.BackupScreen_Options_SelectAll), if o.all() { .On } else if o.any() { .Some } else { .Off }, .Flip(.Everything))
-            v.col("line", ui.Box { pad: kit.pad(16.0, 4.0) }) { mut v => kit.divider(l, mut v, "in") }
-            for a in all { kit.checkbox_row(l, mut v, a.0, a.1, if a.3 { .On } else { .Off }, .Flip(a.4), a.2, o.library || !(a.4 is .Files)) }
-        }
-    }, |mut v| {
+    let high = option_rows_high(l, mut v)
+    asked(l, mut v, "options", w.get(title), w.get(detail), high, |mut v| option_rows(l, o, mut v, |f| Press.Flip(f))) { mut v =>
         kit.button(l, mut v, "cancel", w.get(.Common_Cancel), .Close)
         kit.button(l, mut v, "yes", w.get(if automatic { .Common_Save } else { .Common_Backup }), .Yes, .Text, "", .None, .Hug, o.any())
-    })
+    }
 }

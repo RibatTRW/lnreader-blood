@@ -123,6 +123,18 @@ The debug build brings a silent speech engine for the emulator. It writes what i
 
 A backup made here restores in LNReader, and LNReader's restores here, also one in its first format. `parts/backup/fixtures/` holds 54 backups and restores done by LNReader's own code: what the app held, the backup, and every table, file, setting and message that came of it. The tests in `parts/backup` do the same and compare all of it. They need `TZ=UTC`. `parts/backup/compare/README.md` says how to record them again and how the two apps are compared on an emulator.
 
+## Backup to a server
+
+`parts/cloud_backup` backs up to Google Drive, a WebDAV server, S3-compatible storage and LNReader's companion server, and restores from them. `measure/parts/cloud_backup.jsonl` holds the requests LNReader's own code sent to made-up servers and what it made of their answers, and the tests in the part ask the port the same. To record it again, run this in the repository's root after `pnpm install`:
+
+```bash
+LNB_CLOUD_ROWS=blood/measure/parts/cloud_backup.jsonl npx jest -c blood/measure/jest.cloud.config.js
+```
+
+`parts/cloud_backup/compare/README.md` says how the two apps are compared on an emulator with an Apache and a MinIO server.
+
+Google lets an app into Drive by its package name and the fingerprint of its signing key, both registered in a Google Cloud project. The app holds no ID or key for this. A build signed with another key needs its own registration, or the sign-in fails. Google shows each app only the files it made itself, so a backup that LNReader put into Drive does not appear here: carry it over as a backup file.
+
 ## Custom code
 
 `parts/reader_settings/tools/code/` bundles what the snippet editor needs, Prettier and the highlighter of LNReader, into one file that the hidden page `code_tools` runs. After a change there or of one of those packages, run `pnpm install` in the repository's root and then:

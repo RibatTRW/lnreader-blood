@@ -1,0 +1,296 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for what a finger does in the dialogs of the four
+/// places on the internet. The checklist rows are named at each test. What the servers answer is given by the test;
+/// servers, passwords and backups are made up.
+namespace cloud_backup
+
+/// The dialogs without Android, over an empty page, and what `main` does around them.
+struct Desk { s: Pages, look: kit.Look, prefs: kit.Prefs }
+
+impl ui.App<Msg> for Desk {
+    fn draw(d: Desk, mut v: ui.View<Msg>) {
+        v.stack("root", ui.Box { h: .Fill }) { mut v => v.scope(OVER, |move m: Msg| -> Msg { move m }) { mut v => d.s.draw_over(d.look, d.prefs, mut v) } }
+    }
+    fn on(mut d: Desk, msg: Msg, mut _cmds: ui.Cmds<Msg>) { d.s.on(mut d.look, mut d.prefs, msg) }
+}
+
+layer NoAndroid: words.ShortDates { fn write(_tag: str, _ms: i64) -> str fails { words.NoShortDate } { fail words.NoShortDate {} } }
+
+struct Flow { d: Desk, w: ui.Scene<Msg>, sh: ui.FakeShell, t: u64 = 1_000_000_000, asked: Vec<Job> = [], calls: Vec<(str, str)> = [], queue: Vec<str> = [], said: Vec<str> = [] }
+
+const DAV_KEPT: str = r#"{"url":"http://10.0.0.5:8080/dav","remotePath":"/LNReader","username":"alice","configVersion":5}"#
+const S3_KEPT: str = r#"{"endpoint":"http://10.0.0.5:9000","region":"us-east-1","bucket":"books","prefix":"LNReader/","accessKeyId":"made-up","forcePathStyle":true,"configVersion":5}"#
+const HOST: str = "http://10.0.0.5:8000"
+
+fn flow(to: Where, kept: [(str, str)]) -> Flow needs { std.sys.Clock } {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 1000.0
+    let prefs = kit.Prefs.of([(k.clone(), .Text(v.clone())) for (k, v) in kept])
+    let r = Flow { d: Desk { s: Pages.new(words.Words.open("en", "en-US")), look, prefs }, w: ui.Scene.open<Msg>(8192, 400.0, 1000.0), sh: ui.FakeShell {} }
+    r.d.s.open(mut r.d.look, r.d.prefs, to)
+    r.wait(4)
+    r
+}
+
+fn Flow.wait(mut r: Flow, frames: u64) needs { std.sys.Clock } {
+    for _ in 0..frames {
+        r.t += 16_000_000
+        r.d.look.now_ns = r.t
+        if r.d.s.refresh(r.d.look, mut r.d.prefs) { r.w.invalidate() }
+        r.d.look.follow(mut r.w, r.t)
+        r.w.input(mut r.d, .Tick { now_ns: r.t })
+        let _ = r.w.step(r.d, mut r.sh, ui.OutlineText {})
+        r.asked.append_move(std.mem.take(mut r.d.s.jobs))
+        r.calls.append_move(std.mem.take(mut r.d.s.calls))
+        r.queue.append_move(std.mem.take(mut r.d.s.tasks))
+        r.said.append_move(std.mem.take(mut r.d.s.says))
+    }
+}
+
+/// Brings the oldest job back with what `how` makes of it, and answers it as it was asked.
+fn Flow.answer(mut r: Flow, how: |mut Job| -> ()) -> Job needs { std.sys.Clock, std.test.Asserts, words.Zone, words.ShortDates } {
+    if r.asked.len() == 0 { std.test.fail_msg("nothing was asked"); return Job { act: .List } }
+    let job = r.asked[0].clone()
+    r.asked = [r.asked[i].clone() for i in 1..r.asked.len()]
+    let was = job.clone()
+    how(mut job)
+    r.d.s.done(mut r.d.look, mut r.d.prefs, job)
+    r.w.invalidate()
+    r.wait(35)
+    was
+}
+
+fn Flow.named(r: Flow, words: str) -> Option<ui.Id> {
+    let (nodes, gone, bytes): (Vec<ui.engine.A11yNode>, Vec<u64>, Vec<u8>) = ([], [], [])
+    let _ = r.w.a11y.pack_full(mut nodes, mut gone, mut bytes)
+    let found: Option<ui.Id> = .None
+    for n in nodes {
+        let a = n.label_at.to_u64()
+        if (bytes[a..a + n.label_len.to_u64()].to_vec().to_str() ?? "") == words { found = .Some(ui.Id { bits: n.id }) }
+    }
+    found
+}
+fn Flow.shows(r: Flow, words: str) -> bool { r.named(words) is .Some(_) }
+
+fn Flow.press(mut r: Flow, words: str) needs { std.sys.Clock, std.test.Asserts } {
+    let .Some(id) = r.named(words) else { std.test.fail_msg("nothing is called $words"); return }
+    let at = r.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    r.w.input(mut r.d, .Down { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.w.input(mut r.d, .Up { x: at.x + at.w / 2.0, y: at.y + at.h / 2.0 })
+    r.wait(35)
+}
+
+fn Flow.type(mut r: Flow, id: ui.Id, words: str) needs { std.sys.Clock } { r.d.look.retype(id, words.clone()); r.w.invalidate(); r.wait(4) }
+fn Flow.typed(r: Flow, key: str) -> str { r.d.look.typed(form_id(key)) }
+
+/// Checklist BAK-37, BAK-38, BAK-42, BAK-44 and BAK-54.
+test "a WebDAV server is set up, changed and left, and its password never stands in the settings" {
+    provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
+        let r = flow(.WebDav, [])
+        assert r.typed("path") == "/LNReader" && !r.shows("Cancel")
+        r.press("Connect")
+        assert r.asked.is_empty()
+        r.type(form_id("url"), " HTTP://10.0.0.5:8080/dav/ ")
+        r.type(form_id("user"), "alice")
+        r.type(form_id("password"), "pass word✓")
+        r.press("Connect")
+        // Nothing goes out over an open line before the person says so.
+        assert r.asked.is_empty()
+        r.press("Connect anyway")
+        let job = r.answer(|mut j| j.why = .Some("Invalid response: 401 Unauthorized"))
+        assert job.act is .Connect && job.dav.password == "pass word✓" && job.dav.url == "HTTP://10.0.0.5:8080/dav/" && job.version == 0
+        assert r.shows("Connection failed: Invalid response: 401 Unauthorized") && r.d.prefs.text(WEBDAV) is .None
+        r.press("Connect")
+        r.press("Connect anyway")
+        let _ = r.answer(|mut j| { j.dav.url = "http://10.0.0.5:8080/dav"; j.dav.config_version = 9; j.dav.password = "" })
+        let kept = r.d.prefs.text(WEBDAV) ?? ""
+        assert kept.contains("\"configVersion\":9") && !kept.contains("assword")
+        assert r.asked.is_empty() && r.shows("10.0.0.5:8080 · /LNReader") && r.shows("Backup") && r.shows("Restore")
+
+        // The form opens again with what is kept, and a new password takes the place of the old one.
+        r.press("Edit configuration")
+        assert r.answer(|mut j| j.secret = "pass word✓").version == 9
+        assert r.typed("url") == "http://10.0.0.5:8080/dav" && r.typed("password") == "pass word✓" && r.shows("Cancel")
+        r.press("Connect")
+        r.press("Connect anyway")
+        let _ = r.answer(|mut j| j.dav.config_version = 10)
+        assert r.asked.len() == 1 && r.asked[0].act is .Drop && r.asked[0].version == 9
+        r.asked.clear()
+
+        r.press("Disconnect")
+        assert r.d.prefs.text(WEBDAV) is .None && r.typed("url") == ""
+        assert r.asked.len() == 1 && r.asked[0].act is .Drop && r.asked[0].version == 10
+    }
+}
+
+/// Checklist BAK-39, BAK-40, BAK-41 and BAK-43.
+test "backups go to WebDAV and come back from it, and one is deleted after a question" {
+    provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
+        let r = flow(.WebDav, [(WEBDAV, DAV_KEPT)])
+        r.press("Backup")
+        r.type(name_id(.WebDav), "  ")
+        r.press("Backup")
+        assert r.queue.is_empty()
+        r.type(name_id(.WebDav), " Winter ")
+        r.press("Downloaded chapters")
+        r.press("Backup")
+        assert r.queue.len() == 1 && r.queue[0].starts_with(r#"{"name":"WEBDAV_BACKUP","data":{"backupName":"Winter","configVersion":5,"options":{"#)
+        assert r.queue[0].contains(r#""downloadedFiles":false"#) && !r.d.s.inner_back()
+
+        r.d.s.open(mut r.d.look, r.d.prefs, .WebDav)
+        r.w.invalidate()
+        r.wait(4)
+        r.press("Restore")
+        assert r.shows("Loading ...")
+        let _ = r.answer(|mut j| j.why = .Some("Network request failed"))
+        assert r.shows("Couldn't load backups: Network request failed")
+        r.press("Cancel")
+        r.press("Restore")
+        let _ = r.answer(|mut _j| {})
+        assert r.shows("No backup found")
+        r.press("Cancel")
+        r.press("Restore")
+        let _ = r.answer(|mut j| j.found = [Found { id: "/LNReader/One.zip", name: "One.zip", size: .Some(1536.0) }, Found { id: "/LNReader/Two.ZIP", name: "Two.ZIP", size: .Some(0.0) }])
+        assert r.shows("One, 1.5 KB") && r.shows("Two, 0 B")
+        r.press("Delete")
+        r.press("Cancel")
+        assert r.asked.is_empty() && r.shows("Two, 0 B")
+        // The last one of the two is the one that is meant.
+        r.press("Delete")
+        assert r.shows("Are you sure you want to delete Two?")
+        r.d.s.on(mut r.d.look, mut r.d.prefs, .Delete)
+        r.w.invalidate()
+        r.wait(4)
+        let job = r.answer(|mut _j| {})
+        assert job.act is .Delete && job.words == "/LNReader/Two.ZIP" && !r.shows("Two, 0 B") && r.shows("One, 1.5 KB")
+        r.press("One, 1.5 KB")
+        assert r.queue[1] == r#"{"name":"WEBDAV_RESTORE","data":{"remotePath":"/LNReader/One.zip","configVersion":5}}"#
+    }
+}
+
+/// Checklist BAK-45 to BAK-53.
+test "a bucket is set up with its key, and is set up again when the key is gone" {
+    provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
+        let r = flow(.S3, [])
+        assert r.typed("region") == "us-east-1" && r.typed("prefix") == "LNReader/" && r.d.s.path_style
+        for (key, said) in [("endpoint", "https://r2.example.com"), ("bucket", "books"), ("key id", "made-up")] { r.type(form_id(key), said) }
+        r.press("Connect")
+        assert r.asked.is_empty()
+        r.type(form_id("password"), "secret")
+        r.type(form_id("region"), "")
+        r.d.s.on(mut r.d.look, mut r.d.prefs, .PathStyle)
+        r.press("Connect")
+        let job = r.answer(|mut j| { j.s3.config_version = 9; j.s3.secret_access_key = "" })
+        assert job.act is .Connect && job.s3.zone == "us-east-1" && !job.s3.force_path_style && job.s3.secret_access_key == "secret"
+        assert !(r.d.prefs.text(S3_CONFIG) ?? "").contains("secret") && r.shows("books · LNReader/")
+        r.press("Backup")
+        r.press("Backup")
+        assert r.queue.len() == 1 && r.queue[0].starts_with(r#"{"name":"S3_BACKUP","data":{"backupName":"lnreader_backup_"#) && r.queue[0].contains(r#""configVersion":9"#)
+
+        let r = flow(.S3, [(S3_CONFIG, S3_KEPT)])
+        let _ = r.answer(|mut j| j.secret = "secret")
+        r.press("Restore")
+        let _ = r.answer(|mut j| j.found = [Found { id: "LNReader/One.zip", name: "One.zip" }])
+        r.press("One")
+        assert r.queue == [r#"{"name":"S3_RESTORE","data":{"objectKey":"LNReader/One.zip","configVersion":5}}"#]
+
+        let r = flow(.S3, [(S3_CONFIG, S3_KEPT)])
+        let _ = r.answer(|mut _j| {})
+        assert r.d.s.step is .Configure && r.typed("bucket") == "books"
+    }
+}
+
+/// Checklist BAK-34, BAK-35 and BAK-36.
+test "a person's own server is greeted, gets a backup and gives it back" {
+    provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
+        let r = flow(.SelfHost, [])
+        r.type(host_id(), HOST)
+        // The address is kept as it is typed, as in LNReader.
+        assert r.d.prefs.text(SELF_HOST) == .Some(HOST.clone())
+        r.press("Ok")
+        let _ = r.answer(|mut j| j.why = .Some("Unknown host"))
+        assert r.shows("Unknown host")
+        r.press("Ok")
+        assert r.answer(|mut _j| {}).words == HOST
+        r.press("Backup")
+        r.type(name_id(.SelfHost), "why?")
+        r.press("Ok")
+        assert r.queue.is_empty()
+        r.type(name_id(.SelfHost), "Winter")
+        r.press("Ok")
+        assert r.queue.len() == 1 && r.queue[0].starts_with("{\"name\":\"SELF_HOST_BACKUP\",\"data\":{\"host\":\"$HOST\",\"backupFolder\":\"Winter.backup\",\"options\":")
+
+        let r = flow(.SelfHost, [(SELF_HOST, HOST)])
+        r.press("Ok")
+        let _ = r.answer(|mut _j| {})
+        r.press("Restore")
+        let job = r.answer(|mut j| j.found = [Found { id: "Winter.backup", name: "Winter.backup" }])
+        assert job.act is .List && job.words == HOST
+        r.press("Winter")
+        assert r.queue == ["{\"name\":\"SELF_HOST_RESTORE\",\"data\":{\"host\":\"$HOST\",\"backupFolder\":\"Winter.backup\"}}"]
+    }
+}
+
+/// Checklist BAK-29 to BAK-33.
+test "Google's account is chosen and left, and its Drive takes a backup and gives it back" {
+    provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
+        let r = flow(.Drive, [])
+        let _ = r.answer(|mut j| j.words = "")
+        assert !r.shows("Backup")
+        r.press("Sign in")
+        assert r.calls.len() == 1 && r.calls[0].0 == "cloud_backup.sign_in"
+        r.d.s.done(mut r.d.look, mut r.d.prefs, Job { act: .SignIn, refused: true })
+        r.w.invalidate()
+        r.wait(4)
+        assert r.said.len() == 1 && !r.shows("Backup")
+        r.d.s.done(mut r.d.look, mut r.d.prefs, Job { act: .SignIn, words: "someone@example.com" })
+        r.w.invalidate()
+        r.wait(4)
+        assert r.shows("someone@example.com")
+
+        let folder = DriveFile { id: "b1", name: "Winter.backup", created_time: "2026-12-07T06:00:00.000Z", parents: ["r1"] }
+        r.press("Backup")
+        r.type(name_id(.Drive), "Winter")
+        r.press("Backup")
+        // Nothing closes the dialog while the folder is made.
+        r.d.s.left(mut r.d.look)
+        assert r.d.s.inner_back()
+        let job = r.answer(|mut j| j.why = .Some("no room"))
+        assert job.act is .Folder && job.words == "Winter" && r.queue.is_empty() && r.d.s.inner_back()
+        r.press("Backup")
+        let _ = r.answer(|mut j| j.files = [folder.clone()])
+        assert r.queue.len() == 1 && r.queue[0].starts_with(r#"{"name":"DRIVE_BACKUP","data":{"backupFolder":{"id":"b1","name":"Winter.backup""#) && !r.d.s.inner_back()
+
+        let r = flow(.Drive, [])
+        let _ = r.answer(|mut j| j.words = "someone@example.com")
+        r.press("Restore")
+        let _ = r.answer(|mut j| { j.files = [folder.clone()]; j.found = [Found { id: "b1", name: "Winter.backup" }] })
+        r.press("Winter")
+        assert r.queue == [r#"{"name":"DRIVE_RESTORE","data":{"id":"b1","name":"Winter.backup","createdTime":"2026-12-07T06:00:00.000Z","parents":["r1"]}}"#]
+
+        let r = flow(.Drive, [])
+        let _ = r.answer(|mut j| j.words = "someone@example.com")
+        r.press("Sign out")
+        let job = r.answer(|mut _j| {})
+        assert job.act is .SignOut && !r.shows("someone@example.com") && !r.shows("Backup")
+    }
+}
+
+test "an answer that comes too late changes nothing in another dialog" {
+    provide { std.sys.Clock.Test, words.Zone, NoAndroid } {
+        let r = flow(.WebDav, [(WEBDAV, DAV_KEPT)])
+        r.press("Restore")
+        let late = r.asked[0].clone()
+        r.asked.clear()
+        r.d.s.open(mut r.d.look, r.d.prefs, .SelfHost)
+        late.found = [Found { id: "/LNReader/One.zip", name: "One.zip" }]
+        r.d.s.done(mut r.d.look, mut r.d.prefs, late)
+        assert r.d.s.shown.is_empty() && r.d.s.step is .Configure
+    }
+}
+
+test "a size reads as in LNReader" {
+    let all: Vec<(f64, str)> = [(0.0, "0 B"), (1023.0, "1023 B"), (1024.0, "1.0 KB"), (1536.0, "1.5 KB"), (102_348.0, "99.9 KB"), (102_400.0, "100 KB"), (1_048_575.0, "1024 KB"), (1_048_576.0, "1.0 MB"), (5_767_168.0, "5.5 MB"), (1_073_741_824.0, "1.00 GB"), (2_684_354_560.0, "2.50 GB")]
+    for (bytes, said) in all { assert sized(bytes) == said }
+}

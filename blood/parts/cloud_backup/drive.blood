@@ -1,0 +1,150 @@
+/// Backups in Google Drive: a folder for each, in the folder `LNReader`.
+namespace cloud_backup
+
+/// A file or a folder of Drive, under Google's names.
+@derive(Eq, Show, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DriveFile {
+    pub id: str = ""
+    pub name: str = ""
+    @std.Json(omit_empty) pub description: str = ""
+    @std.Json(omit_empty) pub mime_type: str = ""
+    @std.Json(omit_empty) pub created_time: str = ""
+    @std.Json(omit_empty) pub parents: Vec<str> = []
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct DrivePage { next_page_token: str = "", files: Vec<DriveFile> = [] }
+
+const DRIVE: str = "https://www.googleapis.com/drive/v3/files"
+const DRIVE_MEDIA: str = "https://www.googleapis.com/upload/drive/v3/files"
+const DRIVE_FIELDS: str = "id, name, description, createdTime, parents"
+const DRIVE_ROOT: str = "LNReader"
+const DRIVE_MARK: str = "(Do not change this!) LNReader-Drive"
+const FOLDER: str = "application/vnd.google-apps.folder"
+const DRIVE_TYPE: str = "application/zip"
+pub const SUFFIX: str = ".backup"
+
+/// An address with the parameters that are not empty.
+fn with_params(url: str, all: [(str, str)]) -> str { "$url?${std.text.join(["${component(k)}=${component(v)}" for (k, v) in all if v != ""], "&")}" }
+
+fn in_quotes(s: str) -> str { "'${s.replace("\\", "\\\\").replace("'", "\\'")}'" }
+
+/// The request with the account's key; `stale` is one that Google no longer takes.
+fn keyed(w: words.Words, r: Ask, stale: str) -> (Ask, str) needs { Google } fails { Failed } {
+    let key = Google.token(stale)?
+    if key == "" { fail Failed { why: w.get(.BackupScreen_Drive_PermissionRequired), status: 401 } }
+    let headers = r.headers.clone()
+    headers.push(head("Authorization", "Bearer $key"))
+    headers.push(head("Accept", "application/json"))
+    (Ask { headers, ..r.clone() }, key)
+}
+
+/// The answer, or what Google says is wrong.
+fn granted(s: State) -> str fails { Failed } {
+    if s.good() { return s.text.clone() }
+    let told = std.json.Value.parse(s.text) ?? std.json.Value.Null
+    let why = ((told.get("error") ?? std.json.Value.Null).get("message") ?? std.json.Value.Null).as_str() ?? ""
+    fail Failed { why: trimmed("Google Drive request failed (${s.status}): ${if why == "" { s.reason.clone() } else { why }}"), status: s.status }
+}
+
+fn drive(w: words.Words, r: Ask) -> str needs { Wire, Google } fails { Failed } {
+    let (ask, key) = keyed(w, r, "")?
+    let s = quick(ask)?
+    if s.status == 401 { s = quick(keyed(w, r, key)?.0)? }
+    granted(s)?
+}
+
+/// `drive` for a file, whose way is a part of the task's progress.
+fn drive_file(r: Ask, b: tasks.update.Books, t: backup.Task, from: f64, len: f64) -> str
+    needs { Wire, Google, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let (ask, key) = keyed(t.w, r, "")?
+    let s = carry(ask, b, t, from, len)?
+    if s.status == 401 { s = carry(keyed(t.w, r, key)?.0, b, t, from, len)? }
+    granted(s)?
+}
+
+fn drive_answer<T: std.Json>(said: str) -> T fails { Failed } { std.json.decode<T>(said) catch { std.json.Bad { .. } => fail Failed { why: "Google Drive's answer cannot be read" } } }
+
+/// Every file that `query` finds.
+fn all_files(w: words.Words, query: str, order: str) -> Vec<DriveFile> needs { Wire, Google } fails { Failed } {
+    let all: Vec<DriveFile> = []
+    let page = ""
+    loop {
+        let url = with_params(DRIVE, [("fields", "nextPageToken, files($DRIVE_FIELDS)"), ("q", query.clone()), ("orderBy", order.clone()), ("pageSize", "1000"), ("pageToken", page.clone())])
+        let said = drive_answer<DrivePage>(drive(w, Ask { url })?)?
+        for f in said.files { all.push(f.clone()) }
+        page = said.next_page_token.clone()
+        if page == "" { return all }
+    }
+}
+
+/// The files or folders called `name`, newest first. An empty `parent` means anywhere.
+fn files_named(w: words.Words, name: str, folder: bool, parent: str) -> Vec<DriveFile> needs { Wire, Google } fails { Failed } {
+    let kind = if folder { " and mimeType = '$FOLDER'" } else { "" }
+    let place = if parent == "" { "" } else { " and ${in_quotes(parent)} in parents" }
+    [f.clone() for f in all_files(w, "name = ${in_quotes(name)} and trashed = false$kind$place", "createdTime desc")? if f.name == name]
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct NewFolder {
+    name: str
+    mime_type: str
+    description: str
+    @std.Json(omit_empty) parents: Vec<str> = []
+}
+
+/// The folder `name`, which is made when there is none.
+fn make_folder(w: words.Words, name: str, parent: str) -> DriveFile needs { Wire, Google } fails { Failed } {
+    let old = files_named(w, name, true, parent)?
+    if old.len() > 0 { return old[0].clone() }
+    let about = NewFolder { name: name.replace("/", "&&"), mime_type: FOLDER.clone(), description: DRIVE_MARK.clone(), parents: if parent == "" { [] } else { [parent.clone()] } }
+    let said = drive(w, Ask { method: "POST", url: with_params(DRIVE, [("fields", DRIVE_FIELDS), ("uploadType", "multipart")]), headers: [head("Content-Type", "application/json")], text: std.json.encode(about) })?
+    drive_answer<DriveFile>(said)?
+}
+
+/// The folder a new backup goes into.
+fn drive_folder(w: words.Words, name: str) -> DriveFile needs { Wire, Google } fails { Failed } { make_folder(w, "$name$SUFFIX", make_folder(w, DRIVE_ROOT, "")?.id)? }
+
+/// The backups in every folder `LNReader` that this app may see, newest first: older versions could make several.
+fn drive_backups(w: words.Words) -> Vec<DriveFile> needs { Wire, Google } fails { Failed } {
+    let all: Vec<DriveFile> = []
+    for root in files_named(w, DRIVE_ROOT, true, "")? {
+        for f in all_files(w, "mimeType = '$FOLDER' and trashed = false and ${in_quotes(root.id)} in parents", "")? { if f.name.ends_with(SUFFIX) { all.push(f.clone()) } }
+    }
+    all.sort_by(|a, b| std.text.cmp(b.created_time, a.created_time))
+    all
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Renamed { name: str, mime_type: str }
+
+fn drive_delete(w: words.Words, id: str) needs { Wire, Google } { let _ = try drive(w, Ask { method: "DELETE", url: "$DRIVE/$id" }) }
+
+/// Puts the file at `from` into the folder `to` as `name`, in the place of older ones.
+fn drive_upload(from: str, name: str, to: DriveFile, b: tasks.update.Books, t: backup.Task, at: f64, len: f64)
+    needs { Wire, Google, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let said = drive_file(Ask { method: "POST", url: with_params(DRIVE_MEDIA, [("fields", "id, parents"), ("uploadType", "media")]), headers: [head("Content-Type", DRIVE_TYPE)], file: from.clone() }, b, t, at, len)?
+    let new = std.json.decode<DriveFile>(said) ?? DriveFile {}
+    if new.id == "" { fail Failed { why: "Google Drive upload did not return a file id" } }
+    let old = if new.parents.len() > 0 { new.parents[0].clone() } else { "" }
+    let url = with_params("$DRIVE/${new.id}", [("fields", DRIVE_FIELDS), ("addParents", to.id.clone()), ("removeParents", old)])
+    if (try drive(t.w, Ask { method: "PATCH", url, headers: [head("Content-Type", "application/json")], text: std.json.encode(Renamed { name: name.clone(), mime_type: DRIVE_TYPE.clone() }) })) is .Err(e) {
+        // It lies in the Drive as "Untitled" now.
+        drive_delete(t.w, new.id)
+        fail Failed { why: e.why.clone(), status: e.status }
+    }
+    // The newest counts in a restore, so that an older one may stay where it cannot be deleted.
+    for f in files_named(t.w, name, false, to.id) ?? [] { if f.id != new.id { drive_delete(t.w, f.id) } }
+}
+
+/// Brings the file `name` of a backup to `into`.
+fn drive_download(folder: DriveFile, name: str, into: str, b: tasks.update.Books, t: backup.Task, at: f64, len: f64)
+    needs { Wire, Google, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let all = files_named(t.w, name, false, folder.id)?
+    if all.is_empty() { fail Failed { why: t.w.get(.BackupScreen_InvalidBackupFolder) } }
+    let _ = drive_file(Ask { url: "$DRIVE/${all[0].id}?alt=media", into: into.clone() }, b, t, at, len)?
+}

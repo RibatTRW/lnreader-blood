@@ -1,5 +1,36 @@
-/// Drive, WebDAV, S3 and self-hosted backup.
+/// Backup to Google Drive, WebDAV, S3 and a person's own server.
+///
+/// `wire.blood` is the way to a server, with a file of its own for each kind. `work.blood` has the tasks and the
+/// dialogs' questions, `pages.blood` what a touch changes and `dialogs.blood` the drawing. The files themselves are
+/// those of `parts/backup`.
 namespace cloud_backup
 
-/// Answers `cloud_backup.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+/// Answers `cloud_backup.name` calls from Java, with `Android` provided by the app. `.None` means this part has no
+/// such operation.
+pub fn call(name: str, arg: [u8], language: str) -> Option<Vec<u8>>
+    needs { Wire, Vault, Google, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, backup.Device, backup.zip.Documents, words.Zone } {
+    let text = std.text.from_utf8_lossy(arg)
+    let w = words.open(language)
+    match name {
+        "work" => .Some(std.bytes.of_str(std.json.encode(ended(w, text))))
+        "job" => {
+            let job = std.json.decode<Job>(text) catch { std.json.Bad { .. } => return .None }
+            answer(w, mut job)
+            .Some(std.bytes.of_str(std.json.encode(job)))
+        }
+        _ => .None
+    }
+}
+
+fn ended(w: words.Words, id: str) -> tasks.Ended
+    needs { Wire, Vault, Google, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, backup.Device, backup.zip.Documents } {
+    work(w, id) catch {
+        tasks.Stopped {} => .Stopped
+        Failed { why, .. } => .Failed { why }
+        backup.zip.Failed { why } => .Failed { why }
+        tasks.Wrong { why } => .Failed { why }
+        data.SqlError { code, why } => .Failed { why: "SQLite error $code: $why" }
+        std.sys.IoError { kind, path } => .Failed { why: "$kind at $path" }
+        std.json.Bad { .. } => .Failed { why: "A task's text cannot be read." }
+    }
+}

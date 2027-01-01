@@ -1,0 +1,293 @@
+/// What takes time: the tasks that back up and restore, and the questions of the dialogs.
+namespace cloud_backup
+
+const DATA_FILE: str = "data.zip"
+
+@derive(std.Json)
+struct Payload { name: str, data: About = About {} }
+
+/// What a task is about, under LNReader's names. Each kind has some of these; a restore from Drive is the folder itself.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct About {
+    @std.Json(omit_empty) pub backup_name: str = ""
+    @std.Json(omit_empty) pub remote_path: str = ""
+    @std.Json(omit_empty) pub object_key: str = ""
+    @std.Json(omit_empty) pub config_version: Option<i64> = .None
+    @std.Json(omit_empty) pub host: str = ""
+    @std.Json(omit_empty) pub options: Option<backup.Options> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct HostFolder { backup_folder: str = "" }
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct DriveFolder { backup_folder: DriveFile = DriveFile {} }
+@derive(std.Json)
+struct Of<T> { data: T }
+
+fn about_folder<T: std.Json>(payload: str) -> T fails { std.json.Bad } { std.json.decode<Of<T>>(payload)?.data }
+
+// ---- the configurations ----
+
+/// A JSON object of the app's settings, which stand in the database as texts.
+fn stored<T: std.Json>(db: data.Db, key: str) -> Option<T> needs { data.Sqlite } fails { data.SqlError } {
+    match data.settings.text(db, key)? { .Some(said) => decoded_as<T>(said), .None => .None }
+}
+fn decoded_as<T: std.Json>(said: str) -> Option<T> { match try std.json.decode<T>(said) { .Ok(v) => .Some(v), .Err(_) => .None } }
+
+pub fn WebDav.set(c: WebDav) -> bool { trimmed(c.url) != "" && c.config_version != 0 }
+pub fn S3.set(c: S3) -> bool { trimmed(c.endpoint) != "" && trimmed(c.bucket) != "" && trimmed(c.access_key_id) != "" && c.config_version != 0 }
+
+fn dav_key(version: i64) -> str { "$DAV_KEY$version" }
+fn s3_key(version: i64) -> str { "$S3_KEY$version" }
+
+/// The server to work with. Its settings and its password are kept apart, so a change between two looks is looked at again.
+fn dav_now(w: words.Words, db: data.Db, version: i64) -> WebDav needs { data.Sqlite, Vault } fails { Failed, data.SqlError } {
+    for _ in 0..2 {
+        let c = stored<WebDav>(db, WEBDAV)? ?? WebDav {}
+        if !c.set() { break }
+        let password = Vault.read(dav_key(c.config_version))
+        if (stored<WebDav>(db, WEBDAV)? ?? WebDav {}).config_version != c.config_version { continue }
+        if c.config_version != version { fail Failed { why: w.get(.BackupScreen_Webdav_ConfigurationChanged) } }
+        return WebDav { password, ..c }
+    }
+    fail Failed { why: w.get(.BackupScreen_Webdav_NotConfigured) }
+}
+
+fn s3_now(w: words.Words, db: data.Db, version: i64) -> S3 needs { data.Sqlite, Vault } fails { Failed, data.SqlError } {
+    for _ in 0..2 {
+        let c = stored<S3>(db, S3_CONFIG)? ?? S3 {}
+        if !c.set() { break }
+        let secret = Vault.read(s3_key(c.config_version))
+        if (stored<S3>(db, S3_CONFIG)? ?? S3 {}).config_version != c.config_version { continue }
+        if secret == "" { break }
+        if c.config_version != version { fail Failed { why: w.get(.BackupScreen_S3_ConfigurationChanged) } }
+        return S3 { secret_access_key: secret, ..c }
+    }
+    fail Failed { why: w.get(.BackupScreen_S3_NotConfigured) }
+}
+
+// ---- the tasks ----
+
+/// A backup in one file. The steps before and after the way to the server are those of a local one.
+fn whole_backup(b: tasks.update.Books, t: backup.Task, at: backup.Places, about: About, dav: Option<WebDav>, s3: Option<S3>) -> str
+    needs { Wire, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone } fails { Failed, backup.zip.Failed, data.SqlError, tasks.Stopped } {
+    let file = "${at.cache}/BackupData-${if s3 is .Some(_) { "s3" } else { "webdav" }}.zip"
+    defer backup.forget(file)
+    let said = backup.pack_whole(b, t, at, about.options ?? backup.Options {}, file)?
+    t.at(b, 3, t.w.get(.BackupScreen_UploadingData))?
+    if dav is .Some(c) { c.upload(about.backup_name, file, b, t)? }
+    if s3 is .Some(c) { c.upload(about.backup_name, file, b, t)? }
+    t.at(b, 4, said)?
+    said
+}
+
+fn whole_restore(b: tasks.update.Books, t: backup.Task, at: backup.Places, about: About, dav: Option<WebDav>, s3: Option<S3>) -> str
+    needs { Wire, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, backup.Device, backup.zip.Documents } fails { Failed, backup.zip.Failed, data.SqlError, tasks.Stopped } {
+    let file = "${at.cache}/BackupData-${if s3 is .Some(_) { "s3" } else { "webdav" }}-restore.zip"
+    backup.zip.folder(at.cache)?
+    backup.forget(file)
+    defer backup.forget(file)
+    t.at(b, 0, t.w.get(.BackupScreen_DownloadingData))?
+    if dav is .Some(c) { c.download(about.remote_path, file, b, t)? }
+    if s3 is .Some(c) { c.download(about.object_key, file, b, t)? }
+    backup.restore_file(b, t, at, file)?
+}
+
+/// Where a backup in several files goes or comes from: a folder in Drive, or one on a person's own server.
+enum Place { Drive(DriveFile), Host(str, str) }
+
+fn Place.put(p: Place, name: str, from: str, b: tasks.update.Books, t: backup.Task, at: f64, len: f64)
+    needs { Wire, Google, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    match p { .Drive(f) => drive_upload(from, name, f, b, t, at, len)?, .Host(host, folder) => host_upload(host, folder, name, from, b, t, at, len)? }
+}
+
+fn Place.take(p: Place, name: str, into: str, b: tasks.update.Books, t: backup.Task, at: f64, len: f64)
+    needs { Wire, Google, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    match p { .Drive(f) => drive_download(f, name, into, b, t, at, len)?, .Host(host, folder) => host_download(host, folder, name, into, b, t, at, len)? }
+}
+
+const THIRD: f64 = 1.0 / 3.0
+
+fn parted_backup(b: tasks.update.Books, t: backup.Task, at: backup.Places, to: Place, o: backup.Options) -> str
+    needs { Wire, Google, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone } fails { Failed, backup.zip.Failed, data.SqlError, tasks.Stopped } {
+    let file = "${at.cache}/BackupData-part.zip"
+    defer backup.forget(file)
+    t.at(b, 0, t.w.get(.BackupScreen_PreparingData))?
+    let said = backup.pack_data(b, t.w, at, o, file)?
+    t.at(b, 1, t.w.get(.BackupScreen_UploadingData))?
+    to.put(DATA_FILE, file, b, t, THIRD, THIRD)?
+    t.at(b, 2, t.w.get(.BackupScreen_UploadingSelectedFiles))?
+    let all = o.sections()
+    for i in 0..all.len() {
+        backup.forget(file)
+        backup.pack_section(at, all[i], file)?
+        let each = THIRD / all.len().to_f64()
+        to.put(all[i], file, b, t, 2.0 * THIRD + each * i.to_f64(), each)?
+    }
+    t.at(b, 3, said)?
+    said
+}
+
+fn parted_restore(b: tasks.update.Books, t: backup.Task, at: backup.Places, from: Place) -> str
+    needs { Wire, Google, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, backup.Device, backup.zip.Documents } fails { Failed, backup.zip.Failed, data.SqlError, tasks.Stopped } {
+    backup.clear_restore(at)
+    defer backup.clear_restore(at)
+    t.at(b, 0, t.w.get(.BackupScreen_DownloadingData))?
+    let file = backup.section_path(at, DATA_FILE)?
+    from.take(DATA_FILE, file, b, t, 0.0, THIRD)?
+    let back = backup.restore_data(b, t, at, file)?
+    backup.forget(file)
+    t.at(b, 2, t.w.get(.BackupScreen_RestoringSelectedFiles))?
+    let all = back.wanted()
+    for i in 0..all.len() {
+        let part = backup.section_path(at, all[i])?
+        let each = THIRD / all.len().to_f64()
+        from.take(all[i], part, b, t, 2.0 * THIRD + each * i.to_f64(), each)?
+        backup.unpack(t.w, at, back, all[i], part)?
+    }
+    let said = backup.finish(t.w, at, back)?
+    t.at(b, 3, said)?
+    said
+}
+
+fn work(w: words.Words, id: str) -> tasks.Ended
+    needs { Wire, Vault, Google, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, backup.Device, backup.zip.Documents }
+    fails { Failed, backup.zip.Failed, tasks.Wrong, data.SqlError, std.sys.IoError, std.json.Bad, tasks.Stopped } {
+    let b = tasks.books(w)?
+    defer b.close()
+    let row = match data.tasks.get(b.tasks, id)? { .Some(row) => row, .None => return .Stopped }
+    .Done { said: .Some(run(b, w, id, row.payload, backup.places()?)?) }
+}
+
+/// Does the task `payload` and answers what to say about it.
+fn run(b: tasks.update.Books, w: words.Words, id: str, payload: str, at: backup.Places) -> str
+    needs { Wire, Vault, Google, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, backup.Device, backup.zip.Documents }
+    fails { Failed, backup.zip.Failed, data.SqlError, std.json.Bad, tasks.Stopped } {
+    let p = std.json.decode<Payload>(payload)?
+    let a = p.data
+    let (four, three) = (backup.Task { id: id.clone(), w: w.clone() }, backup.Task { id: id.clone(), w: w.clone(), of: 3 })
+    let version = a.config_version ?? 0
+    let o = (a.options ?? backup.Options {}).resolved()
+    match p.name {
+        "WEBDAV_BACKUP" => whole_backup(b, four, at, a, .Some(dav_now(w, b.settings, version)?), .None)?
+        "WEBDAV_RESTORE" => whole_restore(b, four, at, a, .Some(dav_now(w, b.settings, version)?), .None)?
+        "S3_BACKUP" => whole_backup(b, four, at, a, .None, .Some(s3_now(w, b.settings, version)?))?
+        "S3_RESTORE" => whole_restore(b, four, at, a, .None, .Some(s3_now(w, b.settings, version)?))?
+        "SELF_HOST_BACKUP" => parted_backup(b, three, at, .Host(a.host, about_folder<HostFolder>(payload)?.backup_folder), o)?
+        "SELF_HOST_RESTORE" => parted_restore(b, three, at, .Host(a.host, about_folder<HostFolder>(payload)?.backup_folder))?
+        "DRIVE_BACKUP" => {
+            // A task from before there were options is the folder itself.
+            let folder = about_folder<DriveFolder>(payload)?.backup_folder
+            parted_backup(b, three, at, .Drive(if folder.id == "" { about_folder<DriveFile>(payload)? } else { folder }), o)?
+        }
+        "DRIVE_RESTORE" => parted_restore(b, three, at, .Drive(about_folder<DriveFile>(payload)?))?
+        _ => fail Failed { why: "No task ${p.name}" }
+    }
+}
+
+// ---- the dialogs' questions ----
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Do {
+    /// Tries a server and keeps its password.
+    Connect
+    /// Reads a password back for the form, and deletes one.
+    Secret, Drop
+    List, Delete
+    /// Google's account.
+    Account, SignIn, SignOut
+    /// Makes the folder in Drive that a backup goes into.
+    Folder
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Where { SelfHost, Drive, WebDav, S3 }
+
+/// One question, sent to its thread as JSON and back.
+@derive(Eq, Show, std.Json)
+pub struct Job {
+    pub act: Do
+    pub to: Where = .Drive
+    /// Which opening of the dialog asked, and which of its questions this is.
+    pub at: u64 = 0
+    pub dav: WebDav = WebDav {}
+    pub s3: S3 = S3 {}
+    /// The version before, and the one whose password is meant.
+    pub version: i64 = 0
+    /// The server's address, the name of a backup, or what to delete; for an account its email.
+    pub words: str = ""
+    /// A password on its way to the form.
+    pub secret: str = ""
+    pub options: backup.Options = backup.Options {}
+
+    pub why: Option<str> = .None
+    /// The person said no to Google's question.
+    pub refused: bool = false
+    pub found: Vec<Found> = []
+    pub files: Vec<DriveFile> = []
+}
+
+/// Does what `job` asks. A password never comes back but for `Secret`.
+pub fn answer(w: words.Words, mut job: Job) needs { Wire, Vault, Google, std.sys.Clock, words.Zone } {
+    if (try carry_out(w, mut job)) is .Err(e) { job.why = .Some(e.why.clone()) }
+    job.dav.password = ""
+    job.s3.secret_access_key = ""
+}
+
+fn with_secret(j: Job) -> (WebDav, S3) needs { Vault } {
+    if j.to is .WebDav { (WebDav { password: Vault.read(dav_key(j.dav.config_version)), ..j.dav.clone() }, S3 {}) } else if j.to is .S3 { (WebDav {}, S3 { secret_access_key: Vault.read(s3_key(j.s3.config_version)), ..j.s3.clone() }) } else { (WebDav {}, S3 {}) }
+}
+
+fn carry_out(w: words.Words, mut job: Job) needs { Wire, Vault, Google, std.sys.Clock, words.Zone } fails { Failed } {
+    match job.act {
+        .Connect => connect(w, mut job)?
+        .Secret => job.secret = if job.to is .S3 { Vault.read(s3_key(job.version)) } else { Vault.read(dav_key(job.version)) }
+        .Drop => Vault.drop(if job.to is .S3 { s3_key(job.version) } else { dav_key(job.version) })
+        .List => {
+            let (dav, s3) = with_secret(job)
+            match job.to {
+                .WebDav => job.found = dav.list()?
+                .S3 => { if s3.secret_access_key == "" { fail Failed { why: w.get(.BackupScreen_S3_NotConfigured) } }; job.found = s3.list()? }
+                .SelfHost => job.found = host_list(job.words)?
+                .Drive => {
+                    job.files = drive_backups(w)?
+                    job.found = [Found { id: f.id.clone(), name: f.name.clone(), modified: f.created_time.clone() } for f in job.files]
+                }
+            }
+        }
+        .Delete => {
+            let (dav, s3) = with_secret(job)
+            if job.to is .S3 {
+                if s3.secret_access_key == "" { fail Failed { why: w.get(.BackupScreen_S3_NotConfigured) } }
+                s3.delete(job.words)?
+            } else { dav.delete(job.words)? }
+        }
+        .Account => job.words = Google.email()
+        .SignIn => {}
+        .SignOut => Google.sign_out()?
+        .Folder => job.files = [drive_folder(w, job.words)?]
+    }
+}
+
+fn connect(w: words.Words, mut job: Job) needs { Wire, Vault, std.sys.Clock } fails { Failed } {
+    // Every kept configuration has a number of its own, which the tasks that wait for it know.
+    let version = std.num.max<i64>(std.sys.Clock.wall().ns / 1_000_000, job.version + 1)
+    match job.to {
+        .WebDav => {
+            let c = job.dav.clone()
+            c.test()?
+            if c.password != "" { Vault.keep(dav_key(version), c.password)? }
+            job.dav = WebDav { url: dav_url(c.url)?, remote_path: dav_path(c.remote_path), username: trimmed(c.username), config_version: version, password: "" }
+        }
+        .S3 => {
+            let c = job.s3.clone()
+            c.test()?
+            Vault.keep(s3_key(version), c.secret_access_key)?
+            job.s3 = S3 { endpoint: trimmed(c.endpoint), zone: if trimmed(c.zone) == "" { S3_REGION.clone() } else { trimmed(c.zone) }, bucket: trimmed(c.bucket), access_key_id: trimmed(c.access_key_id), prefix: s3_prefix(c.prefix), secret_access_key: "", config_version: version, ..c }
+        }
+        _ => greet(w, job.words)?
+    }
+}

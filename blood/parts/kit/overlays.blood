@@ -34,18 +34,19 @@ fn backdrop<Msg>(mut v: ui.View<Msg>, move msg: Msg) {
 /// LNReader's modal dialog. `close` answers Back and a touch beside it; without one neither closes it.
 /// `body` draws under the title, as wide as the face, and scrolls when it is higher than the height it is
 /// given; `edge` keeps it in line with the title. `actions` draws the buttons, `deep` high, which stay in sight; below 0 there are none.
-pub fn dialog<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, title: str, close: Option<Msg>, body: |mut ui.View<Msg>, f32| -> (), actions: |mut ui.View<Msg>| -> (), deep: f32 = 0.0) {
+/// `near` is the space between the title and the body.
+pub fn dialog<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: str, title: str, close: Option<Msg>, body: |mut ui.View<Msg>, f32| -> (), actions: |mut ui.View<Msg>| -> (), deep: f32 = 0.0, near: f32 = 16.0) {
     let over = v.style(layer(l, SCRIM, 0.2))
     let g = v.open_stack(key, ui.Box { w: .Fixed(l.w), h: .Fixed(l.h), style: over })
     if close is .Some(msg) { backdrop(mut v, msg.clone()) }
     let high = (l.h - l.edges.top - l.edges.bottom - 48.0) * 0.9
     // Words wrap a little before the edge, so a long title counts a tenth more than its length.
     let long = v.measure_text(title, l.font(DIALOG_TITLE)) / l.dialog_width()
-    let head = if title == "" { 0.0 } else { (if long <= 1.0 { 1.0 } else { std.f32.ceil(long * 1.1) }) * l.sp(DIALOG_TITLE.line) + 16.0 }
+    let head = if title == "" { 0.0 } else { (if long <= 1.0 { 1.0 } else { std.f32.ceil(long * 1.1) }) * l.sp(DIALOG_TITLE.line) + near }
     let room = at_least(high - 48.0 - head - (if deep < 0.0 { 0.0 } else { 24.0 + at_least(deep, button_height(l)) }), 0.0)
     v.col("viewport", ui.Box { h: .Fill, align: .Center, justify: .Center, pad: ui.Insets { left: l.edges.left, right: l.edges.right, top: l.edges.top, bottom: l.edges.bottom, specified: true } }) { mut v =>
         let skin = v.style(ui.Style { pad: pad(0.0, 24.0), ..face(l, l.t.surface_container_high, 28.0) })
-        v.col("face", ui.Box { w: .Fixed(l.dialog_width() + 48.0), max_h: high, gap: 16.0, style: skin }) { mut v =>
+        v.col("face", ui.Box { w: .Fixed(l.dialog_width() + 48.0), max_h: high, gap: near, style: skin }) { mut v =>
             v.describe_dialog()
             v.describe_pane_title(title)
             if close is .Some(msg) { v.key(.Escape, ui.Mods {}, msg.clone()) }
@@ -57,7 +58,7 @@ pub fn dialog<Msg: std.Storable + std.Clone>(l: Look, mut v: ui.View<Msg>, key: 
             }
             v.scroll("body", ui.Box { h: .Hug, max_h: room, gap: 16.0 }) { mut v => body(mut v, room) }
             if deep < 0.0 { return }
-            v.row("actions", ui.Box { gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { left: 24.0, right: 24.0, top: 8.0, specified: true } }) { mut v => actions(mut v) }
+            v.row("actions", ui.Box { gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { left: 24.0, right: 24.0, top: 24.0 - near, specified: true } }) { mut v => actions(mut v) }
         }
     }
     v.end(move g)

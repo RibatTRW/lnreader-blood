@@ -77,8 +77,10 @@
 ## Backups
 
 - `parts/backup` writes and reads LNReader's backup file. `zip.Archive` and `zip.Writer` read and write the zip, in pieces, so size does not matter; a backup opened in place may be a document of another app.
-- `backup.work` does the tasks `LOCAL_BACKUP` and `LOCAL_RESTORE`. `cloud_backup` makes and reads the same files for its own kinds, and brings a page for each remote row: until then `app/main.blood` says that the part is missing, where it takes `backup.Page.far`.
+- `backup.work` does the tasks `LOCAL_BACKUP` and `LOCAL_RESTORE`. `cloud_backup.work` makes and reads the same files for the eight kinds of Drive, WebDAV, S3 and a server of one's own. The page hands a remote row over in `backup.Page.far`, and `app/main.blood` opens that place's dialog.
 - `bridge.ask("backup.schedule", "{\"hours\":24}")` sets automatic backups by the clock, 0 for none, and stores the choice only once Android took it; the news code `BACKUP` then tells the page. The app sets the clock again when it starts, as for updates.
+- The dialogs of `cloud_backup` talk to a server only through their jobs, which `app/main.blood` takes with the other pages' and the news code `CLOUD` answers. A late answer to a dialog that has moved on is dropped.
+- A password or secret key goes to Android's keystore through `Vault` in `parts/cloud_backup/wire.blood`, never into the settings, a log or a message. A task carries only the number of the connection it was made for, and fails when another was stored since.
 - Java calls `backup.due` when the time has come. It makes the file and answers with the task to add.
 - A setting that belongs to one phone or holds a password is named in `parts/backup/options.blood`, `KEPT_BACK`. Those are LNReader's own; it does back up the sign-ins to the trackers, and so does this app. Add a new one there.
 

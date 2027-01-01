@@ -31,6 +31,12 @@ fn clear(at: Places, from: str) needs { std.sys.Fs } { for path in ["${work_fold
 fn restore(b: tasks.update.Books, t: Task, at: Places, from: str) -> str
     needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents } fails { zip.Failed, data.SqlError, tasks.Stopped } {
     t.at(b, 0, t.w.get(.BackupScreen_DownloadingData))?
+    restore_file(b, t, at, from)?
+}
+
+/// The last three of four steps of a restore, once the backup is here as one file.
+pub fn restore_file(b: tasks.update.Books, t: Task, at: Places, from: str) -> str
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents } fails { zip.Failed, data.SqlError, tasks.Stopped } {
     zip.folder(at.cache)?
     clear(at, from)
     defer clear(at, from)
@@ -41,12 +47,32 @@ fn restore(b: tasks.update.Books, t: Task, at: Places, from: str) -> str
     t.at(b, 1, t.w.get(.BackupScreen_RestoringData))?
     contents(b, t, at, a, mut back)?
     t.at(b, 3, t.w.get(.BackupScreen_RestoringSelectedFiles))?
-    files(t.w, at, a, back)?
-    let missing = gone(at, back)?
-    let said = restored(t.w, back, missing)
+    for name in back.wanted() { take_out(t.w, at, a, back, name)? }
+    let said = finish(t.w, at, back)?
     t.at(b, 4, said)?
     said
 }
+
+/// The second of three steps of a restore from several files: brings back what the file `from` of `pack_data` holds.
+/// The files that `Back.wanted` names are still to be handed to `unpack`, and `finish` ends it.
+pub fn restore_data(b: tasks.update.Books, t: Task, at: Places, from: str) -> Back
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device, zip.Documents } fails { zip.Failed, data.SqlError, tasks.Stopped } {
+    let a = open(at, from)?
+    defer a.close()
+    let back = manifest(t.w, a)?
+    t.at(b, 1, t.w.get(.BackupScreen_RestoringData))?
+    contents(b, t, at, a, mut back)?
+    back
+}
+
+/// The zips of files that belong to the backup.
+pub fn Back.wanted(b: Back) -> Vec<str> { if b.format == 1 { [LEGACY_FILES.clone()] } else { b.sections.sections() } }
+
+/// Loads the plugins that came back, and answers what to say about the restore.
+pub fn finish(w: words.Words, at: Places, back: Back) -> str needs { std.sys.Fs, Device } fails { zip.Failed } { restored(w, back, gone(at, back)?) }
+
+/// Takes away what a restore left behind, also one that was cut off.
+pub fn clear_restore(at: Places) needs { std.sys.Fs } { clear(at, "") }
 
 fn open(at: Places, from: str) -> zip.Archive needs { std.sys.Fs, Device, zip.Documents } fails { zip.Failed } {
     // `.None` is a backup that another app does not hand out as a whole file.
@@ -344,29 +370,32 @@ fn gone(at: Places, back: Back) -> Vec<str> needs { std.sys.Fs, Device } fails {
 
 // ---- files ----
 
-fn files(w: words.Words, at: Places, a: zip.Archive, back: Back) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
-    let work = work_folder(at)
-    zip.folder(work)?
-    if back.format == 1 {
-        take_out(w, a, LEGACY_FILES, work, "$work/files")?
-        move_all("$work/files/Plugins", at.folders.plugins())?
-        move_novels(at, "$work/files/Novels", back.moved)?
-        return
-    }
-    if back.sections.plugins { take_out(w, a, PLUGIN_FILES, work, at.folders.plugins())? }
-    if back.sections.downloaded_files {
-        take_out(w, a, NOVEL_FILES, work, "$work/files")?
-        move_novels(at, "$work/files", back.moved)?
-    }
+/// Unpacks the zip `name` of the backup to where its files belong.
+fn take_out(w: words.Words, at: Places, a: zip.Archive, back: Back, name: str) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    if !a.has(name) { fail zip.Failed { why: w.get(.BackupScreen_InvalidBackupFolder) } }
+    let inner = section_path(at, name)?
+    a.extract(name, inner)?
+    unpack(w, at, back, name, inner)?
 }
 
-/// Unpacks the zip `name` of the backup into the folder `to`.
-fn take_out(w: words.Words, a: zip.Archive, name: str, work: str, to: str) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
-    if !a.has(name) { fail zip.Failed { why: w.get(.BackupScreen_InvalidBackupFolder) } }
-    let inner = "$work/$name"
-    a.extract(name, inner)?
-    defer forget(inner)
-    let files = zip.Archive.open(inner, false) catch { zip.NotSeekable {} => fail zip.Failed { why: w.get(.BackupScreen_InvalidBackupFolder) }, _ => ? }
+/// Where the zip `name` waits for `unpack`.
+pub fn section_path(at: Places, name: str) -> str needs { std.sys.Fs } fails { zip.Failed } {
+    zip.folder(work_folder(at))?
+    "${work_folder(at)}/$name"
+}
+
+/// Brings back the files in the zip at `from`, which is one that `Back.wanted` names, and takes the zip away.
+pub fn unpack(w: words.Words, at: Places, back: Back, name: str, from: str) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    let to = if name == PLUGIN_FILES { at.folders.plugins() } else { "${work_folder(at)}/files" }
+    defer forget(from)
+    unzip(w, from, to)?
+    forget(from)
+    if name == LEGACY_FILES { move_all("$to/Plugins", at.folders.plugins())? }
+    if name != PLUGIN_FILES { move_novels(at, if name == LEGACY_FILES { "$to/Novels" } else { to }, back.moved)? }
+}
+
+fn unzip(w: words.Words, from: str, to: str) needs { std.sys.Fs, zip.Documents } fails { zip.Failed } {
+    let files = zip.Archive.open(from, false) catch { zip.NotSeekable {} => fail zip.Failed { why: w.get(.BackupScreen_InvalidBackupFolder) }, _ => ? }
     defer files.close()
     files.unpack(to)?
     forget("$to/$EMPTY")

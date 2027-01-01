@@ -1,0 +1,205 @@
+/// Backups on a WebDAV server, such as Nextcloud.
+namespace cloud_backup
+
+/// How to reach the server. The password is not in the app's settings, where the rest is kept under these names.
+@derive(Eq, Show, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct WebDav {
+    pub url: str = ""
+    pub remote_path: str = "/LNReader"
+    pub username: str = ""
+    @std.Json(omit_empty) pub password: str = ""
+    pub config_version: i64 = 0
+}
+
+const WEBDAV: str = "WEBDAV_BACKUP_CONFIG"
+const DAV_PATH: str = "/LNReader"
+const DAV_KEY: str = "lnreader_webdav_password_"
+const DAV_SCHEME: str = "WebDAV server URL must use http:// or https://"
+
+fn dav_url(url: str) -> str fails { Failed } {
+    let t = to_slash(trimmed(url))
+    if t == "" { return "" }
+    web_address(t, DAV_SCHEME)?.0
+}
+
+fn dav_path(path: str) -> str {
+    let t = to_slash(trimmed(path))
+    if t == "" { "/" } else if t.starts_with("/") { t } else { "/$t" }
+}
+
+fn dav_join(dir: str, name: str) -> str {
+    let (d, n) = (dav_path(dir), from_slash(name))
+    if d == "/" { "/$n" } else { "$d/$n" }
+}
+
+/// The address of `path` at the server.
+fn WebDav.at(c: WebDav, path: str) -> str fails { Failed } {
+    let base = dav_url(c.url)?
+    if base == "" { fail Failed { why: "WebDAV server URL is required" } }
+    "$base${std.text.join([component(s) for s in dav_path(path).split("/")], "/")}"
+}
+
+/// The address of a folder, which ends in a slash.
+fn WebDav.folder(c: WebDav, path: str) -> str fails { Failed } { let u = c.at(path)?; if u.ends_with("/") { u } else { "$u/" } }
+
+fn WebDav.headers(c: WebDav, more: [(str, str)]) -> Vec<network.Header> {
+    let all = [head(name, value) for (name, value) in more]
+    if c.username != "" || c.password != "" { all.push(head("Authorization", "Basic ${std.enc.base64_str(std.bytes.of_str("${c.username}:${c.password}"), .Standard)}")) }
+    all
+}
+
+/// Asks the server something of WebDAV's own.
+fn WebDav.ask(c: WebDav, method: str, url: str, more: [(str, str)]) -> State needs { Wire } fails { Failed } {
+    let s = quick(Ask { method: method.clone(), url: url.clone(), headers: c.headers(more) })?
+    if !s.good() { fail Failed { why: trimmed("Invalid response: ${s.status} ${s.reason}"), status: s.status } }
+    s
+}
+
+/// What the server tells of one file or folder.
+@derive(Eq, Show)
+struct Entry { path: str, name: str, folder: bool, modified: str, size: f64 }
+
+/// The entries in the answer to a PROPFIND.
+fn entries(c: WebDav, said: str) -> Vec<Entry> fails { Failed } {
+    let t = xml(said)
+    let Some(root) = t.outer("multistatus") else { fail Failed { why: "Invalid response: No root multistatus found" } }
+    let base = to_slash((web_address(dav_url(c.url)?, DAV_SCHEME)?.1).path)
+    let base = decoded(base)
+    let out: Vec<Entry> = []
+    for r in t.inside(root, "response") {
+        let path = decoded(without_host(trimmed(t.says(r, "href") ?? "")))
+        if base != "" && (path == base || path.starts_with("$base/")) { path = path[base.len()..path.len()].clone() }
+        if !path.starts_with("/") { path = "/$path" }
+        let path = if path == "/" { path } else { to_slash(path) }
+        let parts = path.split("/")
+        let name = parts[parts.len() - 1].clone()
+        let stats = t.inside(r, "propstat")
+        let (folder, modified, size) = (false, "", 0.0f64)
+        if stats.len() > 0 {
+            let props = t.inside(stats[0], "prop")
+            if props.len() > 0 {
+                let p = props[0]
+                let kinds = t.inside(p, "resourcetype")
+                folder = kinds.len() > 0 && !t.inside(kinds[0], "collection").is_empty()
+                modified = trimmed(t.says(p, "getlastmodified") ?? "")
+                size = whole(trimmed(t.says(p, "getcontentlength") ?? "0"))
+            }
+        }
+        let code = status_of(t.says(r, "status") ?? "")
+        if code >= 400 && stats.is_empty() { fail Failed { why: "Invalid response: $code", status: code } }
+        out.push(Entry { path, name, folder, modified, size })
+    }
+    out
+}
+
+/// The number in a line such as `HTTP/1.1 404 Not Found`.
+fn status_of(line: str) -> i64 {
+    let parts = trimmed(line).split(" ")
+    if parts.len() < 2 { 0 } else { parts[1].parse_i64() ?? 0 }
+}
+
+/// JavaScript's `parseInt`, which reads as far as there are digits.
+fn whole(s: str) -> f64 {
+    let end: u64 = 0
+    while end < s.len() && s.byte(end) >= '0' && s.byte(end) <= '9' { end += 1 }
+    std.num.parse_f64(s[0..end].clone()) ?? 0.0
+}
+
+fn without_host(href: str) -> str {
+    if !has_scheme(href) { return href.clone() }
+    let from = next(href, "://", 0) + 3
+    href[next(href, "/", from)..href.len()].clone()
+}
+
+fn decoded(s: str) -> str {
+    let out = ""
+    match try std.enc.push_percent_decode(mut out, s) { .Ok(_) => out, .Err(_) => s.clone() }
+}
+
+fn WebDav.stat(c: WebDav, path: str) -> Entry needs { Wire } fails { Failed } {
+    let all = entries(c, c.ask("PROPFIND", c.at(path)?, [("Accept", "text/plain,application/xml"), ("Depth", "0")])?.text)?
+    if all.is_empty() { fail Failed { why: "Failed getting item stat: bad response" } }
+    all[0].clone()
+}
+
+fn WebDav.exists(c: WebDav, path: str) -> bool needs { Wire } fails { Failed } {
+    match try c.stat(path) { .Ok(_) => true, .Err(e) => if e.status == 404 { false } else { fail e } }
+}
+
+/// Whether the server lets us in. The folder itself may be missing, since the first backup makes it.
+fn WebDav.test(c: WebDav) needs { Wire } fails { Failed } {
+    let path = dav_path(c.remote_path)
+    if path == "/" || !c.exists(path)? { let _ = c.stat("/")? }
+}
+
+/// Makes the folder for backups with those above it.
+fn WebDav.make_folder(c: WebDav) needs { Wire } fails { Failed } {
+    let path = dav_path(c.remote_path)
+    if path == "/" || c.exists(path)? { return }
+    let (at, making) = ("", false)
+    for part in from_slash(path).split("/") {
+        if part == "" { continue }
+        at = "$at/$part"
+        if !making {
+            match try c.stat(at) {
+                .Ok(e) => { if !e.folder { fail Failed { why: "Path includes a file: $path" } }; continue }
+                .Err(e) => if e.status != 404 { fail e }
+            }
+            making = true
+        }
+        let _ = c.ask("MKCOL", c.folder(at)?, [])?
+    }
+}
+
+fn WebDav.list(c: WebDav) -> Vec<Found> needs { Wire, words.Zone } fails { Failed } {
+    let path = dav_path(c.remote_path)
+    let said = match try c.ask("PROPFIND", c.folder(path)?, [("Accept", "text/plain,application/xml"), ("Depth", "1")]) {
+        .Ok(s) => s.text.clone()
+        .Err(e) => if e.status == 404 { return [] } else { fail e }
+    }
+    if trimmed(said) == "" { fail Failed { why: "Failed parsing directory contents: Empty response" } }
+    let all = [Found { id: e.path.clone(), name: e.name.clone(), modified: e.modified.clone(), size: .Some(e.size) } for e in entries(c, said)? if !e.folder && is_zip(e.name)]
+    newest(mut all)
+    all
+}
+
+fn WebDav.delete(c: WebDav, path: str) needs { Wire } fails { Failed } { let _ = c.ask("DELETE", c.at(path)?, [])? }
+
+/// The request that puts the file `from` there. It never takes the place of another file with its name.
+fn WebDav.put(c: WebDav, name: str, from: str) -> Ask fails { Failed } {
+    Ask { method: "PUT", url: c.at(dav_join(c.remote_path, name))?, headers: c.headers([("Content-Type", "application/zip"), ("If-None-Match", "*")]), file: from.clone() }
+}
+
+fn WebDav.upload(c: WebDav, name: str, from: str, b: tasks.update.Books, t: backup.Task)
+    needs { Wire, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let name = zip_name(name)
+    let r = c.put(name, from)?
+    let s = carry(r, b, t, 0.75, 0.25)?
+    if s.status == 404 || s.status == 409 {
+        c.make_folder()?
+        s = carry(r, b, t, 0.75, 0.25)?
+    }
+    if s.status == 412 { fail Failed { why: t.w.with(.BackupScreen_BackupAlreadyExists, [("name", name)]), status: 412 } }
+    if !s.good() {
+        let text = first(trimmed(s.text), 200)
+        fail Failed { why: if text == "" { "WebDAV upload failed (${s.status})" } else { "WebDAV upload failed (${s.status}): $text" }, status: s.status }
+    }
+}
+
+/// Up to `most` letters of `s`.
+fn first(s: str, most: u64) -> str {
+    let (out, n) = ("", 0u64)
+    for c in s.chars() {
+        if n == most { break }
+        std.text.push_char(mut out, c)
+        n += 1
+    }
+    out
+}
+
+fn WebDav.download(c: WebDav, path: str, to: str, b: tasks.update.Books, t: backup.Task)
+    needs { Wire, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let s = carry(Ask { url: c.at(path)?, headers: c.headers([]), into: to.clone() }, b, t, 0.0, 0.25)?
+    if !s.good() { fail Failed { why: trimmed("WebDAV download failed (${s.status}) ${s.reason}"), status: s.status } }
+}

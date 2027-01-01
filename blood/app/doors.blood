@@ -13,7 +13,7 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
         }
         "backup" => provide { tasks.Android, backup.Android } { backup.call(name, arg, saved_language()) }
         "browse" => browse.call(name, arg)
-        "cloud_backup" => cloud_backup.call(name, arg)
+        "cloud_backup" => provide { tasks.Android, backup.Android, cloud_backup.Android } { cloud_backup.call(name, arg, saved_language()) }
         "data" => data.call(name, arg)
         "downloads" => downloads.call(name, arg)
         "epub" => epub.call(name, arg)

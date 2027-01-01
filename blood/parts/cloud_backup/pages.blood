@@ -1,0 +1,427 @@
+/// The dialogs of the four places on the internet: what they know and what a touch changes. Drawing is in `dialogs`,
+/// and what takes time is in `work`.
+///
+/// `main` calls `open` when a place is touched, `refresh` after every event and `on` for a message, and carries out
+/// what `jobs`, `calls`, `tasks` and `says` then hold.
+namespace cloud_backup
+
+@derive(Copy, Eq, Show)
+pub enum Step { Configure, Connected, Create, Restore }
+
+@derive(Eq, Show)
+pub enum Msg {
+    Close, To(Step)
+    /// The form: try the server, try it though nobody protects the way there, show the password, and S3's switch.
+    Connect, Anyway, Show, PathStyle
+    Flip(backup.Field), Backup
+    /// A backup of the list: give it back, ask whether to delete it, and do so. `No` closes a question.
+    Take(u64), Ask(u64), Delete, No
+    Disconnect, SignIn, CopyEmail
+}
+
+@derive(Copy, Eq, Show)
+enum Question { None, Http, Delete(u64) }
+
+/// A backup as the list shows it.
+@derive(Eq, Show)
+struct Shown { id: str, name: str, about: str }
+
+pub struct Pages {
+    w: words.Words
+    pub jobs: Vec<Job> = []
+    /// Operations for Java with their text, which bring nothing back.
+    pub calls: Vec<(str, str)> = []
+    /// Tasks for the queue, as payloads.
+    pub tasks: Vec<str> = []
+    pub says: Vec<str> = []
+    place: Option<Where> = .None
+    step: Step = .Configure
+    question: Question = .None
+    /// Counts the questions whose answer nobody waits for any more out.
+    at: u64 = 0
+    /// A server is being tried, or Drive makes the folder.
+    busy: bool = false
+    error: str = ""
+    bare: bool = false
+    path_style: bool = true
+    options: backup.Options = backup.Options {}
+    loading: bool = false
+    shown: Vec<Shown> = []
+    /// Drive's own words for the folders in `shown`.
+    files: Vec<DriveFile> = []
+    /// Who is signed in to Google; "" for nobody, and none while that is not known.
+    email: Option<str> = .None
+    /// The time of the phone's clock.
+    now: i64 = 0
+}
+
+pub fn Pages.new(move w: words.Words) -> Pages { Pages { w: move w } }
+
+/// The scope `main` draws the dialogs in, which stand over everything.
+pub const OVER: str = "cloud backup over"
+const BOX: str = "cloud backup"
+const PASSWORD: str = "password"
+
+fn body_id() -> ui.Id { ui.key("root").child(OVER).child(BOX).child("viewport").child("face").child("body") }
+fn labelled_id(at: ui.Id, key: str) -> ui.Id { at.child("$key all").child("$key at").child("$key box").child(key) }
+/// A field of the form.
+fn form_id(key: str) -> ui.Id { labelled_id(body_id().child("form").child("fields").child("in").child("$key place"), key) }
+/// The name of a new backup, whose field has no label for a person's own server.
+fn name_id(to: Where) -> ui.Id {
+    let at = body_id().child("new").child("edge")
+    if to is .SelfHost { at.child("name box").child("name") } else { labelled_id(at, "name") }
+}
+fn host_id() -> ui.Id { body_id().child("host").child("edge").child("host box").child("host") }
+
+/// The fields of a form: the key, the name, what an empty one shows, and whether it is for an address.
+const DAV_FORM: [(str, words.Text, str, bool); 4] = [
+    ("url", .BackupScreen_Webdav_ServerUrl, "https://cloud.example.com/remote.php/dav/files/user", true)
+    ("path", .BackupScreen_Webdav_RemotePath, "/LNReader", false)
+    ("user", .BackupScreen_Webdav_Username, "", false)
+    ("password", .BackupScreen_Webdav_Password, "", false)
+]
+const S3_FORM: [(str, words.Text, str, bool); 6] = [
+    ("endpoint", .BackupScreen_S3_Endpoint, "https://s3.us-east-1.amazonaws.com", true)
+    ("region", .BackupScreen_S3_Region, "us-east-1", false)
+    ("bucket", .BackupScreen_S3_Bucket, "", false)
+    ("prefix", .BackupScreen_S3_Prefix, "LNReader/", false)
+    ("key id", .BackupScreen_S3_AccessKeyId, "", false)
+    ("password", .BackupScreen_S3_SecretAccessKey, "", false)
+]
+struct Blank { key: str, name: words.Text, hint: str, link: bool }
+fn form_of(to: Where) -> Vec<Blank> {
+    match to {
+        .WebDav => [Blank { key: key.clone(), name, hint: hint.clone(), link } for (key, name, hint, link) in DAV_FORM]
+        .S3 => [Blank { key: key.clone(), name, hint: hint.clone(), link } for (key, name, hint, link) in S3_FORM]
+        _ => []
+    }
+}
+
+fn dav_of(p: kit.Prefs) -> WebDav { decoded_as<WebDav>(p.text(WEBDAV) ?? "") ?? WebDav {} }
+fn s3_of(p: kit.Prefs) -> S3 { decoded_as<S3>(p.text(S3_CONFIG) ?? "") ?? S3 {} }
+fn configured(p: kit.Prefs, to: Where) -> bool { match to { .WebDav => dav_of(p).set(), .S3 => s3_of(p).set(), _ => false } }
+fn version_of(p: kit.Prefs, to: Where) -> i64 { if to is .S3 { s3_of(p).config_version } else { dav_of(p).config_version } }
+
+/// Opens the dialog of the place `to`.
+pub fn Pages.open(mut s: Pages, mut l: kit.Look, p: kit.Prefs, to: Where) {
+    s.shut(mut l)
+    s.place = .Some(to)
+    s.email = .None
+    match to {
+        .SelfHost => s.enter(mut l, p, .Configure)
+        .Drive => { s.enter(mut l, p, .Connected); s.ask(p, .Account) }
+        _ => {
+            s.enter(mut l, p, if configured(p, to) { .Connected } else { .Configure })
+            // Without its key a bucket has to be set up again.
+            if to is .S3 && s.step is .Connected { s.ask(p, .Secret) }
+        }
+    }
+}
+
+/// Whether Back leaves something before the page itself.
+pub fn Pages.inner_back(s: Pages) -> bool { s.place is .Some(_) }
+/// Back, for what `inner_back` tells of.
+pub fn Pages.left(mut s: Pages, mut l: kit.Look) { if s.question is .None { s.close(mut l) } else { s.question = .None } }
+
+fn Pages.is_held(s: Pages) -> bool { s.busy && s.place is .Some(.Drive) }
+fn Pages.close(mut s: Pages, mut l: kit.Look) { if !s.is_held() { s.shut(mut l) } }
+
+pub fn Pages.shut(mut s: Pages, mut l: kit.Look) {
+    s.leave(mut l)
+    s.place = .None
+}
+
+/// Forgets what belongs to the step that ends. Passwords go with their fields.
+fn Pages.leave(mut s: Pages, mut l: kit.Look) {
+    let .Some(to) = s.place else { return }
+    for e in form_of(to) { l.unedit(form_id(e.key)) }
+    l.unedit(name_id(to))
+    l.unedit(host_id())
+    l.forget(list_id())
+    s.at += 1
+    s.question = .None
+    s.busy = false
+    s.bare = false
+    s.error = ""
+    s.loading = false
+    s.shown.clear()
+    s.files.clear()
+}
+
+fn Pages.enter(mut s: Pages, mut l: kit.Look, p: kit.Prefs, step: Step) {
+    let .Some(to) = s.place else { return }
+    s.leave(mut l)
+    s.step = step
+    match step {
+        .Configure => s.fill(mut l, p, to)
+        .Connected => {}
+        .Create => {
+            s.options = backup.Options {}
+            l.edit(name_id(to), if to is .SelfHost { "" } else { "lnreader_backup_${s.now}" }, .Text, .Done)
+        }
+        .Restore => {
+            s.loading = true
+            l.watch(list_id())
+            s.ask(p, .List, if to is .SelfHost { p.text(SELF_HOST) ?? "" } else { "" })
+        }
+    }
+}
+
+/// Puts what is known of the place into its form.
+fn Pages.fill(mut s: Pages, mut l: kit.Look, p: kit.Prefs, to: Where) {
+    if to is .SelfHost { l.edit(host_id(), p.text(SELF_HOST) ?? "", .Text, .Done); return }
+    let (dav, s3) = (dav_of(p), s3_of(p))
+    let has: Vec<str> = if to is .S3 { [s3.endpoint.clone(), s3.zone.clone(), s3.bucket.clone(), s3.prefix.clone(), s3.access_key_id.clone(), ""] } else { [dav.url.clone(), dav.remote_path.clone(), dav.username.clone(), ""] }
+    let all = form_of(to)
+    for i in 0..all.len() { l.edit(form_id(all[i].key), has[i].clone(), if all[i].key == PASSWORD { .Password } else if all[i].link { .Link } else { .Plain }, .Done) }
+    s.path_style = s3.force_path_style
+    if version_of(p, to) != 0 { s.ask(p, .Secret) }
+}
+
+/// Starts a question about the place that is open.
+fn Pages.ask(mut s: Pages, p: kit.Prefs, act: Do, move words: str = "") {
+    let .Some(to) = s.place else { return }
+    s.jobs.push(Job { act, to, at: s.at, dav: if to is .WebDav { dav_of(p) } else { WebDav {} }, s3: if to is .S3 { s3_of(p) } else { S3 {} }, version: version_of(p, to), words, options: s.options })
+}
+
+// ---- what a touch does ----
+
+pub fn Pages.on(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, msg: Msg) {
+    let .Some(to) = s.place else { return }
+    match msg {
+        .Close => s.close(mut l)
+        .To(step) => s.enter(mut l, p, step)
+        .No => s.question = .None
+        .Connect => {
+            if !s.can_connect(l) { return }
+            if !(to is .SelfHost) && std.text.ascii_lower_str(trimmed(l.typed(form_id(form_of(to)[0].key)))).starts_with("http://") { s.question = .Http } else { s.connect(l, p, to) }
+        }
+        .Anyway => { s.question = .None; s.connect(l, p, to) }
+        .Show => {
+            s.bare = !s.bare
+            l.type_as(form_id(PASSWORD), if s.bare { .Plain } else { .Password })
+        }
+        .PathStyle => if !s.busy { s.path_style = !s.path_style }
+        .Flip(f) => s.options = backup.flipped(s.options, f)
+        .Backup => s.backup(mut l, p, to)
+        .Take(i) => s.take(mut l, p, to, i)
+        .Ask(i) => s.question = .Delete(i)
+        .Delete => if s.question is .Delete(i) {
+            s.question = .None
+            if i < s.shown.len() { s.ask(p, .Delete, s.shown[i].id.clone()) }
+        }
+        .Disconnect => {
+            if to is .Drive { s.ask(p, .SignOut); return }
+            let version = version_of(p, to)
+            p.remove(if to is .S3 { S3_CONFIG } else { WEBDAV })
+            if version != 0 { s.jobs.push(Job { act: .Drop, to, version }) }
+            s.enter(mut l, p, .Configure)
+        }
+        .SignIn => s.calls.push(("cloud_backup.sign_in", ""))
+        .CopyEmail => if s.email.clone() is .Some(email) {
+            s.calls.push(("look.copy", email.clone()))
+            s.says.push(s.w.with(.Common_CopiedToClipboard, [("name", email)]))
+        }
+    }
+}
+
+/// Whether the form says enough to try the server.
+fn Pages.can_connect(s: Pages, l: kit.Look) -> bool {
+    if s.busy { return false }
+    match s.place {
+        .Some(.SelfHost) => trimmed(l.typed(host_id())) != ""
+        .Some(.WebDav) => trimmed(l.typed(form_id("url"))) != ""
+        .Some(.S3) => trimmed(l.typed(form_id("endpoint"))) != "" && trimmed(l.typed(form_id("bucket"))) != "" && trimmed(l.typed(form_id("key id"))) != "" && l.typed(form_id(PASSWORD)) != ""
+        _ => false
+    }
+}
+
+fn Pages.connect(mut s: Pages, l: kit.Look, p: kit.Prefs, to: Where) {
+    s.busy = true
+    s.error = ""
+    let job = Job { act: .Connect, to, at: s.at, version: version_of(p, to) }
+    match to {
+        .SelfHost => job.words = l.typed(host_id())
+        .WebDav => {
+            let path = trimmed(l.typed(form_id("path")))
+            job.dav = WebDav { url: trimmed(l.typed(form_id("url"))), remote_path: if path == "" { DAV_PATH.clone() } else { path }, username: trimmed(l.typed(form_id("user"))), password: l.typed(form_id(PASSWORD)) }
+        }
+        _ => {
+            let zone = trimmed(l.typed(form_id("region")))
+            job.s3 = S3 {
+                endpoint: trimmed(l.typed(form_id("endpoint"))), zone: if zone == "" { S3_REGION.clone() } else { zone }, bucket: trimmed(l.typed(form_id("bucket")))
+                prefix: trimmed(l.typed(form_id("prefix"))), access_key_id: trimmed(l.typed(form_id("key id"))), secret_access_key: l.typed(form_id(PASSWORD)), force_path_style: s.path_style
+            }
+        }
+    }
+    s.jobs.push(move job)
+}
+
+/// Whether the name and the choice make a backup.
+fn Pages.can_backup(s: Pages, l: kit.Look) -> bool {
+    let .Some(to) = s.place else { return false }
+    let name = l.typed(name_id(to))
+    !s.busy && trimmed(name) != "" && s.options.any() && !(to is .SelfHost && !is_name(name))
+}
+
+@derive(std.Json)
+struct Queued<T> { name: str, data: T }
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ToHost {
+    host: str
+    backup_folder: str
+    @std.Json(omit_empty) options: Option<backup.Options> = .None
+}
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct ToDrive { backup_folder: DriveFile, options: backup.Options }
+
+fn Pages.backup(mut s: Pages, mut l: kit.Look, p: kit.Prefs, to: Where) {
+    if !s.can_backup(l) { return }
+    let name = trimmed(l.typed(name_id(to)))
+    let options: Option<backup.Options> = .Some(s.options)
+    match to {
+        .Drive => { s.busy = true; s.ask(p, .Folder, name); return }
+        .SelfHost => s.tasks.push(std.json.encode(Queued { name: "SELF_HOST_BACKUP", data: ToHost { host: p.text(SELF_HOST) ?? "", backup_folder: "$name$SUFFIX", options } }))
+        .WebDav => s.tasks.push(std.json.encode(Payload { name: "WEBDAV_BACKUP", data: About { backup_name: name, options, config_version: .Some(version_of(p, to)) } }))
+        .S3 => s.tasks.push(std.json.encode(Payload { name: "S3_BACKUP", data: About { backup_name: name, options, config_version: .Some(version_of(p, to)) } }))
+    }
+    s.shut(mut l)
+}
+
+fn Pages.take(mut s: Pages, mut l: kit.Look, p: kit.Prefs, to: Where, i: u64) {
+    if i >= s.shown.len() { return }
+    let id = s.shown[i].id.clone()
+    let version: Option<i64> = .Some(version_of(p, to))
+    let task = match to {
+        .Drive => std.json.encode(Queued { name: "DRIVE_RESTORE", data: s.files[i].clone() })
+        .SelfHost => std.json.encode(Queued { name: "SELF_HOST_RESTORE", data: ToHost { host: p.text(SELF_HOST) ?? "", backup_folder: id } })
+        .WebDav => std.json.encode(Payload { name: "WEBDAV_RESTORE", data: About { remote_path: id, config_version: version } })
+        .S3 => std.json.encode(Payload { name: "S3_RESTORE", data: About { object_key: id, config_version: version } })
+    }
+    s.tasks.push(task)
+    s.shut(mut l)
+}
+
+/// Takes over what was typed. True when something has to be drawn again.
+pub fn Pages.refresh(mut s: Pages, l: kit.Look, mut p: kit.Prefs) -> bool needs { std.sys.Clock } {
+    s.now = std.sys.Clock.wall().ns / 1_000_000
+    if !(s.place is .Some(.SelfHost)) || !(s.step is .Configure) { return false }
+    let typed = l.typed(host_id())
+    if typed == (p.text(SELF_HOST) ?? "") { return false }
+    p.set(SELF_HOST, .Text(typed))
+    true
+}
+
+// ---- what comes back ----
+
+/// Takes the answer to a question. One that nobody waits for any more still keeps what it changed.
+pub fn Pages.done(mut s: Pages, mut l: kit.Look, mut p: kit.Prefs, job: Job) needs { words.Zone, words.ShortDates } {
+    let here = job.at == s.at && s.place == .Some(job.to)
+    match job.act {
+        .Connect => {
+            if job.why.clone() is .Some(why) {
+                if !here { return }
+                s.busy = false
+                s.error = match job.to { .WebDav => s.w.with(.BackupScreen_Webdav_ConnectionFailed, [("error", why)]), .S3 => s.w.with(.BackupScreen_S3_ConnectionFailed, [("error", why)]), _ => why.clone() }
+                return
+            }
+            if job.to is .WebDav { p.set(WEBDAV, .Text(std.json.encode(job.dav))) }
+            if job.to is .S3 { p.set(S3_CONFIG, .Text(std.json.encode(job.s3))) }
+            if job.version != 0 { s.jobs.push(Job { act: .Drop, to: job.to, version: job.version }) }
+            if here { s.enter(mut l, p, .Connected) }
+        }
+        .Secret => {
+            if !here { return }
+            if s.step is .Connected { if job.secret == "" { s.enter(mut l, p, .Configure) } } else if l.typed(form_id(PASSWORD)) == "" { l.retype(form_id(PASSWORD), job.secret.clone()) }
+        }
+        .Drop => {}
+        .List => {
+            if !here { return }
+            s.loading = false
+            if job.why.clone() is .Some(why) {
+                s.error = match job.to {
+                    .WebDav => s.w.with(.BackupScreen_Webdav_LoadBackupsFailed, [("error", why)])
+                    .S3 => s.w.with(.BackupScreen_S3_LoadBackupsFailed, [("error", why)])
+                    .Drive => s.w.with(.BackupScreen_Drive_LoadBackupsFailed, [("error", why)])
+                    .SelfHost => why.clone()
+                }
+                return
+            }
+            s.files = job.files.clone()
+            let format = words.DateFormat.from_setting(p.field(kit.APP, "dateFormat")) ?? .Default
+            let relative = p.on(kit.APP, "relativeTimestamps", true)
+            s.shown = [Shown { id: f.id.clone(), name: shown_name(job.to, f.name), about: about(s.w, f, format, relative, s.now) } for f in job.found]
+        }
+        .Delete => {
+            if job.why.clone() is .Some(why) { s.says.push(s.w.with(if job.to is .S3 { .BackupScreen_S3_DeleteFailed } else { .BackupScreen_Webdav_DeleteFailed }, [("error", why)])); return }
+            if here { s.shown.retain(|f| f.id != job.words) }
+            s.says.push(s.w.get(.BackupScreen_BackupDeleted))
+        }
+        .Account => if here { s.email = .Some(job.words.clone()) }
+        .SignIn => {
+            if job.why.clone() is .Some(why) { s.says.push(s.w.with(.BackupScreen_Drive_SignInFailed, [("error", why)])) } else if job.refused { s.says.push(s.w.get(.BackupScreen_Drive_PermissionRequired)) } else if job.words != "" { s.email = .Some(job.words.clone()) }
+        }
+        .SignOut => { if job.why.clone() is .Some(why) { s.says.push(why) } else { s.email = .Some("") } }
+        .Folder => {
+            if !here { return }
+            s.busy = false
+            if job.why.clone() is .Some(why) { s.says.push(s.w.with(.BackupScreen_Drive_PrepareFailed, [("error", why)])); return }
+            if job.files.len() == 0 { return }
+            s.tasks.push(std.json.encode(Queued { name: "DRIVE_BACKUP", data: ToDrive { backup_folder: job.files[0].clone(), options: job.options } }))
+            s.shut(mut l)
+        }
+    }
+}
+
+/// A backup's name without what every backup's name ends with.
+fn shown_name(to: Where, name: str) -> str {
+    let end: u64 = if to is .Drive | .SelfHost { if name.ends_with(SUFFIX) { SUFFIX.len() } else { 0 } } else if is_zip(name) { ".zip".len() } else { 0 }
+    name[..name.len() - end].clone()
+}
+
+fn about(w: words.Words, f: Found, format: words.DateFormat, relative: bool, now: i64) -> str needs { words.Zone, words.ShortDates } {
+    let parts: Vec<str> = []
+    if f.modified != "" { parts.push(w.date(f.modified, format, relative, now)) }
+    if f.size is .Some(n) && n >= 0.0 { parts.push(sized(n)) }
+    std.text.join(parts, " · ")
+}
+
+/// A number of bytes as a person reads it.
+fn sized(bytes: f64) -> str {
+    let n = bytes
+    if n < 1024.0 { return "${n.to_i64()} B" }
+    for unit in ["KB", "MB"] {
+        n = n / 1024.0
+        if n < 1024.0 { return "${fixed(n, if n >= 100.0 { 0 } else { 1 })} $unit" }
+    }
+    "${fixed(n / 1024.0, 2)} GB"
+}
+
+/// JavaScript's `toFixed`. Sizes are whole bytes over powers of two, so what is exactly between two goes up, as there.
+fn fixed(n: f64, digits: u64) -> str {
+    let by: i64 = if digits == 0 { 1 } else if digits == 1 { 10 } else { 100 }
+    let all = std.f64.floor(n * by.to_f64() + 0.5).to_i64()
+    if digits == 0 { return "$all" }
+    let rest = "${all % by}"
+    while rest.len() < digits { rest = "0$rest" }
+    "${all / by}.$rest"
+}
+
+/// What stands under the title: where the backups are.
+fn Pages.where_to(s: Pages, p: kit.Prefs) -> str {
+    match s.place {
+        .Some(.WebDav) => {
+            let c = dav_of(p)
+            if s.step is .Configure || c.url == "" { return "" }
+            let u = std.url.parse(c.url) catch { std.Malformed { .. } => return "${c.url} · ${c.remote_path}" }
+            "${u.host}${match u.port { .Some(n) => ":$n", .None => "" }} · ${c.remote_path}"
+        }
+        .Some(.S3) => {
+            let c = s3_of(p)
+            if s.step is .Configure || c.bucket == "" { "" } else if c.prefix == "" { c.bucket.clone() } else { "${c.bucket} · ${c.prefix}" }
+        }
+        _ => ""
+    }
+}

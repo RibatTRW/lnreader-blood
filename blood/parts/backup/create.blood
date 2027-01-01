@@ -22,42 +22,78 @@ pub shareable service Device {
 @std.Json(rename_all: "camelCase")
 struct Manifest { app_version: str, format_version: i64 = 2, sections: Options }
 
-/// The task whose progress is told.
-struct Task { id: str, w: words.Words }
+/// The task whose progress is told, in `of` steps.
+pub struct Task { pub id: str, pub w: words.Words, pub of: u64 = 4 }
 
-/// `quarters` of the work are done.
-fn Task.at(t: Task, b: tasks.update.Books, quarters: u64, said: str) needs { data.Sqlite, std.sys.Clock, tasks.Phone } fails { data.SqlError, tasks.Stopped } {
-    tasks.progress(b.tasks, t.id, .Some(quarters.to_f64() / 4.0), .Some(said.clone()))?
+/// `steps` of the work are done.
+pub fn Task.at(t: Task, b: tasks.update.Books, steps: u64, said: str) needs { data.Sqlite, std.sys.Clock, tasks.Phone } fails { data.SqlError, tasks.Stopped } {
+    tasks.progress(b.tasks, t.id, .Some(steps.to_f64() / t.of.to_f64()), .Some(said.clone()))?
 }
 
-
-fn forget(path: str) needs { std.sys.Fs } { if std.sys.Fs.exists(path) ?? false { let _ = try std.sys.Fs.remove_tree(path) } }
-fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+pub fn forget(path: str) needs { std.sys.Fs } { if std.sys.Fs.exists(path) ?? false { let _ = try std.sys.Fs.remove_tree(path) } }
+pub fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 
 /// Writes a backup with `o` in it to `to`, a path or an address of Android's, and answers what to say about it.
 fn create(b: tasks.update.Books, t: Task, at: Places, to: str, o: Options) -> str
     needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Device } fails { zip.Failed, data.SqlError, tasks.Stopped } {
     let whole = "${at.cache}/BackupData.zip"
-    let inner = "${at.cache}/BackupData-files.zip"
-    zip.folder(at.cache)?
-    // LNReader leaves both behind until the next backup, and they are as large as everything that was downloaded.
-    defer { forget(whole); forget(inner) }
-    t.at(b, 0, t.w.get(.BackupScreen_PreparingData))?
-    let missed = fill(b, t, at, o.resolved(), whole, inner)?
+    // LNReader leaves it behind until the next backup, and it is as large as everything that was downloaded.
+    defer forget(whole)
+    let said = pack_whole(b, t, at, o, whole)?
     t.at(b, 3, t.w.get(.BackupScreen_SavingBackup))?
     match zip.local(to) {
         .Some(path) => zip.copy(whole, path)?
         .None => Device.copy(whole, to)?
     }
-    let said = created(t.w, missed)
     t.at(b, 4, said)?
     said
 }
 
-fn fill(b: tasks.update.Books, t: Task, at: Places, o: Options, whole: str, inner: str) -> Missed
+/// The first three of four steps of a backup in one file: makes the file `whole`, and answers what to say once it is
+/// where it belongs.
+pub fn pack_whole(b: tasks.update.Books, t: Task, at: Places, o: Options, whole: str) -> str
     needs { data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone } fails { zip.Failed, data.SqlError, tasks.Stopped } {
+    zip.folder(at.cache)?
+    t.at(b, 0, t.w.get(.BackupScreen_PreparingData))?
+    let inner = "${at.cache}/BackupData-files.zip"
+    defer forget(inner)
+    let all = o.resolved()
     let z = zip.Writer.create(whole)?
     defer z.close()
+    let missed = fill(b, at, all, mut z)?
+    t.at(b, 1, t.w.get(.BackupScreen_PreparingSelectedFiles))?
+    for name in all.sections() {
+        pack_section(at, name, inner)?
+        z.add_file(name, inner)?
+        forget(inner)
+    }
+    t.at(b, 2, t.w.get(.BackupScreen_UploadingData))?
+    z.finish()?
+    created(t.w, missed)
+}
+
+/// Makes the file `to` with everything of a backup but the plugins' and the chapters' files, which a backup in several
+/// files holds beside it. Answers what to say once all of them are where they belong.
+pub fn pack_data(b: tasks.update.Books, w: words.Words, at: Places, o: Options, to: str) -> str
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { zip.Failed, data.SqlError } {
+    zip.folder(at.cache)?
+    let z = zip.Writer.create(to)?
+    defer z.close()
+    let missed = fill(b, at, o.resolved(), mut z)?
+    z.finish()?
+    created(w, missed)
+}
+
+/// The zips of files that a backup with these options has.
+pub fn Options.sections(o: Options) -> Vec<str> {
+    let all: Vec<str> = []
+    if o.plugins { all.push(PLUGIN_FILES.clone()) }
+    if o.resolved().downloaded_files { all.push(NOVEL_FILES.clone()) }
+    all
+}
+
+fn fill(b: tasks.update.Books, at: Places, o: Options, mut z: zip.Writer) -> Missed
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { zip.Failed, data.SqlError } {
     let missed = Missed {}
     z.add(VERSION, std.bytes.of_str(std.json.encode(Manifest { app_version: at.version.clone(), sections: o })))?
     if o.library {
@@ -79,11 +115,6 @@ fn fill(b: tasks.update.Books, t: Task, at: Places, o: Options, whole: str, inne
             .Err(_) => missed.sections += 1
         }
     }
-    t.at(b, 1, t.w.get(.BackupScreen_PreparingSelectedFiles))?
-    if o.plugins { add_files(PLUGIN_FILES, at.folders.plugins(), inner, mut z)? }
-    if o.downloaded_files { add_files(NOVEL_FILES, at.folders.novels(), inner, mut z)? }
-    t.at(b, 2, t.w.get(.BackupScreen_UploadingData))?
-    z.finish()?
     missed
 }
 
@@ -126,17 +157,11 @@ fn settings_text(all: [(str, data.settings.Setting)]) -> str {
     out
 }
 
-/// Adds everything in the folder `from` as a zip of its own.
-fn add_files(name: str, from: str, inner: str, mut z: zip.Writer) needs { std.sys.Fs } fails { zip.Failed } {
-    let files = zip.Writer.create(inner)?
-    let done = try pack(from, mut files)
-    files.close()
-    done?
-    z.add_file(name, inner)?
-    forget(inner)
-}
-
-fn pack(from: str, mut files: zip.Writer) needs { std.sys.Fs } fails { zip.Failed } {
+/// Makes one of `Options.sections` as the zip `to`.
+pub fn pack_section(at: Places, name: str, to: str) needs { std.sys.Fs } fails { zip.Failed } {
+    let from = if name == PLUGIN_FILES { at.folders.plugins() } else { at.folders.novels() }
+    let files = zip.Writer.create(to)?
+    defer files.close()
     let some = there(from) && files.add_folder(from)? > 0
     if !some { files.add(EMPTY, [])? }
     files.finish()?
