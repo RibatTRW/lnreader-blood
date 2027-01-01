@@ -635,7 +635,7 @@
     "proof": "same-flow",
     "check": "Idle, background and TTS sessions; compare recorded durations.",
     "status": "blocked",
-    "reason": "Speech is not in the app yet, and this check asks for a session of it too. On an Android 15 emulator, reading time stops after the idle limit and while the app is away, as in LNReader. To close: compare the time of a speech session once speech is in the app."
+    "reason": "The time of a speech session, which this check asks for too, has not been compared yet. On an Android 15 emulator, reading time stops after the idle limit and while the app is away, as in LNReader. To close: compare the time of a speech session in both apps."
   },
   {
     "id": "RDN-29",
