@@ -42,7 +42,7 @@
     "proof": "same-input",
     "check": "Run against a test server and compare requests and files.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator: both sent the same files to the same addresses of a stand-in for LNReader's companion server. Beside two marks of its own in the settings, which LNReader ignores, every file in the three archives is the same. `compare/drive.py` has it in its step `self host`."
+    "evidence": "Same steps in both apps on an Android 15 emulator: both sent the same files to the same addresses of LNReader's companion server (LNReader/remote-service at 374f7b86). Beside two marks of its own in the settings, which LNReader ignores, every file in the three archives is the same. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BG-12",
@@ -53,7 +53,7 @@
     "proof": "same-input",
     "check": "Restore the same server backup and compare the database.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator: after a restore into an emptied app, every table, file and last read chapter is the same. `compare/drive.py` has it in its step `self host`."
+    "evidence": "Same steps in both apps on an Android 15 emulator: after a restore from LNReader's companion server (LNReader/remote-service at 374f7b86) into an emptied app, every table, file and last read chapter is the same. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BG-13",
@@ -195,7 +195,7 @@
     "proof": "same-flow",
     "check": "Connect to the companion server and to a wrong host.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator: the companion stand-in is accepted and its address is there the next time. Another web server and a closed port are refused. This app then says \"Unknown host\" and \"Network request failed\", where LNReader shows the words of its JSON reader and of Java. `compare/drive.py` has it in its step `self host`."
+    "evidence": "Same steps in both apps on an Android 15 emulator: LNReader's companion server (LNReader/remote-service at 374f7b86) is accepted, and its address is there after a restart. Another web server and a closed port are refused. This app then says \"Unknown host\" and \"Network request failed\", where LNReader shows the words of its JSON reader and of Java. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BAK-35",
@@ -206,7 +206,7 @@
     "proof": "same-flow",
     "check": "Back up to a test server and compare uploaded files.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator: a name with a question mark is refused in the same words, and a backup sends the same three files to the same addresses. This app names them `application/zip`, where LNReader leaves Java's default type. `compare/drive.py` has it in its step `self host`."
+    "evidence": "Same steps in both apps on an Android 15 emulator: a name with a question mark is refused in the same words, and a backup sends the same three files to LNReader's companion server (LNReader/remote-service at 374f7b86). This app names them `application/zip`, where LNReader leaves Java's default type. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BAK-36",
@@ -217,7 +217,7 @@
     "proof": "same-flow",
     "check": "Restore from the server and compare database.",
     "status": "passed",
-    "evidence": "Same steps in both apps on an Android 15 emulator: the list shows the same backups, and a backup in each of LNReader's two formats leaves the same tables and files. When the list cannot be read, this app says why, where LNReader shows an empty list. `compare/drive.py` has it in its step `self host`."
+    "evidence": "Same steps in both apps on an Android 15 emulator: the list from LNReader's companion server (LNReader/remote-service at 374f7b86) shows the same backups, and a backup in each of LNReader's two formats leaves the same tables and files. When the list cannot be read, this app says why, where LNReader shows an empty list. `compare/drive.py` has it in its step `self host`."
   },
   {
     "id": "BAK-37",
