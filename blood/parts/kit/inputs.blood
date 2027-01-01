@@ -10,8 +10,8 @@ pub fn chip<Msg>(l: Look, mut v: ui.View<Msg>, key: str, words: str, on: bool, m
     let s = v.style(ui.Style {
         radius: 8.0
         bg: if filled { .Some(p.secondary_container.ui()) } else { .None }
-        border_w: if filled { 0.0 } else { 1.0 }
-        border: .Some(p.outline.ui())
+        border_w: 1.0
+        border: .Some(if filled { p.secondary_container.ui() } else { p.outline.ui() })
         pressed_bg: .Some(l.pressed(if filled { .Some(p.secondary_container) } else { .None }))
         pad: ui.Insets { left: if glyph == "" { 17.0 } else { 9.0 }, right: 17.0, specified: true }
     })

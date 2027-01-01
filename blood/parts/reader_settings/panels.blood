@@ -78,6 +78,9 @@ pub const FACES: u8 = 18
 
 fn face(i: u64) -> u8 { if i == 0 { kit.REGULAR } else { FACES + i.to_u8() } }
 
+/// The words of a font's chip. The phone's own font has a medium weight there, the files have one weight each.
+fn chip_type(i: u64) -> kit.Type { if i == 0 { kit.LABEL } else { kit.Type { face: face(i), ..kit.LABEL } } }
+
 /// LNReader's own colours for the page, background and text.
 const PRESETS: [(str, str); 6] = [("#f5f5fa", "#111111"), ("#FFFFFF", "#000000"), ("#F7DFC6", "#593100"), ("#dce5e2", "#000000"), ("#292832", "#CCCCCC"), ("#000000", "#FFFFFFB3")]
 
@@ -163,10 +166,10 @@ fn Screens.fonts(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
         v.spacer("gap", .Fixed(16.0), .Fixed(1.0))
         let room = sheet_width(l) - 48.0 - v.measure_text(title, l.font(kit.PLAIN))
         let wide: f32 = 0.0
-        for i in 0..FONTS.len() { wide += v.measure_text(FONTS[i].1, l.font(kit.Type { face: face(i), ..kit.LABEL })) + (if FONTS[i].0 == s.saved.font { 50.0 } else { 32.0 }) + 8.0 }
-        kit.across(l, mut v, "row", s.rows[1], wide, room, std.num.max<f32>(32.0, l.sp(20.0) + 12.0), |x| .Across(1, x)) { mut v =>
-            v.row("in", ui.Box { h: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                for i in 0..FONTS.len() { kit.chip(l, mut v, "font$i", FONTS[i].1, FONTS[i].0 == s.saved.font, .Font(i), "", false, kit.Type { face: face(i), ..kit.LABEL }) }
+        for i in 0..FONTS.len() { wide += v.measure_text(FONTS[i].1, l.font(chip_type(i))) + (if FONTS[i].0 == s.saved.font { 52.0 } else { 34.0 }) + 12.0 }
+        kit.across(l, mut v, "row", s.rows[1], wide, room, std.num.max<f32>(34.0, l.sp(20.0) + 14.0), |x| .Across(1, x)) { mut v =>
+            v.row("in", ui.Box { h: .Fill, gap: 12.0, align: .Center, pad: kit.pad(6.0, 0.0) }) { mut v =>
+                for i in 0..FONTS.len() { kit.chip(l, mut v, "font$i", FONTS[i].1, FONTS[i].0 == s.saved.font, .Font(i), "", true, true, chip_type(i)) }
             }
         }
     }
@@ -344,6 +347,9 @@ const TABS: [str; 4] = ["Display", "Theme", "Navigation", "Accessibility"]
 /// The settings page: LNReader's sample chapter under the bar, and the sheet that changes it.
 fn Screens.draw_page(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs, at: ui.Id) {
     v.stack("page", ui.Box { w: .Fixed(l.w), h: .Fixed(l.h) }) { mut v =>
+        // The web page ends above Android's navigation bar, and the page's colour goes on behind that.
+        let paper = v.style(ui.Style { bg: .Some((kit.accent(s.saved.paper) ?? l.t.p.surface).ui()) })
+        v.col("under", ui.Box { h: .Fill, justify: .End }) { mut v => v.row("paper", ui.Box { h: .Fixed(l.edges.bottom), style: paper }) { mut _v => } }
         kit.app_bar(l, mut v, l.tr(.ReaderSettings_Title), .Some(.Leave), .Small, |mut _v| {})
         v.col("corner", ui.Box { h: .Fill, align: .End, justify: .End, pad: ui.Insets { right: 16.0 + l.edges.right, bottom: 16.0 + l.edges.bottom, specified: true } }) { mut v =>
             kit.fab(l, mut v, "fab", kit.icons.COG, "", l.tr(.ReaderSettings_Title), .Show)
