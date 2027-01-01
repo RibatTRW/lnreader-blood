@@ -81,7 +81,7 @@ try {
   );
   hermes = code => {
     const file = join(folder, 'code.js');
-    writeFileSync(file, `(function anonymous(\n) {\n${code}\n})`);
+    writeFileSync(file, `(function (){${code}\n})`);
     try {
       execFileSync(
         compiler,
@@ -154,6 +154,12 @@ try {
     'var 1a = 2;',
     '',
   ];
+  // Read off the editor's page in LNReader on Android, which adds the two lines it shows above the code.
+  same(
+    'the line of a fault',
+    '2:9:invalid expression',
+    ask('check', 'let a = 1;\nlet b = = 2;'),
+  );
   for (const [lang, all] of [
     ['css', css],
     ['js', js],

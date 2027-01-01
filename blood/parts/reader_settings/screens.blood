@@ -73,6 +73,8 @@ pub struct Screens {
     back_to: Option<(u64, f32)> = .None
     /// The example tab wants the web page; the code tab wants its place back.
     pub wants_page: bool = false
+    /// Where the buttons over the code are, as `reader.over` was last told.
+    over_code: str = "[]"
     code_back: bool = false
     redo: bool = false
     battery: f64 = 0.0
@@ -184,7 +186,7 @@ fn Screens.unshow(mut s: Screens) {
 pub fn Screens.sees_page(s: Screens) -> bool { match s.web { .Some(w) => w.made is .Some(_), .None => false } }
 
 /// How much of the window the web page leaves free above and below it, in dp.
-fn Screens.margins(s: Screens, l: kit.Look) -> (f32, f32) { (l.edges.top + 64.0 + (if s.page.name == SNIPPET { TABS_HIGH } else { 0.0 }), l.edges.bottom) }
+fn Screens.margins(s: Screens, l: kit.Look) -> (f32, f32) { (l.edges.top + 64.0 + (if s.page.name == SNIPPET { TABS_HIGH - UNDER_TABS } else { 0.0 }), l.edges.bottom) }
 
 /// Loads the page again when what it is made of changed. Call it after every message and change of the settings.
 pub fn Screens.settle(mut s: Screens, sh: kit.Shell) {
@@ -218,7 +220,9 @@ pub fn Screens.settle(mut s: Screens, sh: kit.Shell) {
 /// Where fingers are Blood's while the web page is in sight, as `reader.cover` takes it.
 pub fn Screens.covered(s: Screens, l: kit.Look) -> str {
     let all = s.sheet.open || !(s.ask is .None)
-    let (above, below) = s.margins(l)
+    let (_, below) = s.margins(l)
+    // The whole bar with the tabs is Blood's, also where it lies over the page.
+    let above = l.edges.top + 64.0 + (if s.page.name == SNIPPET { TABS_HIGH } else { 0.0 })
     // The settings page has its button in the corner, with 16 dp about it.
     let button = if s.on_settings() { ",${l.w - l.edges.right - 88.0},${l.h - below - 88.0},${l.w},${l.h}" } else { "" }
     let mirrored = if s.on_settings() && l.rtl() { ",0,${l.h - below - 88.0},${l.edges.left + 88.0},${l.h}" } else { button }
@@ -279,6 +283,16 @@ pub fn Screens.editor_drawn(mut s: Screens, l: kit.Look) -> bool {
     if changed && now is .Some(_) { s.ops.push(("reader_settings.plain", "")) }
     s.editor = .Some(e)
     changed
+}
+
+/// Takes note of where `tools_at` is drawn, if it is, and tells whether that changed. Android's editor would
+/// take a tap on them once the code has scrolled under them.
+pub fn Screens.note_tools(mut s: Screens, at: Option<ui.Rect>) -> bool {
+    let now = match at { .Some(r) => "[${r.x},${r.y},${r.x + r.w},${r.y + r.h}]", .None => "[]" }
+    if now == s.over_code { return false }
+    s.over_code = now.clone()
+    s.ops.push(("reader.over", now))
+    true
 }
 
 /// Notes where the columns stand, so that they can be put back, and does what is due.

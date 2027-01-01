@@ -5,9 +5,18 @@ namespace reader_settings
 /// The key of the way the editor colours code: LNReader's "off", "combined" and "on".
 const MODE: str = "snippetEditorHighlightMode"
 const TABS_HIGH: f32 = 49.0
+/// The room between the two tabs.
+const BESIDE: f32 = 8.0
 const GUTTER: f32 = 32.0
 const LEAST_LINES: u64 = 16
-const ROW: f32 = 20.0
+/// What LNReader leaves free on both sides of the code.
+const SIDE: f32 = 2.0
+/// LNReader's bar covers this much of the page under it.
+const UNDER_TABS: f32 = 8.0
+const BODY_TOP: f32 = 12.0 - UNDER_TABS
+/// Android's editor puts the space between two rows under the letters and Blood puts half of it above, so the editor
+/// starts this much lower to have its letters where Blood draws them.
+const EDITOR_DOWN: f32 = 3.0
 const BANNER: f32 = 43.0
 /// How long after the last letter the code is checked.
 const CHECK_NS: u64 = 500_000_000
@@ -114,6 +123,9 @@ fn Editor.line(e: Editor, text: str, letter: f32) -> Line {
     Line { text: text.clone(), runs, rows: wrapped(text, e.width, letter) }
 }
 
+/// The room for a row's letters.
+fn letters_width(l: kit.Look) -> f32 { std.num.max<f32>(l.w - l.edges.left - l.edges.right - 2.0 * SIDE - GUTTER, 60.0) }
+
 fn rows_of(lines: Vec<Line>) -> u64 {
     let n: u64 = 0
     for x in lines { n += x.rows.len() }
@@ -132,11 +144,11 @@ fn Screens.start_editor(mut s: Screens, mut sh: kit.Shell) {
     let code = match at { .Some(i) => if i < all.len() { all[i].code.clone() } else { "" }, .None => "" }
     let e = Editor {
         js, at, code, head: [], lines: [], tail: [], mode: sh.prefs.text(MODE) ?? "combined", dark: sh.look.t.dark, ink: sh.look.t.p.on_background
-        width: std.num.max<f32>(sh.look.w - sh.look.edges.left - sh.look.edges.right - GUTTER, 60.0)
+        width: letters_width(sh.look)
     }
     s.editor = .Some(e)
     s.watch(mut sh.look, s.editor_scroll())
-    sh.look.edit(s.code_field(), s.code_now(), .Message, .Newline, 14.0, ROW)
+    sh.look.edit(s.code_field(), s.code_now(), .Message, .Newline, 14.0, sh.look.code_row())
     s.fields.push(s.code_field())
     s.lay(mut sh.look)
     s.ask_colors()
@@ -145,6 +157,8 @@ fn Screens.start_editor(mut s: Screens, mut sh: kit.Shell) {
 fn Screens.code_now(s: Screens) -> str { match s.editor { .Some(e) => e.code.clone(), .None => "" } }
 
 fn Screens.editor_scroll(s: Screens) -> ui.Id { s.at.child("all").child("body").child("code") }
+/// The row with Beautify and the colours, which lies over the code.
+pub fn Screens.tools_at(s: Screens) -> ui.Id { s.at.child("all").child("body").child("tools at").child("tools") }
 pub fn Screens.code_field(s: Screens) -> ui.Id { s.editor_scroll().child("own").child("over").child("field") }
 
 /// Works the rows out anew, keeping the colours of the lines that stayed.
@@ -176,7 +190,7 @@ fn Screens.lay(mut s: Screens, mut l: kit.Look) {
     s.dress(mut l)
 }
 
-fn Editor.high(e: Editor) -> f32 { std.num.max<u64>(rows_of(e.lines), LEAST_LINES).to_f32() * ROW }
+fn Editor.high(e: Editor, l: kit.Look) -> f32 { std.num.max<u64>(rows_of(e.lines), LEAST_LINES).to_f32() * l.code_row() }
 
 /// How a colour looks under Android's editor in LNReader, which lies half seen over the coloured text.
 fn Editor.seen(e: Editor, c: kit.Rgba) -> kit.Rgba {
@@ -198,7 +212,7 @@ fn Screens.dress(mut s: Screens, mut l: kit.Look) {
             at += x.text.len() + 1
         }
     }
-    l.edit_code(s.code_field(), e.ink, spans, e.high())
+    l.edit_code(s.code_field(), e.ink, spans, e.high(l))
 }
 
 fn Screens.ask_tool(mut s: Screens, mut e: Editor, what: Question, kind: str, args: str) {
@@ -265,7 +279,7 @@ fn Screens.set_mode(mut s: Screens, mut sh: kit.Shell) {
 /// Follows a new theme or width.
 fn Screens.recolor(mut s: Screens, l: kit.Look) {
     let .Some(e) = s.editor else { return }
-    let width = std.num.max<f32>(l.w - l.edges.left - l.edges.right - GUTTER, 60.0)
+    let width = letters_width(l)
     if e.dark == l.t.dark && e.ink == l.t.p.on_background && e.width == width { return }
     s.redo = true
 }
@@ -276,7 +290,7 @@ pub fn Screens.relay(mut s: Screens, mut l: kit.Look) {
     let .Some(e) = std.mem.take(mut s.editor) else { return }
     e.dark = l.t.dark
     e.ink = l.t.p.on_background
-    e.width = std.num.max<f32>(l.w - l.edges.left - l.edges.right - GUTTER, 60.0)
+    e.width = letters_width(l)
     e.head.clear()
     s.editor = .Some(e)
     s.lay(mut l)
@@ -412,22 +426,23 @@ fn Editor.row(e: Editor, l: kit.Look, mut v: ui.View<Act>, x: Line, from: u64, t
 }
 
 /// `kit.CODE`, whose size does not follow the phone's text size.
-pub fn code_font(_l: kit.Look) -> ui.Font { ui.Font { line_height: ROW, trim_line_height: false, ..ui.Font.sized(kit.CODE.size, kit.CODE_FACE) } }
+pub fn code_font(l: kit.Look) -> ui.Font { ui.Font { line_height: l.code_row(), trim_line_height: false, ..ui.Font.sized(kit.CODE.size, kit.CODE_FACE) } }
 
 /// The lines from the first row in sight to the last, with room for the others above and below.
 fn Editor.draw_lines(e: Editor, l: kit.Look, mut v: ui.View<Act>, lines: Vec<Line>, before: u64, faint: bool, words: bool, from: f32, to: f32) {
     let y: f32 = 0.0
     let (skipped, after): (f32, f32) = (0.0, 0.0)
     let begun = false
+    let row = l.code_row()
     for i in 0..lines.len() {
-        let high = lines[i].rows.len().to_f32() * ROW
+        let high = lines[i].rows.len().to_f32() * row
         let seen = y + high >= from && y <= to
         y += high
         if !seen { if begun { after += high } else { skipped += high }; continue }
         if !begun { v.spacer("above", .Fill, .Fixed(skipped)); begun = true }
         let x = lines[i]
         v.row_at("line", i, ui.Box { h: .Fixed(high) }) { mut v =>
-            v.row("number", ui.Box { w: .Fixed(GUTTER), h: .Fixed(ROW), justify: .End, pad: ui.Insets { right: 4.0, specified: true } }) { mut v =>
+            v.row("number", ui.Box { w: .Fixed(GUTTER), h: .Fixed(row), justify: .End, pad: ui.Insets { right: 4.0, specified: true } }) { mut v =>
                 let s = v.style(ui.Style { color: .Some((if faint { e.ink.alpha(0.6) } else { e.ink }).ui()), font: code_font(l) })
                 v.text("n", "${before + i + 1}", s)
                 v.decorative()
@@ -435,7 +450,7 @@ fn Editor.draw_lines(e: Editor, l: kit.Look, mut v: ui.View<Act>, lines: Vec<Lin
             if words {
                 v.col("words", ui.Box {}) { mut v =>
                     for k in 0..x.rows.len() {
-                        v.row_at("row", k, ui.Box { h: .Fixed(ROW) }) { mut v => e.row(l, mut v, x, x.rows[k], if k + 1 < x.rows.len() { x.rows[k + 1] } else { x.text.len() }, faint) }
+                        v.row_at("row", k, ui.Box { h: .Fixed(row) }) { mut v => e.row(l, mut v, x, x.rows[k], if k + 1 < x.rows.len() { x.rows[k + 1] } else { x.text.len() }, faint) }
                     }
                 }
             }
@@ -460,33 +475,32 @@ fn Screens.draw_editor(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
         s.draw_sides(l, mut v, trying)
         if trying { return }
         let paper = v.style(ui.Style { bg: .Some(p.background.ui()) })
-        v.stack("body", ui.Box { h: .Fill, style: paper }) { mut v =>
+        v.stack("body", ui.Box { h: .Fill, pad: ui.Insets { left: SIDE, right: SIDE, top: BODY_TOP, specified: true }, style: paper }) { mut v =>
             let place = l.place(s.editor_scroll())
             let view_high = if place.view > 0.0 { place.view } else { l.h }
             v.scroll("code", ui.Box { h: .Fill }) { mut v =>
-                v.spacer("top", .Fill, .Fixed(12.0))
                 let high = v.spring("banner", if e.fault == "" { 0.0 } else { BANNER - 8.0 }, l.pace(BANNER_PACE))
                 if high > 0.5 {
                     let skin = v.style(ui.Style { bg: .Some(p.error_container.ui()), clip_children: true })
                     v.col("fault", ui.Box { h: .Fixed(high), align: .Center, justify: .Center, style: skin }) { mut v =>
-                        l.line(mut v, "words", e.fault, kit.PLAIN, p.on_error_container, l.w - 16.0)
+                        l.line(mut v, "words", e.fault, kit.PLAIN, p.on_error_container, l.w - 16.0 - 2.0 * SIDE)
                         v.describe_live_polite()
                     }
                 }
                 v.spacer("under", .Fill, .Fixed(8.0))
-                let head = rows_of(e.head).to_f32() * ROW
-                let from = place.y - 20.0 - high - view_high * 0.5
+                let head = rows_of(e.head).to_f32() * l.code_row()
+                let from = place.y - 8.0 - high - view_high * 0.5
                 let to = from + view_high * 2.0
                 v.col("head", ui.Box { h: .Fixed(head) }) { mut v => e.draw_lines(l, mut v, e.head, 0, true, true, 0.0, head) }
-                v.stack("own", ui.Box { h: .Fixed(e.high()) }) { mut v =>
+                v.stack("own", ui.Box { h: .Fixed(e.high(l)) }) { mut v =>
                     let bare = e.native is .Some(_)
                     v.col("lines", ui.Box { h: .Fill }) { mut v => e.draw_lines(l, mut v, e.lines, e.head.len(), false, !bare, from - head, to - head) }
-                    v.row("over", ui.Box { h: .Fill }) { mut v =>
+                    v.row("over", ui.Box { h: .Fixed(e.high(l) + EDITOR_DOWN), pad: ui.Insets { top: EDITOR_DOWN, specified: true } }) { mut v =>
                         v.spacer("gutter", .Fixed(GUTTER), .Fill)
-                        kit.code_field(l, mut v, s.code_field(), "field", l.tr(.CustomCodeSettings_YourCodeHere), e.high(), bare)
+                        kit.code_field(l, mut v, s.code_field(), "field", l.tr(.CustomCodeSettings_YourCodeHere), e.high(l), bare)
                     }
                     if e.code.is_empty() {
-                        v.row("hint", ui.Box { h: .Fixed(ROW), pad: ui.Insets { left: GUTTER, specified: true } }) { mut v =>
+                        v.row("hint", ui.Box { h: .Fixed(l.code_row()), pad: ui.Insets { left: GUTTER, specified: true } }) { mut v =>
                             let grey = v.style(ui.Style { color: .Some(kit.Rgba { r: 128, g: 128, b: 128, a: 255 }.ui()), font: code_font(l) })
                             v.text("words", l.tr(.CustomCodeSettings_YourCodeHere), grey)
                             v.decorative()
@@ -496,7 +510,7 @@ fn Screens.draw_editor(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
                 if e.js { v.col("tail", ui.Box {}) { mut v => e.draw_lines(l, mut v, e.tail, e.head.len() + e.lines.len(), true, true, 0.0, 1000.0) } }
                 v.spacer("end", .Fill, .Fixed(8.0 + l.edges.bottom))
             }
-            v.col("tools at", ui.Box { h: .Hug, align: .End, pad: ui.Insets { top: 12.0, right: 8.0, specified: true } }) { mut v =>
+            v.col("tools at", ui.Box { h: .Hug, align: .End, pad: ui.Insets { right: 8.0 - SIDE, specified: true } }) { mut v =>
                 v.row("tools", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
                     kit.icon_button(l, mut v, "tidy", kit.icons.AUTO_FIX, l.tr(.CustomCodeSettings_BeautifyCode), .Beautify, .None, 24.0, !e.code.trim().is_empty(), 10.0)
                     kit.icon_button(l, mut v, "mode", kit.icons.CODE_BRACES, l.tr(.CustomCodeSettings_SyntaxHighlighting), .Mode, .Some(match e.mode { "off" => p.outline, "on" => p.primary, _ => p.secondary }), 24.0, true, 10.0)
@@ -512,12 +526,12 @@ const BANNER_PACE: motion.Token = motion.Token { enter: motion.Spring { duration
 /// The bar with the code and the example.
 fn Screens.draw_sides(_s: Screens, l: kit.Look, mut v: ui.View<Act>, trying: bool) {
     let p = l.t.p
-    let one = l.w / 2.0
+    let one = (l.w - BESIDE) / 2.0
     let to = v.spring("side at", if trying { 1.0 } else { 0.0 }, l.pace(motion.SETTLE))
     let skin = v.style(ui.Style { bg: .Some(p.surface.ui()) })
     v.col("sides", ui.Box { h: .Fixed(TABS_HIGH), style: skin }) { mut v =>
         v.stack("in", ui.Box { h: .Fixed(TABS_HIGH - 1.0) }) { mut v =>
-            v.row("names", ui.Box { h: .Fill }) { mut v =>
+            v.row("names", ui.Box { h: .Fill, gap: BESIDE }) { mut v =>
                 for i in 0..2u64 {
                     let here = (i == 1) == trying
                     let name = l.tr(if i == 0 { .Common_Code } else { .Common_Example })
@@ -531,8 +545,8 @@ fn Screens.draw_sides(_s: Screens, l: kit.Look, mut v: ui.View<Act>, trying: boo
                     }
                 }
             }
-            v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: one * (to + 0.2), specified: true } }) { mut v =>
-                let mark = v.style(ui.Style { bg: .Some(p.primary.ui()) })
+            v.row("line", ui.Box { h: .Fill, align: .End, pad: ui.Insets { left: (one + BESIDE) * to + one * 0.2, specified: true } }) { mut v =>
+                let mark = v.style(ui.Style { radii: .Some(ui.CornerRadii.new(3.0, 3.0, 0.0, 0.0)), bg: .Some(p.primary.ui()) })
                 v.rect("mark", ui.Box { w: .Fixed(one * 0.6), h: .Fixed(3.0), style: mark })
                 v.decorative()
             }

@@ -85,6 +85,8 @@ pub struct Look {
     pub foot: f32 = 0.0
     pub w: f32 = 360.0
     pub h: f32 = 800.0
+    /// How many of the screen's dots make one dp.
+    pub dots: f32 = 1.0
     /// "Reduce app animations", or animations turned off in Android.
     pub calm: bool = false
     /// "Disable loading animations".

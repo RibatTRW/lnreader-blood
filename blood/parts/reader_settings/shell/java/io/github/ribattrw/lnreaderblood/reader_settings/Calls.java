@@ -60,7 +60,10 @@ public final class Calls {
             EditText field = (EditText) view.getChildAt(i);
             int type = field.getInputType();
             if ((type & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) continue;
-            field.setRawInputType(type & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            int still = type & ~InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+            // A restart loses keys that are on their way and may move the keyboard, which would bring us back here.
+            if (type == still) continue;
+            field.setRawInputType(still);
             field.getContext().getSystemService(InputMethodManager.class).restartInput(field);
         }
     }

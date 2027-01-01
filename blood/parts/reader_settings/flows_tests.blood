@@ -295,3 +295,46 @@ test "corrections are turned off again after Beautify's answer" {
     d.s.ops.clear()
     assert !d.s.editor_drawn(d.sh.look)
 }
+
+/// Source: the rows of LNReader's code are 53 dots high on a screen of 2.625 dots to a dp, in its editor and beside it.
+test "a row of code is as high in the page as in Android's editor" {
+    let s = Seen { d: desk() }
+    s.d.sh.look.dots = 2.625
+    s.d.visit(SNIPPET, "js")
+    s.d.type(s.d.s.code_field(), "a()\n".repeat(29))
+    let w = ui.Scene.open<Act>(8192, 750.0, 1334.0)
+    let t: u64 = 1_000_000_000
+    rest(mut s, mut w, mut t)
+    s.d.sh.look.ink()
+    assert std.f32.abs(s.d.sh.look.fields[0].editor.line_height * 2.625 - 53.0) < 0.01
+    let .Some(field) = w.rect_of(s.d.s.code_field()) else { assert false; return }
+    assert std.f32.abs(field.h * 2.625 - 30.0 * 53.0) < 0.1
+    let lines = s.d.s.editor_scroll().child("own").child("lines")
+    let (.Some(first), .Some(tenth)) = (w.rect_of(lines.child("line").index(0)), w.rect_of(lines.child("line").index(10))) else { assert false; return }
+    assert std.f32.abs((tenth.y - first.y) * 2.625 - 530.0) < 0.1
+}
+
+/// Source: LNReader on a phone 1080 dots wide breaks the second line that it shows above the code.
+test "the code has LNReader's width" {
+    let d = desk()
+    d.sh.look.w = 1080.0 / 2.625
+    d.s.letter = 8.4
+    d.visit(SNIPPET, "js")
+    let .Some(e) = d.s.editor else { assert false; return }
+    assert rows_of(e.head) == 3
+}
+
+/// Source: Beautify works in LNReader however far the code has scrolled.
+test "Android is told where the buttons over the code are, and when they have gone" {
+    let d = desk()
+    let there = ui.Rect { x: 640.0, y: 118.0, w: 96.0, h: 44.0 }
+    assert !d.s.note_tools(.None)
+    d.visit(SNIPPET, "js")
+    d.s.ops.clear()
+    assert d.s.note_tools(.Some(there))
+    assert !d.s.note_tools(.Some(there))
+    d.visit("custom code")
+    assert d.s.note_tools(.None)
+    let told = [x.1.clone() for x in d.s.ops if x.0 == "reader.over"]
+    assert told == ["[640.0,118.0,736.0,162.0]", "[]"]
+}

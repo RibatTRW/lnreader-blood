@@ -33,7 +33,9 @@ public final class Layers extends FrameLayout {
     private String drawer = "";
     /** The app reads from right to left, so the drawer comes from the right edge. */
     private boolean turned;
-    private float[] rects = {};
+    private float[] rects = {}, over = {};
+    /** This finger came down on something Blood drew over Android's editor. */
+    private boolean onOver;
     private View target;
     private boolean mayPull, pulling;
     private float downX, downY;
@@ -100,6 +102,9 @@ public final class Layers extends FrameLayout {
         this.turned = turned;
     }
 
+    /** {@code rects}, as in {@code cover}, are what Blood drew over the place of Android's editor. */
+    void over(float[] rects) { over = rects; }
+
     void keys(boolean on) { keys = on; }
 
     /** How far a finger is from the edge that the drawer comes from. */
@@ -108,15 +113,23 @@ public final class Layers extends FrameLayout {
     private View under(MotionEvent e) {
         if (all || page == null) return blood;
         float x = e.getX() / density, y = e.getY() / density;
+        return within(rects, x, y) ? blood : page;
+    }
+
+    private static boolean within(float[] rects, float x, float y) {
         for (int i = 0; i + 3 < rects.length; i += 4) {
-            if (x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3]) return blood;
+            if (x >= rects[i] && y >= rects[i + 1] && x < rects[i + 2] && y < rects[i + 3]) return true;
         }
-        return page;
+        return false;
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent e) {
-        if (!open) return super.dispatchTouchEvent(e);
         int action = e.getActionMasked();
+        if (!open) {
+            if (action == MotionEvent.ACTION_DOWN) onOver = within(over, e.getX() / density, e.getY() / density);
+            // Blood's view asks its children first, and the editor among them would take the finger.
+            return onOver ? blood.onTouchEvent(e) : super.dispatchTouchEvent(e);
+        }
         if (action == MotionEvent.ACTION_DOWN) {
             target = under(e);
             downX = across(e.getX());

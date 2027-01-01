@@ -470,7 +470,7 @@ fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         h.app.shell.look.w = size.w
         h.app.shell.look.h = size.h
         let slot: [ui.DisplayMetrics; 1] = [ui.DisplayMetrics.zero()]
-        if ui.WindowHost.window_display(handle, mut slot) == 1 && slot[0].scale > 0.0 { h.scale = slot[0].scale }
+        if ui.WindowHost.window_display(handle, mut slot) == 1 && slot[0].scale > 0.0 { h.scale = slot[0].scale; h.app.shell.look.dots = h.scale }
         h.changed()
     }
 }
@@ -714,6 +714,7 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
         h.app.readers[i].tick(mut h.app.shell.look, now_ns)
         if h.app.readers[i].moving() { h.surface.inner.window.invalidate() }
     }
+    let turned = h.note_editor()
     h.app.adjust.tick(h.app.shell.look, now_ns)
     for op in std.mem.take(mut h.app.adjust.ops) { h.app.outbox.push(op.clone()) }
     h.app.shell.look.follow(mut h.surface.inner.window, now_ns)
@@ -742,6 +743,10 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
     h.surface.step(h.app, handle)
     h.focus_reader(handle)
     h.focus_look(handle)
+    let tools = h.surface.inner.window.rect_of(h.app.adjust.tools_at())
+    if h.app.adjust.note_tools(tools) { turned = true }
+    // What the notes ask of Android goes out with the next event, so there has to be one.
+    if turned { h.surface.inner.window.invalidate() }
     if h.app.shell.look.reader && !h.deferred { h.reader = h.surface.project_reader(h.app.reader_actions()) }
     h.app.adjust.put_back(mut h.app.shell.look)
     // The editor lies under Blood's surface there, so Blood draws the words itself.
@@ -763,12 +768,17 @@ fn Host.focus_reader(mut h: Host, handle: u64) needs { ui.WindowHost } {
     h.surface.step(h.app, handle)
 }
 
-/// Gives a field of the reader's settings the keyboard once it is drawn, or takes the keyboard away.
-fn Host.focus_look(mut h: Host, handle: u64) needs { ui.WindowHost } {
+/// Takes note of the field that Android's editor covers, before the frame is drawn: a frame that does not know shows
+/// the words of that field twice.
+fn Host.note_editor(mut h: Host) -> bool {
     let writes = h.surface.inner.window.platform_editor_drawn
     let turned = writes != h.app.shell.look.writes
     h.app.shell.look.writes = writes
-    if h.app.adjust.editor_drawn(h.app.shell.look) || turned { h.surface.inner.window.invalidate() }
+    h.app.adjust.editor_drawn(h.app.shell.look) || turned
+}
+
+/// Gives a field of the reader's settings the keyboard once it is drawn, or takes the keyboard away.
+fn Host.focus_look(mut h: Host, handle: u64) needs { ui.WindowHost } {
     let .Some(id) = h.app.adjust.focus else { return }
     if id != ui.Id.none() && h.surface.inner.window.rect_of(id) is .None { return }
     h.app.adjust.focus = .None

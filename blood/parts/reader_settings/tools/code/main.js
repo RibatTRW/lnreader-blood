@@ -73,8 +73,8 @@ export const beautify = formatSnippet;
 
 let parser;
 /**
- * What Hermes, the engine of LNReader, says of `new Function(code)`, or "". Hermes puts a head of two lines before the
- * code. The package's build of its parser also takes JSX and types, and leaves patterns alone; what only the browser's
+ * What Hermes, the engine of LNReader, says of `new Function(code)`, or "". Hermes puts its head on the code's first
+ * line, as `createDynamicFunction` in its JSLibInternal.cpp does, so columns there count that head too. The package's build of its parser also takes JSX and types, and leaves patterns alone; what only the browser's
  * own engine refuses is told in that engine's words.
  */
 export function check(code) {
@@ -88,9 +88,7 @@ export function check(code) {
       throw thrown;
     },
   });
-  const source = new TextEncoder().encode(
-    `(function anonymous(\n) {\n${code}\n})`,
-  );
+  const source = new TextEncoder().encode(`(function (){${code}\n})`);
   const at = parser._malloc(source.length + 1);
   parser.HEAP8.set(source, at);
   parser.HEAP8[at + source.length] = 0;

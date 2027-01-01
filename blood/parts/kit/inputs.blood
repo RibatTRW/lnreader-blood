@@ -195,6 +195,10 @@ pub const CODE_FACE: u8 = 4
 pub const CODE: Type = Type { size: 14.0, line: 20.0, face: 4 }
 const CODE_CARET: u32 = 0xABB2BF
 
+/// How high a row of code is, in dp. Android makes every row of its editor whole dots high, so all rows drawn beside or
+/// under that editor need the same height, or they drift apart line by line.
+pub fn Look.code_row(l: Look) -> f32 { std.f32.floor(CODE.line * l.dots + 0.5) / l.dots }
+
 /// Gives the native editor the theme's ink before `main` hands it over.
 pub fn Look.ink(mut l: Look) {
     let p = l.t.p
@@ -210,7 +214,7 @@ pub fn Look.ink(mut l: Look) {
             l.fields[i].editor.caret_rgb = .Some(CODE_CARET)
             l.fields[i].editor.face = CODE_FACE
             l.fields[i].editor.size = CODE.size
-            l.fields[i].editor.line_height = CODE.line
+            l.fields[i].editor.line_height = l.code_row()
         }
     }
 }
