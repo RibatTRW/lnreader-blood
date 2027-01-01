@@ -14,11 +14,13 @@ Package {
     ]
     ffi: Ffi {
         symbols: ["lnb_js_*"]
-        common: Link {
-            c_sources: ["c/engine.c", "vendor/quickjs-amalgam.c"]
-            include_dirs: ["vendor"]
-            c_flags: ["-std=c23", "-D_GNU_SOURCE", "-O2"]
-            libs: ["m", "dl"]
-        }
+        links: [
+            Link {
+                c_sources: ["c/engine.c", "vendor/quickjs-amalgam.c"]
+                include_dirs: ["vendor"]
+                c_flags: ["-std=c23", "-D_GNU_SOURCE", "-O2"]
+                libs: ["m", "dl"]
+            }
+        ]
     }
 }

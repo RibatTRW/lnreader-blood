@@ -164,7 +164,7 @@ pub fn Screens.open_over(mut s: Screens, mut sh: kit.Shell) {
 fn Screens.watch(mut s: Screens, mut l: kit.Look, id: ui.Id) { l.watch(id); s.watched.push(id) }
 fn Screens.watch_tabs(mut s: Screens, mut l: kit.Look) { for i in 0..4u64 { s.watch(mut l, scroll_id(s.at, i)) } }
 
-fn Screens.field(mut s: Screens, mut l: kit.Look, id: ui.Id, move words: str, keyboard: ui.android.Keyboard = .Text, size: f32 = 16.0) {
+fn Screens.field(mut s: Screens, mut l: kit.Look, id: ui.Id, move words: str, keyboard: ui.Keyboard = .Text, size: f32 = 16.0) {
     l.edit(id, move words, keyboard, .Done, size)
     s.fields.push(id)
 }
@@ -445,7 +445,7 @@ fn Screens.entries(mut s: Screens, mut sh: kit.Shell) {
     let volume = if step is .Some(x) && high > 0.0 { reader.js_number(std.f64.round(x / high * 100.0) / 100.0) } else { "0.75" }
     let every = reader.js_number(reader.member(all, "autoScrollInterval").as_f64() ?? 10.0)
     let far = reader.js_number(reader.member(all, "autoScrollOffset").as_f64() ?? std.f64.round(high))
-    for (n, words) in [(Entry.Keys, volume), (.Every, every), (.Step, far)] { s.field(mut sh.look, entry_id(s.at, n), words.clone(), .Number, 14.0) }
+    for (n, words) in [(Entry.Keys, volume), (.Every, every), (.Step, far)] { s.field(mut sh.look, entry_id(s.at, n), words.clone(), .Decimal, 14.0) }
 }
 
 /// The keyboard changed a field.

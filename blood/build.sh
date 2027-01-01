@@ -110,6 +110,9 @@ printf '%s\n' "${kind^}" "$(git rev-parse --short HEAD 2>/dev/null || true)" "$(
 # These licences ask for their text in every copy handed out, and the APK is one.
 notices=$work/assets/notices
 home=$(dirname "$(readlink -f "$blood")")
+# A `blood` of another version hands over to the pinned one it finds here, which has its own notices.
+own=$(BLOOD_TOOLCHAIN=local "$blood" --version | awk '{print $2}')
+[ "$own" = "$BLOOD_VERSION" ] || home=$HOME/.blood/toolchains/v$BLOOD_VERSION
 mkdir -p "$notices"
 cp ../LICENSE "$notices/LNReader-LICENSE.txt"
 cp THIRD-PARTY-NOTICES.md MATERIAL-COLOR-UTILITIES-LICENSE.txt LICENSE-APACHE-2.0.txt SIL-OPEN-FONT-LICENSE-1.1.txt "$notices/"

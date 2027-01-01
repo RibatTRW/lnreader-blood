@@ -5,11 +5,13 @@ Package {
     deps: [Dep { name: "bridge", allow_ffi: true }]
     ffi: Ffi {
         symbols: ["lnb_sqlite_*"]
-        common: Link {
-            c_sources: ["c/sqlite.c", "vendor/sqlite3.c"]
-            include_dirs: ["vendor"]
-            c_flags: ["-std=c23", "-DSQLITE_ENABLE_FTS5", "-DSQLITE_THREADSAFE=1"]
-            libs: ["m", "dl"]
-        }
+        links: [
+            Link {
+                c_sources: ["c/sqlite.c", "vendor/sqlite3.c"]
+                include_dirs: ["vendor"]
+                c_flags: ["-std=c23", "-DSQLITE_ENABLE_FTS5", "-DSQLITE_THREADSAFE=1"]
+                libs: ["m", "dl"]
+            }
+        ]
     }
 }

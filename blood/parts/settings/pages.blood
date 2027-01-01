@@ -145,7 +145,7 @@ fn repository_id(sh: kit.Shell) -> ui.Id { field(sh, "repository", "url") }
 fn group_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "parent", "name") }
 fn child_id(sh: kit.Shell) -> ui.Id { field(sh, "group", "child", "add") }
 
-fn Pages.write(mut s: Pages, mut sh: kit.Shell, id: ui.Id, move words: str, keyboard: ui.android.Keyboard = .Text) {
+fn Pages.write(mut s: Pages, mut sh: kit.Shell, id: ui.Id, move words: str, keyboard: ui.Keyboard = .Text) {
     sh.look.edit(id, move words, keyboard, .Done)
     s.fields.push(id)
 }
@@ -161,7 +161,7 @@ fn Pages.show(mut s: Pages, mut sh: kit.Shell, ask: Ask) {
     s.shut(mut sh)
     s.ask = ask
     match ask {
-        .Cooldown => s.write(mut sh, cooldown_id(sh), draft(whole(sh.prefs, kit.APP, "chapterDownloadCooldownMs", 1000)), .Number)
+        .Cooldown => s.write(mut sh, cooldown_id(sh), draft(whole(sh.prefs, kit.APP, "chapterDownloadCooldownMs", 1000)), .Decimal)
         .Agent => {
             sh.look.edit(agent_id(sh), s.agent.clone(), .Message, .Newline, 12.0, 120.0)
             s.fields.push(agent_id(sh))

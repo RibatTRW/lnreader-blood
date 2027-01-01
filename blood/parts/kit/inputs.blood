@@ -135,7 +135,7 @@ pub struct Field {
 pub enum Typed { Changed(ui.Id), Sent(ui.Id) }
 
 /// `high` makes a field of several lines, that many dp tall, with words of `size` sp.
-pub fn Look.edit(mut l: Look, id: ui.Id, move words: str, keyboard: ui.android.Keyboard, action: ui.android.ReturnKey, size: f32 = 16.0, high: f32 = 0.0) {
+pub fn Look.edit(mut l: Look, id: ui.Id, move words: str, keyboard: ui.Keyboard, action: ui.ReturnKey, size: f32 = 16.0, high: f32 = 0.0) {
     l.unedit(id)
     let end = words.len
     let e = ui.android.Editor { keyboard, action, no_cap_sentences: high > 0.0 }

@@ -4,6 +4,8 @@ Package {
     caps: [.Stdio]
     ffi: Ffi {
         symbols: ["words_*"]
-        common: Link { c_sources: ["c/zone.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"] }
+        links: [
+            Link { c_sources: ["c/zone.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"] }
+        ]
     }
 }
