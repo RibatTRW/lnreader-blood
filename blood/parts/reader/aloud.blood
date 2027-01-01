@@ -1,0 +1,236 @@
+/// The reader's part in reading aloud: what the page and the person want of the speech, what the page shows of it,
+/// and the sleep timer's dialog. The speech itself is `speech.Player`'s.
+namespace reader
+
+/// The sleep timer's dialog.
+@derive(Copy, Eq, Show)
+pub enum SleepAct { Close, ByChapters(bool), Start, Cancel }
+
+struct Aloud {
+    wants: Vec<speech.Want> = []
+    state: speech.State = .Idle
+    index: i64 = 0
+    total: i64 = 0
+    timer: speech.Timer = speech.Timer {}
+    /// The paragraphs that were given to the speech.
+    all: Vec<str> = []
+    /// The load of the next chapter, which speech goes on with.
+    moving: Option<i64> = .None
+    /// Speech begins once the chapter is in sight.
+    begins: bool = false
+
+    sleep: bool = false
+    by_chapters: bool = false
+    /// The dialog's fields as the person left them.
+    hours: str = "0"
+    minutes: str = "30"
+    chapters: str = "1"
+    wrong: bool = false
+}
+
+/// Gives up going on with the next chapter.
+fn Aloud.forget(mut a: Aloud, begins: bool) { a.moving = .None; a.begins = begins }
+
+fn Aloud.state_script(a: Aloud) -> str { "window.tts?.setPlaybackState?.(\"${a.state.name()}\"); true;" }
+fn Aloud.timer_script(a: Aloud) -> str { "window.tts?.setSleepTimerState?.(${a.timer.json()}); true;" }
+fn Aloud.place_script(a: Aloud) -> str { if a.total > 0 { "window.tts?.setActiveIndex?.(${a.index}); true;" } else { "" } }
+/// What a page that is new has to know.
+fn Aloud.script(a: Aloud) -> str { "${a.state_script()}\n${a.timer_script()}\n${a.place_script()}" }
+
+fn Reader.say(mut r: Reader, w: speech.Want) { r.aloud.wants.push(w.clone()) }
+
+/// Takes what the reader wants of the speech.
+pub fn Reader.wants(mut r: Reader) -> Vec<speech.Want> { std.mem.take(mut r.aloud.wants) }
+
+fn Reader.hush(mut r: Reader) {
+    r.aloud.forget(false)
+    r.say(.Stop)
+}
+
+fn Reader.load_speech(mut r: Reader, move all: Vec<str>, at: i64, plays: bool) {
+    let .Some(b) = r.book else { return }
+    let .Some(c) = r.chapter else { return }
+    r.aloud.all = [x.clone() for x in all]
+    r.say(.Load {
+        all, at, plays, title: c.name.clone(), novel: if b.novel.name.is_empty() { "Unknown" } else { b.novel.name.clone() }
+        voice: r.face.voice(), goes_on: r.face.goes_on()
+    })
+}
+
+/// The page begins to read aloud, with its paragraphs and the place of the first to speak.
+fn Reader.speak_from(mut r: Reader, given: std.json.Value) {
+    r.aloud.forget(false)
+    let (all, at) = spoken_queue(given)
+    r.load_speech(move all, at, true)
+}
+
+/// What a button of the page's own controls asks for.
+pub fn spoken_command(given: std.json.Value) -> Option<speech.Want> {
+    match member(given, "command").as_str() ?? "" {
+        "play" => .Some(.Play)
+        "pause" => .Some(.Pause)
+        "next" => .Some(.Next)
+        "previous" => .Some(.Previous)
+        "replay" => .Some(.Replay)
+        "stop" => .Some(.Stop)
+        "seekTo" => match whole(member(given, "index")) { .Some(i) => .Some(.Seek(i)), .None => .None }
+        _ => .None
+    }
+}
+
+fn Reader.command(mut r: Reader, given: std.json.Value) {
+    if spoken_command(given) is .Some(w) { if w is .Stop { r.hush() } else { r.say(w) } }
+}
+
+/// The paragraphs the page sends, and the place of the first to speak.
+pub fn spoken_queue(given: std.json.Value) -> (Vec<str>, i64) {
+    let all: Vec<str> = []
+    for x in items(member(given, "queue")) { if x.as_str() is .Some(words) && !words.trim().is_empty() { all.push(words.clone()) } }
+    (move all, whole(member(given, "startIndex")) ?? 0)
+}
+
+/// News of the speech.
+pub fn Reader.hears(mut r: Reader, mut s: kit.Shell, n: speech.News) {
+    match n {
+        .State(now) => {
+            // The time until here counts as the state until here says.
+            r.flush()
+            r.aloud.state = now
+            // The speech of the chapter before may end after the page asked to begin with this one.
+            if now is .Idle | .Error { r.aloud.moving = .None }
+            // The page saves its place as it scrolls, which Android holds up while the screen is off.
+            if now is .Loading | .Completed { r.save(100, .None) }
+            r.run(r.aloud.state_script())
+            if now is .Completed { r.run("window.tts?.complete?.(); true;") }
+            if now is .Loading { r.move_on(mut s) }
+        }
+        .Progress { index, total } => {
+            r.aloud.index = index
+            r.aloud.total = total
+            r.run(r.aloud.place_script())
+            if total == r.aloud.all.len().to_i64() && r.aloud.state is .Playing | .Paused { r.save(speech.progress(r.aloud.all, index.to_u64()), .None) }
+        }
+        .Timer(t) => {
+            r.aloud.timer = t.clone()
+            r.run(r.aloud.timer_script())
+        }
+        // The page says what it can; the words stand in Android's log.
+        .Failed(why) => r.op("app.log", "speech: $why")
+    }
+}
+
+/// Loads the next chapter, for speech to go on with.
+fn Reader.move_on(mut r: Reader, mut s: kit.Shell) {
+    if !r.face.goes_on() { r.hush(); return }
+    if r.aloud.moving is .Some(_) { return }
+    if r.next is .None { toast(mut s, r.words.get(.ReaderScreen_NoNextChapter)); r.hush(); return }
+    r.aloud.moving = .Some(r.load + 1)
+    r.start(mut s, r.next.clone())
+}
+
+fn Reader.go_on(mut r: Reader, all: Vec<str>) {
+    if all.len() == 0 { r.hush(); return }
+    r.aloud.forget(false)
+    let over = r.aloud.timer.expired
+    r.load_speech(all.clone(), 0, !over)
+    if over { r.say(.Awake) }
+}
+
+// The sleep timer's dialog.
+
+fn Reader.sleep_field(r: Reader, key: str) -> ui.Id {
+    let fields = r.root().child("sleep").child("viewport").child("face").child("body").child("edge").child("fields").child(key)
+    fields.child("$key all").child("$key at").child("$key box").child(key)
+}
+
+const SLEEP_FIELDS: [str; 3] = ["hours", "minutes", "chapters"]
+
+fn Reader.open_sleep(mut r: Reader, mut l: kit.Look) {
+    r.aloud.sleep = true
+    r.aloud.wrong = false
+    let all = [r.aloud.hours.clone(), r.aloud.minutes.clone(), r.aloud.chapters.clone()]
+    for i in 0..SLEEP_FIELDS.len() { l.edit(r.sleep_field(SLEEP_FIELDS[i]), all[i].clone(), .Number, .Done) }
+}
+
+fn Reader.keep_sleep(mut r: Reader, l: kit.Look) {
+    r.aloud.hours = l.typed(r.sleep_field("hours"))
+    r.aloud.minutes = l.typed(r.sleep_field("minutes"))
+    r.aloud.chapters = l.typed(r.sleep_field("chapters"))
+}
+
+fn Reader.close_sleep(mut r: Reader, mut l: kit.Look) {
+    if !r.aloud.sleep { return }
+    r.keep_sleep(l)
+    r.aloud.sleep = false
+    for key in SLEEP_FIELDS { l.unedit(r.sleep_field(key)) }
+}
+
+/// A whole number as JavaScript's `Number` reads it: nothing typed is 0.
+fn counted(words: str) -> Option<i64> {
+    let t = words.trim()
+    if t.is_empty() { return .Some(0) }
+    for b in std.bytes.of_str(t) { if (b < '0' || b > '9') && b != '.' && b != '-' { return .None } }
+    let .Ok(x) = (try std.num.parse_f64(t)) else { return .None }
+    if std.f64.abs(x) < 1_000_000.0 && std.f64.round(x) == x { .Some(x.to_i64()) } else { .None }
+}
+
+fn Reader.set_sleep(mut r: Reader, mut l: kit.Look, a: SleepAct) {
+    match a {
+        .Close => r.close_sleep(mut l)
+        .ByChapters(on) => { r.aloud.by_chapters = on; r.aloud.wrong = false }
+        .Cancel => { r.say(.Awake); r.close_sleep(mut l) }
+        .Start => {
+            r.keep_sleep(l)
+            let asked: Option<speech.Want> = if r.aloud.by_chapters {
+                let n = counted(r.aloud.chapters) ?? 0
+                if n >= 1 && n <= 999 { .Some(.SleepAfter(n)) } else { .None }
+            } else {
+                let (h, m) = (counted(r.aloud.hours) ?? -1, counted(r.aloud.minutes) ?? -1)
+                if h >= 0 && h <= 23 && m >= 0 && m <= 59 && h + m > 0 { .Some(.Sleep((h * 60 + m) * 60)) } else { .None }
+            }
+            r.aloud.wrong = asked is .None
+            if asked is .Some(w) { r.say(w); r.close_sleep(mut l) }
+        }
+    }
+}
+
+fn Reader.draw_sleep(r: Reader, l: kit.Look, mut v: ui.View<Act>) {
+    let w = r.words
+    let p = l.t.p
+    let by = r.aloud.by_chapters
+    kit.dialog(l, mut v, "sleep", w.get(.ReaderScreen_TtsSleepTimer_Title), .Some(.Sleep(.Close)), |mut v, _room| kit.edge(mut v, |mut v| {
+        v.row("ways", ui.Box { gap: 8.0 }) { mut v =>
+            for (key, on, words) in [("time", false, w.get(.ReaderScreen_TtsSleepTimer_Duration)), ("count", true, w.get(.ReaderScreen_TtsSleepTimer_Chapters))] {
+                let fill = if by == on { p.primary_container } else { p.surface_variant }
+                let skin = v.style(ui.Style { radius: 20.0, bg: .Some(fill.ui()), pressed_bg: .Some(l.pressed(.Some(fill))) })
+                v.row(key, ui.Box { align: .Center, justify: .Center, pad: kit.pad(12.0, 10.0), style: skin }) { mut v =>
+                    v.on_click(.Sleep(.ByChapters(on)))
+                    v.describe_label(words)
+                    l.picked(mut v, by == on)
+                    l.hug(mut v, "words", words, kit.PLAIN, if by == on { p.on_primary_container } else { p.on_surface_variant })
+                    v.decorative()
+                }
+            }
+        }
+        v.spacer("gap", .Fill, .Fixed(12.0))
+        v.row("fields", ui.Box { gap: 12.0 }) { mut v =>
+            if by { v.col("chapters", ui.Box {}) { mut v => kit.labelled_field(l, mut v, r.sleep_field("chapters"), "chapters", w.get(.ReaderScreen_TtsSleepTimer_ChapterCount)) } } else {
+                v.col("hours", ui.Box {}) { mut v => kit.labelled_field(l, mut v, r.sleep_field("hours"), "hours", w.get(.ReaderScreen_TtsSleepTimer_Hours)) }
+                v.col("minutes", ui.Box {}) { mut v => kit.labelled_field(l, mut v, r.sleep_field("minutes"), "minutes", w.get(.ReaderScreen_TtsSleepTimer_Minutes)) }
+            }
+        }
+        if by && !r.face.goes_on() {
+            v.spacer("hint gap", .Fill, .Fixed(8.0))
+            l.text(mut v, "hint", w.get(.ReaderScreen_TtsSleepTimer_AutoAdvanceRequired), HELP, p.on_surface_variant)
+        }
+        if r.aloud.wrong {
+            v.spacer("wrong gap", .Fill, .Fixed(8.0))
+            l.text(mut v, "wrong", w.get(if by { .ReaderScreen_TtsSleepTimer_InvalidChapters } else { .ReaderScreen_TtsSleepTimer_InvalidDuration }), HELP, p.error)
+            v.describe_live_polite()
+        }
+    }), |mut v| {
+        if r.aloud.timer.active() { kit.button(l, mut v, "end", w.get(.ReaderScreen_TtsSleepTimer_CancelTimer), .Sleep(.Cancel)) }
+        kit.button(l, mut v, "no", w.get(.Common_Cancel), .Sleep(.Close))
+        kit.button(l, mut v, "start", w.get(.ReaderScreen_TtsSleepTimer_Start), .Sleep(.Start))
+    })
+}

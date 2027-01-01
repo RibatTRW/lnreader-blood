@@ -147,7 +147,8 @@
     "needs": ["tts"],
     "proof": "same-input",
     "check": "Compare queue arrays from identical HTML.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test -k speech` compares the paragraphs with what LNReader's own code gives for 21 chapters, those of measure/fixture_pages among them, and with the numbers of the highlighted ones. 120,000 made-up chapters gave the same too."
   },
   {
     "id": "TTS-16",
@@ -157,7 +158,8 @@
     "needs": ["tts"],
     "proof": "same-input",
     "check": "Compare normalized strings for a symbol-heavy fixture.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "`blood test -k speech` compares the spoken text with what LNReader's own code gives for 17 texts full of symbols, and for 120,000 made-up ones."
   },
   {
     "id": "TTS-17",

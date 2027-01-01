@@ -95,13 +95,21 @@
 - Open a chapter with `kit.Page { name: "reader", arg: "<chapter id>" }`. The chapter and its novel must be in the library's tables. History, updates and the round Resume button use `kit.shortcut(id)` instead: LNReader leaves out there how many pages of chapters the source has, and the reader then stops at the end of the page it is in.
 - A link in a chapter to a novel opens `kit.Page { name: "novel" }` with `{"pluginId","path"}` as JSON in `arg`. The button for settings opens the sheet of `parts/reader_settings` over the chapter; the page `reader_settings` is the one LNReader has under More, Settings, and `custom code` the list of snippets and rules.
 - The page is LNReader's own, with its scripts and styles unchanged, in one WebView that `Layers.java` puts under Blood's view. Blood leaves the place clear where the page shows, and tells Java with `reader.cover` which touches are Blood's.
-- `parts/reader/model.blood` decides, `draw.blood` draws, and `work.blood` does what takes time as `reader.*` jobs beside the screen. The page's messages reach `Reader.told_by_page`. Those of reading aloud are ignored until `parts/speech` takes them.
+- `parts/reader/model.blood` decides, `draw.blood` draws, and `work.blood` does what takes time as `reader.*` jobs beside the screen. The page's messages reach `Reader.told_by_page`. Those of reading aloud become `speech.Want`s, which `main` carries to `speech.Player`.
 - Changed settings under `CHAPTER_READER_SETTINGS` and `CHAPTER_GENERAL_SETTINGS` reach an open page by themselves. A person's changed script or styles wait for the next chapter, as in LNReader.
 - People's scripts and styles depend on the page's HTML, names and order. `page_tests.blood` compares the page with LNReader's to the byte.
 - The one WebView also shows the preview of the settings page and the example of a snippet. `app/readers.blood` decides who has it: a page's messages carry a document number, and `reader.SHARE` numbers belong to one user of the view each. `reader.load` takes `above` and `below`, the space left free over and under the page.
 - Change these settings with `Prefs.put`: when nothing is stored yet, it starts from LNReader's first values. The pages of `parts/reader_settings` write through `write_look` in `saved.blood` and `write_ways` in `screens.blood`, which also add what an older saved object lacks where LNReader's own pages do.
 - What formats, colours and checks a snippet runs in a hidden page of its own that reaches no network and none of the app's calls. Its answers arrive as the event `ADJUST`.
 - A chapter is somebody else's page: it may only save pictures from the web and from downloaded chapters.
+
+## Reading aloud
+
+- `speech.Player` in `parts/speech/player.blood` decides what is spoken, for the whole app. `App.speak` in `app/readers.blood` brings it what the readers and the settings' preview want, and brings each of them its own news back. Nothing of it calls out: what Android has to do waits in `Player.ops`.
+- One reader speaks at a time. A `Load` takes the speech over, and the one before hears that it ended.
+- Java's events arrive as `SPEECH`. The engine's news carry the number of their paragraph, so that those of an older one count for nothing.
+- The paragraphs come from the page while it is in sight. The next chapter's come from `speech.queue`, since a page does nothing while the screen is off; both give the same ones, which the page's highlight relies on.
+- Speech ends when Android destroys the activity, because Blood's state lives with it. Leaving the app or turning the screen off does not do that.
 
 ## Pages of several parts
 

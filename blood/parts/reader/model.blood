@@ -28,6 +28,7 @@ pub enum Act {
     Jump(f32)
     Confirm
     Dismiss
+    Sleep(SleepAct)
 }
 
 /// A chapter that stands in the page, with its text as it was before the person's own changes to it.
@@ -56,6 +57,8 @@ enum Wait {
     Dressed { purpose: Purpose, raw: str }
     Rebuilt { doc: i64, chapter: data.Chapter, raw: str }
     List(i64)
+    /// The paragraphs of the chapter that speech goes on with.
+    Spoken(i64)
     Linked { url: str, or: Else }
     Image
     /// Nobody waits for it; only a failure is told.
@@ -158,6 +161,7 @@ pub struct Reader {
     /// Words the person marked in the page: to replace them, or to remove them.
     ask: Option<(bool, str)> = .None
     picture: Option<str> = .None
+    aloud: Aloud
 }
 
 /// Documents and jobs of the reader `no` are numbered from here, so that news finds its reader.
@@ -182,8 +186,10 @@ pub fn Reader.open(no: i64, depth: u64, arg: str, now: i64, mut s: kit.Shell, mo
     let r = Reader {
         short, no, depth, words: move w, now, first: id, face: Face.read(look), ways: Ways.read(way), look, way, picture: .None
         doc: no * SHARE, touched: now, counted: now, bar: s.look.edges.top, home: s.home, rules: rules(s.prefs)
+        aloud: Aloud {}
     }
     r.op("reader.open", "")
+    r.aloud.wants.push(.Prepare(r.face.voice()))
     r.bars(s)
     r.job("begin", std.json.encode(Begin { chapter: id }), .Begin)
     r
@@ -259,7 +265,10 @@ pub fn Reader.settled(mut r: Reader, s: kit.Shell) {
     }
     if look != r.look {
         let paper = r.face.theme.clone()
+        let voice = r.face.voice()
         r.face = Face.read(look)
+        if voice != r.face.voice() { r.say(.Settle(r.face.voice())) }
+        if r.aloud.moving is .Some(_) && !r.face.goes_on() { r.hush() }
         r.look = look
         r.run("reader.readerSettings.val = ${r.face.json}")
         if paper != r.face.theme && r.front { r.bars(s) }
@@ -307,14 +316,18 @@ pub fn Reader.leave(mut r: Reader, mut l: kit.Look) {
     r.flush()
     l.unedit(r.search_field())
     l.unedit(r.by_field())
+    r.close_sleep(mut l)
     l.forget(r.list_id())
+    r.say(.Leave)
     r.record(false)
 }
 
-/// Saves the time read since it was last saved. After a while without a touch LNReader takes it that nobody reads.
+/// Saves the time read since it was last saved. After a while without a touch LNReader takes it that nobody reads,
+/// unless the chapter is being read aloud.
 fn Reader.flush(mut r: Reader) {
-    if r.chapter is .Some(c) && r.rules.counts && !r.rules.secret && r.front {
-        let end = match r.rules.idle { .Some(ms) => std.num.min<i64>(r.now, r.touched + ms), .None => r.now }
+    let aloud = r.aloud.state is .Playing
+    if r.chapter is .Some(c) && r.rules.counts && !r.rules.secret && (r.front && !r.away || aloud) {
+        let end = if aloud { r.now } else { match r.rules.idle { .Some(ms) => std.num.min<i64>(r.now, r.touched + ms), .None => r.now } }
         if end > r.counted { r.mark(.Time { id: c.id, ms: end - r.counted }) }
     }
     r.counted = r.now
@@ -347,6 +360,7 @@ fn Reader.reading(r: Reader, id: i64) -> bool { if r.chapter is .Some(c) { c.id 
 fn Reader.turn_to(mut r: Reader, mut s: kit.Shell, c: data.Chapter) {
     let other = !r.reading(c.id)
     if other { r.flush() }
+    if other && r.aloud.moving is .None && (r.aloud.state != .Idle || r.aloud.timer.active()) { r.say(.Stop) }
     let page = if r.chapter is .Some(was) { was.page.clone() } else { Option<str>.None }
     r.chapter = .Some(c.clone())
     if !other { return }
@@ -430,6 +444,7 @@ fn Reader.scroll_failed(mut r: Reader, after: i64, why: str) { r.run("window.con
 fn Reader.fail(mut r: Reader, why: str) {
     r.error = if why.is_empty() { "Error" } else { why.clone() }
     r.loading = false
+    if r.aloud.moving is .Some(_) { r.hush() }
     r.unload()
     r.clocks()
 }
@@ -488,6 +503,9 @@ fn Reader.publish(mut r: Reader, mut s: kit.Shell, c: data.Chapter, raw: str, ht
     if r.base is .Some(b) && r.ready && !b.plugin_js && b == r.wanted(s) { r.swap() } else { r.reload(s) }
     r.clocks()
     r.neighbours_of(c)
+    if r.aloud.moving is .Some(load) {
+        if load == r.load { r.job("queue", r.html.clone(), .Spoken(load)) } else { r.hush() }
+    }
 }
 
 /// Puts the chapter into the page that is there.
@@ -697,7 +715,7 @@ pub fn Reader.sent(mut r: Reader, mut s: kit.Shell, id: ui.Id) {
 
 /// Back: closes what stands over the page. False when nothing does, and the reader itself should go.
 pub fn Reader.back(mut r: Reader, mut l: kit.Look) -> bool {
-    if r.ask is .Some(_) { r.dismiss(mut l) } else if r.menu { r.menu = false } else if r.drawer { r.drawer = false; r.kept_y = .Some(l.place(r.list_id()).y) } else if r.searching { r.search(mut l, false) } else { return false }
+    if r.aloud.sleep { r.close_sleep(mut l) } else if r.ask is .Some(_) { r.dismiss(mut l) } else if r.menu { r.menu = false } else if r.drawer { r.drawer = false; r.kept_y = .Some(l.place(r.list_id()).y) } else if r.searching { r.search(mut l, false) } else { return false }
     true
 }
 
@@ -757,6 +775,7 @@ pub fn Reader.on(mut r: Reader, mut s: kit.Shell, act: Act) {
         .Jump(to) => { r.glide = .None; s.look.jump(r.list_id(), to) }
         .Confirm => r.confirm(mut s)
         .Dismiss => r.dismiss(mut s.look)
+        .Sleep(a) => r.set_sleep(mut s.look, a)
     }
 }
 
@@ -876,9 +895,9 @@ pub fn Reader.heard(mut r: Reader, mut s: kit.Shell, text: str) {
             r.away = true
         }
         "front" => if r.away {
+            r.flush()
             r.away = false
             r.touched = r.now
-            r.counted = r.now
         }
         "pull" => {
             if !r.drawer { s.look.watch(r.list_id()); if r.goal is .None && r.pulled is .None { r.goal = r.kept_y } }
@@ -911,7 +930,8 @@ fn Reader.rang(mut r: Reader, mut s: kit.Shell, id: str) {
         "swap" => if r.swapping is .Some(_) { r.swapping = .None; r.reload(s) }
         "search" => if r.searching && searchable(r.query) { r.seek("search") }
         "roll" => if r.front { r.scroll_by(r.ways.roll_step ?? s.look.h.to_f64()) }
-        "time" => if r.away { r.counted = r.now } else { r.flush() }
+        "time" => r.flush()
+        "speak" => r.run("(function(){ if (window.tts && reader.generalSettings.val.TTSEnable) { setTimeout(() => { tts.start(); }, 500); } })();")
         _ => {}
     }
 }
@@ -929,7 +949,8 @@ fn Reader.recover(mut r: Reader, s: kit.Shell) {
 /// Brings a page up to date once its chapter is in sight.
 fn Reader.arrived(mut r: Reader) {
     let more = if r.query.trim().is_empty() { "" } else { "window.readerSearch?.search(${std.json.encode(r.query.trim())});" }
-    r.run("if (window.reader?.batteryLevel) { window.reader.batteryLevel.val = ${js_number(r.battery)}; }\n${r.beside_script()}\n$more true;")
+    r.run("if (window.reader?.batteryLevel) { window.reader.batteryLevel.val = ${js_number(r.battery)}; }\n${r.beside_script()}\n${r.aloud.script()}\n$more true;")
+    if std.mem.take(mut r.aloud.begins) { r.timer("speak", 300, false) }
 }
 
 fn Reader.told_by_page(mut r: Reader, mut s: kit.Shell, v: std.json.Value) {
@@ -943,11 +964,15 @@ fn Reader.told_by_page(mut r: Reader, mut s: kit.Shell, v: std.json.Value) {
         }
         "interaction" => r.touch()
         "refresh" => r.again(mut s)
-        "next" => { r.turned = true; r.go(mut s, true) }
-        "prev" => r.go(mut s, false)
+        "next" => { r.turned = true; r.aloud.forget(yes(v, "autoStartTTS")); r.go(mut s, true) }
+        "prev" => { r.aloud.forget(yes(v, "autoStartTTS")); r.go(mut s, false) }
+        "tts-queue" => r.speak_from(given)
+        "tts-command" => r.command(given)
+        "tts-sleep-timer" => r.open_sleep(mut s.look)
         "save" => if whole(given) is .Some(at) && at != 0 { r.save(at, id) }
         "chapter-change" => if id is .Some(n) && !r.reading(n) && r.part(n) is .Some(i) {
             let c = r.parts[i].chapter.clone()
+            r.aloud.forget(false)
             r.turn_to(mut s, c)
             // The chapters beside stay those of the one before until the new ones are found.
             r.beside()
@@ -1042,6 +1067,7 @@ fn Reader.broke(mut r: Reader, mut s: kit.Shell, job: i64, why: str, move wait: 
         // The chapter itself is there; only the person's patterns could not be applied.
         .Dressed { purpose, raw } => r.fulfil(mut s, raw, raw, purpose)
         .Rebuilt { doc, chapter, raw } => if doc == r.doc { r.write(s, chapter, raw) }
+        .Spoken(load) => if r.aloud.moving == .Some(load) { r.hush() }
         .Image | .Quiet => toast(mut s, why.clone())
         .Linked { url, or } => r.otherwise(url, or)
         // Chapters beside this one are a help, not a need.
@@ -1121,8 +1147,9 @@ fn Reader.took(mut r: Reader, mut s: kit.Shell, job: i64, out: str, move wait: W
             r.rows = .Some(answer<Rows>(out)?)
             if fresh || !r.drawer || r.goal is .Some(_) { if r.kept_y is .None && r.reading(id) { r.aim_drawer(true) } }
         }
+        .Spoken(load) => if r.aloud.moving == .Some(load) { r.go_on(answer<Vec<str>>(out)?) }
         .Linked { url, or } => {
-            if out.is_empty() { r.otherwise(url, or) } else { r.opens = .Some(kit.Page { name: "novel", arg: out.clone() }) }
+            if out.is_empty() { r.otherwise(url, or) } else { r.hush(); r.opens = .Some(kit.Page { name: "novel", arg: out.clone() }) }
         }
         .Image => toast(mut s, r.words.get(.ReaderScreen_ImageSaved))
         .Quiet => {}

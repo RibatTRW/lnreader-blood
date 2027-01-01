@@ -1,0 +1,292 @@
+/// The settings of reading aloud, the dialogs for the engine and the voice, and the speech of the settings' preview.
+namespace reader_settings
+
+@derive(Eq, Show)
+pub enum AloudAct {
+    Enable, Advance, Top, Engines, Voices
+    /// The speed, or the pitch, and whether the finger has left the slider.
+    Tempo(bool, f32, bool)
+    /// A row of the dialog by what Android calls it; "" is the phone's own.
+    Engine(str), Voice(str), Language(str), Across(f32)
+}
+
+/// An engine or a voice: Android's name, the one shown, and a voice's language.
+@derive(std.Json, Eq, Show)
+struct Offer { name: str, label: str, language: str = "" }
+
+@derive(std.Json)
+struct Offers { on: str, engine: str = "", phone: str = "", all: Vec<Offer> = [] }
+
+/// The number under which the preview speaks; the readers' begin at 1.
+pub const PREVIEW: i64 = -1
+
+pub struct Aloud {
+    pub wants: Vec<speech.Want> = []
+    engines: Vec<Offer> = []
+    voices: Vec<Offer> = []
+    phone: str = "en"
+    /// The languages picked in the dialog; none stands for the phone's own.
+    languages: Vec<str> = []
+    chips: f32 = 0.0
+    tempo: Option<(bool, f32)> = .None
+    /// What the preview's page shows.
+    state: speech.State = .Idle
+    place: Option<i64> = .None
+    voice: Option<speech.Voice> = .None
+}
+
+fn Aloud.leave(mut a: Aloud) {
+    if a.voice is .Some(_) { a.wants.push(.Leave) }
+    a.voice = .None
+    a.state = .Idle
+    a.place = .None
+}
+
+/// The preview's page begins to read aloud. No chapter follows its sample.
+fn Aloud.begin(mut a: Aloud, given: std.json.Value, voice: speech.Voice) {
+    let (all, at) = reader.spoken_queue(given)
+    a.voice = .Some(voice.clone())
+    a.wants.push(.Load { all: move all, at, plays: true, title: CHAPTER_NAME.clone(), novel: "Preview Man (LN)", voice: voice.clone(), goes_on: false })
+}
+
+fn Aloud.settle(mut a: Aloud, voice: speech.Voice) {
+    if a.voice is .None || a.voice == .Some(voice.clone()) { return }
+    a.voice = .Some(voice.clone())
+    a.wants.push(.Settle(voice.clone()))
+}
+
+fn Aloud.script(a: Aloud) -> str {
+    let place = match a.place { .Some(i) => "window.tts?.setActiveIndex?.($i);", .None => "" }
+    "window.tts?.setPlaybackState?.(\"${a.state.name()}\"); $place true;"
+}
+
+/// News of the preview's speech.
+pub fn Screens.hears(mut s: Screens, n: speech.News) {
+    match n {
+        .State(now) => {
+            s.aloud.state = now
+            if now is .Idle { s.aloud.place = .None }
+        }
+        .Progress { index, total } => s.aloud.place = if total > 0 { .Some(index) } else { .None }
+        .Timer(_) => return
+        .Failed(why) => { s.ops.push(("app.log", "speech: $why")); return }
+    }
+    let .Some(w) = std.mem.take(mut s.web) else { return }
+    if w.ready {
+        s.run(w, match n { .Progress { .. } => s.aloud.script(), _ => "window.tts?.setPlaybackState?.(\"${s.aloud.state.name()}\"); true;" })
+        if n is .State(.Completed) { s.run(w, "window.tts?.complete?.(); true;") }
+    }
+    s.web = .Some(w)
+}
+
+fn Screens.tts(s: Screens) -> std.json.Value { reader.member(reader.parsed(reader.Face.read(s.look ?? "").json), "tts") }
+
+fn Screens.ask_lists(mut s: Screens, engines: bool) {
+    if engines { s.ops.push(("speech.engines", "")) }
+    s.ops.push(("speech.voices", std.json.encode(s.engine())))
+}
+
+/// Takes Java's list of engines or voices; another text is not for the settings.
+pub fn Screens.told_lists(mut s: Screens, text: str) -> bool {
+    let .Ok(o) = (try std.json.decode<Offers>(text)) else { return false }
+    match o.on {
+        "engines" => s.aloud.engines = [x.clone() for x in o.all]
+        // An engine that was left since may still answer.
+        "voices" => if o.engine == s.engine() { s.aloud.voices = [x.clone() for x in o.all] }
+        _ => return false
+    }
+    if o.phone != "" { s.aloud.phone = o.phone.clone() }
+    true
+}
+
+fn Screens.engine(s: Screens) -> str { (reader.member(reader.member(s.tts(), "engine"), "name").as_str() ?? "").clone() }
+fn Screens.voice(s: Screens) -> str { (reader.member(reader.member(s.tts(), "voice"), "identifier").as_str() ?? "").clone() }
+
+fn Screens.write_tts(mut s: Screens, mut sh: kit.Shell, put: [(str, std.json.Value)], drop: Vec<str> = []) {
+    let now = reader.with(s.tts(), put)
+    let (keys, values): (Vec<str>, Vec<std.json.Value>) = ([], [])
+    if now is .Object { keys: names, values: held } {
+        for i in 0..names.len() { if !drop.contains(names[i]) { keys.push(names[i].clone()); values.push(held[i].clone()) } }
+    }
+    write_look(mut sh.prefs, [("tts", reader.object(keys, values).encode())])
+    s.refresh(sh.prefs)
+}
+
+fn speaks(p: kit.Prefs) -> bool { p.on(kit.READER_WAYS, "TTSEnable", true) }
+
+fn Screens.change_aloud(mut s: Screens, mut sh: kit.Shell, act: AloudAct) {
+    let t = s.tts()
+    match act {
+        .Enable => write_ways(mut sh.prefs, [("TTSEnable", if speaks(sh.prefs) { "false" } else { "true" })])
+        .Advance => s.write_tts(mut sh, [("autoPageAdvance", .Bool(!reader.yes(t, "autoPageAdvance")))])
+        .Top => s.write_tts(mut sh, [("scrollToTop", .Bool(reader.member(t, "scrollToTop").as_bool() == .Some(false)))])
+        .Engines => s.ask = .Engine
+        .Voices => { s.ask = .Voice; s.aloud.chips = 0.0 }
+        .Tempo(pitch, x, end) => {
+            if !end { s.aloud.tempo = .Some((pitch, x)); return }
+            s.aloud.tempo = .None
+            s.write_tts(mut sh, [(if pitch { "pitch" } else { "rate" }, reader.parsed(reader.js_number(tenths(x))))])
+        }
+        .Engine(name) => {
+            // A voice belongs to its engine.
+            let was = s.engine()
+            if find(s.aloud.engines, name) is .Some(e) {
+                s.write_tts(mut sh, [("engine", reader.object(["name", "label"], [.Str(e.name.clone()), .Str(e.label.clone())]))], ["voice"])
+            } else { s.write_tts(mut sh, [], ["engine", "voice"]) }
+            s.close(mut sh.look)
+            if was != name { s.ask_lists(false) }
+        }
+        .Voice(name) => {
+            if find(s.aloud.voices, name) is .Some(o) {
+                s.write_tts(mut sh, [("voice", reader.object(["identifier", "name", "language"], [.Str(o.name.clone()), .Str(o.label.clone()), .Str(o.language.clone())]))])
+            } else { s.write_tts(mut sh, [], ["voice"]) }
+            s.close(mut sh.look)
+        }
+        .Language(tag) => if s.aloud.languages.contains(tag) { s.aloud.languages.retain(|x| x != tag) } else { s.aloud.languages.push(tag.clone()) }
+        .Across(x) => s.aloud.chips = x
+    }
+}
+
+fn find(all: [Offer], name: str) -> Option<Offer> {
+    for o in all { if o.name == name { return .Some(o.clone()) } }
+    .None
+}
+
+/// A slider's place without the noise of a 32-bit number.
+fn tenths(x: f32) -> f64 { std.f64.round(x.to_f64() * 10.0) / 10.0 }
+
+fn Offer.tongue(o: Offer) -> str { o.language.split("-")[0].clone() }
+
+/// The languages of the voices, the phone's own first.
+fn Aloud.tongues(a: Aloud) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in a.voices { if o.language != "" && !out.contains(o.tongue()) { out.push(o.tongue()) } }
+    out.sort_by(|x, y| if (x == a.phone) != (y == a.phone) { if x == a.phone { .Less } else { .Greater } } else { x.cmp(y) })
+    out
+}
+
+/// Whether the dialog shows the voices of a language.
+fn Aloud.shows(a: Aloud, tongue: str) -> bool { if a.languages.len() == 0 { tongue == a.phone } else { a.languages.contains(tongue) } }
+
+// LNReader writes all of these in English in every language.
+const OWN: str = "System default"
+
+/// The third tab of the sheet over the reader.
+fn Screens.aloud_tab(s: Screens, l: kit.Look, mut v: ui.View<Act>, p: kit.Prefs) {
+    let t = s.tts()
+    v.spacer("above", .Fill, .Fixed(8.0))
+    kit.subheader(l, mut v, "title", "Text to Speech")
+    kit.list_row(l, mut v, "enable", "Enable TTS", "", .Some(.Aloud(.Enable)), "", .Switch(speaks(p)))
+    if speaks(p) {
+        let next = if l.rtl() { kit.icons.CHEVRON_LEFT } else { kit.icons.CHEVRON_RIGHT }
+        if s.aloud.engines.len() > 0 { kit.list_row(l, mut v, "engine", "Engine", named(t, "engine", "label"), .Some(.Aloud(.Engines)), "", .Icon(next)) }
+        kit.list_row(l, mut v, "voice", "Voice", named(t, "voice", "name"), .Some(.Aloud(.Voices)), "", .Icon(next))
+        s.tempo(l, mut v, t, false)
+        s.tempo(l, mut v, t, true)
+        kit.list_row(l, mut v, "advance", "Auto Page Advance", l.tr(.ReaderScreen_BottomSheet_TtsAutoPageAdvanceDescription), .Some(.Aloud(.Advance)), "", .Switch(reader.yes(t, "autoPageAdvance")))
+        kit.list_row(l, mut v, "top", "Scroll to Top", l.tr(.ReaderScreen_BottomSheet_TtsScrollToTopDescription), .Some(.Aloud(.Top)), "", .Switch(reader.member(t, "scrollToTop").as_bool() != .Some(false)))
+    }
+    v.spacer("below", .Fill, .Fixed(56.0))
+}
+
+fn named(t: std.json.Value, what: str, key: str) -> str {
+    let name = reader.member(reader.member(t, what), key).as_str() ?? ""
+    if name == "" { OWN.clone() } else { name.clone() }
+}
+
+fn Screens.tempo(s: Screens, l: kit.Look, mut v: ui.View<Act>, t: std.json.Value, pitch: bool) {
+    let kept = reader.member(t, if pitch { "pitch" } else { "rate" }).as_f64() ?? 1.0
+    let shown = match s.aloud.tempo { .Some((which, x)) => if which == pitch { tenths(x) } else { kept }, .None => kept }
+    let words = ""
+    std.text.push_f64(mut words, shown, 1)
+    v.col(if pitch { "pitch" } else { "rate" }, ui.Box { gap: 8.0, pad: kit.pad(16.0, 12.0) }) { mut v =>
+        l.hug(mut v, "label", if pitch { "Pitch: $words" } else { "Speed: ${words}x" }, kit.Type { size: 16.0 }, l.t.p.on_surface)
+        kit.slider(l, mut v, "slider", if pitch { "Text to speech pitch" } else { "Text to speech speed" }, std.num.min<f32>(std.num.max<f32>(shown.to_f32(), 0.1), 5.0), 0.1, 5.0, 0.1, sheet_width(l) - 32.0, |x, end| .Aloud(.Tempo(pitch, x, end)))
+    }
+}
+
+const ROW: kit.Type = kit.Type { size: 16.0 }
+const SMALL: kit.Type = kit.Type { size: 12.0 }
+
+/// How high a row of the dialogs is, with the room under it.
+fn row_high(l: kit.Look, two: bool) -> f32 { 32.0 + l.font(ROW).line_height + (if two { l.font(SMALL).line_height } else { 0.0 }) }
+
+fn offer(l: kit.Look, mut v: ui.View<Act>, key: str, words: str, language: str, on: bool, move msg: AloudAct) {
+    let p = l.t.p
+    let fill: Option<kit.Rgba> = if on { .Some(p.surface_variant) } else { .None }
+    let skin = v.style(ui.Style { radius: 4.0, bg: match fill { .Some(c) => .Some(c.ui()), .None => .None }, pressed_bg: .Some(l.pressed(fill)), pad: ui.Insets.all(12.0) })
+    v.col(key, ui.Box { pad: ui.Insets { bottom: 4.0, specified: true } }) { mut v =>
+        v.row("row", ui.Box { align: .Center, style: skin }) { mut v =>
+            v.on_click(.Aloud(move msg))
+            v.describe_label(if language == "" { words } else { "$words, $language" })
+            l.picked(mut v, on)
+            v.col("words", ui.Box {}) { mut v =>
+                v.decorative()
+                l.text(mut v, "name", words, ROW, p.on_surface)
+                v.spacer("gap", .Fill, .Fixed(4.0))
+                if language != "" { l.text(mut v, "language", language, SMALL, p.on_surface_variant) }
+            }
+            if on { l.hug(mut v, "check", "✓", ROW, p.primary); v.decorative() }
+        }
+    }
+}
+
+fn Screens.draw_pickers(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    match s.ask {
+        .Engine => {
+            let now = s.engine()
+            let all = s.aloud.engines
+            kit.dialog(l, mut v, "engines", "Select Engine", .Some(.Shut), |mut v, room| kit.edge(mut v, |mut v| {
+                kit.dialog_list(l, mut v, "list", (all.len() + 1).to_f32() * row_high(l, false), std.num.min<f32>(room, 350.0)) { mut v =>
+                    offer(l, mut v, "own", OWN, "", now == "", .Engine(""))
+                    for i in 0..all.len() { offer(l, mut v, "engine$i", all[i].label, "", now == all[i].name, .Engine(all[i].name.clone())) }
+                }
+            }), |mut v| kit.button(l, mut v, "no", "Cancel", .Shut))
+        }
+        .Voice => s.draw_voices(l, mut v)
+        _ => {}
+    }
+}
+
+fn Screens.draw_voices(s: Screens, l: kit.Look, mut v: ui.View<Act>) {
+    let now = s.voice()
+    let p = l.t.p
+    let a = s.aloud
+    let seen: Vec<u64> = [i for i in 0..a.voices.len() if a.shows(a.voices[i].tongue())]
+    let none = "No voices available for selected languages"
+    kit.dialog(l, mut v, "voices", "Select Voice", .Some(.Shut), |mut v, room| kit.edge(mut v, |mut v| {
+        let chip_high = std.num.max<f32>(32.0, l.sp(20.0) + 12.0)
+        let over = l.font(SMALL).line_height + 8.0 + chip_high + 24.0
+        let tongues = a.tongues()
+        l.text(mut v, "filter", "Filter by language:", SMALL, p.on_surface_variant)
+        v.spacer("gap", .Fill, .Fixed(8.0))
+        let named: Vec<str> = [if t == a.phone { "${t.upper()} (System)" } else { t.upper() } for t in tongues]
+        let wide: f32 = 0.0
+        for i in 0..tongues.len() { wide += v.measure_text(named[i], l.font(SMALL)) + (if a.shows(tongues[i]) { 58.0 } else { 32.0 }) + 8.0 }
+        kit.across(l, mut v, "languages", a.chips, wide, l.dialog_width(), chip_high, |x| .Aloud(.Across(x))) { mut v =>
+            v.row("in", ui.Box { h: .Fill, gap: 8.0, align: .Center }) { mut v => for i in 0..tongues.len() { tongue(l, mut v, tongues[i], named[i], a.shows(tongues[i]), chip_high) } }
+        }
+        v.spacer("gap 2", .Fill, .Fixed(24.0))
+        let content = row_high(l, false) + (if seen.len() == 0 { 40.0 + 2.0 * l.font(kit.PLAIN).line_height } else { seen.len().to_f32() * row_high(l, true) })
+        kit.dialog_list(l, mut v, "list", content, std.num.min<f32>(std.num.max<f32>(room - over, 120.0), 350.0)) { mut v =>
+            offer(l, mut v, "own", OWN, "", now == "", .Voice(""))
+            if seen.len() == 0 { v.col("none", ui.Box { pad: kit.pad(20.0, 20.0) }) { mut v => l.centered(mut v, "words", none, kit.PLAIN, p.on_surface_variant) } }
+            for i in seen { offer(l, mut v, "voice$i", a.voices[i].label, a.voices[i].language, now == a.voices[i].name, .Voice(a.voices[i].name.clone())) }
+        }
+    }), |mut v| kit.button(l, mut v, "no", "Cancel", .Shut))
+}
+
+/// A language to filter by, in the primary colour while its voices show.
+fn tongue(l: kit.Look, mut v: ui.View<Act>, tag: str, words: str, on: bool, high: f32) {
+    let p = l.t.p
+    let fill = if on { p.primary } else { p.secondary_container }
+    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(fill.ui()), pressed_bg: .Some(l.pressed(.Some(fill))), pad: ui.Insets { left: if on { 8.0 } else { 16.0 }, right: 16.0, specified: true } })
+    v.row(tag, ui.Box { w: .Hug, h: .Fixed(high), gap: 8.0, align: .Center, style: skin }) { mut v =>
+        v.on_click(.Aloud(.Language(tag.clone())))
+        v.describe_label(words)
+        l.switched(mut v, on)
+        if on { l.icon(mut v, "icon", kit.icons.CHECK, 18.0, p.on_primary) }
+        l.hug(mut v, "words", words, SMALL, if on { p.on_primary } else { p.on_surface })
+        v.decorative()
+    }
+}

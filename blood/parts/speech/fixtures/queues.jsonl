@@ -1,0 +1,38 @@
+{"html":"<!DOCTYPE html>\n<html dir=\"ltr\" lang=\"en\">\n<head><meta charset=\"utf-8\"><title>The Synthetic 5000-Chapter Chronicle — Chapter 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>Chapter 1</h1>\n    <p>Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.</p>\n    <p><em>Synthetic emphasis</em> and <strong>bold text</strong> with a <a href=\"https://example.invalid/note\">placeholder link</a>.</p>\n  </div>\n</body>\n</html>\n","queue":["The Synthetic 5000-Chapter Chronicle — Chapter 1","Chapter 1","Made-up chapter text for testing reader rendering, navigation, and punctuation preservation: Arabic question mark ؟ and Devanagari danda ।.","Synthetic emphasis and bold text with a placeholder link."],"progress":[18,22,77,100]}
+{"html":"<!DOCTYPE html>\n<html dir=\"rtl\" lang=\"ar\">\n<head><meta charset=\"utf-8\"><title>حكاية الفانوس البعيد؟ — الفصل 1</title></head>\n<body>\n  <div id=\"LNReader-chapter\">\n    <h1>الفصل 1</h1>\n    <p>هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟ وهل يحافظ المحرك على الاتجاه الصحيح؟</p>\n    <p>سطر ثانٍ لاختبار المسافات بين الأسطر والأقواس (123).</p>\n  </div>\n</body>\n</html>\n","queue":["حكاية الفانوس البعيد؟ — الفصل 1","الفصل 1","هذه فقرة تجريبية لاختبار القراءة بالعربية، هل تظهر علامة الاستفهام؟ وهل يحافظ المحرك على الاتجاه الصحيح؟","سطر ثانٍ لاختبار المسافات بين الأسطر والأقواس 123."],"progress":[16,19,73,100]}
+{"html":"<h1>अध्याय १</h1><p>उसने कहा। «फिर» वह चला गया।</p><p>क्या यह सच है? हाँ।</p>","queue":["अध्याय १","उसने कहा। फिर वह चला गया।","क्या यह सच है? हाँ।"],"progress":[15,63,100]}
+{"html":"<p dir=\"rtl\">هل وصلت؟ <b>نعم</b>، وصلت؛ أخيرًا.</p><p dir=\"rtl\">שלום <i>עולם</i>.</p>","queue":["هل وصلت؟ نعم، وصلت؛ أخيرًا.","שלום עולם."],"progress":[72,100]}
+{"html":"<h1>第一章</h1><p>「开始」她说。</p><p>。。。</p><p>——</p><p>———</p>","queue":["第一章","开始 她说。","。。。","——"],"progress":[21,64,85,100]}
+{"html":"loose text<br>second line","queue":["loose text second line"],"progress":[100]}
+{"html":"loose text<p>a paragraph</p>more loose text","queue":["a paragraph"],"progress":[100]}
+{"html":"<div><p>One<br>Two<br/>Three<hr>after</div><div>  </div><p>&nbsp;</p><p>* * *</p><p>***</p><p>-----</p>","queue":["One Two Three"],"progress":[100]}
+{"html":"<div>Text beside <div>a block</div> is left out</div>","queue":["a block"],"progress":[100]}
+{"html":"<p>One <span>two <b>three</b></span><mark>four</mark> <u>five</u></p><p>six <span><u>seven</u></span></p>","queue":["two three","five","six seven"],"progress":[40,59,100]}
+{"html":"<p><b>Bold <div>block</div> after</b> tail</p><p>next <i>and</p><p>still</i> here</p>","queue":["Bold","block","next and","still here"],"progress":[14,33,62,100]}
+{"html":"<ul><li>one<li>two<ul><li>three</ul></ul><dl><dt>term<dd>meaning</dl>","queue":["one","three","term","meaning"],"progress":[15,42,63,100]}
+{"html":"<table><caption>Status</caption>lost<tr><td>Name<td>Rank<tr><th>Ada<th><p>S</table>after","queue":["Status","Name","Rank","Ada","S"],"progress":[33,55,77,94,100]}
+{"html":"<table><tbody><tr><td><b>HP</td><td>120</b></td></tr></tbody></table>","queue":["HP","120"],"progress":[40,100]}
+{"html":"<a href=\"#1\">note<a href=\"#2\">other</a></a><p><a href=\"#3\">third</p><p>fourth</a>","queue":["third","fourth"],"progress":[45,100]}
+{"html":"<h2>Title <small>small</small></h2><pre>\n kept\n lines</pre><blockquote>quote</blockquote>","queue":["small","kept lines","quote"],"progress":[25,75,100]}
+{"html":"<svg><title>drawing</title><g><text>words</text></g></svg><p>after <svg><b>out</b></svg></p>","queue":["drawing","words"],"progress":[58,100]}
+{"html":"<math><mi>x</mi><mo>=</mo><mn>1</mn></math><ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby>","queue":["x","=","1","kan"],"progress":[16,33,50,100]}
+{"html":"<style>p { color: red }</style><title>A &amp; B</title><p>x &lt;y&gt; &#8220;z&#8221;</p>","queue":["A & B","x y “z"],"progress":[45,100]}
+{"html":"<p>a<!-- remark -->b</p><p>c</p></div><p>outside</p>","queue":["c"],"progress":[100]}
+{"html":"","queue":[],"progress":[]}
+{"text":"Hello...   world!!","tidy":"Hello… world! !"}
+{"text":"“Quoted line” [note] (paren) *italic*","tidy":"Quoted line” note paren italic"}
+{"text":"---","tidy":""}
+{"text":"— — —","tidy":""}
+{"text":"– –","tidy":"– –"}
+{"text":"هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟","tidy":"هذه فقرة تجريبية، هل تظهر علامة الاستفهام؟"}
+{"text":"Hindi sentence with danda। Next sentence.","tidy":"Hindi sentence with danda। Next sentence."}
+{"text":"🎉 Emoji line 🚀","tidy":"Emoji line"}
+{"text":"<System notice> <<Level up>> a<b and b>a -> <a -> b> <=>","tidy":"System notice Level up a<b and b>a -> a -> b ="}
+{"text":"<word>s and x<word> <one> two> <three","tidy":"<word>s and x<word> one two> <three"}
+{"text":"5*3 = 15, *5, 5*, x*y ٣*٤","tidy":"5*3 = 15, 5, 5, x y ٣*٤"}
+{"text":"👩‍🚀 ❤️ ♀ ☆彡 ✓ ✔ ❌ №1 →","tidy":"♀ 彡 ✓ ✔ ❌ №1 →"}
+{"text":"1.5 , 3:4;ok?!yes","tidy":"1. 5, 3: 4; ok? ! yes"}
+{"text":"\"'quotes'\" and “‘more’”","tidy":"quotes'\" and “‘more"}
+{"text":"【Skill】「said」『inner』«fr» ‹x› |bar| _under_ † ‡ ¶ § •","tidy":"Skill said inner fr x bar under §"}
+{"text":" 　﻿blank  lines​","tidy":"blank lines​"}
+{"text":"1⃣ ©️ ™ ®️ 🇮🇳 𝔄*𝔅 𝟛*𝟜","tidy":"1⃣ ©️ ™ ®️ 𝔄 𝔅 𝟛*𝟜"}

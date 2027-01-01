@@ -1,0 +1,44 @@
+namespace speech
+
+@derive(std.Json)
+struct Recorded {
+    html: Option<str> = .None
+    queue: Vec<str> = []
+    progress: Vec<i64> = []
+    text: Option<str> = .None
+    tidy: str = ""
+}
+
+/// The reader brings all of HTML's names for characters; the recordings use only these.
+fn few_names(html: str, at: u64) -> (u64, str) {
+    for (name, text) in [("amp;", "&"), ("lt;", "<"), ("gt;", ">"), ("quot;", "\""), ("nbsp;", "\u{a0}"), ("#32;", " "), ("#8220;", "“"), ("#8221;", "”")] {
+        if spells(html, at, name) { return (name.len() + 1, text.clone()) }
+    }
+    (0, "")
+}
+
+/// Source: both apps have to speak the same paragraphs, and the page highlights them by their number.
+/// `fixtures/queues.jsonl` is what LNReader's own code gave; `LNB_QUEUES` names another recording, such as one of
+/// made up chapters.
+test "chapters are spoken in the same paragraphs as in LNReader" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let file = std.sys.Env.var("LNB_QUEUES") ?? "parts/speech/fixtures/queues.jsonl"
+        let (seen, wrong) = (0u64, 0u64)
+        for line in std.sys.Fs.read_text(file)?.lines() {
+            if line.is_empty() { continue }
+            let want = std.json.decode<Recorded>(line)?
+            seen += 1
+            let got = Recorded { text: want.text.clone() }
+            if want.html is .Some(html) {
+                got.html = .Some(html.clone())
+                got.queue = queue(html, |h, at| few_names(h, at))
+                for i in 0..got.queue.len() { got.progress.push(progress(got.queue, i)) }
+            } else if want.text is .Some(text) { got.tidy = tidy(text) }
+            if got.queue == want.queue && got.progress == want.progress && got.tidy == want.tidy { continue }
+            wrong += 1
+            if wrong <= 8 { std.sys.Stdio.eprintln("want: ${std.json.encode(want)}\ngot:  ${std.json.encode(got)}\n") }
+        }
+        if wrong > 0 { std.sys.Stdio.eprintln("$wrong of $seen differ") }
+        assert seen > 0 && wrong == 0
+    }
+}

@@ -1,0 +1,809 @@
+/// A chapter's HTML as the tree a browser makes of it, which decides what is one paragraph. LNReader reads the
+/// chapter with parse5, and this follows the same rules of the HTML standard for all that a chapter can hold. Forms,
+/// frames and templates never get past the sanitizer; only the person's own replacements could write them, and here
+/// they are tags like any other.
+namespace speech
+
+@derive(Copy, Eq)
+enum Kind { Element, Words, Remark }
+
+/// Inside drawings and formulas the rules differ.
+@derive(Copy, Eq)
+enum World { Html, Svg, Math }
+
+struct Node { kind: Kind, name: str, text: str, marks: str, world: World, parent: u64, kids: Vec<u64> }
+
+/// An open tag that styles text. It is opened again in the next paragraph when its own closed too early.
+struct Style { node: u64, name: str, marks: str }
+
+@derive(Copy, Eq)
+enum Mode { Body, Table, Caption, Columns, Section, Row, Cell }
+
+struct Tag { name: str, marks: str, closed: bool, face: bool, html: bool }
+
+/// Node 0 is the document and node 1 the chapter.
+struct Tree {
+    nodes: Vec<Node>
+    open: Vec<u64>
+    styles: Vec<Style>
+    mode: Mode = .Body
+    /// What a table cannot hold goes before it.
+    before_table: bool = false
+    /// A line break right after `<pre>` is no text.
+    after_pre: bool = false
+}
+
+const NOWHERE: u64 = 0xffff_ffff
+
+const BLOCKS: [str; 30] = [
+    "p", "dl", "ol", "ul", "div", "dir", "nav", "main", "menu", "aside", "center", "figure", "footer", "header", "hgroup", "dialog",
+    "details", "address", "article", "search", "section", "summary", "fieldset", "blockquote", "figcaption", "form", "pre", "listing",
+    "button", "plaintext",
+]
+const HEADINGS: [str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"]
+const STYLED: [str; 14] = ["b", "i", "s", "u", "em", "tt", "big", "code", "font", "small", "strike", "strong", "a", "nobr"]
+/// Tags without content that stand in a line.
+const INLINE_VOID: [str; 7] = ["br", "img", "wbr", "area", "embed", "keygen", "input"]
+const OTHER_VOID: [str; 8] = ["param", "track", "source", "base", "link", "meta", "bgsound", "basefont"]
+/// Tags whose content is text, whatever it looks like.
+const RAW: [str; 9] = ["style", "script", "xmp", "iframe", "noembed", "noframes", "noscript", "title", "textarea"]
+const SKIPPED: [str; 15] = ["html", "head", "body", "frame", "frameset", "col", "th", "td", "tr", "tbody", "tfoot", "thead", "caption", "colgroup", ""]
+const TABLE_PARTS: [str; 9] = ["caption", "col", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"]
+const TABLE_FRAME: [str; 5] = ["table", "tbody", "tfoot", "thead", "tr"]
+const SECTIONS: [str; 3] = ["tbody", "tfoot", "thead"]
+const MARKED: [str; 3] = ["applet", "object", "marquee"]
+const IMPLIED: [str; 10] = ["dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc"]
+const IMPLIED_TOO: [str; 8] = ["caption", "colgroup", "tbody", "td", "tfoot", "th", "thead", "tr"]
+const SCOPES: [str; 9] = ["applet", "caption", "html", "marquee", "object", "table", "td", "template", "th"]
+const SVG_SCOPES: [str; 3] = ["desc", "foreignobject", "title"]
+const MATH_TEXT: [str; 5] = ["mi", "mn", "mo", "ms", "mtext"]
+const SPECIAL: [str; 77] = [
+    "address", "applet", "area", "article", "aside", "base", "basefont", "bgsound", "blockquote", "body", "br", "button", "caption",
+    "center", "col", "colgroup", "dd", "details", "dir", "div", "dl", "dt", "embed", "fieldset", "figcaption", "figure", "footer",
+    "form", "frame", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img",
+    "input", "li", "link", "listing", "main", "marquee", "menu", "meta", "nav", "noembed", "noframes", "noscript", "object", "ol",
+    "p", "param", "plaintext", "pre", "script", "section", "select", "source", "style", "summary", "table", "tbody", "td",
+    "template", "textarea", "tfoot", "th", "thead", "title", "tr",
+]
+const SPECIAL_TOO: [str; 4] = ["track", "ul", "wbr", "xmp"]
+/// HTML that ends a drawing or a formula.
+const ENDS_WORLD: [str; 44] = [
+    "b", "big", "blockquote", "body", "br", "center", "code", "dd", "div", "dl", "dt", "em", "embed", "h1", "h2", "h3", "h4", "h5",
+    "h6", "head", "hr", "i", "img", "li", "listing", "menu", "meta", "nobr", "ol", "p", "pre", "ruby", "s", "small", "span",
+    "strong", "strike", "sub", "sup", "table", "tt", "u", "ul", "var",
+]
+
+fn any(all: [str], one: str) -> bool {
+    for x in all { if x == one { return true } }
+    false
+}
+
+fn Tree.new() -> Tree {
+    let t = Tree { nodes: [], open: [0], styles: [] }
+    t.nodes.push(Node { kind: .Element, name: "html", text: "", marks: "", world: .Html, parent: NOWHERE, kids: [] })
+    t.insert("div", "", .Html)
+    t
+}
+
+// Nodes.
+
+fn Tree.top(t: Tree) -> u64 { t.open[t.open.len() - 1] }
+/// "" when nothing is open, so that no tag answers to it.
+fn Tree.name(t: Tree) -> str { if t.open.len() == 0 { "" } else { t.nodes[t.top()].name.clone() } }
+fn Tree.html(t: Tree, node: u64) -> bool { t.nodes[node].world == .Html }
+
+fn Tree.detach(mut t: Tree, node: u64) {
+    let from = t.nodes[node].parent
+    if from == NOWHERE { return }
+    t.nodes[from].kids.retain(|k| k != node)
+    t.nodes[node].parent = NOWHERE
+}
+
+/// Puts `node` into `parent` before its child `mate`, or at the end.
+fn Tree.put(mut t: Tree, parent: u64, mate: u64, node: u64) {
+    t.detach(node)
+    t.nodes[node].parent = parent
+    let at = if mate == NOWHERE { t.nodes[parent].kids.len() } else { t.nodes[parent].kids.index_of(mate) ?? t.nodes[parent].kids.len() }
+    t.nodes[parent].kids.insert(at, node) ?? ()
+}
+
+/// The place in front of the innermost table.
+fn Tree.outside(t: Tree) -> (u64, u64) {
+    for back in 0..t.open.len() {
+        let i = t.open.len() - 1 - back
+        let node = t.open[i]
+        if t.nodes[node].name != "table" { continue }
+        let parent = t.nodes[node].parent
+        if parent != NOWHERE { return (parent, node) }
+        return (t.open[i - 1], NOWHERE)
+    }
+    (t.open[0], NOWHERE)
+}
+
+fn Tree.place(t: Tree) -> (u64, u64) { if t.before_table && any(TABLE_FRAME, t.name()) { t.outside() } else { (t.top(), NOWHERE) } }
+
+fn Tree.make(mut t: Tree, name: str, marks: str, world: World) -> u64 {
+    t.nodes.push(Node { kind: .Element, name: name.clone(), text: "", marks: marks.clone(), world, parent: NOWHERE, kids: [] })
+    t.nodes.len() - 1
+}
+
+/// A tag without content.
+fn Tree.append(mut t: Tree, name: str, marks: str, world: World) -> u64 {
+    let (parent, mate) = t.place()
+    let node = t.make(name, marks, world)
+    t.put(parent, mate, node)
+    node
+}
+
+fn Tree.insert(mut t: Tree, name: str, marks: str, world: World) {
+    let node = t.append(name, marks, world)
+    t.open.push(node)
+}
+
+fn Tree.write(mut t: Tree, text: str) {
+    let (parent, mate) = t.place()
+    let kids = t.nodes[parent].kids.view_of()
+    let at = if mate == NOWHERE { kids.len() } else { t.nodes[parent].kids.index_of(mate) ?? kids.len() }
+    if at > 0 {
+        let last = kids[at - 1]
+        if t.nodes[last].kind == .Words { t.nodes[last].text.push(text); return }
+    }
+    t.nodes.push(Node { kind: .Words, name: "", text: text.clone(), marks: "", world: .Html, parent: NOWHERE, kids: [] })
+    t.put(parent, mate, t.nodes.len() - 1)
+}
+
+fn Tree.remark(mut t: Tree) {
+    t.nodes.push(Node { kind: .Remark, name: "", text: "", marks: "", world: .Html, parent: NOWHERE, kids: [] })
+    t.put(t.top(), NOWHERE, t.nodes.len() - 1)
+}
+
+// What is open.
+
+fn Tree.cut(mut t: Tree, to: u64) { t.open.truncate(std.num.max<u64>(to, 1)) }
+
+fn Tree.pop(mut t: Tree) { t.cut(t.open.len() - 1) }
+
+/// Closes all up to and with the innermost `name`.
+fn Tree.pop_to(mut t: Tree, names: [str]) {
+    let i = t.open.len()
+    while i > 0 {
+        i -= 1
+        if any(names, t.nodes[t.open[i]].name) && t.html(t.open[i]) { break }
+    }
+    t.cut(i)
+}
+
+/// Whether one of `names` is open, and not shut off by a table cell, a table or one of `also`.
+fn Tree.in_scope(t: Tree, names: [str], also: [str]) -> bool {
+    for back in 0..t.open.len() {
+        let node = t.open[t.open.len() - 1 - back]
+        let name = t.nodes[node].name.clone()
+        match t.nodes[node].world {
+            .Html => { if any(names, name) { return true }; if any(SCOPES, name) || any(also, name) { return false } }
+            .Svg => if any(SVG_SCOPES, name) { return false }
+            .Math => if any(MATH_TEXT, name) || name == "annotation-xml" { return false }
+        }
+    }
+    true
+}
+
+fn Tree.in_table_scope(t: Tree, names: [str]) -> bool {
+    for back in 0..t.open.len() {
+        let node = t.open[t.open.len() - 1 - back]
+        if !t.html(node) { continue }
+        if any(names, t.nodes[node].name) { return true }
+        if t.nodes[node].name == "table" || t.nodes[node].name == "html" { return false }
+    }
+    true
+}
+
+fn Tree.imply(mut t: Tree) { while any(IMPLIED, t.name()) { t.pop() } }
+fn Tree.imply_but(mut t: Tree, name: str) { while t.name() != name && (any(IMPLIED, t.name()) || any(IMPLIED_TOO, t.name())) { t.pop() } }
+
+fn Tree.end_p(mut t: Tree) { t.imply_but("p"); t.pop_to(["p"]) }
+fn Tree.end_open_p(mut t: Tree) { if t.in_scope(["p"], ["button"]) { t.end_p() } }
+
+fn Tree.special(t: Tree, node: u64) -> bool {
+    let name = t.nodes[node].name
+    match t.nodes[node].world {
+        .Html => any(SPECIAL, name) || any(SPECIAL_TOO, name)
+        .Svg => any(SVG_SCOPES, name)
+        .Math => any(MATH_TEXT, name) || name == "annotation-xml"
+    }
+}
+
+// Styles.
+
+fn Tree.marker(mut t: Tree) { t.styles.push(Style { node: NOWHERE, name: "", marks: "" }) }
+
+fn Tree.drop_styles(mut t: Tree) {
+    while t.styles.len() > 0 {
+        let last = t.styles[t.styles.len() - 1].node
+        t.styles.truncate(t.styles.len() - 1)
+        if last == NOWHERE { return }
+    }
+}
+
+/// Opens again the styles that closed with their paragraph.
+fn Tree.restyle(mut t: Tree) {
+    let i = t.styles.len()
+    while i > 0 && t.styles[i - 1].node != NOWHERE && !t.open.contains(t.styles[i - 1].node) { i -= 1 }
+    while i < t.styles.len() {
+        t.insert(t.styles[i].name.clone(), t.styles[i].marks.clone(), .Html)
+        t.styles[i].node = t.top()
+        i += 1
+    }
+}
+
+/// Keeps at most three equal styles.
+fn Tree.style(mut t: Tree, name: str, marks: str) {
+    let same: Vec<u64> = []
+    let i = t.styles.len()
+    while i > 0 && t.styles[i - 1].node != NOWHERE {
+        i -= 1
+        if t.styles[i].name == name && t.styles[i].marks == marks { same.push(i) }
+    }
+    if same.len() >= 3 { for at in same[2..same.len()] { let _ = t.styles.try_remove(at) } }
+    t.styles.push(Style { node: t.top(), name: name.clone(), marks: marks.clone() })
+}
+
+fn Tree.style_named(t: Tree, name: str) -> Option<u64> {
+    let i = t.styles.len()
+    while i > 0 && t.styles[i - 1].node != NOWHERE {
+        i -= 1
+        if t.styles[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+fn Tree.style_of(t: Tree, node: u64) -> Option<u64> { t.styles.find_index(|s| s.node == node) }
+
+/// Ends a style that may have begun outside the paragraph it ends in: the standard's "adoption agency".
+fn Tree.adopt(mut t: Tree, name: str) {
+    for _ in 0..8 {
+        let .Some(entry) = t.style_named(name) else { t.end_any(name); return }
+        let styled = t.styles[entry].node
+        let depth = t.open.index_of(styled) catch { std.NotFound { .. } => { let _ = t.styles.try_remove(entry); return } }
+        if !t.in_scope([name.clone()], []) { return }
+        let block = NOWHERE
+        for i in depth + 1..t.open.len() { if block == NOWHERE && t.special(t.open[i]) { block = t.open[i] } }
+        if block == NOWHERE {
+            t.cut(depth)
+            let _ = t.styles.try_remove(entry)
+            return
+        }
+        // The node of the style after which the new one goes.
+        let mark = styled
+        let last = block
+        let above = (t.open.index_of(block) ?? 1) - 1
+        let round = 0u64
+        while t.open[above] != styled {
+            let node = t.open[above]
+            let held = t.style_of(node)
+            if held is .Some(at) && round < 3 {
+                let fresh = t.make(t.styles[at].name.clone(), t.styles[at].marks.clone(), t.nodes[node].world)
+                t.open[above] = fresh
+                t.styles[at].node = fresh
+                if last == block { mark = fresh }
+                t.put(fresh, NOWHERE, last)
+                last = fresh
+            } else {
+                if held is .Some(at) { let _ = t.styles.try_remove(at) }
+                let _ = t.open.try_remove(above)
+            }
+            above -= 1
+            round += 1
+        }
+        let under = t.open[above - 1]
+        t.detach(last)
+        if any(TABLE_FRAME, t.nodes[under].name) {
+            let (parent, mate) = t.outside()
+            t.put(parent, mate, last)
+        } else { t.put(under, NOWHERE, last) }
+        let (style_name, marks) = (t.nodes[styled].name.clone(), t.nodes[styled].marks.clone())
+        let fresh = t.make(style_name, marks, t.nodes[styled].world)
+        let kids = std.mem.take(mut t.nodes[block].kids)
+        for k in kids { t.nodes[k].parent = fresh }
+        t.nodes[fresh].kids = kids
+        t.put(block, NOWHERE, fresh)
+        if t.style_of(mark) is .Some(at) { t.styles.insert(at + 1, Style { node: fresh, name: style_name, marks }) ?? () }
+        t.styles.retain(|s| s.node != styled)
+        t.open.retain(|n| n != styled)
+        t.open.insert((t.open.index_of(block) ?? 0) + 1, fresh) ?? ()
+    }
+}
+
+/// The end of a tag without rules of its own.
+fn Tree.end_any(mut t: Tree, name: str) {
+    let i = t.open.len()
+    while i > 1 {
+        i -= 1
+        if t.nodes[t.open[i]].name == name {
+            t.imply_but(name)
+            if t.open.len() > i { t.cut(i) }
+            return
+        }
+        if t.special(t.open[i]) { return }
+    }
+}
+
+// Tags.
+
+/// The place where a start tag or text would go is inside a drawing or a formula.
+fn Tree.away(t: Tree) -> bool {
+    let name = t.name()
+    match t.nodes[t.top()].world { .Html => false, .Svg => !any(SVG_SCOPES, name), .Math => !any(MATH_TEXT, name) && !(name == "annotation-xml" && t.nodes[t.top()].text == "html") }
+}
+
+/// Says whether the text up to the end tag belongs to this tag as it is.
+fn Tree.start(mut t: Tree, g: Tag) -> bool {
+    let inside = t.nodes[t.top()].world
+    let strange = inside == .Math && any(MATH_TEXT, t.name()) && (g.name == "mglyph" || g.name == "malignmark")
+    if t.away() && !(g.name == "svg" && t.name() == "annotation-xml") || strange {
+        if !any(ENDS_WORLD, g.name) && !(g.name == "font" && g.face) {
+            if g.closed { let _ = t.append(g.name, g.marks, inside) } else { t.insert(g.name, g.marks, inside); if g.html { t.nodes[t.top()].text = "html" } }
+            return false
+        }
+        while !t.html(t.top()) && (t.away()) { t.pop() }
+    }
+    t.start_html(g)
+}
+
+fn Tree.start_html(mut t: Tree, g: Tag) -> bool {
+    match t.mode {
+        .Body => t.start_in_body(g)
+        .Table => t.start_in_table(g)
+        .Caption => {
+            if !any(TABLE_PARTS, g.name) { return t.start_in_body(g) }
+            if !t.in_table_scope(["caption"]) { return false }
+            t.end_caption()
+            t.start_in_table(g)
+        }
+        .Columns => {
+            if g.name == "html" { return false }
+            if g.name == "col" { let _ = t.append(g.name, g.marks, .Html); return false }
+            if t.name() != "colgroup" { return false }
+            t.pop()
+            t.mode = .Table
+            t.start_html(g)
+        }
+        .Section => t.start_in_section(g)
+        .Row => t.start_in_row(g)
+        .Cell => {
+            if !any(TABLE_PARTS, g.name) { return t.start_in_body(g) }
+            if !t.in_table_scope(["td", "th"]) { return false }
+            t.end_cell()
+            t.start_in_row(g)
+        }
+    }
+}
+
+fn Tree.start_in_body(mut t: Tree, g: Tag) -> bool {
+    let name = g.name.clone()
+    if any(SKIPPED, name) { return false }
+    if any(BLOCKS, name) {
+        if name == "button" {
+            if t.in_scope(["button"], []) { t.imply(); t.pop_to(["button"]) }
+            t.restyle()
+        } else { t.end_open_p() }
+        t.insert(name, g.marks, .Html)
+        t.after_pre = name == "pre" || name == "listing"
+    } else if any(HEADINGS, name) {
+        t.end_open_p()
+        if any(HEADINGS, t.name()) { t.pop() }
+        t.insert(name, g.marks, .Html)
+    } else if name == "li" || name == "dd" || name == "dt" {
+        let i = t.open.len()
+        while i > 0 {
+            i -= 1
+            let here = t.nodes[t.open[i]].name.clone()
+            if here == "li" && name == "li" || (here == "dd" || here == "dt") && name != "li" {
+                t.imply_but(here)
+                t.pop_to([here.clone()])
+                break
+            }
+            if here != "address" && here != "div" && here != "p" && t.special(t.open[i]) { break }
+        }
+        t.end_open_p()
+        t.insert(name, g.marks, .Html)
+    } else if any(STYLED, name) {
+        if name == "a" && t.style_named("a") is .Some(at) {
+            let old = t.styles[at].node
+            t.adopt("a")
+            t.open.retain(|n| n != old)
+            t.styles.retain(|s| s.node != old)
+        }
+        t.restyle()
+        if name == "nobr" && t.in_scope(["nobr"], []) { t.adopt("nobr"); t.restyle() }
+        t.insert(name, g.marks, .Html)
+        t.style(name, g.marks)
+    } else if any(INLINE_VOID, name) || name == "image" {
+        t.restyle()
+        let _ = t.append(if name == "image" { "img" } else { name.clone() }, g.marks, .Html)
+    } else if any(OTHER_VOID, name) {
+        let _ = t.append(name, g.marks, .Html)
+    } else if name == "hr" {
+        t.end_open_p()
+        let _ = t.append(name, g.marks, .Html)
+    } else if any(RAW, name) {
+        if name == "xmp" { t.end_open_p(); t.restyle() }
+        t.insert(name, g.marks, .Html)
+        return true
+    } else if name == "table" {
+        t.end_open_p()
+        t.insert(name, g.marks, .Html)
+        t.mode = .Table
+    } else if name == "rb" || name == "rtc" || name == "rt" || name == "rp" {
+        if t.in_scope(["ruby"], []) { if name == "rb" || name == "rtc" { t.imply() } else { t.imply_but("rtc") } }
+        t.insert(name, g.marks, .Html)
+    } else {
+        t.restyle()
+        let world: World = if name == "svg" { .Svg } else if name == "math" { .Math } else { .Html }
+        if world != .Html && g.closed { let _ = t.append(name, g.marks, world) } else { t.insert(name, g.marks, world) }
+        if any(MARKED, name) { t.marker() }
+    }
+    false
+}
+
+fn Tree.clear_to(mut t: Tree, names: [str]) { while t.open.len() > 1 && !(any(names, t.name()) && t.html(t.top())) { t.pop() } }
+
+fn Tree.start_in_table(mut t: Tree, g: Tag) -> bool {
+    match g.name {
+        "caption" => { t.clear_to(["table"]); t.marker(); t.insert("caption", g.marks, .Html); t.mode = .Caption; false }
+        "colgroup" => { t.clear_to(["table"]); t.insert("colgroup", g.marks, .Html); t.mode = .Columns; false }
+        "col" => { t.clear_to(["table"]); t.insert("colgroup", "", .Html); t.mode = .Columns; t.start_html(g) }
+        "tbody" | "tfoot" | "thead" => { t.clear_to(["table"]); t.insert(g.name, g.marks, .Html); t.mode = .Section; false }
+        "td" | "th" | "tr" => { t.clear_to(["table"]); t.insert("tbody", "", .Html); t.mode = .Section; t.start_in_section(g) }
+        "table" => {
+            if !t.in_table_scope(["table"]) { return false }
+            t.pop_to(["table"])
+            t.reset()
+            t.start_html(g)
+        }
+        "style" | "script" => { t.insert(g.name, g.marks, .Html); true }
+        _ => {
+            let was = t.before_table
+            t.before_table = true
+            let raw = t.start_in_body(g)
+            t.before_table = was
+            raw
+        }
+    }
+}
+
+fn Tree.start_in_section(mut t: Tree, g: Tag) -> bool {
+    if g.name == "tr" {
+        t.clear_to(SECTIONS)
+        t.insert("tr", g.marks, .Html)
+        t.mode = .Row
+        return false
+    }
+    if g.name == "td" || g.name == "th" {
+        t.clear_to(SECTIONS)
+        t.insert("tr", "", .Html)
+        t.mode = .Row
+        return t.start_in_row(g)
+    }
+    if any(TABLE_PARTS, g.name) {
+        if !t.in_table_scope(SECTIONS) { return false }
+        t.end_section()
+    }
+    t.start_in_table(g)
+}
+
+fn Tree.start_in_row(mut t: Tree, g: Tag) -> bool {
+    if g.name == "td" || g.name == "th" {
+        t.clear_to(["tr"])
+        t.insert(g.name, g.marks, .Html)
+        t.mode = .Cell
+        t.marker()
+        return false
+    }
+    if any(TABLE_PARTS, g.name) {
+        if !t.in_table_scope(["tr"]) { return false }
+        t.end_row()
+        return t.start_in_section(g)
+    }
+    t.start_in_table(g)
+}
+
+fn Tree.end_caption(mut t: Tree) { t.imply(); t.pop_to(["caption"]); t.drop_styles(); t.mode = .Table }
+fn Tree.end_cell(mut t: Tree) { t.imply(); t.pop_to(["td", "th"]); t.drop_styles(); t.mode = .Row }
+fn Tree.end_row(mut t: Tree) { t.clear_to(["tr"]); t.pop(); t.mode = .Section }
+fn Tree.end_section(mut t: Tree) { t.clear_to(SECTIONS); t.pop(); t.mode = .Table }
+
+/// Finds out again in which part of a table the text stands.
+fn Tree.reset(mut t: Tree) {
+    let i = t.open.len()
+    while i > 1 {
+        i -= 1
+        match t.nodes[t.open[i]].name {
+            "tr" => { t.mode = .Row; return }
+            "tbody" | "thead" | "tfoot" => { t.mode = .Section; return }
+            "caption" => { t.mode = .Caption; return }
+            "colgroup" => { t.mode = .Columns; return }
+            "table" => { t.mode = .Table; return }
+            "td" | "th" => { t.mode = .Cell; return }
+            _ => {}
+        }
+    }
+    t.mode = .Body
+}
+
+fn Tree.end(mut t: Tree, name: str) {
+    if !t.html(t.top()) {
+        if name == "p" || name == "br" {
+            while t.away() { t.pop() }
+            t.end_html(name)
+            return
+        }
+        let i = t.open.len()
+        while i > 1 {
+            i -= 1
+            if t.html(t.open[i]) { break }
+            if t.nodes[t.open[i]].name == name { t.cut(i); return }
+        }
+    }
+    t.end_html(name)
+}
+
+fn Tree.end_html(mut t: Tree, name: str) {
+    match t.mode {
+        .Body => t.end_in_body(name)
+        .Table => t.end_in_table(name)
+        .Caption => {
+            if name == "caption" || name == "table" {
+                if !t.in_table_scope(["caption"]) { return }
+                t.end_caption()
+                if name == "table" { t.end_in_table(name) }
+            } else if name != "body" && name != "html" && !any(TABLE_PARTS, name) { t.end_in_body(name) }
+        }
+        .Columns => {
+            if name == "col" || t.name() != "colgroup" { return }
+            t.pop()
+            t.mode = .Table
+            if name != "colgroup" { t.end_html(name) }
+        }
+        .Section => t.end_in_section(name)
+        .Row => t.end_in_row(name)
+        .Cell => {
+            if name == "td" || name == "th" {
+                if !t.in_table_scope([name.clone()]) { return }
+                t.imply()
+                t.pop_to([name.clone()])
+                t.drop_styles()
+                t.mode = .Row
+            } else if any(TABLE_FRAME, name) {
+                if !t.in_table_scope([name.clone()]) { return }
+                t.end_cell()
+                t.end_in_row(name)
+            } else if name != "body" && name != "html" && !any(TABLE_PARTS, name) { t.end_in_body(name) }
+        }
+    }
+}
+
+fn Tree.end_in_body(mut t: Tree, name: str) {
+    if name == "p" {
+        if !t.in_scope(["p"], ["button"]) { t.insert("p", "", .Html) }
+        t.end_p()
+    } else if name == "br" {
+        t.restyle()
+        let _ = t.append("br", "", .Html)
+    } else if any(STYLED, name) { t.adopt(name) } else if any(HEADINGS, name) {
+        if t.in_scope(HEADINGS, []) { t.imply(); t.pop_to(HEADINGS) }
+    } else if name == "li" {
+        if t.in_scope(["li"], ["ol", "ul"]) { t.imply_but("li"); t.pop_to(["li"]) }
+    } else if name == "dd" || name == "dt" {
+        if t.in_scope([name.clone()], []) { t.imply_but(name); t.pop_to([name.clone()]) }
+    } else if any(BLOCKS, name) && name != "plaintext" || any(MARKED, name) {
+        if !t.in_scope([name.clone()], []) { return }
+        t.imply()
+        t.pop_to([name.clone()])
+        if any(MARKED, name) { t.drop_styles() }
+    } else if name != "body" && name != "html" { t.end_any(name) }
+}
+
+fn Tree.end_in_table(mut t: Tree, name: str) {
+    if name == "table" {
+        if t.in_table_scope(["table"]) { t.pop_to(["table"]); t.reset() }
+        return
+    }
+    if name == "body" || name == "html" || any(TABLE_PARTS, name) { return }
+    let was = t.before_table
+    t.before_table = true
+    t.end_in_body(name)
+    t.before_table = was
+}
+
+fn Tree.end_in_section(mut t: Tree, name: str) {
+    if any(SECTIONS, name) {
+        if t.in_table_scope([name.clone()]) { t.end_section() }
+    } else if name == "table" {
+        if t.in_table_scope(SECTIONS) { t.end_section(); t.end_in_table(name) }
+    } else { t.end_in_table(name) }
+}
+
+fn Tree.end_in_row(mut t: Tree, name: str) {
+    if name == "tr" {
+        if t.in_table_scope(["tr"]) { t.end_row() }
+    } else if name == "table" {
+        if t.in_table_scope(["tr"]) { t.end_row(); t.end_in_section(name) }
+    } else if any(SECTIONS, name) {
+        if t.in_table_scope([name.clone()]) || t.in_table_scope(["tr"]) { t.end_row(); t.end_in_section(name) }
+    } else { t.end_in_table(name) }
+}
+
+fn Tree.words(mut t: Tree, text: str) {
+    if std.mem.take(mut t.after_pre) && text.starts_with("\n") { t.words(text[1..text.len()].clone()); return }
+    if text.is_empty() { return }
+    if t.away() { t.write(text); return }
+    match t.mode {
+        .Body | .Caption | .Cell => { t.restyle(); t.write(text) }
+        .Table | .Section | .Row => {
+            let only_blank = std.text.trim_bytes(text, |b| space(b)).is_empty()
+            if only_blank && any(TABLE_FRAME, t.name()) { t.write(text); return }
+            let was = t.before_table
+            t.before_table = true
+            t.restyle()
+            t.write(text)
+            t.before_table = was
+        }
+        .Columns => {
+            let at = text.skip_bytes(0, |b| space(b))
+            if at > 0 { t.write(text[0..at].clone()) }
+            if at == text.len() || t.name() != "colgroup" { return }
+            t.pop()
+            t.mode = .Table
+            t.words(text[at..text.len()].clone())
+        }
+    }
+}
+
+// Text.
+
+fn letter(b: u8) -> bool { (b | 32) >= 97 && (b | 32) <= 122 }
+fn space(b: u8) -> bool { b == 32 || b == 10 || b == 9 || b == 12 || b == 13 }
+
+/// Whether `word`, in small letters, stands at `at`.
+fn spells(html: str, at: u64, word: str) -> bool {
+    if at + word.len() > html.len() { return false }
+    for i in 0..word.len() { if std.text.ascii_lower(html.byte(at + i)) != word.byte(i) { return false } }
+    true
+}
+
+/// Where `want` is in `html` from `at`, or the end.
+fn seek(html: str, want: u8, at: u64) -> u64 { std.text.find_byte_in(html, std.num.min<u64>(at, html.len()), html.len(), want) }
+
+
+fn decoded(raw: str, names: (str, u64) -> (u64, str)) -> str {
+    if !raw.contains("&") { return raw.clone() }
+    let out = ""
+    let (from, i) = (0u64, 0u64)
+    while i < raw.len() {
+        i = seek(raw, 38, i)
+        if i == raw.len() { break }
+        let (taken, text) = names(raw, i + 1)
+        if taken == 0 { i += 1; continue }
+        out.push(raw[from..i])
+        out.push(text)
+        i += taken
+        from = i
+    }
+    out.push(raw[from..raw.len()])
+    out
+}
+
+/// Reads a start tag whose name begins at `at`. Gives where it ends, or none when the input ends first.
+fn read_tag(html: str, at: u64) -> Option<(Tag, u64)> {
+    let n = html.len()
+    let i = at
+    while i < n && !space(html.byte(i)) && html.byte(i) != 47 && html.byte(i) != 62 { i += 1 }
+    let g = Tag { name: std.text.ascii_lower_str(html[at..i].clone()), marks: "", closed: false, face: false, html: false }
+    let all: Vec<(str, str)> = []
+    loop {
+        while i < n && (space(html.byte(i)) || html.byte(i) == 47 && !(i + 1 < n && html.byte(i + 1) == 62)) { i += 1 }
+        if i >= n { return .None }
+        if html.byte(i) == 47 { g.closed = true; i += 2; break }
+        if html.byte(i) == 62 { i += 1; break }
+        let start = i
+        i += 1
+        while i < n && !space(html.byte(i)) && html.byte(i) != 47 && html.byte(i) != 62 && html.byte(i) != 61 { i += 1 }
+        let key = std.text.ascii_lower_str(html[start..i].clone())
+        while i < n && space(html.byte(i)) { i += 1 }
+        let value = ""
+        if i < n && html.byte(i) == 61 {
+            i += 1
+            while i < n && space(html.byte(i)) { i += 1 }
+            if i >= n { return .None }
+            let quote = html.byte(i)
+            if quote == 34 || quote == 39 {
+                let end = seek(html, quote, i + 1)
+                if end == n { return .None }
+                value = html[i + 1..end].clone()
+                i = end + 1
+            } else {
+                let from = i
+                while i < n && !space(html.byte(i)) && html.byte(i) != 62 { i += 1 }
+                value = html[from..i].clone()
+            }
+        }
+        if all.find_index(|a| a.0 == key) is .None { all.push((key, value)) }
+    }
+    for (k, v) in all {
+        if k == "color" || k == "size" || k == "face" { g.face = true }
+        let low = v.lower()
+        if g.name == "annotation-xml" && k == "encoding" && (low == "text/html" || low == "application/xhtml+xml") { g.html = true }
+    }
+    // Their order does not count.
+    let marks = ["${std.json.encode(k)}=${std.json.encode(v)}" for (k, v) in all]
+    marks.sort()
+    g.marks = std.text.join(marks, " ")
+    .Some((g, i))
+}
+
+fn remark_end(html: str, at: u64) -> u64 {
+    if !spells(html, at, "--") { return std.num.min<u64>(seek(html, 62, at) + 1, html.len()) }
+    let i = at + 2
+    if spells(html, i, ">") { return i + 1 }
+    if spells(html, i, "->") { return i + 2 }
+    while i < html.len() {
+        i = seek(html, 62, i)
+        if i == html.len() { break }
+        let n = i - at - 2
+        if n >= 2 && spells(html, i - 2, "--") || n >= 3 && spells(html, i - 3, "--!") { return i + 1 }
+        i += 1
+    }
+    html.len()
+}
+
+fn read(html: str, names: (str, u64) -> (u64, str)) -> Tree {
+    let t = Tree.new()
+    let n = html.len()
+    // Text not handed over yet starts at `from`.
+    let (from, i) = (0u64, 0u64)
+    while i < n {
+        i = seek(html, 60, i)
+        if i + 1 >= n { break }
+        let next = html.byte(i + 1)
+        let ends = next == 47 && i + 2 < n
+        if !letter(next) && !ends && next != 33 && next != 63 { i += 1; continue }
+        t.words(decoded(html[from..i].clone(), names))
+        if letter(next) {
+            let .Some((tag, end)) = read_tag(html, i + 1) else { return t }
+            i = end
+            if t.start(tag) { i = t.raw(html, i, tag.name, names) }
+        } else if ends && letter(html.byte(i + 2)) {
+            let .Some((tag, end)) = read_tag(html, i + 2) else { return t }
+            i = end
+            t.end(tag.name)
+        } else if ends && html.byte(i + 2) == 62 { i += 3 } else {
+            let at = i + 2
+            i = if next == 33 { remark_end(html, at) } else { std.num.min<u64>(seek(html, 62, i + 1) + 1, n) }
+            if !(next == 33 && spells(html, at, "doctype")) { t.remark() }
+        }
+        from = i
+    }
+    t.words(decoded(html[from..n].clone(), names))
+    t
+}
+
+/// Reads the text of a tag that holds only text, up to and with its end tag.
+fn Tree.raw(mut t: Tree, html: str, at: u64, name: str, names: (str, u64) -> (u64, str)) -> u64 {
+    let n = html.len()
+    let i = at
+    let end = n
+    while i < n {
+        i = seek(html, 60, i)
+        let after = i + 2 + name.len()
+        if after < n && html.byte(i + 1) == 47 && spells(html, i + 2, name) {
+            let b = html.byte(after)
+            if space(b) || b == 47 || b == 62 { end = i; break }
+        }
+        i += 1
+    }
+    let text = html[at..end].clone()
+    if !text.is_empty() { t.write(if name == "title" || name == "textarea" { decoded(text, names) } else { text }) }
+    t.pop()
+    if end == n { return n }
+    match read_tag(html, end + 2) { .Some((_, past)) => past, .None => n }
+}

@@ -1,0 +1,339 @@
+/// What is spoken, and by whom: LNReader's `TtsPlaybackStore`, without the calls to Android. What the phone has to do
+/// waits in `ops`, and what the reader that speaks has to hear waits in `news`.
+namespace speech
+
+@derive(Copy, Eq, Show)
+pub enum State { Idle, Loading, Playing, Paused, Completed, Error }
+
+/// The state's name in the page and in the notification.
+pub fn State.name(s: State) -> view str {
+    match s { .Idle => "idle", .Loading => "loading", .Playing => "playing", .Paused => "paused", .Completed => "completed", .Error => "error" }
+}
+
+/// How it is spoken. "" is the phone's own engine or voice.
+@derive(Eq, Show)
+pub struct Voice { pub engine: str = "", pub voice: str = "", pub rate: f64 = 1.0, pub pitch: f64 = 1.0 }
+
+/// The sleep timer as the page and the notification show it. `expired` says that the last of its chapters ended.
+@derive(Eq, Show)
+pub struct Timer { pub expired: bool = false, pub seconds: Option<i64> = .None, pub chapters: Option<i64> = .None }
+
+pub fn Timer.active(t: Timer) -> bool { t.seconds is .Some(_) || t.chapters is .Some(_) }
+
+/// As the page's `tts.setSleepTimerState` takes it.
+pub fn Timer.json(t: Timer) -> str {
+    let more = match (t.seconds, t.chapters) {
+        (.Some(n), _) => ",\"mode\":\"duration\",\"remainingSeconds\":$n"
+        (_, .Some(n)) => ",\"mode\":\"chapters\",\"remainingChapters\":$n"
+        _ => ""
+    }
+    "{\"active\":${t.active()},\"expired\":${t.expired}$more}"
+}
+
+@derive(Eq, Show)
+pub enum Want {
+    /// Wakes the engine up, so that the first paragraph does not wait for it.
+    Prepare(Voice)
+    /// Takes the speech over with the paragraphs of a chapter. `goes_on` says that another chapter may follow.
+    Load { all: Vec<str>, at: i64, title: str, novel: str, voice: Voice, goes_on: bool, plays: bool }
+    Play, Pause, Next, Previous, Replay, Stop, Seek(i64)
+    Settle(Voice)
+    /// A sleep timer of seconds, or of chapters; or none.
+    Sleep(i64), SleepAfter(i64), Awake
+    /// Whoever asks goes away.
+    Leave
+}
+
+@derive(Eq, Show)
+pub enum News { State(State), Progress { index: i64, total: i64 }, Timer(Timer), Failed(str) }
+
+@derive(Copy, Eq)
+enum Sleep { Never, Time, Chapters }
+
+pub struct Player {
+    /// Operations of `bridge.call` with their arguments, in order.
+    pub ops: Vec<(str, str)> = []
+    /// Each with the number of the one it is for.
+    pub news: Vec<(i64, News)> = []
+    /// Milliseconds of a clock that only goes forward.
+    pub now: i64 = 0
+    /// The reader that speaks; the others can neither stop nor change it.
+    owner: Option<i64> = .None
+    /// The last one that asked for something, who hears the news while nobody speaks.
+    asker: i64 = 0
+    state: State = .Idle
+    all: Vec<str> = []
+    at: u64 = 0
+    title: str = ""
+    novel: str = ""
+    voice: Voice = Voice {}
+    goes_on: bool = false
+    /// Grows with every paragraph given to the engine, so that news of an older one counts for nothing.
+    turn: i64 = 0
+    /// The engine was given a paragraph, and has not taken it yet.
+    waits: bool = false
+    /// Another app took the speaker for a short while, and speech goes on after it.
+    resumes: bool = false
+    sleep: Sleep = .Never
+    /// Milliseconds or chapters until the timer ends; for milliseconds since `since`, which is none while nothing is spoken.
+    left: i64 = 0
+    since: Option<i64> = .None
+    expired: bool = false
+    /// The notification in sight, or "".
+    notice: str = ""
+}
+
+const LONGEST: i64 = 86_340
+
+fn Player.op(mut p: Player, name: str, arg: str) { p.ops.push((name.clone(), arg.clone())) }
+fn Player.tell(mut p: Player, n: News) { p.news.push((p.owner ?? p.asker, n.clone())) }
+
+fn Player.tell_state(mut p: Player, s: State) { p.state = s; p.tell(.State(s)); p.show() }
+fn Player.tell_timer(mut p: Player) { p.tell(.Timer(p.timer())); p.show() }
+
+pub fn Player.timer(p: Player) -> Timer {
+    match p.sleep {
+        .Never => Timer { expired: p.expired }
+        .Time => Timer { seconds: .Some((p.time_left() + 999) / 1000) }
+        .Chapters => Timer { chapters: .Some(p.left) }
+    }
+}
+
+fn Player.time_left(p: Player) -> i64 { match p.since { .Some(t) => std.num.max<i64>(p.left - (p.now - t), 0), .None => p.left } }
+
+/// Somebody asks for something.
+pub fn Player.want(mut p: Player, who: i64, w: Want) {
+    if p.owner is .Some(o) && o != who && !(w is .Load { .. }) { return }
+    if !(w is .Prepare(_)) { p.asker = who }
+    match w {
+        .Prepare(v) => if p.state is .Idle { p.op("speech.bind", std.json.encode(v.engine)) }
+        .Load { all, at, title, novel, voice, goes_on, plays } => {
+            let said = [x.clone() for x in all if !x.trim().is_empty()]
+            if said.len() == 0 { return }
+            if p.owner is .Some(o) && o != who {
+                p.news.push((o, .Timer(Timer {})))
+                p.news.push((o, .State(.Idle)))
+            }
+            p.owner = .Some(who)
+            p.hush(plays)
+            p.at = std.num.min<i64>(std.num.max<i64>(at, 0), said.len().to_i64() - 1).to_u64()
+            p.all = said
+            p.title = title.clone()
+            p.novel = novel.clone()
+            p.voice = voice.clone()
+            p.goes_on = goes_on
+            p.state = .Paused
+            p.tell_place()
+            p.tell_state(.Paused)
+            if plays { p.speak() }
+        }
+        .Play => p.speak()
+        .Pause => p.pause()
+        .Next => p.next()
+        .Previous => { if p.at > 0 { p.at -= 1 }; p.speak() }
+        .Replay => p.speak()
+        .Seek(i) => if p.all.len() > 0 {
+            p.at = std.num.min<i64>(std.num.max<i64>(i, 0), p.all.len().to_i64() - 1).to_u64()
+            p.speak()
+        }
+        .Stop | .Leave => p.stop()
+        .Settle(v) => if p.owner is .Some(_) {
+            p.voice = v.clone()
+            if p.state is .Playing || p.waits { p.speak() }
+        }
+        .Sleep(s) => if s >= 60 && s <= LONGEST { p.set_sleep(.Time, s * 1000) }
+        .SleepAfter(n) => if n >= 1 && n <= 999 { p.set_sleep(.Chapters, n) }
+        .Awake => { p.end_sleep(); p.tell_timer() }
+    }
+}
+
+fn Player.set_sleep(mut p: Player, kind: Sleep, left: i64) {
+    p.end_sleep()
+    p.sleep = kind
+    p.left = left
+    if p.state is .Playing { p.run_sleep() }
+    p.tell_timer()
+}
+
+fn Player.run_sleep(mut p: Player) {
+    if p.sleep != .Time || p.since is .Some(_) { return }
+    p.since = .Some(p.now)
+    p.op("speech.tick", "true")
+}
+
+/// Time in which nothing is spoken does not count.
+fn Player.freeze_sleep(mut p: Player) {
+    if p.sleep != .Time { return }
+    p.left = p.time_left()
+    if p.since is .Some(_) { p.op("speech.tick", "false") }
+    p.since = .None
+    p.tell_timer()
+}
+
+fn Player.end_sleep(mut p: Player) {
+    if p.since is .Some(_) { p.op("speech.tick", "false") }
+    p.sleep = .Never
+    p.left = 0
+    p.since = .None
+    p.expired = false
+}
+
+/// Ends what is being said. `soon` says that more follows, so the phone stays awake.
+fn Player.hush(mut p: Player, soon: bool) {
+    p.turn += 1
+    p.waits = false
+    p.op("speech.hush", "$soon")
+}
+
+fn Player.speak(mut p: Player) {
+    if p.all.len() == 0 { return }
+    p.turn += 1
+    p.waits = true
+    let v = p.voice
+    p.op("speech.speak", "{\"id\":${p.turn},\"engine\":${std.json.encode(v.engine)},\"voice\":${std.json.encode(v.voice)},\"rate\":${within_range(v.rate, 4.0)},\"pitch\":${within_range(v.pitch, 2.0)},\"text\":${std.json.encode(p.all[p.at])}}")
+}
+
+/// Android's engines take no more than this, though the sliders go further.
+fn within_range(x: f64, most: f64) -> f64 { std.num.min<f64>(std.num.max<f64>(x, 0.1), most) }
+
+/// The person's own pause also holds against the end of a call.
+fn Player.pause(mut p: Player) {
+    p.resumes = false
+    p.op("speech.unfocus", "")
+    p.still()
+}
+
+fn Player.still(mut p: Player) {
+    if p.state != .Playing {
+        if p.waits { p.hush(false) }
+        return
+    }
+    p.freeze_sleep()
+    p.hush(false)
+    p.tell_state(.Paused)
+}
+
+fn Player.next(mut p: Player) {
+    if p.all.len() == 0 { return }
+    if p.at + 1 >= p.all.len() { p.complete(); return }
+    p.at += 1
+    p.speak()
+}
+
+fn Player.stop(mut p: Player) {
+    p.turn += 1
+    p.waits = false
+    p.all = []
+    p.at = 0
+    p.goes_on = false
+    p.resumes = false
+    p.end_sleep()
+    p.op("speech.end", "")
+    p.notice = ""
+    p.state = .Idle
+    p.tell(.Timer(Timer {}))
+    p.tell(.State(.Idle))
+    p.owner = .None
+}
+
+/// The chapter was heard to its end.
+fn Player.complete(mut p: Player) {
+    if p.state is .Loading || p.state is .Completed { return }
+    p.hush(p.goes_on)
+    p.freeze_sleep()
+    let over = false
+    if p.sleep == .Chapters {
+        p.left -= 1
+        over = p.left <= 0
+        if over { p.sleep = .Never; p.left = 0; p.expired = true }
+        p.tell_timer()
+    }
+    if p.goes_on { p.tell_state(.Loading); return }
+    if !over { p.end_sleep(); p.tell_timer() }
+    p.op("speech.end", "")
+    p.notice = ""
+    p.state = .Completed
+    p.tell(.State(.Completed))
+}
+
+fn Player.fail(mut p: Player, why: str) {
+    p.waits = false
+    p.freeze_sleep()
+    p.op("speech.hush", "false")
+    p.tell(.Failed(why.clone()))
+    p.tell_state(.Error)
+}
+
+fn Player.tell_place(mut p: Player) {
+    p.tell(.Progress { index: p.at.to_i64(), total: p.all.len().to_i64() })
+    p.show()
+}
+
+/// What Java says of the speech. `id` is the paragraph's number from `speak`.
+@derive(std.Json)
+struct Heard { on: str, id: i64 = 0, what: str = "", code: i64 = 0 }
+
+pub fn Player.heard(mut p: Player, text: str) {
+    let .Ok(h) = (try std.json.decode<Heard>(text)) else { return }
+    match h.on {
+        "taken" => if h.id == p.turn && p.waits {
+            p.waits = false
+            p.resumes = false
+            p.state = .Playing
+            p.run_sleep()
+            p.tell_place()
+            p.tell_state(.Playing)
+        }
+        "said" => if h.id == p.turn && p.state is .Playing { p.next() }
+        "failed" => if h.id == p.turn {
+            p.fail(match h.what {
+                "engine" => "The selected text-to-speech engine failed to initialize."
+                "focus" => "Couldn't get audio focus - another app or call may be using audio."
+                "text" => "The text-to-speech engine rejected the current paragraph."
+                _ => if h.code == 0 { "The text-to-speech engine failed while speaking." } else { "The text-to-speech engine failed with error code ${h.code}." }
+            })
+        }
+        "focus" => match h.what {
+            "lost" => { p.resumes = false; p.still() }
+            "away" => { p.resumes = p.state is .Playing; p.still() }
+            "back" => if std.mem.take(mut p.resumes) { p.speak() }
+            _ => {}
+        }
+        "press" => match h.what {
+            "play" => p.speak()
+            "pause" => p.pause()
+            "stop" => if p.state != .Idle { p.stop() }
+            "next" => p.next()
+            "previous" => if p.all.len() > 0 { if p.at > 0 { p.at -= 1 }; p.speak() }
+            _ => {}
+        }
+        "tick" => if p.sleep == .Time && p.state is .Playing {
+            if p.time_left() > 0 { p.tell_timer(); return }
+            p.end_sleep()
+            p.still()
+            p.tell_timer()
+        }
+        _ => {}
+    }
+}
+
+// The notification. LNReader writes it in English in every language.
+
+fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+fn Timer.words(t: Timer) -> str {
+    if t.chapters is .Some(n) { return "Timer $n chapter${if n == 1 { "" } else { "s" }}" }
+    let .Some(s) = t.seconds else { return "" }
+    if s >= 3600 { "Timer ${s / 3600}:${two(s % 3600 / 60)}:${two(s % 60)}" } else { "Timer ${s / 60}:${two(s % 60)}" }
+}
+
+fn Player.show(mut p: Player) {
+    if p.all.len() == 0 || p.state is .Idle || p.state is .Completed { return }
+    let place = "Paragraph ${p.at + 1} of ${p.all.len()}"
+    let sleep = p.timer().words()
+    let text = if sleep.is_empty() { place.clone() } else { "$place · $sleep" }
+    let now = "{\"state\":\"${p.state.name()}\",\"title\":${std.json.encode(p.title)},\"novel\":${std.json.encode(p.novel)},\"text\":${std.json.encode(text)},\"place\":${std.json.encode(place)}}"
+    if now == p.notice { return }
+    p.notice = now.clone()
+    p.op("speech.notice", now)
+}

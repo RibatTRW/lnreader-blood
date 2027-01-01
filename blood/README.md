@@ -106,6 +106,19 @@ The first also runs for every pull request. It asks in nine time zones, because 
 
 `parts/tasks/fixtures/` holds what LNReader's own update, migration and queue code answered, and the tests in `parts/tasks` compare everything that comes of the same inputs here. Like those of `parts/data`, they need `TZ=UTC`. `parts/tasks/compare/README.md` says how to record them again, how to fill and steer the queue with adb, and how the two apps are compared on an emulator.
 
+## Reading aloud
+
+`parts/speech/fixtures/queues.jsonl` holds the paragraphs that LNReader's own code makes of chapters, and the progress at each. In the repository's root, after `pnpm install`:
+
+```bash
+node blood/parts/speech/tools/import_letters.mjs
+node blood/parts/speech/tools/record_queue.mjs > blood/parts/speech/fixtures/queues.jsonl
+```
+
+The first writes the table of letters in `letters.blood` again. With a count and a seed the second makes up chapters instead, and `LNB_QUEUES` names such a file for `blood test -k speech`.
+
+The debug build brings a silent speech engine for the emulator. It writes what it was asked to speak to the log under `SilentEngine`, whichever app asked, and its voice `test-broken` fails.
+
 ## Custom code
 
 `parts/reader_settings/tools/code/` bundles what the snippet editor needs, Prettier and the highlighter of LNReader, into one file that the hidden page `code_tools` runs. After a change there or of one of those packages, run `pnpm install` in the repository's root and then:

@@ -24,11 +24,13 @@ pub enum Act {
     Toggle(bool, u64), Drop(bool, u64), Rename(bool, u64), KeepName, Edit(bool, Option<u64>)
     /// The editor's own.
     Import, Save, Beautify, Mode, Side(bool)
+    /// Reading aloud.
+    Aloud(AloudAct)
 }
 
 /// The dialog in sight.
 @derive(Eq, Show)
-pub enum Ask { None, Fonts, Color(bool), Rule(bool, Option<u64>), Rename(bool, u64), Name }
+pub enum Ask { None, Fonts, Color(bool), Rule(bool, Option<u64>), Rename(bool, u64), Name, Engine, Voice }
 
 pub struct Screens {
     /// Operations for Java with their arguments, and pages to go to, for `main` to carry out.
@@ -81,6 +83,7 @@ pub struct Screens {
     /// The width of a letter of `kit.CODE`, which `main` measures once.
     pub letter: f32 = 8.4
     pub measured: bool = false
+    pub aloud: Aloud = Aloud {}
 }
 
 /// Whether these screens draw the page `name`.
@@ -179,6 +182,7 @@ pub fn Screens.show(mut s: Screens, no: i64) {
 fn Screens.unshow(mut s: Screens) {
     s.wants_page = false
     s.web = .None
+    s.aloud.leave()
     s.ops.push(("reader.drop", ""))
 }
 
@@ -193,6 +197,7 @@ pub fn Screens.settle(mut s: Screens, sh: kit.Shell) {
     if s.page.name == "" && !s.over.open { return }
     s.refresh(sh.prefs)
     s.recolor(sh.look)
+    if s.web is .Some(_) { s.aloud.settle(reader.Face.read(s.look ?? "").voice()) }
     let (above, below) = s.margins(sh.look)
     let code: Option<(bool, Option<str>)> = match s.editor { .Some(e) => .Some((e.js, e.example.clone())), .None => .None }
     let .Some(w) = std.mem.take(mut s.web) else { return }
@@ -243,8 +248,17 @@ pub fn Screens.told_by_page(mut s: Screens, text: str) {
         "loaded" => if here && !w.ready {
             w.ready = true
             s.run(w, "reader.batteryLevel.val = ${reader.js_number(w.battery)}")
+            s.run(w, s.aloud.script())
         }
-        "page" => if here && reader.member(reader.parsed(reader.member(v, "text").as_str() ?? ""), "type").as_str() == .Some("hide") { s.run(w, "reader.hidden.val = !reader.hidden.val; true;") }
+        "page" => if here {
+            let said = reader.parsed(reader.member(v, "text").as_str() ?? "")
+            match reader.member(said, "type").as_str() ?? "" {
+                "hide" => s.run(w, "reader.hidden.val = !reader.hidden.val; true;")
+                "tts-queue" => s.aloud.begin(reader.member(said, "data"), reader.Face.read(s.look ?? "").voice())
+                "tts-command" => if reader.spoken_command(reader.member(said, "data")) is .Some(c) { s.aloud.wants.push(c.clone()) }
+                _ => {}
+            }
+        }
         // Android ended the page's process; a new page takes its place at once.
         "gone" => w.made = .None
         _ => {}
@@ -258,6 +272,7 @@ fn Screens.run(mut s: Screens, w: Shown, script: str) { s.ops.push(("reader.run"
 fn Screens.close(mut s: Screens, mut l: kit.Look) {
     s.ask = .None
     s.wrong = false
+    s.aloud.languages = []
     for id in [color_field(s.at), rule_field(s.at, false), rule_field(s.at, true), name_field(s.at)] {
         l.unedit(id)
         s.fields.retain(|f| f != id)
@@ -308,6 +323,7 @@ fn Screens.turn(mut s: Screens, mut l: kit.Look, tab: u64, count: u64) {
     if tab >= count || tab == s.tab { return }
     s.kept[s.tab] = l.place(scroll_id(s.at, s.tab)).y
     s.tab = tab
+    if s.over.open && tab == 2 { s.ask_lists(true) }
     if s.kept[tab] > 0.0 { s.back_to = .Some((tab, s.kept[tab])) }
 }
 
@@ -410,6 +426,7 @@ fn Screens.act(mut s: Screens, mut sh: kit.Shell, act: Act) {
             s.set_mode(mut sh)
         }
         .Side(example) => s.side(mut sh, example)
+        .Aloud(a) => s.change_aloud(mut sh, a)
     }
 }
 
