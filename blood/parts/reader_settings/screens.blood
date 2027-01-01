@@ -222,9 +222,10 @@ pub fn Screens.settle(mut s: Screens, sh: kit.Shell) {
     s.web = .Some(w)
 }
 
-/// Where fingers are Blood's while the web page is in sight, as `reader.cover` takes it.
-pub fn Screens.covered(s: Screens, l: kit.Look) -> str {
-    let all = s.sheet.open || !(s.ask is .None)
+/// Where fingers are Blood's while the web page is in sight, as `reader.cover` takes it. `under` says that
+/// something lies over the whole page.
+pub fn Screens.covered(s: Screens, l: kit.Look, under: bool) -> str {
+    let all = under || s.sheet.open || !(s.ask is .None)
     let (_, below) = s.margins(l)
     // The whole bar with the tabs is Blood's, also where it lies over the page.
     let above = l.edges.top + 64.0 + (if s.page.name == SNIPPET { TABS_HIGH } else { 0.0 })

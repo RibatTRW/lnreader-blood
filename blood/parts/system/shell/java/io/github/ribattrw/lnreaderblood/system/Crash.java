@@ -76,8 +76,9 @@ public final class Crash {
     private static String ended(Context app) {
         if (Build.VERSION.SDK_INT < 30) return "";
         SharedPreferences kept = app.getSharedPreferences("system_crash", Context.MODE_PRIVATE);
-        for (ApplicationExitInfo e : app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(app.getPackageName(), 0, 1)) {
-            if (e.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE || e.getTimestamp() <= kept.getLong("seen", 0)) continue;
+        for (ApplicationExitInfo e : app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(app.getPackageName(), 0, 0)) {
+            // The newest comes first. Pages of WebView end in processes of their own.
+            if (e.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE || !app.getPackageName().equals(e.getProcessName()) || e.getTimestamp() <= kept.getLong("seen", 0)) continue;
             return "Native crash captured: " + Instant.ofEpochMilli(e.getTimestamp()) + "\nThread: unknown\n\n" + e.getDescription();
         }
         return "";

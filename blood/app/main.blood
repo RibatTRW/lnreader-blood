@@ -312,8 +312,8 @@ pub struct Host {
     files: str
     /// `look.settings_version` when the settings were last read.
     settings: u64
-    /// The link, or the text from another app, that the app was opened with. It waits for the first screen.
-    arrived: Option<system.News> = .None
+    /// Java may keep a link, or a text from another app. It waits there for the first screen and for the lock.
+    arrived: bool = true
     /// Java was asked once, now that there is a screen, to fill the widgets and to look for a release.
     looked: bool = false
     /// What the widgets and the window were last told.
@@ -386,11 +386,10 @@ pub fn open(_snapshot: [u8]) -> u64 {
         app.tasks.chosen(app.shell.prefs)
         let backups = app.shell.prefs.whole(kit.APP, "automaticBackupIntervalHours") ?? 0
         if backups > 0 { let _ = bridge.ask("backup.schedule_again", "$backups") ?? "" }
-        let arrived: Option<system.News> = match try std.json.decode<system.News>(bridge.ask("system.arrived", "") ?? "") { .Ok(n) => .Some(n.clone()), .Err(_) => .None }
         app.lock.locked = app.shell.prefs.on(kit.APP, "appLockEnabled", false)
         let locked_start = app.lock.locked
         app.arrive("")
-        let h = Host { arrived, locked_start, hidden: app.shell.prefs.on("LIBRARY_SETTINGS", "incognitoMode", false), app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
+        let h = Host { locked_start, hidden: app.shell.prefs.on("LIBRARY_SETTINGS", "incognitoMode", false), app: move app, surface: ui.android.Surface.new<Msg>(32768, .Light), files, settings }
         match std.hot.try_box_new<Host>(move h) {
             .Ok(id) => id
             .Err(_) => 0
@@ -483,7 +482,10 @@ fn Host.reread(mut h: Host) needs { bridge.Java, data.Sqlite, std.sys.Fs } {
 /// Lets the pages of the library, of the novels and of the sources read what they show.
 fn Host.read(mut h: Host, now_ns: u64) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone, words.ShortDates } {
     if h.app.shell.starting() || !(h.app.shell.fault is .None) || !h.app.shell.onboarded() { return }
-    if std.mem.take(mut h.arrived) is .Some(n) { h.app.open_arrived(n, h.files) }
+    if h.arrived && !h.app.is_shut() {
+        h.arrived = false
+        if (try std.json.decode<system.News>(bridge.ask("system.arrived", "") ?? "")) is .Ok(n) { h.app.open_arrived(n, h.files) }
+    }
     h.app.library.follow(mut h.app.shell.look, h.app.shell.top().name, h.app.shell.top_id().child("library").child("page"))
     h.app.novels.follow(mut h.app.shell.look, h.app.open_novels(), h.app.shell.top().name == "novel")
     h.app.browse.follow(mut h.app.shell.look, h.app.open_pages("browse"))
@@ -732,7 +734,7 @@ fn Host.clouded(mut h: Host, number: [u8]) needs { bridge.Java, words.Zone, word
 fn Host.phone_says(mut h: Host, text: [u8]) needs { bridge.Java } {
     let n = std.json.decode<system.News>(text.to_vec().to_str() ?? "") catch { std.json.Bad { .. } => return }
     match n.op {
-        "link" | "share" => h.arrived = .Some(n)
+        "arrived" => h.arrived = true
         "back" => {
             let p = h.app.shell.prefs
             let delay = p.whole(kit.APP, "appLockDelayMs") ?? 0
@@ -801,9 +803,10 @@ fn tell(op: str, arg: str) needs { bridge.Java } {
 fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     needs { ui.WindowHost, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.ShortDates, words.Zone } {
     if settings.run(h.files, mut h.app.settings, mut h.app.shell, std.sys.Clock.wall().ns / 1_000_000) { h.surface.inner.window.invalidate() }
+    let over = h.app.is_shut() || h.app.release is .Some(_)
     let covered = match h.app.front() {
-        .Some(i) => h.app.readers[i].covered(h.app.shell.look, h.app.adjust.over.open || h.app.is_shut())
-        .None => if h.app.adjust.sees_page() && !h.app.is_shut() { h.app.adjust.covered(h.app.shell.look) } else { "" }
+        .Some(i) => h.app.readers[i].covered(h.app.shell.look, over || h.app.adjust.over.open)
+        .None => if h.app.adjust.sees_page() { h.app.adjust.covered(h.app.shell.look, over) } else { "" }
     }
     if covered != h.covered && covered != "" { h.app.outbox.push(("reader.cover", covered.clone())) }
     h.covered = covered

@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.WindowManager;
 import io.github.ribattrw.lnreaderblood.MainActivity;
 import io.github.ribattrw.lnreaderblood.Shell;
+import io.github.ribattrw.lnreaderblood.reader.Layers;
 import io.github.ribattrw.lnreaderblood.settings.Unlock;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,10 +59,11 @@ final class Stage implements Application.ActivityLifecycleCallbacks {
         if (resumed) ask.run(); else onceResumed = ask;
     }
 
-    /** Puts the lock before the pages that are screens of their own, such as the web view. */
+    /** Puts the lock before the reader's web page and the pages that are screens of their own, such as the web view. */
     static void shut(boolean on) {
         if (shut == on) return;
         shut = on;
+        Layers.shut(on);
         for (Activity a : screens) hide(a);
         if (on) {
             Activity top = screens.isEmpty() ? null : screens.get(screens.size() - 1);

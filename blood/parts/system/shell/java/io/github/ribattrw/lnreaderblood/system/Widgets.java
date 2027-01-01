@@ -128,10 +128,10 @@ final class Widgets {
         draw(Kind.UPDATES, Kind.ACTIONS);
     }
 
-    /** Starts a library update from a widget, unless one runs. */
+    /** Starts a library update from a widget. The queue takes no second one, and goes on with one that was cut off. */
     static void updateLibrary() {
-        if (!Native.ask("tasks.updating", "").isEmpty()) return;
-        update = "{\"done\":0,\"total\":0}";
+        update = Native.ask("tasks.updating", "");
+        if (update.isEmpty()) update = "{\"done\":0,\"total\":0}";
         draw(Kind.UPDATES, Kind.ACTIONS);
         io.github.ribattrw.lnreaderblood.tasks.Calls.updateLibrary();
     }

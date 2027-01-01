@@ -20,6 +20,7 @@ GUARDED = {
     ("Crash", "android/app/ActivityManager.getHistoricalProcessExitReasons"),
     ("Crash", "android/app/ApplicationExitInfo"),
     ("Crash", "android/app/ApplicationExitInfo.getDescription"),
+    ("Crash", "android/app/ApplicationExitInfo.getProcessName"),
     ("Crash", "android/app/ApplicationExitInfo.getReason"),
     ("Crash", "android/app/ApplicationExitInfo.getTimestamp"),
     ("Painter", "android/widget/RemoteViews.<init>"),

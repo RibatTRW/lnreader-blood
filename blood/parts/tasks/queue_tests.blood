@@ -138,18 +138,24 @@ test "each kind of task is named, queued and counted as in LNReader" {
 }
 
 /// Checklist APP-38.
-test "the widgets hear how far a library update is, and nothing of one that is paused" {
+test "the widgets hear how far a library update is, and nothing of one that is paused or was cut off" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, Frozen } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
         let db = data.tasks.open(dir.path(), 0)?
         defer db.close()
         assert update.far(db)? == ""
-        let _ = data.tasks.add(db, data.tasks.Task { id: "a", type: UPDATE_LIBRARY, payload: "{}", title: "", description: "", queue_name: "q", created_at: 0, updated_at: 0 }, false)?
+        let _ = data.tasks.add(db, data.tasks.Task { id: "a", type: UPDATE_LIBRARY, payload: "{}", title: "", description: "", queue_name: "q", created_at: 0, updated_at: now_ms() }, false)?
         assert update.far(db)? == r#"{"done":0,"total":0}"#
         let run = update.Run { total: 5, lines: [update.Line { plugin: "harbor", left: [3, 4] }] }
         let _ = db.exec("UPDATE background_tasks SET checkpoint = ? WHERE id = 'a'", [.Text(std.json.encode(run))])?
         assert update.far(db)? == r#"{"done":3,"total":5}"#
+        // Source: UPDATE_STALE_MS in LNReader's WidgetRepository.kt.
+        let _ = db.exec("UPDATE background_tasks SET updatedAt = ?", [.Int(now_ms() - 1_200_000)])?
+        assert update.far(db)? == r#"{"done":3,"total":5}"#
+        let _ = db.exec("UPDATE background_tasks SET updatedAt = ?", [.Int(now_ms() - 1_200_001)])?
+        assert update.far(db)? == ""
+        let _ = db.exec("UPDATE background_tasks SET updatedAt = ?", [.Int(now_ms())])?
         let _ = db.exec("UPDATE background_tasks SET state = 'paused' WHERE id = 'a'", [])?
         assert update.far(db)? == ""
     }

@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
             finish();
             return;
         }
-        if (saved == null) Calls.arrive(getIntent(), true);
+        if (saved == null) Calls.arrive(getIntent());
         view = new BloodView(this, BloodView.Blending.SRGB, BloodView.SurfaceMode.TRANSLUCENT);
         view.setDarkStatusBarIcons(!Shell.isDark(this));
         drawBehindBars();
@@ -64,7 +64,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        Calls.arrive(intent, false);
+        Calls.arrive(intent);
     }
 
     @Override protected void onResume() {

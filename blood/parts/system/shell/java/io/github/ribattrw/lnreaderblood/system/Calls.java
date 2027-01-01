@@ -17,7 +17,7 @@ import org.json.JSONObject;
 /** What Blood asks of this part: {@code bridge.call("system.name", bytes)} arrives here. */
 public final class Calls {
     private static final Handler main = new Handler(Looper.getMainLooper());
-    /** What the app was started with, until Blood has taken it. */
+    /** The newest link or shared text, until Blood has taken it. */
     private static JSONObject arrived;
 
     private Calls() {}
@@ -53,19 +53,23 @@ public final class Calls {
     /** The queue of tasks moved; a widget may show how far a library update is. */
     public static void tasksMoved() { Widgets.queue(Widgets::tick); }
 
-    /** An activity was started with {@code intent}. {@code anew} says that Blood is not there to hear of it yet. */
-    public static void arrive(Intent intent, boolean anew) {
+    /**
+     * The app was opened with {@code intent}. Blood may not be there to hear of it yet, or may be locked, so the
+     * news waits here until Blood asks for it.
+     */
+    public static void arrive(Intent intent) {
         // The list of recent apps starts the app with its last intent once more.
         if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         boolean share = Intent.ACTION_SEND.equals(intent.getAction());
         String text = share ? intent.getStringExtra(Intent.EXTRA_TEXT) : intent.getDataString();
         if (text == null || text.isEmpty()) return;
         try {
-            JSONObject news = new JSONObject().put("op", share ? "share" : "link").put("text", text);
-            if (anew) keep(news); else post(news);
+            keep(new JSONObject().put("op", share ? "share" : "link").put("text", text));
         } catch (JSONException e) {
             throw new AssertionError(e); // Only a number that is not finite is refused.
         }
+        // Android may say only after this that the app is in front again, and that may lock it.
+        main.post(() -> Stage.tell("arrived", true, "", 0, false));
     }
 
     private static synchronized void keep(JSONObject news) { arrived = news; }
