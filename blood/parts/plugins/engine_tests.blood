@@ -74,9 +74,9 @@ test "a downloaded chapter is saved as LNReader saves it" {
             SavedPicture { file: "0.b64.png", url: "https://flows.example.com/a.png" }
             SavedPicture { file: "2.b64.png", url: "https://c.example.com/gone.png" }
         ]
-        first.pictures[1].error = .Some("Error: HTTP 404")
+        first.pictures[1].error = .Some("Error: Failed to download: 404")
         let page = read<SavedPage>(asked(h, "flows", code, "saved", "[$html,\"/n/7/9\",${std.json.encode(first.pictures)}]")?)?
-        assert page.html == "<html><head></head><body><p>第 &amp; 1</p><p><img src=\"file:///n/7/9/0.b64.png\"><img><img src=\"file:///n/7/9/2.b64.png\" alt=\"Error: HTTP 404\"><img src=\"file:///n/7/9/3.b64.png\" alt=\"TypeError: Invalid URL: http://\"></p></body></html>"
+        assert page.html == "<html><head></head><body><p>第 &amp; 1</p><p><img src=\"file:///n/7/9/0.b64.png\"><img><img src=\"file:///n/7/9/2.b64.png\" alt=\"Error: Failed to download: 404\"><img src=\"file:///n/7/9/3.b64.png\" alt=\"TypeError: Invalid URL: http://\"></p></body></html>"
     }
 }
 
