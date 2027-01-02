@@ -509,7 +509,7 @@ fn Pages.tell(mut s: Pages, job: Job) {
             .Open | .Page => {}
             .Refresh | .Follow => s.says.push("Failed updating: ${job.why}")
             .Cover => s.says.push(if http_status(job.why) is .Some(n) { s.w.with(.NovelScreen_CoverDownloadHttpError, [("status", n)]) } else { s.w.get(.NovelScreen_CoverDownloadError) })
-            _ => s.says.push(job.why.clone())
+            _ => s.says.push(if job.stays { s.w.get(.NovelScreen_DeleteChapterError) } else { job.why.clone() })
         }
         return
     }

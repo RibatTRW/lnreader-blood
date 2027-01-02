@@ -25,6 +25,8 @@ pub struct Job {
     pub plugin: str = ""
     /// Why it failed; empty when it did not.
     pub why: str = ""
+    /// A chapter's files could not be deleted. The person is told only that; `why` has the folder.
+    pub stays: bool = false
     /// Another category has the name, so nothing was changed.
     pub taken: bool = false
 }
@@ -35,7 +37,7 @@ pub fn work(mut job: Job, files: str, novels: str) needs { data.Sqlite, std.sys.
     job.why = try_work(mut job, files, novels) catch {
         data.SqlError { code: _, why } => why
         std.sys.IoError { kind, path } => "$kind at $path"
-        data.chapters.FilesStay { path, why } => "$path: $why"
+        data.chapters.FilesStay { path, why } => { job.stays = true; "$path: $why" }
         data.categories.EmptyName {} => "A category needs a name."
     }
 }

@@ -481,7 +481,7 @@
     "proof": "same-flow",
     "check": "Download and read chapters, delete, compare files and flags.",
     "status": "blocked",
-    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question, and without downloaded files the same toast and flags. On an emulator that translates ARM code Blood cannot remove a folder (BLOOD-ISSUES.md), so the files of the read chapters stay and the app says why. To close: delete read chapters on an ARM64 phone and compare files and flags."
+    "reason": "Same steps in both apps on an Android 15 emulator, recorded in measure/parts/settings.jsonl: the same question, and without downloaded files the same toast and flags. On an emulator that translates ARM code Blood cannot remove a folder (BLOOD-ISSUES.md), so the files of the read chapters stay and the app says that it cannot delete them. To close: delete read chapters on an ARM64 phone and compare files and flags."
   },
   {
     "id": "SET-45",

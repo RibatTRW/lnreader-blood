@@ -220,7 +220,7 @@ pub fn Pages.done(mut s: Pages, mut l: kit.Look, answer: str) {
     // The page reads again even when the change failed: a drag may show an order that was never stored.
     s.had = ""
     if job.act is .Remove | .Read | .SetCategories | .Pin && job.why == "" { s.shelf.picked.clear() }
-    if job.why != "" { s.says.push(job.why.clone()); return }
+    if job.why != "" { s.says.push(if job.stays { s.w.get(.NovelScreen_DeleteChapterError) } else { job.why.clone() }); return }
     match job.act {
         .Pin => s.says.push(s.w.with(if job.on { .LibraryScreen_Pinned } else { .LibraryScreen_Unpinned }, [("count", "${job.ids.len()}"), ("category", job.name.clone())]))
         .AddCategory | .RenameCategory => if job.taken { s.says.push(s.w.get(.Categories_DuplicateError)) } else if s.over is .Name(_) { s.shut(mut l) }
