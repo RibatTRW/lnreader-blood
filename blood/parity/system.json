@@ -40,8 +40,8 @@
     "needs": ["files", "share-intent"],
     "proof": "same-input",
     "check": "Redact sample lines in both and compare.",
-    "status": "passed",
-    "evidence": "Both apps use the same two patterns. On an Android 15 emulator made-up cookie, authorization and URL query lines came out redacted. A token inside JSON stays readable in both."
+    "status": "differs",
+    "reason": "Made-up cookie, authorization and URL query lines came out redacted in both apps on an Android 15 emulator. LNReader leaves a token, cookie or authorization inside JSON readable. This app redacts it, which was changed on purpose; parts/settings/tools/ReportTest.java checks that in every build."
   },
   {
     "id": "APP-21",

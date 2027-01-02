@@ -36,7 +36,9 @@ public final class Report {
     private static final int MOST_LETTERS = 256 * 1024;
     private static final int MOST_LOG = 512 * 1024;
     private static final Pattern HEADER = Pattern.compile("(?im)(authorization|cookie|set-cookie)(\\s*[:=]\\s*).*$");
-    private static final Pattern QUERY = Pattern.compile("(?i)(https?://[^\\s?#]+)\\?[^\\s#\"')\\]]+");
+    private static final Pattern QUERY = Pattern.compile("(?i)(https?:(?:\\\\*/){2}[^\\s?#]+)\\?[^\\s#\"')\\]]+");
+    /** JSON inside a text has its quotes escaped, so a value ends at a quote escaped as its name's, or where the line was cut. */
+    private static final Pattern JSON = Pattern.compile("(?im)((?:token|authorization|cookie)(\\\\*)\"\\s*:\\s*\\2\").*?(?=(?<!\\\\)\\2\"|$)");
 
     private Report() {}
 
@@ -66,8 +68,9 @@ public final class Report {
         });
     }
 
-    private static String redacted(String s) {
-        return QUERY.matcher(HEADER.matcher(s).replaceAll("$1$2[REDACTED]")).replaceAll("$1?[REDACTED]");
+    public static String redacted(String s) {
+        String words = JSON.matcher(s).replaceAll("$1[REDACTED]");
+        return QUERY.matcher(HEADER.matcher(words).replaceAll("$1$2[REDACTED]")).replaceAll("$1?[REDACTED]");
     }
 
     private static String text(Context app, JSONObject about) throws IOException, PackageManager.NameNotFoundException {
