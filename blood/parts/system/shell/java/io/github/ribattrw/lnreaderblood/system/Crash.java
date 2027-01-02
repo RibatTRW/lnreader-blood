@@ -13,10 +13,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /** What is known of the app's last crash and of errors it got over, for the error screen and the report. */
 public final class Crash {
@@ -42,7 +45,7 @@ public final class Crash {
         Thread.UncaughtExceptionHandler next = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, thrown) -> {
             try {
-                store(app, "Native crash captured: " + now() + "\nThread: " + thread.getName() + "\n\n" + Log.getStackTraceString(thrown));
+                store(app, "Native crash captured: " + local(System.currentTimeMillis()) + "\nThread: " + thread.getName() + "\n\n" + Log.getStackTraceString(thrown));
             } catch (Throwable t) {
                 Log.e("LNReaderBlood", "the crash could not be stored", t);
             } finally {
@@ -79,7 +82,7 @@ public final class Crash {
         for (ApplicationExitInfo e : app.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(app.getPackageName(), 0, 0)) {
             // The newest comes first. Pages of WebView end in processes of their own.
             if (e.getReason() != ApplicationExitInfo.REASON_CRASH_NATIVE || !app.getPackageName().equals(e.getProcessName()) || e.getTimestamp() <= kept.getLong("seen", 0)) continue;
-            return "Native crash captured: " + Instant.ofEpochMilli(e.getTimestamp()) + "\nThread: unknown\n\n" + e.getDescription();
+            return "Native crash captured: " + local(e.getTimestamp()) + "\nThread: unknown\n\n" + e.getDescription();
         }
         return "";
     }
@@ -91,6 +94,8 @@ public final class Crash {
         // The app is about to end its process, which an unwritten change would not survive.
         app.getSharedPreferences("system_crash", Context.MODE_PRIVATE).edit().putLong("seen", System.currentTimeMillis()).commit();
     }
+
+    private static String local(long at) { return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.ROOT).format(new Date(at)); }
 
     private static String now() { return Instant.now().truncatedTo(ChronoUnit.MILLIS).toString(); }
 
