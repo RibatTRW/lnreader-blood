@@ -11,6 +11,8 @@ final class ReportTest {
                 "{\"headers\":{\"Authorization\":\"[REDACTED]\",\"Cookie\":\"[REDACTED]\"},\"status\":401}"},
         {"{\"body\":\"{\\\"accessToken\\\":\\\"a\\\\\\\"secret\\\",\\\"meta\\\":null}\"}",
                 "{\"body\":\"{\\\"accessToken\\\":\\\"[REDACTED]\\\",\\\"meta\\\":null}\"}"},
+        {"{\"url\":\"https:\\/\\/example.com\\/a?access_token=secret\",\"status\":401}",
+                "{\"url\":\"https:\\/\\/example.com\\/a?[REDACTED]\",\"status\":401}"},
         {"{\"access_token\":\"secr\nmessage", "{\"access_token\":\"[REDACTED]\nmessage"},
         {"Unexpected token \"<\" in {\"error\":\"token expired\"}", "Unexpected token \"<\" in {\"error\":\"token expired\"}"},
     };
