@@ -32,4 +32,7 @@ final class AppBuild {
         String words = b.type + " " + version + " (" + b.date + ")";
         return b.type.equals("Release") ? words : words + " Commit: " + b.commit;
     }
+
+    /** What follows the version on LNReader's error screen. */
+    String made() { return (type.isEmpty() ? "Custom build" : type) + (commit.isEmpty() ? "" : " · " + commit); }
 }

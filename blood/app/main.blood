@@ -360,7 +360,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
             look: kit.Look.new(kit.theme(kit.Choice {}, system_dark, .None))
             phone: look.phone()
             system_dark
-            version: bridge.ask("look.version", "") ?? ""
+            version: "${bridge.ask("look.version", "") ?? ""} · ${bridge.ask("settings.made", "") ?? "Custom build"}"
         }
         shell.look.words = app_words()
         shell.look.says = look.states()

@@ -38,6 +38,7 @@ public final class Calls {
             case "sort": return bytes(order(new JSONArray(text)).toString());
             case "count": return bytes(counted(new JSONArray(text)).toString());
             case "build": return bytes(AppBuild.about(app, text));
+            case "made": return bytes(AppBuild.of(app).made());
             default: throw new IllegalArgumentException("settings has no " + name);
         }
     }
