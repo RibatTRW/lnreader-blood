@@ -145,6 +145,7 @@ java=$(find shell/java "$android/java" parts/*/shell/java "${debug[@]/%//java}" 
 # shellcheck disable=SC2086 # one path per word; the repository has no spaces in them
 javac -Xlint:-options -nowarn -source 17 -target 17 -cp "$classpath" -d "$work/classes" $java
 python3 -I tools/api_floor.py "$sdk/platforms/android-$PLATFORM_VERSION/data/api-versions.xml" "$work/classes"
+java -cp "$work/classes:$jar" parts/settings/tools/ReportTest.java
 (cd "$work/classes" && zip -qr ../classes.jar .)
 "$tools/d8" --release --min-api 28 --lib "$jar" --output "$work" "$work/classes.jar" "${jars[@]}"
 # Libraries read their own files from the APK's top, as from their jar.
