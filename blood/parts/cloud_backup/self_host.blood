@@ -1,0 +1,39 @@
+/// Backups on a person's own server, which runs LNReader's small companion program.
+namespace cloud_backup
+
+const SELF_HOST: str = "SELF_HOST_BACKUP"
+const BROWSER_ACCEPT: str = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+
+/// Fails unless LNReader's program answers at `host`.
+fn greet(w: words.Words, host: str) needs { Wire } fails { Failed } {
+    let said = quick(Ask { url: host.clone(), timeout_ms: 2000 })?
+    let v = std.json.Value.parse(said.text) catch { std.json.Bad { .. } => fail Failed { why: w.get(.BackupScreen_Remote_UnknownHost) } }
+    if (v.get("name") ?? std.json.Value.Null).as_str() != .Some("LNReader") { fail Failed { why: w.get(.BackupScreen_Remote_UnknownHost) } }
+}
+
+/// The folders of backups there, as the server tells them.
+fn host_list(host: str) -> Vec<Found> needs { Wire } fails { Failed } {
+    let said = quick(Ask { url: "$host/list", headers: [head("Connection", "keep-alive"), head("Accept", BROWSER_ACCEPT)], timeout_ms: 5000 })?
+    let all = std.json.decode<Vec<str>>(said.text) catch { std.json.Bad { .. } => fail Failed { why: "The server's list cannot be read" } }
+    [Found { id: n.clone(), name: n.clone() } for n in all if n.ends_with(SUFFIX)]
+}
+
+/// Whether the server can name a folder like this: Windows takes no "?" in one.
+fn is_name(s: str) -> bool { !s.contains("?") }
+
+fn host_address(host: str, what: str, folder: str, name: str) -> str { "$host/$what/${component(folder)}&&$name" }
+
+fn host_upload(host: str, folder: str, name: str, from: str, b: tasks.update.Books, t: backup.Task, at: f64, len: f64)
+    needs { Wire, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    if !is_name(folder) { fail Failed { why: "Invalid backup folder name: $folder" } }
+    let s = carry(Ask { method: "POST", url: host_address(host, "upload", folder, name), headers: [head("Content-Type", "application/zip")], file: from.clone() }, b, t, at, len)?
+    if s.status != 200 { fail Failed { why: with_status("upload", s), status: s.status } }
+}
+
+fn host_download(host: str, folder: str, name: str, into: str, b: tasks.update.Books, t: backup.Task, at: f64, len: f64)
+    needs { Wire, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let s = carry(Ask { url: host_address(host, "download", folder, name), into: into.clone() }, b, t, at, len)?
+    if s.status != 200 { fail Failed { why: with_status("download", s), status: s.status } }
+}
+
+fn with_status(what: str, s: State) -> str { trimmed("The server refused the $what (${s.status}) ${s.reason}") }

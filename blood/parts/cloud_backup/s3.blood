@@ -1,0 +1,225 @@
+/// Backups in an S3 bucket, at Amazon or at any server that speaks its language.
+namespace cloud_backup
+
+/// How to reach the bucket. The secret key is not in the app's settings, where the rest is kept under these names.
+@derive(Eq, Show, std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct S3 {
+    pub endpoint: str = ""
+    @std.Json(rename: "region") pub zone: str = "us-east-1"
+    pub bucket: str = ""
+    pub prefix: str = "LNReader/"
+    pub access_key_id: str = ""
+    @std.Json(omit_empty) pub secret_access_key: str = ""
+    pub force_path_style: bool = true
+    pub config_version: i64 = 0
+}
+
+const S3_CONFIG: str = "S3_BACKUP_CONFIG"
+const S3_REGION: str = "us-east-1"
+const S3_PREFIX: str = "LNReader/"
+const S3_KEY: str = "lnreader_s3_secret_key_"
+/// The SHA-256 of nothing, which a request without a body is signed with.
+const NO_BODY: str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+fn s3_prefix(prefix: str) -> str {
+    let t = from_slash(trimmed(prefix))
+    if t == "" || t.ends_with("/") { t } else { "$t/" }
+}
+
+/// Where a request goes: the host as its header says it, the path, and the whole address.
+@derive(Eq, Show)
+struct Target { host: str, path: str, url: str }
+
+fn S3.target(c: S3, key: str, query: [(str, str)]) -> Target fails { Failed } {
+    let endpoint = trimmed(c.endpoint)
+    if endpoint == "" { fail Failed { why: "S3 endpoint URL is required" } }
+    let bucket = trimmed(c.bucket)
+    if bucket == "" { fail Failed { why: "S3 bucket name is required" } }
+    let (_, u) = web_address(endpoint, "S3 endpoint URL must use http:// or https://")?
+    let port = match u.port { .Some(n) => ":$n", .None => "" }
+    let host = if c.force_path_style { "${u.host}$port" } else { "$bucket.${u.host}$port" }
+    let inside = std.text.join([strict(s) for s in from_slash(key).split("/")], "/")
+    let path = if c.force_path_style { "${to_slash(u.path)}/${strict(bucket)}${if inside == "" { "" } else { "/$inside" }}" } else { "${to_slash(u.path)}/$inside" }
+    let asks = canonical(query)
+    Target { url: "${u.scheme}://$host$path${if asks == "" { "" } else { "?$asks" }}", host, path }
+}
+
+/// A query in the order and the spelling that a signature needs.
+fn canonical(query: [(str, str)]) -> str {
+    let all = query.to_vec()
+    all.sort()
+    std.text.join(["${strict(k)}=${strict(v)}" for (k, v) in all], "&")
+}
+
+fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Amazon's time, such as 20261207T060000Z.
+fn stamp(now: std.time.Timestamp) -> str {
+    let t = std.time.utc(now)
+    "${t.date.year}${two(t.date.month.to_i64())}${two(t.date.day.to_i64())}T${two(t.time.hour.to_i64())}${two(t.time.minute.to_i64())}${two(t.time.second.to_i64())}Z"
+}
+
+fn hashed(s: str) -> str { std.enc.hex_32(std.crypto.sha256(std.bytes.of_str(s))) }
+
+/// A request with Amazon's signature, version 4. `more` are headers with names in small letters.
+fn S3.signed(c: S3, method: str, key: str, query: [(str, str)], more: [(str, str)], body: str, now: std.time.Timestamp) -> Ask fails { Failed } {
+    let at = c.target(key, query)?
+    let time = stamp(now)
+    let day = time[0..8].clone()
+    let all = [(name.clone(), value.clone()) for (name, value) in more]
+    for (name, value) in [("host", at.host), ("x-amz-content-sha256", body.clone()), ("x-amz-date", time.clone())] { all.push((name.clone(), value.clone())) }
+    all.sort()
+    let names = std.text.join([h.0.clone() for h in all], ";")
+    let lines = std.text.join(["${h.0}:${h.1}\n" for h in all], "")
+    let zone = if trimmed(c.zone) == "" { S3_REGION.clone() } else { trimmed(c.zone) }
+    let scope = "$day/$zone/s3/aws4_request"
+    let to_sign = "AWS4-HMAC-SHA256\n$time\n$scope\n${hashed("$method\n${at.path}\n${canonical(query)}\n$lines\n$names\n$body")}"
+    let k = std.bytes.of_str("AWS4${c.secret_access_key}")
+    for part in [day, zone, "s3", "aws4_request", to_sign] { k = std.crypto.hmac_sha256(k, std.bytes.of_str(part)).to_vec() }
+    let headers = [head(h.0, h.1) for h in all]
+    headers.push(head("authorization", "AWS4-HMAC-SHA256 Credential=${trimmed(c.access_key_id)}/$scope, SignedHeaders=$names, Signature=${std.enc.hex_str(k)}"))
+    Ask { method: method.clone(), url: at.url.clone(), headers }
+}
+
+const PIECE: u64 = 1_048_576
+
+/// The SHA-256 of a file of any size.
+fn hash_of(path: str) -> str needs { std.sys.Fs } fails { Failed } {
+    try {
+        let h = std.crypto.Sha256.new()
+        let f = std.sys.Fs.open(path, .Read)?
+        defer std.sys.Fs.close_quiet(move f)
+        let size = std.sys.Fs.size(f)?
+        let at: u64 = 0
+        while at < size {
+            let piece = std.sys.Fs.read_exact_at(f, at, std.num.min<u64>(PIECE, size - at))?
+            h.update(piece)
+            at += piece.len()
+        }
+        std.enc.hex_32(h.finish())
+    } catch { std.sys.IoError { kind, path } => fail Failed { why: "$kind at $path" } }
+}
+
+// ---- what the server says ----
+
+/// The code and the message of an error.
+fn s3_error(said: str) -> (str, str) {
+    let t = xml(said)
+    let (code, message) = ("", "")
+    for n in t.all {
+        if n.depth == 0 || t.all[n.up].name != "Error" { continue }
+        if n.name == "Code" && code == "" { code = trimmed(n.text) }
+        if n.name == "Message" && message == "" { message = trimmed(n.text) }
+    }
+    (code, message)
+}
+
+/// `what` with what the server says about it.
+fn with_reason(what: str, said: str) -> str {
+    let (code, message) = s3_error(said)
+    if code != "" && message != "" { "$what: $code - $message" } else if code != "" || message != "" { "$what: $code$message" } else { what.clone() }
+}
+
+fn refused(action: str, s: State) -> Failed { Failed { why: with_reason("S3 $action failed (${s.status})", s.text), status: s.status } }
+
+/// One page of a list, and the word that asks for the next one.
+@derive(Eq, Show)
+struct Listed { all: Vec<Found> = [], more: str = "" }
+
+fn listed(said: str) -> Listed fails { Failed } {
+    let t = xml(said)
+    let root = match t.outer("ListBucketResult") { .Some(i) => i, .None => 1 }
+    if root != 0 || t.all.is_empty() {
+        let why = with_reason("S3 error", said)
+        fail Failed { why: if why == "S3 error" { "Invalid S3 ListObjectsV2 XML response" } else { why } }
+    }
+    let out = Listed {}
+    let (truncated, more) = (false, "")
+    for i in t.inside(root, "IsTruncated") { truncated = std.text.ascii_lower_str(trimmed(t.all[i].text)) == "true" }
+    for i in t.inside(root, "NextContinuationToken") { more = t.all[i].text.clone() }
+    for i in t.inside(root, "Contents") {
+        let key = t.says(i, "Key") ?? ""
+        if key == "" { continue }
+        let size = trimmed(t.says(i, "Size") ?? "")
+        let n = if size == "" { Option<f64>.None } else { counted(size) }
+        out.all.push(Found { id: key, name: "", modified: trimmed(t.says(i, "LastModified") ?? ""), size: n })
+    }
+    if truncated { out.more = more }
+    out
+}
+
+/// A size that can be one.
+fn counted(s: str) -> Option<f64> {
+    let n = std.num.parse_f64(s) catch { std.Malformed { .. } => return .None }
+    if std.f64.is_finite(n) && n >= 0.0 { .Some(n) } else { .None }
+}
+
+// ---- what is asked ----
+
+fn S3.get(c: S3, query: [(str, str)], action: str) -> Listed needs { Wire, std.sys.Clock } fails { Failed } {
+    let s = quick(c.signed("GET", "", query, [], NO_BODY, std.sys.Clock.wall())?)?
+    if !s.good() { fail refused(action, s) }
+    listed(s.text)?
+}
+
+fn S3.test(c: S3) needs { Wire, std.sys.Clock } fails { Failed } {
+    let query: Vec<(str, str)> = [("list-type", "2"), ("max-keys", "1")]
+    let prefix = s3_prefix(c.prefix)
+    if prefix != "" { query.push(("prefix", prefix)) }
+    let _ = c.get(query, "connection test")?
+}
+
+fn S3.list(c: S3) -> Vec<Found> needs { Wire, std.sys.Clock, words.Zone } fails { Failed } {
+    let prefix = s3_prefix(c.prefix)
+    let all: Vec<Found> = []
+    let seen: Vec<str> = [""]
+    let more = ""
+    loop {
+        let query: Vec<(str, str)> = [("delimiter", "/"), ("list-type", "2")]
+        if prefix != "" { query.push(("prefix", prefix.clone())) }
+        if more != "" { query.push(("continuation-token", more.clone())) }
+        let page = c.get(query, "list")?
+        for f in page.all {
+            if !is_zip(f.id) { continue }
+            let inside = if prefix != "" && f.id.starts_with(prefix) { f.id[prefix.len()..f.id.len()].clone() } else { f.id.clone() }
+            let parts = inside.split("/")
+            all.push(Found { name: parts[parts.len() - 1].clone(), ..f.clone() })
+        }
+        // A server that repeats itself would have us ask for ever.
+        if seen.contains(page.more) { break }
+        more = page.more.clone()
+        seen.push(more.clone())
+    }
+    newest(mut all)
+    all
+}
+
+fn S3.delete(c: S3, key: str) needs { Wire, std.sys.Clock } fails { Failed } {
+    let s = quick(c.signed("DELETE", key, [], [], NO_BODY, std.sys.Clock.wall())?)?
+    if !s.good() { fail refused("delete", s) }
+}
+
+/// The request that puts the file `from` there. It never takes the place of another object with its key.
+fn S3.put(c: S3, name: str, from: str, hash: str, now: std.time.Timestamp) -> Ask fails { Failed } {
+    let r = c.signed("PUT", "${s3_prefix(c.prefix)}$name", [], [("content-type", "application/zip"), ("if-none-match", "*")], hash, now)?
+    Ask { file: from.clone(), ..r }
+}
+
+fn S3.upload(c: S3, name: str, from: str, b: tasks.update.Books, t: backup.Task)
+    needs { Wire, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let name = zip_name(name)
+    let s = carry(c.put(name, from, hash_of(from)?, std.sys.Clock.wall())?, b, t, 0.75, 0.25)?
+    // 409 with this code: another upload of the same name was faster.
+    if s.status == 412 || s.status == 409 && s3_error(s.text).0 == "ConditionalRequestConflict" {
+        fail Failed { why: t.w.with(.BackupScreen_BackupAlreadyExists, [("name", name)]), status: s.status }
+    }
+    if !s.good() { fail refused("upload", s) }
+}
+
+fn S3.download(c: S3, key: str, to: str, b: tasks.update.Books, t: backup.Task)
+    needs { Wire, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let r = c.signed("GET", key, [], [], NO_BODY, std.sys.Clock.wall())?
+    let s = carry(Ask { into: to.clone(), ..r }, b, t, 0.0, 0.25)?
+    if !s.good() { fail refused("download", s) }
+}

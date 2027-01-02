@@ -1,0 +1,232 @@
+/// How the dialogs of `pages` look. All steps of a place are one dialog, whose content changes.
+namespace cloud_backup
+
+const META: kit.Type = kit.Type { size: 12.0 }
+const ROW_GAP: f32 = 8.0
+
+/// The scrolled list in the step that shows backups.
+fn list_id() -> ui.Id { body_id().child("list").child("rows area").child("rows") }
+
+fn row_high(l: kit.Look) -> f32 { std.num.max<f32>(48.0, l.font(NAME).line_height + l.font(META).line_height + 18.0) + 2.0 }
+const NAME: kit.Type = kit.Type { size: 14.0, face: kit.MEDIUM }
+
+/// A part of the dialog that scrolls by itself between two lines, at most `most` high.
+fn area(l: kit.Look, mut v: ui.View<Msg>, key: str, most: f32, body: |mut ui.View<Msg>| -> ()) {
+    kit.divider(l, mut v, "above")
+    v.scroll(key, ui.Box { h: .Hug, max_h: std.num.max<f32>(most - 2.0, 96.0) }) { mut v => body(mut v) }
+    kit.divider(l, mut v, "below")
+}
+
+pub fn Pages.draw_over(s: Pages, l: kit.Look, p: kit.Prefs, mut v: ui.View<Msg>) {
+    let .Some(to) = s.place else { return }
+    let w = s.w
+    let title = match to {
+        .SelfHost => w.get(.BackupScreen_Remote_Backup)
+        .WebDav => w.get(.BackupScreen_Webdav_BackupTitle)
+        .S3 => w.get(.BackupScreen_S3_BackupTitle)
+        .Drive => w.get(if s.step is .Create { .BackupScreen_CreateBackup } else if s.step is .Restore { .BackupScreen_RestoreBackup } else { .BackupScreen_Drive_GoogleDriveBackup })
+    }
+    let close: Option<Msg> = if s.is_held() { .None } else { .Some(.Close) }
+    let under = s.where_to(p)
+    let bare = to is .SelfHost && s.step is .Connected
+    kit.dialog(l, mut v, BOX, title, close, |mut v, room| {
+        let left = room
+        if to is .Drive {
+            s.draw_account(l, mut v)
+            left -= l.font(kit.SUPPORT).line_height + 16.0
+        } else if under != "" {
+            v.col("under", ui.Box { pad: ui.Insets { left: 24.0, right: 24.0, top: 4.0, specified: true } }) { mut v => l.line(mut v, "in", under, kit.Type { size: 13.0 }, l.t.p.on_surface_variant, l.dialog_width()) }
+            left -= l.font(kit.Type { size: 13.0 }).line_height + 20.0
+        }
+        match s.step {
+            .Configure => if to is .SelfHost { s.draw_host(l, mut v) } else { s.draw_form(l, mut v, to, left) }
+            .Connected => s.draw_connected(l, mut v, to)
+            .Create => s.draw_create(l, mut v, to, left)
+            .Restore => s.draw_list(l, mut v, to, left)
+        }
+    }, |mut v| s.draw_actions(l, p, mut v, to), if bare { -1.0 } else { 0.0 }, if to is .Drive { 4.0 } else { 16.0 })
+    match s.question {
+        .None => {}
+        .Http => ask(l, w, mut v, "http", w.get(.BackupScreen_InsecureConnectionTitle), w.get(.BackupScreen_InsecureConnectionMessage), w.get(.BackupScreen_ConnectAnyway), .Anyway)
+        .Delete(i) => if i < s.shown.len() { ask(l, w, mut v, "delete", w.get(.BackupScreen_DeleteBackupTitle), w.with(.BackupScreen_DeleteBackupMessage, [("name", s.shown[i].name.clone())]), w.get(.Common_Delete), .Delete) }
+    }
+}
+
+/// A question before something that cannot be taken back.
+fn ask(l: kit.Look, w: words.Words, mut v: ui.View<Msg>, key: str, title: str, detail: str, yes: str, msg: Msg) {
+    kit.alert(l, mut v, key, title, detail, [(w.get(.Common_Cancel), .No), (yes.clone(), msg.clone())], .Some(.No), true)
+}
+
+/// Under Drive's title: who is signed in, or what this is for.
+fn Pages.draw_account(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let email = s.email ?? ""
+    v.col("account", ui.Box { pad: ui.Insets { left: 24.0, right: 24.0, bottom: 12.0, specified: true } }) { mut v =>
+        if email == "" { l.text(mut v, "what", s.w.get(.BackupScreen_GoogeDriveDesc), kit.SUPPORT, l.t.p.on_surface_variant); return }
+        v.col("who", ui.Box {}) { mut v =>
+            v.on_right_click(.CopyEmail)
+            v.describe_label(email)
+            l.line(mut v, "email", email, kit.SUPPORT, l.t.p.on_surface_variant, l.dialog_width())
+            v.decorative()
+        }
+    }
+}
+
+fn Pages.draw_host(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    let name = s.w.get(.BackupScreen_Remote_Host)
+    v.col("host", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
+        if s.busy { kit.still_field(l, mut v, "host", name, l.typed(host_id()), 56.0) } else { kit.box_field(l, mut v, host_id(), "host", name, false, 56.0) }
+        if s.error == "" { return }
+        v.spacer("gap", .Fill, .Fixed(8.0))
+        l.text(mut v, "error", s.error, kit.Type { size: 16.0 }, l.t.p.error)
+        v.describe_live_polite()
+    } }
+}
+
+fn Pages.draw_form(s: Pages, l: kit.Look, mut v: ui.View<Msg>, to: Where, room: f32) {
+    let w = s.w
+    let side: f32 = if to is .S3 { 16.0 } else { 24.0 }
+    v.col("form", ui.Box {}) { mut v => area(l, mut v, "fields", room) { mut v =>
+        v.col("in", ui.Box { gap: 10.0, pad: ui.Insets { left: side, right: side, top: 12.0, bottom: if to is .S3 { 8.0 } else { 12.0 }, specified: true } }) { mut v =>
+            for e in form_of(to) {
+                let secret = e.key == PASSWORD
+                let id = form_id(e.key)
+                v.stack("${e.key} place", ui.Box {}) { mut v =>
+                    let still: Option<str> = if !s.busy { .None } else if secret && !s.bare { .Some(dots(l.typed(id))) } else { .Some(l.typed(id)) }
+                    kit.labelled_field(l, mut v, id, e.key, w.get(e.name), false, e.hint, if secret { 44.0 } else { 0.0 }, true, still)
+                    if !secret { return }
+                    v.row("show", ui.Box { justify: .End, pad: ui.Insets { top: 11.0, right: 4.0, specified: true } }) { mut v =>
+                        kit.icon_button(l, mut v, "eye", if s.bare { kit.icons.EYE_OFF } else { kit.icons.EYE }, w.get(e.name), .Show, .Some(l.t.p.on_surface_variant))
+                    }
+                }
+            }
+            if to is .WebDav { s.draw_error(l, mut v) }
+        }
+        if to is .S3 {
+            kit.list_row(l, mut v, "path style", w.get(.BackupScreen_S3_ForcePathStyle), w.get(.BackupScreen_S3_ForcePathStyleDescription), .Some(.PathStyle), "", .Switch(s.path_style))
+            v.col("wrong", ui.Box { pad: ui.Insets { left: 16.0, right: 16.0, top: 8.0, bottom: 8.0, specified: true } }) { mut v => s.draw_error(l, mut v) }
+        }
+    } }
+}
+
+fn Pages.draw_error(s: Pages, l: kit.Look, mut v: ui.View<Msg>) {
+    if s.error == "" { return }
+    l.text(mut v, "error", s.error, kit.SUPPORT, l.t.p.error)
+    v.describe_live_polite()
+}
+
+/// A hidden password.
+fn dots(words: str) -> str {
+    let out = ""
+    for _ in words.chars() { out.push("•") }
+    out
+}
+
+fn Pages.draw_connected(s: Pages, l: kit.Look, mut v: ui.View<Msg>, to: Where) {
+    let w = s.w
+    if to is .Drive && (s.email ?? "") == "" { return }
+    let own = to is .SelfHost
+    v.col("connected", ui.Box {}) { mut v => kit.edge(mut v) { mut v => v.col("all", ui.Box { gap: if own { 24.0 } else { 8.0 }, pad: kit.pad(0.0, if own { 4.0 } else { 0.0 }) }) { mut v =>
+        kit.button(l, mut v, "backup", w.get(.Common_Backup), .To(.Create), .Outlined, "", .None, .Fill)
+        kit.button(l, mut v, "restore", w.get(.Common_Restore), .To(.Restore), .Outlined, "", .None, .Fill)
+        if own { kit.button(l, mut v, "cancel", w.get(.Common_Cancel), .To(.Configure), .Outlined, "", .None, .Fill) }
+    } } }
+}
+
+fn Pages.draw_create(s: Pages, l: kit.Look, mut v: ui.View<Msg>, to: Where, room: f32) {
+    let name = s.w.get(.BackupScreen_BackupName)
+    let id = name_id(to)
+    let typed = l.typed(id)
+    let wrong = to is .SelfHost && !is_name(typed)
+    let left = room - 72.0
+    v.col("new", ui.Box {}) { mut v => kit.edge(mut v) { mut v =>
+        if to is .SelfHost { kit.box_field(l, mut v, id, "name", name, wrong, 56.0) } else { kit.labelled_field(l, mut v, id, "name", name, false, "", 0.0, false, if s.busy { .Some(typed.clone()) } else { .None }) }
+        if !wrong { return }
+        v.col("wrong", ui.Box { pad: kit.pad(12.0, 4.0) }) { mut v =>
+            l.text(mut v, "words", s.w.get(.BackupScreen_BackupNameInvalidChar), META, l.t.p.error)
+            v.describe_live_polite()
+        }
+    } }
+    v.col("choice", ui.Box {}) { mut v => area(l, mut v, "options", if wrong { left - 2.0 * l.font(META).line_height - 8.0 } else { left }) { mut v => backup.option_rows(l, s.options, mut v, |f| Msg.Flip(f), !s.busy) } }
+}
+
+fn Pages.draw_list(s: Pages, l: kit.Look, mut v: ui.View<Msg>, to: Where, room: f32) {
+    let w = s.w
+    let own = to is .SelfHost
+    let each = if own { l.font(kit.LABEL).line_height + 30.0 } else { row_high(l) + ROW_GAP }
+    let count = s.shown.len()
+    let high = if count == 0 { std.num.max<f32>(80.0, l.font(kit.SUPPORT).line_height * 4.0 + 40.0) } else { each * count.to_f32() + ROW_GAP }
+    v.col("list", ui.Box {}) { mut v => kit.dialog_list(l, mut v, "rows", high, room) { mut v =>
+        if count == 0 {
+            v.col("none", ui.Box { h: .Fixed(high), align: .Center, justify: .Center, pad: kit.pad(24.0, 12.0) }) { mut v =>
+                if s.loading { draw_wheel(l, mut v, 36.0); v.describe_label(w.get(.Common_Loading)); return }
+                if own { l.centered(mut v, "words", if s.error == "" { w.get(.BackupScreen_NoBackupFound) } else { s.error.clone() }, kit.SUPPORT, l.t.p.outline); return }
+                l.centered(mut v, "words", if s.error == "" { w.get(.BackupScreen_NoBackupFound) } else { s.error.clone() }, kit.SUPPORT, l.t.p.on_surface_variant)
+            }
+            return
+        }
+        // A server may hold very many, and only those in sight are drawn.
+        let place = l.place(list_id())
+        let (from, until) = kit.rows_near(kit.Place { view: std.num.max<f32>(place.view, std.num.min<f32>(room, high)), ..place }, ROW_GAP, each, count, 2)
+        v.spacer("before", .Fill, .Fixed(ROW_GAP + from.to_f32() * each))
+        for i in from..until { s.draw_backup(l, mut v, to, i, each) }
+        v.spacer("after", .Fill, .Fixed((count - until).to_f32() * each))
+    } }
+}
+
+fn Pages.draw_backup(s: Pages, l: kit.Look, mut v: ui.View<Msg>, to: Where, i: u64, each: f32) {
+    let f = s.shown[i]
+    let p = l.t.p
+    if to is .SelfHost {
+        v.col_at("one", i, ui.Box { h: .Fixed(each), pad: kit.pad(4.0, 4.0) }) { mut v => kit.button(l, mut v, "take", f.name, .Take(i), .Outlined, "", .None, .Fill) }
+        return
+    }
+    v.col_at("one", i, ui.Box { h: .Fixed(each), pad: kit.pad(24.0, 0.0) }) { mut v =>
+        let skin = v.style(ui.Style { radius: 12.0, border_w: 1.0, border: .Some(p.outline.ui()), clip_children: true })
+        v.row("face", ui.Box { h: .Fixed(each - ROW_GAP), align: .Center, style: skin }) { mut v =>
+            let press = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: kit.pad(12.0, 8.0) })
+            v.col("take", ui.Box { h: .Fill, justify: .Center, style: press }) { mut v =>
+                v.on_click(.Take(i))
+                v.describe_label(if f.about == "" { f.name.clone() } else { "${f.name}, ${f.about}" })
+                let wide = l.dialog_width() - 26.0 - (if to is .Drive { 0.0 } else { 38.0 })
+                l.line(mut v, "name", f.name, NAME, p.primary, wide)
+                if f.about != "" {
+                    v.spacer("gap", .Fill, .Fixed(2.0))
+                    l.line(mut v, "about", f.about, META, p.on_surface_variant, wide)
+                }
+                v.decorative()
+            }
+            if !(to is .Drive) { kit.icon_button(l, mut v, "delete", kit.icons.DELETE_OUTLINE, s.w.get(.Common_Delete), .Ask(i), .Some(p.error), 22.0) }
+        }
+    }
+}
+
+fn draw_wheel(l: kit.Look, mut v: ui.View<Msg>, size: f32) {
+    let turn = v.style(ui.Style { rotation: if l.calm { 0.0 } else { kit.spin(l, mut v) } })
+    v.stack("wheel", ui.Box { w: .Fixed(size), h: .Fixed(size), style: turn }) { mut v => l.icon(mut v, "icon", kit.icons.LOADING, size, l.t.p.primary) }
+}
+
+fn Pages.draw_actions(s: Pages, l: kit.Look, p: kit.Prefs, mut v: ui.View<Msg>, to: Where) {
+    let w = s.w
+    match s.step {
+        .Configure => {
+            if configured(p, to) { kit.button(l, mut v, "cancel", w.get(.Common_Cancel), .To(.Connected), .Text, "", .None, .Hug, !s.busy) }
+            kit.button(l, mut v, "connect", w.get(if to is .SelfHost { .Common_Ok } else { .BackupScreen_Connect }), .Connect, .Text, "", .None, .Hug, s.can_connect(l))
+        }
+        .Connected => {
+            if to is .Drive && (s.email ?? "") == "" {
+                kit.button(l, mut v, "close", w.get(.Common_Cancel), .Close)
+                kit.button(l, mut v, "sign in", w.get(.Common_SignIn), .SignIn, .Text, "", .None, .Hug, s.email is .Some(_))
+                return
+            }
+            if to is .Drive { kit.button(l, mut v, "sign out", w.get(.Common_SignOut), .Disconnect); return }
+            kit.button(l, mut v, "edit", w.get(.BackupScreen_EditConfiguration), .To(.Configure))
+            kit.button(l, mut v, "disconnect", w.get(.BackupScreen_Disconnect), .Disconnect)
+        }
+        .Create => {
+            kit.button(l, mut v, "cancel", w.get(.Common_Cancel), .To(.Connected), .Text, "", .None, .Hug, !s.busy)
+            if s.busy { draw_wheel(l, mut v, 18.0) }
+            kit.button(l, mut v, "backup", w.get(if to is .SelfHost { .Common_Ok } else { .Common_Backup }), .Backup, .Text, "", .None, .Hug, s.can_backup(l))
+        }
+        .Restore => kit.button(l, mut v, "cancel", w.get(.Common_Cancel), .To(.Connected))
+    }
+}

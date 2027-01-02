@@ -179,6 +179,11 @@ pub fn Look.retype(mut l: Look, id: ui.Id, move words: str) {
     for i in 0..l.fields.len() { if l.fields[i].id == id { l.fields[i].editor.set(words.clone(), end, end) } }
 }
 
+/// Gives the field `id` another keyboard and leaves its words, as the button that shows a password does.
+pub fn Look.type_as(mut l: Look, id: ui.Id, keyboard: ui.Keyboard) {
+    for i in 0..l.fields.len() { if l.fields[i].id == id { l.fields[i].editor.keyboard = keyboard } }
+}
+
 /// Takes the keyboard's events; `main` calls it before it routes them.
 pub fn Look.receive(mut l: Look, ev: ui.engine.HostEvent, data: [u8]) -> Option<Typed> {
     if ev.kind == ui.android.EV_SUBMIT {
@@ -281,22 +286,39 @@ pub fn outlined_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, na
 }
 
 /// `box_field` with Paper's label. The label stands in the frame's upper line once the field holds words or is written in;
-/// before that the field's own hint shows the name.
-pub fn labelled_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false) {
+/// before that the field's own hint shows the name, and while it is written in `hint`. Its last `room` dp are free for a
+/// button of the caller's, and with `filled` off it has the colour of the dialog it stands in. `still` are the words it
+/// shows while nobody may change them.
+pub fn labelled_field<Msg>(l: Look, mut v: ui.View<Msg>, id: ui.Id, key: str, name: str, wrong: bool = false, hint: str = "", room: f32 = 0.0, filled: bool = true, still: Option<str> = .None) {
     v.stack("$key all", ui.Box {}) { mut v =>
         // Blood shows the name in place of an empty hint.
-        v.col("$key at", ui.Box { pad: ui.Insets { top: 6.0, specified: true } }) { mut v => box_field(l, mut v, id, key, name, wrong, 50.0, 0.0, false, .Some(if l.typing == id { " " } else { name.clone() })) }
-        if l.typed(id).is_empty() && l.typing != id { return }
+        v.col("$key at", ui.Box { pad: ui.Insets { top: 6.0, specified: true } }) { mut v =>
+            if still is .Some(words) { still_field(l, mut v, key, name, if words == "" { name.clone() } else { words.clone() }, 50.0, room, filled); return }
+            box_field(l, mut v, id, key, name, wrong, 50.0, room, false, .Some(if l.typing != id { name.clone() } else if hint == "" { " " } else { hint.clone() }), filled)
+        }
+        if (if still is .Some(words) { words == "" } else { l.typed(id).is_empty() && l.typing != id }) { return }
         let small = Type { size: 12.0, line: 12.0, spacing: 0.11 }
         // Only the frame's line gives way to the name, in the colour of the field.
         v.col("$key cut", ui.Box { pad: ui.Insets { left: 9.0, top: 5.25, specified: true } }) { mut v =>
-            let gap = v.style(ui.Style { bg: .Some(l.t.p.background.ui()) })
+            let gap = v.style(ui.Style { bg: .Some(if filled { l.t.p.background.ui() } else { l.t.surface_container_high.ui() }) })
             v.rect("gap", ui.Box { w: .Fixed(v.measure_text(name, l.font(small)) + 12.0), h: .Fixed(3.0), style: gap })
         }
         v.row("$key over", ui.Box { pad: ui.Insets { left: 15.0, specified: true } }) { mut v =>
             v.decorative()
-            v.row("label", ui.Box { w: .Hug }) { mut v => l.hug(mut v, "words", name, small, if wrong { l.t.p.error } else if l.typing == id { l.t.p.primary } else { l.t.p.on_surface_variant }) }
+            v.row("label", ui.Box { w: .Hug }) { mut v => l.hug(mut v, "words", name, small, if still is .Some(_) { l.t.p.on_surface_disabled } else if wrong { l.t.p.error } else if l.typing == id { l.t.p.primary } else { l.t.p.on_surface_variant }) }
         }
+    }
+}
+
+/// A field that cannot be written in for now, with its words.
+pub fn still_field<Msg>(l: Look, mut v: ui.View<Msg>, key: str, name: str, words: str, high: f32 = TOUCH, room: f32 = 0.0, filled: bool = true) {
+    let p = l.t.p
+    let s = v.style(ui.Style { radius: 4.0, bg: if filled { .Some(p.background.ui()) } else { .None }, border_w: 1.0, border: .Some(p.surface_disabled.ui()), pad: ui.Insets { left: 16.0, right: 16.0 + room, specified: true } })
+    v.row("$key still", ui.Box { h: .Fixed(at_least(high, l.sp(24.0) + 20.0)), align: .Center, style: s }) { mut v =>
+        v.describe_label(name)
+        dim(mut v, false)
+        l.line(mut v, "words", words, BODY, p.on_surface_disabled, l.dialog_width() - 32.0 - room)
+        v.decorative()
     }
 }
 

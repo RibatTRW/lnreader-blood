@@ -50,7 +50,7 @@ fn created(w: words.Words, m: Missed) -> str {
 
 /// What a restore brought back, and what it could not.
 @derive(Eq)
-struct Back {
+pub struct Back {
     /// Above 1 for a backup with a manifest of its own.
     format: i64 = 1
     sections: Options = Options {}

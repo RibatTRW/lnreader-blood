@@ -1,0 +1,218 @@
+/// Requests whose body or answer may be a file, which Java carries out and Blood watches.
+namespace cloud_backup
+
+@derive(Eq, Show, std.Json)
+pub struct Ask {
+    pub method: str = "GET"
+    pub url: str
+    pub headers: Vec<network.Header> = []
+    /// The body: a text, or the file at a path.
+    pub text: str = ""
+    pub file: str = ""
+    /// Where the file of a good answer goes.
+    pub into: str = ""
+    /// 0 waits as long as the server moves at all.
+    pub timeout_ms: i64 = 0
+}
+
+/// How far a request is. `status` 0 at its end means that no answer came, and `late` that its time was over.
+@derive(Eq, Show, std.Json)
+pub struct State {
+    pub done: bool = false
+    pub moved: i64 = 0
+    pub total: i64 = -1
+    pub status: i64 = 0
+    pub reason: str = ""
+    pub text: str = ""
+    pub late: bool = false
+    pub why: str = ""
+}
+
+/// Something went wrong, in words the person may be shown, with the server's status or 0.
+@derive(Eq, Show)
+pub struct Failed { pub why: str, pub status: i64 = 0 }
+
+pub shareable service Wire {
+    fn begin(r: Ask) -> i64 fails { Failed }
+    /// Waits a moment for news.
+    fn wait(n: i64) -> State fails { Failed }
+    fn stop(n: i64)
+}
+
+/// The passwords, which Android's keystore guards.
+pub shareable service Vault {
+    fn keep(key: str, value: str) fails { Failed }
+    /// "" for one that is not there or cannot be read any more.
+    fn read(key: str) -> str
+    fn drop(key: str)
+}
+
+/// The Google account that was chosen on this phone.
+pub shareable service Google {
+    /// "" when nobody is signed in.
+    fn email() -> str
+    /// A key for Drive, another one than `stale`. "" when the person has to allow it again.
+    fn token(stale: str) -> str fails { Failed }
+    fn sign_out() fails { Failed }
+}
+
+pub layer Android: Wire, Vault, Google needs { bridge.Java } {
+    fn begin(r: Ask) -> i64 fails { Failed } { asked("cloud_backup.begin", std.json.encode(r))?.parse_i64() catch { _ => fail Failed { why: "Android started no transfer" } } }
+    fn wait(n: i64) -> State fails { Failed } {
+        let said = asked("cloud_backup.wait", "$n")?
+        std.json.decode<State>(said) catch { std.json.Bad { .. } => fail Failed { why: "Android's news of a transfer cannot be read" } }
+    }
+    fn stop(n: i64) { let _ = bridge.ask("cloud_backup.stop", "$n") ?? "" }
+    fn keep(key: str, value: str) fails { Failed } { let _ = asked("cloud_backup.keep_secret", std.json.encode(Secret { key: key.clone(), value: value.clone() }))? }
+    fn read(key: str) -> str { bridge.ask("cloud_backup.secret", key) ?? "" }
+    fn drop(key: str) { let _ = bridge.ask("cloud_backup.drop_secret", key) ?? "" }
+    fn email() -> str { bridge.ask("cloud_backup.account", "") ?? "" }
+    fn token(stale: str) -> str fails { Failed } { asked("cloud_backup.token", stale)? }
+    fn sign_out() fails { Failed } { let _ = asked("cloud_backup.sign_out", "")? }
+}
+
+@derive(std.Json)
+struct Secret { key: str, value: str }
+
+fn asked(op: str, arg: str) -> str needs { bridge.Java } fails { Failed } { bridge.ask(op, arg) catch { bridge.Refused { why } => fail Failed { why } } }
+
+fn head(name: str, value: str) -> network.Header { network.Header { name: name.clone(), value: value.clone() } }
+
+const OFFLINE: str = "Network request failed"
+
+/// One small request. What goes wrong on its way is told in React Native's words, as LNReader tells it.
+fn quick(r: Ask) -> State needs { Wire } fails { Failed } {
+    let n = Wire.begin(r) catch { Failed { .. } => fail Failed { why: OFFLINE.clone() } }
+    loop {
+        let s = Wire.wait(n)?
+        if !s.done { continue }
+        if s.status == 0 { fail Failed { why: if s.late { "Aborted" } else { OFFLINE.clone() } } }
+        return s
+    }
+}
+
+/// How long a task's row is left alone between two looks at a transfer.
+const PACE_NS: u64 = 500_000_000
+
+/// One large request of a task, which fills its progress from `from` on by `len`. It ends when the task does.
+fn carry(r: Ask, b: tasks.update.Books, t: backup.Task, from: f64, len: f64) -> State
+    needs { Wire, data.Sqlite, std.sys.Clock, tasks.Phone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let n = Wire.begin(r)?
+    let told: Option<u64> = .None
+    loop {
+        let s = Wire.wait(n)?
+        if s.done {
+            if s.status == 0 { fail Failed { why: if s.why == "" { OFFLINE.clone() } else { s.why.clone() } } }
+            return s
+        }
+        let now = std.sys.Clock.now()
+        if told is .Some(at) && now < at + PACE_NS { continue }
+        told = .Some(now)
+        let part = if s.total > 0 { std.num.clamp<f64>(s.moved.to_f64() / s.total.to_f64(), 0.0, 1.0) } else { 0.0 }
+        tasks.progress(b.tasks, t.id, .Some(from + part * len), .None) catch {
+            tasks.Stopped {} => { Wire.stop(n); fail tasks.Stopped {} }
+            data.SqlError { code, why } => { Wire.stop(n); fail data.SqlError { code, why } }
+        }
+    }
+}
+
+fn State.good(s: State) -> bool { s.status >= 200 && s.status < 300 }
+
+/// JavaScript's `encodeURIComponent`, which leaves a few more marks alone than RFC 3986.
+fn component(s: str) -> str {
+    strict(s).replace("%21", "!").replace("%27", "'").replace("%28", "(").replace("%29", ")").replace("%2A", "*")
+}
+fn strict(s: str) -> str {
+    let out = ""
+    std.url.encode_component(mut out, s)
+    out
+}
+
+fn trimmed(s: str) -> str { std.text.trim_matches(s, data.SPACE) }
+
+/// `s` without the slashes at its start or its end.
+fn from_slash(s: str) -> str {
+    let at: u64 = 0
+    while at < s.len() && s.byte(at) == '/' { at += 1 }
+    s[at..s.len()].clone()
+}
+fn to_slash(s: str) -> str {
+    let at = s.len()
+    while at > 0 && s.byte(at - 1) == '/' { at -= 1 }
+    s[0..at].clone()
+}
+
+/// Whether an address says how to reach it, as `ftp://host` does.
+fn has_scheme(s: str) -> bool {
+    let cut = s.find("://") catch { std.NotFound { .. } => return false }
+    if cut == 0 { return false }
+    for i in 0..cut {
+        let b = std.text.ascii_lower(s.byte(i))
+        if !(b >= 'a' && b <= 'z' || i > 0 && (b >= '0' && b <= '9' || b == '+' || b == '-' || b == '.')) { return false }
+    }
+    true
+}
+
+/// The address as it stands, `https` for one that does not say, and `wrong` for another kind than a web address.
+fn web_address(s: str, wrong: str) -> (str, std.url.Url) fails { Failed } {
+    let whole = if has_scheme(s) { s.clone() } else { "https://$s" }
+    let u = std.url.parse(whole) catch { std.Malformed { .. } => fail Failed { why: "Invalid URL: $whole" } }
+    if u.scheme != "http" && u.scheme != "https" { fail Failed { why: wrong.clone() } }
+    (whole, u)
+}
+
+/// The name of the backup's file on the server, where slashes would make folders.
+fn zip_name(name: str) -> str {
+    let (out, slash) = ("", false)
+    for c in trimmed(name).chars() {
+        let n: u32 = c
+        let was = slash
+        slash = n == 47 || n == 92
+        if !slash { std.text.push_char(mut out, c) } else if !was { out.push("_") }
+    }
+    if is_zip(out) { out } else { "$out.zip" }
+}
+fn is_zip(name: str) -> bool { std.text.ascii_lower_str(name).ends_with(".zip") }
+
+/// A backup on a server, as the list of a dialog shows it.
+@derive(Eq, Show, std.Json)
+pub struct Found {
+    pub id: str
+    pub name: str
+    pub modified: str = ""
+    pub size: Option<f64> = .None
+}
+
+/// Newest first, and by name from the end for those of one time.
+fn newest(mut all: Vec<Found>) needs { words.Zone } {
+    all.sort_by(|a, b| {
+        let (x, y) = (words.parse_time(a.modified) ?? 0, words.parse_time(b.modified) ?? 0)
+        if x != y { if x > y { std.Ordering.Less } else { std.Ordering.Greater } } else { by_name(b.name, a.name) }
+    })
+}
+
+/// The marks in the order in which Android sorts them, before the digits and the letters.
+const MARKS: str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$"
+
+/// JavaScript's `localeCompare`, close enough for the names of files: marks, digits, letters, and small letters first
+/// in names that are the same otherwise.
+fn by_name(a: str, b: str) -> std.Ordering {
+    let (x, y) = (weights(a), weights(b))
+    for i in 0..std.num.min<u64>(x.len(), y.len()) { if x[i] != y[i] { return if x[i] < y[i] { .Less } else { .Greater } } }
+    if x.len() != y.len() { return if x.len() < y.len() { .Less } else { .Greater } }
+    std.text.cmp(b, a)
+}
+
+fn weights(s: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in s.chars() {
+        let n: u32 = c
+        if n >= 128 { out.push(n + 1000); continue }
+        let b = std.text.ascii_lower(n.to_u8())
+        if b >= '0' && b <= '9' || b >= 'a' && b <= 'z' { out.push(200 + b.to_u32()); continue }
+        let at: u32 = 0
+        for m in std.bytes.of_str(MARKS) { at += 1; if m == b { break } }
+        out.push(if b == ' ' { 0 } else { at })
+    }
+    out
+}

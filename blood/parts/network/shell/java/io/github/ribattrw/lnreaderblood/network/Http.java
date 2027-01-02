@@ -70,7 +70,8 @@ public final class Http {
         return pages;
     }
 
-    private static synchronized OkHttpClient files() throws IOException {
+    /** For files: their own line, and neither a limit in time nor one in size. */
+    public static synchronized OkHttpClient files() throws IOException {
         if (files == null) prepare();
         return files;
     }

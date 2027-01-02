@@ -1,0 +1,180 @@
+/// Intent: "ensure 1:1 parity that all the functions work correctly", for what each kind of server is asked and what
+/// becomes of its answers. Blood gets the calls that LNReader's own code was given, with the same made-up answers, and
+/// every request and result is compared with what `measure/record_cloud_rows.test.ts` recorded.
+namespace cloud_backup
+
+fn at(v: std.json.Value, name: str) -> std.json.Value { v.get(name) ?? std.json.Value.Null }
+fn items(v: std.json.Value) -> Vec<std.json.Value> { if v.is_array() { [v.at(i) ?? std.json.Value.Null for i in 0..v.len()] } else { [] } }
+fn word(v: std.json.Value, name: str) -> str { at(v, name).as_str() ?? "" }
+fn json(s: str) -> std.json.Value { std.json.Value.parse(s) ?? std.json.Value.Null }
+fn quoted(s: str) -> str { std.json.encode(s.clone()) }
+
+/// 7 December 2026, 06:00:00, the time of every recorded signature.
+const NOW_NS: i64 = 1_796_623_200_000_000_000
+layer Frozen: std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: NOW_NS } }
+    fn sleep(d: std.time.Duration) { let _ = d }
+    fn zone_offset(at: std.time.Timestamp) -> i64 { let _ = at; 0 }
+}
+
+/// Answers each request with the next line of `replies`, and keeps what was asked in `asked`, one line for each.
+layer Played(dir: str): Wire needs { std.sys.Fs } {
+    fn begin(r: Ask) -> i64 fails { Failed } {
+        let before = std.sys.Fs.read_text("$dir/asked") ?? ""
+        let n = before.lines().len()
+        before.push("${std.json.encode(r)}\n")
+        std.sys.write_text("$dir/asked", before) catch { _ => fail Failed { why: "the test's folder is gone" } }
+        n.to_i64()
+    }
+    fn wait(n: i64) -> State fails { Failed } {
+        let all = items(json(std.sys.Fs.read_text("$dir/replies") ?? "[]"))
+        let .Some(r) = all.get_cloned(n.to_u64()) else { fail Failed { why: "no answer left" } }
+        State { done: true, status: at(r, "status").as_i64() ?? 200, reason: word(r, "reason"), text: word(r, "text") }
+    }
+    fn stop(n: i64) { let _ = n }
+}
+
+layer SignedIn: Google {
+    fn email() -> str { "someone@example.com" }
+    fn token(stale: str) -> str fails { Failed } { if stale == "" { "key" } else { "key after $stale" } }
+    fn sign_out() fails { Failed } {}
+}
+
+layer Quiet: tasks.Phone {
+    fn toast(text: str) { let _ = text }
+    fn show(n: tasks.Notice) { let _ = n }
+    fn dismiss(id: str) { let _ = id }
+    fn withdraw(id: str) { let _ = id }
+    fn warn(id: str, title: str, message: str) { let _ = id; let _ = title; let _ = message }
+    fn kick() {}
+    fn online() -> bool { true }
+    fn lanes(id: str, count: u64) -> str { let _ = id; let _ = count; "" }
+}
+
+fn found_as(all: Vec<Found>) -> str { std.text.join(["${f.id} ${f.name} ${f.modified} ${f.size ?? -1.0}" for f in all], "\n") }
+
+/// The books of a task that is running, for the requests that fill its progress.
+fn running(dir: str) -> tasks.update.Books needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let library = data.open_library(dir, data.BuiltIn { default: "Default", local: "Local" })?
+    errdefer library.close()
+    let queue = data.tasks.open(dir, tasks.now_ms())?
+    errdefer queue.close()
+    let _ = data.tasks.add(queue, data.tasks.Task { id: "one", type: "S3_BACKUP", payload: "", title: "", description: "", queue_name: data.tasks.LOCAL_BACKUP_QUEUE.clone(), created_at: 0, updated_at: 0 }, true)?
+    let settings = data.settings.open(dir)?
+    tasks.update.Books.of(move library, move queue, move settings)
+}
+
+/// Does what the recorded call did, and answers what LNReader's answer is compared with.
+fn called(c: std.json.Value, dir: str, b: tasks.update.Books) -> str
+    needs { Wire, Google, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, words.Zone } fails { Failed, data.SqlError, tasks.Stopped } {
+    let w = words.Words.open("en", "")
+    let t = backup.Task { id: "one", w: w.clone() }
+    let args = [v.as_str() ?? "" for v in items(at(c, "args"))]
+    let (one, two, three) = (args.get_cloned(0) ?? "", args.get_cloned(1) ?? "", args.get_cloned(2) ?? "")
+    let config = at(c, "config").encode()
+    let dav = decoded_as<WebDav>(config) ?? WebDav {}
+    let s3 = decoded_as<S3>(config) ?? S3 {}
+    let file = "$dir/file"
+    match word(c, "op") {
+        "webdav test" => dav.test()?
+        "webdav list" => return found_as(dav.list()?)
+        "webdav upload" => dav.upload(one, file, b, t)?
+        "webdav download" => dav.download(one, file, b, t)?
+        "webdav delete" => dav.delete(one)?
+        "s3 test" => s3.test()?
+        "s3 list" => return found_as(s3.list()?)
+        "s3 upload" => s3.upload(one, file, b, t)?
+        "s3 download" => s3.download(one, file, b, t)?
+        "s3 delete" => s3.delete(one)?
+        "drive list" => return std.text.join(["${f.id} ${f.name}" for f in drive_backups(w)?], "\n")
+        "drive folder" => return drive_folder(w, one)?.id
+        "drive upload" => drive_upload(file, DATA_FILE, DriveFile { id: one }, b, t, 0.0, 1.0)?
+        "drive download" => drive_download(DriveFile { id: one }, two, file, b, t, 0.0, 1.0)?
+        "host list" => return std.text.join([f.name.clone() for f in host_list(one)?], "\n")
+        "host upload" => host_upload(one, two, three, file, b, t, 0.0, 1.0)?
+        "host download" => host_download(one, two, three, file, b, t, 0.0, 1.0)?
+        _ => fail Failed { why: "no such call" }
+    }
+    ""
+}
+
+/// The recorded result in the words of `called`.
+fn result_of(op: str, v: std.json.Value) -> str {
+    match op {
+        "webdav list" | "s3 list" => found_as([Found { id: if op == "s3 list" { word(f, "key") } else { word(f, "remotePath") }, name: word(f, "name"), modified: word(f, "lastModified"), size: at(f, "size").as_f64() } for f in items(v)])
+        "drive list" => std.text.join(["${word(f, "id")} ${word(f, "name")}" for f in items(v)], "\n")
+        "drive folder" => word(v, "id")
+        // The dialog leaves out the folders that are no backups.
+        "host list" => std.text.join([n.as_str() ?? "" for n in items(v) if (n.as_str() ?? "").ends_with(SUFFIX)], "\n")
+        _ => ""
+    }
+}
+
+/// A request in one line, its headers by their names in small letters. Two things are left out on purpose: that an
+/// answer may be compressed, which Android adds by itself, and the kind of an uploaded file's text, which LNReader
+/// leaves to Android and Android calls a web form.
+fn line(method: str, url: str, heads: Vec<(str, str)>, body: str) -> str {
+    let all = ["${std.text.ascii_lower_str(name)}: $value" for (name, value) in heads if std.text.ascii_lower_str(name) != "accept-encoding" && !(method == "POST" && body == "file" && std.text.ascii_lower_str(name) == "content-type")]
+    all.sort()
+    "$method $url {${std.text.join(all, "; ")}} $body"
+}
+fn asked_line(l: str) -> str {
+    let r = decoded_as<Ask>(l) ?? Ask { url: "no request" }
+    line(r.method, r.url, [(h.name.clone(), h.value.clone()) for h in r.headers], if r.file != "" { "file" } else if r.into != "" { "into" } else { r.text.clone() })
+}
+fn recorded_line(c: std.json.Value) -> str {
+    let heads = at(c, "headers")
+    let names: Vec<str> = if heads is .Object { keys, .. } { [keys[i].clone() for i in 0..keys.len()] } else { [] }
+    line(word(c, "method"), word(c, "url"), [(n.clone(), word(heads, n)) for n in names], if !at(c, "file").is_null() { "file" } else if !at(c, "into").is_null() { "into" } else { word(c, "body") })
+}
+
+/// How each recorded call of `op` went otherwise than in LNReader, by its place.
+fn unlike(op: str, from: std.json.Value) -> Vec<str>
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Random, data.Sqlite, words.Zone } fails { std.sys.IoError, std.Malformed, data.SqlError } {
+    let out: Vec<str> = []
+    let (inputs, wanted) = (items(at(from, "inputs")), items(at(from, "expected")))
+    assert inputs.len() > 0 && inputs.len() == wanted.len()
+    for i in 0..inputs.len() {
+        let d = std.r#test.TempDir.with_prefix("cloud")?
+        defer d.close()?
+        std.sys.write_text(d.join("replies"), at(inputs[i], "replies").encode())?
+        std.sys.write_text(d.join("asked"), "")?
+        std.sys.write_text(d.join("file"), "a backup in one file")?
+        let b = running(d.path())?
+        defer b.close()
+        let said = ""
+        provide { Played(d.path()), SignedIn, Quiet } {
+            said = called(inputs[i], d.path(), b) catch {
+                Failed { why, .. } => "failed: $why"
+                data.SqlError { why, .. } => "database: $why"
+                tasks.Stopped {} => "stopped"
+            }
+        }
+        let error = at(wanted[i], "error").as_str()
+        let want = match error { .Some(e) => "failed: ${trimmed(e)}", .None => result_of(op, at(wanted[i], "result")) }
+        // `engine` stands for words of JavaScript's or Android's own.
+        let ends = if error == .Some("engine") { said.starts_with("failed: ") } else { said == want }
+        if !ends { out.push("$op $i: $said\n  not $want") }
+        let asked = [asked_line(l) for l in std.sys.Fs.read_text(d.join("asked"))?.lines()]
+        let calls = [recorded_line(c) for c in items(at(wanted[i], "calls"))]
+        // LNReader's client looks at the second of two new folders once more, which changes nothing.
+        let calls = [calls[n].clone() for n in 0..calls.len() if !(op == "webdav upload" && i == 6 && n == 6)]
+        if asked != calls { out.push("$op $i asked:\n  ${std.text.join(asked, "\n  ")}\n  not\n  ${std.text.join(calls, "\n  ")}") }
+    }
+    out
+}
+
+test "every recorded call is asked and answered as in LNReader" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Random.Live, data.Sqlite, words.Zone, Frozen } {
+        let wrong: Vec<str> = []
+        let count: u64 = 0
+        for l in std.sys.Fs.read_text("measure/parts/cloud_backup.jsonl")?.lines() {
+            let row = json(l)
+            count += 1
+            for w in unlike(word(row, "id"), row)? { wrong.push(w.clone()) }
+        }
+        assert count == 17
+        assert std.text.join(wrong, "\n") == ""
+    }
+}

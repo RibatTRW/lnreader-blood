@@ -90,7 +90,7 @@ fn comes_back(db: data.Db, id: str) -> bool needs { data.Sqlite } {
     }
 }
 
-fn app_settings(db: data.Db) -> kit.Prefs needs { data.Sqlite } fails { data.SqlError } {
+pub fn app_settings(db: data.Db) -> kit.Prefs needs { data.Sqlite } fails { data.SqlError } {
     kit.Prefs.of([(kit.APP.clone(), kit.Kept.Text(data.settings.text(db, kit.APP)? ?? "{}"))])
 }
 

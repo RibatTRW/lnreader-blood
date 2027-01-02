@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press), Cloud(cloud_backup.Msg) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -19,6 +19,7 @@ pub struct App {
     pub settings: settings.Pages = settings.Pages {}
     pub browse: browse.Pages
     pub trackers: trackers.Pages
+    pub cloud: cloud_backup.Pages
     /// A long press was answered, so the finger's lift is no press any more.
     held: bool = false
     /// Operations for Java with their arguments, sent after the message is handled: `on` may not call out itself.
@@ -58,6 +59,12 @@ impl ui.App<Msg> for App {
             .Backup(m) => {
                 s.backup.on(mut s.shell.prefs, m)
                 if std.mem.take(mut s.backup.back) { s.go(.Back) }
+                if std.mem.take(mut s.backup.far) is .Some(to) { s.cloud.open(mut s.shell.look, s.shell.prefs, match to { .SelfHost => .SelfHost, .Drive => .Drive, .WebDav => .WebDav, .S3 => .S3 }) }
+            }
+            .Cloud(m) => {
+                if m is .CopyEmail { s.held = true }
+                s.cloud.on(mut s.shell.look, mut s.shell.prefs, m)
+                s.obey()
             }
             .Go(m) => s.go(m)
             .Read(a) => s.read(a)
@@ -141,7 +148,7 @@ fn App.arrive(mut s: App, was: str) {
     s.settings.opened(mut s.shell, was, now)
     if was == "task queue" { s.tasks.leave(mut s.shell.look) }
     if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
-    if was == "backup" { s.backup.leave() }
+    if was == "backup" { s.backup.leave(); s.cloud.shut(mut s.shell.look) }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
 }
@@ -201,6 +208,7 @@ fn App.obey(mut s: App) {
     for t in std.mem.take(mut s.novels.ties) { s.trackers.tie(mut s.shell.look, s.shell.prefs, t) }
     for g in std.mem.take(mut s.trackers.goes) { s.go(g) }
     for words in std.mem.take(mut s.trackers.says) { s.shell.wants.push(.Toast(words.clone())) }
+    for words in std.mem.take(mut s.cloud.says) { s.shell.wants.push(.Toast(words.clone())) }
 }
 
 pub fn draw(s: App, mut v: ui.View<Msg>) {
@@ -247,6 +255,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
         v.scope(novel.OVER, |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw_over(l, mut v, s.covers) }
         v.scope(browse.OVER, |move m: browse.Msg| -> Msg { .Browse(move m) }) { mut v => s.browse.draw_over(l, mut v) }
         v.scope(trackers.OVER, |move m: trackers.Msg| -> Msg { .Trackers(move m) }) { mut v => s.trackers.draw_over(l, s.covers, mut v) }
+        v.scope(cloud_backup.OVER, |move m: cloud_backup.Msg| -> Msg { .Cloud(move m) }) { mut v => s.cloud.draw_over(l, s.shell.prefs, mut v) }
     })
 }
 
@@ -268,6 +277,7 @@ const ADJUST: i32 = 14
 const TRACKERS: i32 = 15
 const SPEECH: i32 = 16
 const BACKUP: i32 = 17
+const CLOUD: i32 = 18
 
 pub struct Host {
     pub app: App
@@ -327,7 +337,7 @@ pub fn open(_snapshot: [u8]) -> u64 {
         }
         shell.settle()
         let _ = bridge.call("look.covers", []) ?? []
-        let app = App { library: library.Pages.open(shell.look.words.clone()), novels: novel.Pages.open(shell.look.words.clone()), browse: browse.Pages.open(shell.look.words.clone()), trackers: trackers.Pages.open(shell.look.words.clone()), shell: move shell }
+        let app = App { library: library.Pages.open(shell.look.words.clone()), novels: novel.Pages.open(shell.look.words.clone()), browse: browse.Pages.open(shell.look.words.clone()), trackers: trackers.Pages.open(shell.look.words.clone()), cloud: cloud_backup.Pages.new(shell.look.words.clone()), shell: move shell }
         app.tests.running = (bridge.ask("app.checking", "") ?? "0") == "1"
         app.tests.days = days(app.shell.look.words, std.sys.Clock.wall().ns / 1_000_000)
         // The bar tells of waiting updates before the Browse tab was ever opened.
@@ -433,19 +443,20 @@ fn Host.read(mut h: Host, now_ns: u64) needs { bridge.Java, data.Sqlite, std.sys
     h.app.novels.follow(mut h.app.shell.look, h.app.open_novels(), h.app.shell.top().name == "novel")
     h.app.browse.follow(mut h.app.shell.look, h.app.open_pages("browse"))
     h.app.trackers.follow(mut h.app.shell.look, h.app.shell.prefs, h.app.open_pages("trackers"))
-    let inner = h.app.library.inner_back() || h.app.novels.inner_back() || h.app.browse.inner_back() || h.app.trackers.inner_back()
+    let inner = h.app.library.inner_back() || h.app.novels.inner_back() || h.app.browse.inner_back() || h.app.trackers.inner_back() || h.app.cloud.inner_back()
     if inner != h.app.shell.inner_back { h.app.shell.inner_back = inner; h.surface.inner.window.invalidate() }
     if h.app.library.refresh(mut h.app.shell.look, mut h.app.shell.prefs, h.files, now_ns) { h.surface.inner.window.invalidate() }
     if h.app.novels.refresh(mut h.app.shell.look, mut h.app.shell.prefs, h.files, now_ns) { h.surface.inner.window.invalidate() }
     if h.app.browse.refresh(mut h.app.shell.look, h.app.shell.prefs, h.files, h.app.shell.look.typed(plugins.search_at()), h.surface.inner.window.focused(), now_ns) { h.surface.inner.window.invalidate() }
     if h.app.trackers.refresh(mut h.app.shell.look, mut h.app.shell.prefs, now_ns) { h.surface.inner.window.invalidate() }
+    if h.app.cloud.refresh(h.app.shell.look, mut h.app.shell.prefs) { h.surface.inner.window.invalidate() }
     h.app.obey()
 }
 
 fn Host.toast(mut _h: Host, words: str) needs { bridge.Java } { let _ = bridge.call("look.toast", std.bytes.of_str(words)) ?? [] }
 
 /// One event of Android's.
-fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java } {
+fn Host.take(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java, words.Zone, words.ShortDates } {
     match ev.kind {
         ui.android.EV_EXTERNAL => { h.news(handle, ev, text); return }
         ui.android.EV_TEXT_SCALE => { h.app.shell.look.curve = text.to_vec(); h.changed(); return }
@@ -575,7 +586,7 @@ fn Host.access(mut h: Host, ev: ui.engine.HostEvent, text: [u8]) {
 struct Started { step: str, ok: bool, why: str, updates: i64 }
 
 /// What Java says of its own accord.
-fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java } {
+fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) needs { ui.WindowHost, bridge.Java, words.Zone, words.ShortDates } {
     match ev.a {
         TOLD => if (try std.json.decode<Check>(text.to_vec().to_str() ?? "")) is .Ok(c) { h.app.tests.told(c) }
         DONE => h.app.tests.running = false
@@ -621,6 +632,7 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         TASKS => { h.app.tasks.heard(text); h.app.settings.waiting = h.app.tasks.rows.len() }
         TRACKERS => h.tracked(text)
         BACKUP => h.app.backup.heard()
+        CLOUD => h.clouded(text)
         _ => return
     }
     h.changed()
@@ -662,6 +674,14 @@ fn Host.tracked(mut h: Host, text: [u8]) needs { bridge.Java } {
     h.app.obey()
 }
 
+/// A job of the dialogs for backups on the internet ended.
+fn Host.clouded(mut h: Host, number: [u8]) needs { bridge.Java, words.Zone, words.ShortDates } {
+    let said = bridge.call("cloud_backup.take", number) catch { bridge.Refused { why } => { h.toast(why); return } }
+    let job = std.json.decode_bytes<cloud_backup.Job>(said) catch { b => { h.toast("$b"); return } }
+    h.app.cloud.done(mut h.app.shell.look, mut h.app.shell.prefs, job)
+    h.app.obey()
+}
+
 /// Carries out what the last message asked for.
 fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     needs { ui.WindowHost, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.ShortDates, words.Zone } {
@@ -697,8 +717,6 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     for words in std.mem.take(mut h.app.tasks.said) { h.toast(words) }
     if h.app.shell.top().name == "backup" { h.app.backup.refresh(h.app.shell.look.words, h.app.shell.prefs) }
     for (op, arg) in std.mem.take(mut h.app.backup.asks) { if (try bridge.ask(op, arg)) is .Err(e) { h.toast(e.why) } }
-    // `cloud_backup` takes this over with its dialogs.
-    if std.mem.take(mut h.app.backup.far) is .Some(_) { h.toast("This part of the app is not built yet.") }
     if (try look.save(h.files, mut h.app.shell.prefs)) is .Err(e) {
         h.app.shell.prefs.changed.clear()
         h.toast("The setting could not be saved: ${e.why}")
@@ -711,12 +729,19 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
     }
     let queued = std.mem.take(mut h.app.library.tasks)
     queued.append_move(std.mem.take(mut h.app.browse.tasks))
+    queued.append_move(std.mem.take(mut h.app.cloud.tasks))
     if queued.len() > 0 { tasks.add(queued) }
     for job in std.mem.take(mut h.app.trackers.jobs) {
         let words = std.json.encode(job)
         if (try bridge.call(if job.act.in_turn() { "trackers.change" } else { "trackers.start" }, std.bytes.of_str(if job.act.in_turn() { "${job.tracker.name()}\n$words" } else { words }))) is .Err(e) { h.toast(e.why) }
     }
     for (op, words) in std.mem.take(mut h.app.trackers.calls) {
+        if (try bridge.call(op, std.bytes.of_str(words))) is .Err(e) { h.toast(e.why) }
+    }
+    for job in std.mem.take(mut h.app.cloud.jobs) {
+        if (try bridge.call("cloud_backup.start", std.bytes.of_str(std.json.encode(job)))) is .Err(e) { h.toast(e.why) }
+    }
+    for (op, words) in std.mem.take(mut h.app.cloud.calls) {
         if (try bridge.call(op, std.bytes.of_str(words))) is .Err(e) { h.toast(e.why) }
     }
     if std.mem.take(mut h.app.gallery.said) is .Some(words) { h.toast(words) }
@@ -726,7 +751,7 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
             .Again(.Browse) => { h.app.go(.Open(kit.Page { name: browse.GLOBAL_PAGE.clone() })); h.surface.inner.window.invalidate() }
             .Again(_) => { h.app.library.again(mut h.app.shell.look); h.app.obey(); h.surface.inner.window.invalidate() }
             .Left => {
-                if h.app.trackers.inner_back() { h.app.trackers.left(mut h.app.shell.look) } else if h.app.browse.inner_back() { h.app.browse.left() } else if h.app.library.inner_back() { h.app.library.left(mut h.app.shell.look) } else { h.app.novels.left(mut h.app.shell.look) }
+                if h.app.trackers.inner_back() { h.app.trackers.left(mut h.app.shell.look) } else if h.app.cloud.inner_back() { h.app.cloud.left(mut h.app.shell.look) } else if h.app.browse.inner_back() { h.app.browse.left() } else if h.app.library.inner_back() { h.app.library.left(mut h.app.shell.look) } else { h.app.novels.left(mut h.app.shell.look) }
                 h.surface.inner.window.invalidate()
             }
             .Restart => { let _ = bridge.call("look.restart", []) ?? [] }

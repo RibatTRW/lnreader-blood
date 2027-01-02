@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file and restore from one, the statistics, About, the four trackers and the two Discover pages. Signing in to AniList and MyAnimeList waits for the app's registration there. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file, WebDAV, S3 or one's own server and restore from there, the statistics, About, the four trackers and the two Discover pages. Signing in to AniList and MyAnimeList, and backup to Google Drive, wait for the app's registration there. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -122,6 +122,18 @@ The debug build brings a silent speech engine for the emulator. It writes what i
 ## Backup
 
 A backup made here restores in LNReader, and LNReader's restores here, also one in its first format. `parts/backup/fixtures/` holds 54 backups and restores done by LNReader's own code: what the app held, the backup, and every table, file, setting and message that came of it. The tests in `parts/backup` do the same and compare all of it. They need `TZ=UTC`. `parts/backup/compare/README.md` says how to record them again and how the two apps are compared on an emulator.
+
+## Backup to a server
+
+`parts/cloud_backup` backs up to Google Drive, a WebDAV server, S3-compatible storage and LNReader's companion server, and restores from them. `measure/parts/cloud_backup.jsonl` holds the requests LNReader's own code sent to made-up servers and what it made of their answers, and the tests in the part ask the port the same. To record it again, run this in the repository's root after `pnpm install`:
+
+```bash
+LNB_CLOUD_ROWS=blood/measure/parts/cloud_backup.jsonl npx jest -c blood/measure/jest.cloud.config.js
+```
+
+`parts/cloud_backup/compare/README.md` says how the two apps are compared on an emulator with an Apache and a MinIO server.
+
+Google lets an app into Drive by its package name and the fingerprint of its signing key, both registered in a Google Cloud project. The app holds no ID or key for this. A build signed with another key needs its own registration, or the sign-in fails. Google shows each app only the files it made itself, so a backup that LNReader put into Drive does not appear here: carry it over as a backup file.
 
 ## Custom code
 

@@ -1,0 +1,128 @@
+/// Just enough XML for what servers answer: elements by their names without prefixes, and the text in them. Whatever
+/// is not well-formed is read as far as it makes sense, as the parsers of LNReader do.
+namespace cloud_backup
+
+@derive(Eq, Show)
+struct Node {
+    name: str
+    /// The element it stands in, or itself for an outermost one.
+    up: u64
+    depth: u64 = 0
+    /// The text after the last element in it.
+    text: str = ""
+}
+
+struct Tree { all: Vec<Node> = [] }
+
+/// The elements called `name` directly in the element `at`.
+fn Tree.inside(t: Tree, at: u64, name: str) -> Vec<u64> { [i for i in at + 1..t.all.len() if t.all[i].up == at && t.all[i].name == name] }
+
+fn Tree.outer(t: Tree, name: str) -> Option<u64> {
+    for i in 0..t.all.len() { if t.all[i].depth == 0 && t.all[i].name == name { return .Some(i) } }
+    .None
+}
+
+/// The text of the first element called `name` in `at`.
+fn Tree.says(t: Tree, at: u64, name: str) -> Option<str> {
+    let all = t.inside(at, name)
+    if all.is_empty() { .None } else { .Some(t.all[all[0]].text.clone()) }
+}
+
+fn local(name: str) -> str { let cut = name.rfind(":") catch { std.NotFound { .. } => return name.clone() }; name[cut + 1..name.len()].clone() }
+
+/// Where `what` next stands in `s`, or its end.
+fn next(s: str, what: str, from: u64) -> u64 { s.find_from(what, from) catch { std.NotFound { .. } => s.len() } }
+
+fn xml(s: str) -> Tree {
+    let t = Tree {}
+    // The open elements, each with its name as it is written.
+    let open: Vec<(u64, str)> = []
+    let at: u64 = 0
+    while at < s.len() {
+        let tag = next(s, "<", at)
+        if tag > at && open.len() > 0 { t.all[open[open.len() - 1].0].text.push(unescaped(s[at..tag].clone())) }
+        if tag >= s.len() { break }
+        let rest = s[tag..s.len()]
+        if rest.starts_with("<!--") { at = std.num.min<u64>(next(s, "-->", tag + 4) + 3, s.len()); continue }
+        if rest.starts_with("<![CDATA[") {
+            let end = next(s, "]]>", tag + 9)
+            if open.len() > 0 { t.all[open[open.len() - 1].0].text.push(s[tag + 9..end].clone()) }
+            at = std.num.min<u64>(end + 3, s.len())
+            continue
+        }
+        let end = tag_end(s, tag + 1)
+        at = std.num.min<u64>(end + 1, s.len())
+        if rest.starts_with("<?") || rest.starts_with("<!") { continue }
+        if rest.starts_with("</") {
+            let name = s[std.num.min<u64>(tag + 2, end)..end].trim()
+            let last = open.len()
+            while last > 0 && open[last - 1].1 != name { last -= 1 }
+            if last == 0 { continue }
+            while open.len() >= last { let _ = open.pop() ?? (0, "") }
+            if open.len() > 0 { t.all[open[open.len() - 1].0].text = "" }
+            continue
+        }
+        let inner = s[tag + 1..end]
+        let alone = inner.ends_with("/")
+        let stop: u64 = 0
+        while stop < inner.len() && !(inner.byte(stop) == '/' || inner.byte(stop) <= ' ') { stop += 1 }
+        if stop == 0 { continue }
+        let name: str = inner[0..stop].clone()
+        let n = t.all.len()
+        let up = if open.len() > 0 { open[open.len() - 1].0 } else { n }
+        if up != n { t.all[up].text = "" }
+        t.all.push(Node { name: local(name), up, depth: open.len() })
+        if !alone { open.push((n, name)) }
+    }
+    t
+}
+
+/// The `>` that ends a tag; one in the value of an attribute does not.
+fn tag_end(s: str, from: u64) -> u64 {
+    let quote: u8 = 0
+    for i in from..s.len() {
+        let b = s.byte(i)
+        if quote != 0 { if b == quote { quote = 0 } } else if b == '"' || b == '\'' { quote = b } else if b == '>' { return i }
+    }
+    s.len()
+}
+
+fn unescaped(s: str) -> str {
+    if !s.contains("&") { return s.clone() }
+    let out = ""
+    let at: u64 = 0
+    while at < s.len() {
+        let amp = next(s, "&", at)
+        out.push(s[at..amp])
+        if amp >= s.len() { break }
+        let end = next(s, ";", amp)
+        let told = if end < s.len() { entity(s[amp + 1..end].clone()) } else { Option<u32>.None }
+        match told {
+            .Some(c) => { std.text.push_scalar(mut out, c); at = end + 1 }
+            .None => { out.push("&"); at = amp + 1 }
+        }
+    }
+    out
+}
+
+fn entity(name: str) -> Option<u32> {
+    match name {
+        "amp" => return .Some(38)
+        "lt" => return .Some(60)
+        "gt" => return .Some(62)
+        "quot" => return .Some(34)
+        "apos" => return .Some(39)
+        _ => {}
+    }
+    if name.len() < 2 || name.len() > 9 || !name.starts_with("#") { return .None }
+    let hex = name.byte(1) == 'x' || name.byte(1) == 'X'
+    let n: u32 = 0
+    for i in (if hex { 2u64 } else { 1u64 })..name.len() {
+        let b = std.text.ascii_lower(name.byte(i))
+        let d = if b >= '0' && b <= '9' { b - '0' } else if hex && b >= 'a' && b <= 'f' { b - 'a' + 10 } else { return .None }
+        n = n * (if hex { 16u32 } else { 10u32 }) + d.to_u32()
+        if n > 0x10FFFF { return .Some(0xFFFD) }
+    }
+    if hex && name.len() == 2 { return .None }
+    .Some(if n == 0 || n >= 0xD800 && n < 0xE000 { 0xFFFD } else { n })
+}
