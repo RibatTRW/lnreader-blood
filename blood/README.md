@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file, WebDAV, S3 or one's own server and restore from there, the statistics, About, the four trackers and the two Discover pages. It has the home-screen widgets, opens links and shared addresses, can lock itself and block screenshots, shows a report after a crash, and offers its own new releases. Signing in to AniList and MyAnimeList, and backup to Google Drive, wait for the app's registration there. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file, WebDAV, S3 or one's own server and restore from there, the statistics, About, the four trackers, the two Discover pages and the Downloads page. It downloads chapters to read offline, has the home-screen widgets, opens links and shared addresses, can lock itself and block screenshots, shows a report after a crash, and offers its own new releases. Signing in to AniList and MyAnimeList, and backup to Google Drive, wait for the app's registration there. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -105,6 +105,16 @@ The first also runs for every pull request. It asks in nine time zones, because 
 ## Background work
 
 `parts/tasks/fixtures/` holds what LNReader's own update, migration and queue code answered, and the tests in `parts/tasks` compare everything that comes of the same inputs here. Like those of `parts/data`, they need `TZ=UTC`. `parts/tasks/compare/README.md` says how to record them again, how to fill and steer the queue with adb, and how the two apps are compared on an emulator.
+
+## Offline chapters
+
+`parts/downloads` saves chapters for reading without a connection. A row's download icon queues one chapter, and the download menu queues the next 1, 5 or 10 unread chapters, all unread ones, all undownloaded ones or a number you choose. Each queued download is a `DOWNLOAD_CHAPTER` task of the queue, with at most a hundred chapters in each, and `downloads.work` runs it. Up to three sources download at once.
+
+Each chapter is fetched through its plugin and saved as `index.html`, with its pictures beside it, and its folder gets a `.nomedia` file. A chapter already downloaded is skipped. After each chapter the task waits the cooldown in the app's settings, `chapterDownloadCooldownMs`, which is 1000 ms when unset. When the source answers 429, the chapter waits at least 3.5 seconds and is tried once more. A failure posts a warning, and the task reports all of them at its end.
+
+The Downloads page, opened from More, lists downloaded chapters grouped by novel. A chapter opens in the reader, a cover opens its novel, and one chapter or all downloads can be deleted after confirmation. Deleting never touches imported local novels.
+
+An interrupted download does not yet go on from its saved chapter: `parity/downloads.json` marks that row, DL-20, as blocked.
 
 ## Reading aloud
 
