@@ -19,7 +19,7 @@
     "proof": "same-flow",
     "check": "Force a crash and inspect the pending crash file.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator a Java crash was kept and shown at the next launch in both apps, and a native crash in this one. This app writes the time of the crash in UTC, LNReader in local time with its offset. Android before version 11 tells an app nothing about a native crash, so there only Java crashes are kept."
+    "evidence": "On an Android 15 emulator a Java crash was kept and shown at the next launch in both apps, and a native crash in this one. Android before version 11 tells an app nothing about a native crash, so there only Java crashes are kept."
   },
   {
     "id": "BG-58",
@@ -30,7 +30,7 @@
     "proof": "same-input",
     "check": "Compare reports generated from identical inputs.",
     "status": "differs",
-    "reason": "The same Java crash was shared from both apps on an Android 15 emulator, and the reports were compared: same sections, order and words. Apart from each app's own name, version and log lines, the JavaScript engine line reads QuickJS, which this app runs plugins with, and the time of the crash is in UTC, where LNReader writes local time with its offset."
+    "reason": "The same Java crash was shared from both apps on an Android 15 emulator, and the reports were compared: same sections, order and words. Apart from each app's own name, version and log lines, only the JavaScript engine line differs: it reads QuickJS, which this app runs plugins with."
   },
   {
     "id": "BG-59",
@@ -117,8 +117,8 @@
     "needs": ["deep-link"],
     "proof": "same-flow",
     "check": "Fire lnreader://widget/chapter?novelId=&chapterId= for existing and deleted ids.",
-    "status": "passed",
-    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: an existing chapter opens, a deleted one gives the Library. After Android ends the app in the background only this app opens the link (APP-26)."
+    "status": "differs",
+    "reason": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: an existing chapter opens, a deleted one gives the Library. After Android ends the app in the background only this app opens the link (APP-26). With another chapter already open, LNReader stays on that chapter; this app goes to the one in the link, which was kept on purpose."
   },
   {
     "id": "APP-29",
@@ -217,7 +217,7 @@
     "proof": "phone",
     "check": "Compare widget screenshots and tap through to the chapter.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: cover, progress and chapter show, and a tap opened the chapter. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
+    "evidence": "On an Android 17 phone with a made-up library: cover, progress and chapter show, and a tap opened the chapter. On an Android 15 emulator, side by side with LNReader, its words and layout were the same. With another chapter already open, see APP-38."
   },
   {
     "id": "APP-38",
@@ -227,8 +227,8 @@
     "needs": ["ui"],
     "proof": "phone",
     "check": "Read four novels and compare list order and taps.",
-    "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: the novels read last are listed newest first, a row opened its chapter and the header opened History. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
+    "status": "differs",
+    "reason": "On an Android 17 phone with a made-up library: the novels read last are listed newest first, a row opened its chapter and the header opened History. On an Android 15 emulator, side by side with LNReader, its words and layout were the same. Two rows tapped there opened the same chapters in both apps. With another chapter already open, LNReader stays on that chapter; this app goes to the tapped one, which was kept on purpose."
   },
   {
     "id": "APP-39",
@@ -239,7 +239,7 @@
     "proof": "phone",
     "check": "After an update compare rows, count, \"more\" footer and taps.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: both sizes listed the new chapters with their count after an update; a row opened its chapter and the header opened Updates. The \"more\" line is checked by a test. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
+    "evidence": "On an Android 17 phone with a made-up library: both sizes listed the new chapters with their count after an update; a row opened its chapter and the header opened Updates. The \"more\" line is checked by a test. On an Android 15 emulator, side by side with LNReader, its words and layout were the same. With another chapter already open, see APP-38."
   },
   {
     "id": "APP-40",
