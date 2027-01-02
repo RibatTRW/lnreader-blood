@@ -19,6 +19,7 @@ final class ReportTest {
                 "{\"body\":\"{\\\"Cookies\\\":[[REDACTED]],\\\"status\\\":200}\"}"},
         {"{\"set-cookie\": [\n  \"a=secret\",\n  \"b=secret\"\n], \"status\": 200}", "{\"set-cookie\": [[REDACTED]\n], \"status\": 200}"},
         {"{\"set-cookie\":[\"a=secret\",\"b=secr\nmessage \"a\"", "{\"set-cookie\":[[REDACTED]\nmessage \"a\""},
+        {"{\"set-cookie\":[\"a=secret\",\nCookie: theme=\"dark\"; sid=secret", "{\"set-cookie\":[[REDACTED],\nCookie: [REDACTED]"},
         {"POST grant_type=refresh_token&refresh_token=sec%2F/ret&client_id=me failed",
                 "POST grant_type=refresh_token&refresh_token=[REDACTED]&client_id=me failed"},
         {"{\"body\":\"{\\\"sent\\\":\\\"refresh_token=sec\\\\/ret\\\",\\\"status\\\":400}\"}",
