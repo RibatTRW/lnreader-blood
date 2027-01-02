@@ -18,8 +18,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare files and database.",
-    "status": "open",
-    "evidence": "Both screens opened the chapter Delete menu. On the emulator LNReader removed its files and cleared the flag, while Blood retained both after remove_tree returned Invalid argument, matching the documented ARM-translation filesystem issue. Repeat on the ARM64 phone and compare files and flags."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, deleting one chapter from Downloads gave the same message, count, flags and remaining folders. The emulator run used empty chapter folders, because under ARM translation this app reads the processor as x86_64 and cannot remove a folder that holds files. On an ARM64 phone the same deletion code removed a folder with its files and cleared its flag."
   },
   {
     "id": "DLQ-03",
@@ -29,8 +29,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete all with a local EPUB present and compare filesystem.",
-    "status": "open",
-    "evidence": "A real-phone comparison of clear-all with the approved synthetic EPUB is still required; the reference phone UI preserved the local book, but Blood filesystem results are not yet recorded. Repeat both apps on the phone and compare the remaining files and flags."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, clearing all showed the same question and empty screen, cleared every downloaded flag and kept the local book's folder and flag. The emulator run used empty chapter folders, because under ARM translation this app reads the processor as x86_64 and cannot remove a folder that holds files. On an ARM64 phone the same code removed folders with files and kept the local book."
   },
   {
     "id": "DLQ-04",
@@ -84,8 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Queue several and watch spinners clear one by one.",
-    "status": "open",
-    "evidence": "One emulator run matched all four successive flag and spinner snapshots as three chapters finished. Repeat the timing-sensitive journey before closing this row."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, all four snapshots of flags and spinners matched as three chapters finished, in two separate runs."
   },
   {
     "id": "DL-03",
@@ -95,8 +95,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Download with the screen open.",
-    "status": "open",
-    "evidence": "Success was observed on Android; failure and cancellation while the novel screen remains open were not compared. Run both flows on the emulator and compare each row icon."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, with the novel page left open, finished, failed and cancelled downloads left the same icon on each chapter row."
   },
   {
     "id": "DL-04",
@@ -161,8 +161,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare files and flags.",
-    "status": "open",
-    "evidence": "The reference novel deletion was recorded, but a matching Blood filesystem comparison is missing. The emulator returns Invalid argument from remove_tree; repeat the same action on the ARM64 phone and compare files and flags."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, Delete downloads in the menu gave the same icons, flags and remaining folders, leaving another novel's download and the local book. The emulator run used empty chapter folders, because under ARM translation this app reads the processor as x86_64 and cannot remove a folder that holds files. The same deletion code removed folders with files on an ARM64 phone."
   },
   {
     "id": "DL-10",
@@ -172,8 +172,8 @@
     "needs": ["files", "sqlite"],
     "proof": "same-input",
     "check": "Run delete on a local novel; files remain.",
-    "status": "open",
-    "evidence": "Host tests preserve synthetic local files; the reference phone UI preserved an imported EPUB, but the Blood filesystem has not been compared. Repeat local deletion and clear-all with the approved synthetic EPUB on the ARM64 phone."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, deleting one download, clearing all and deleting a novel's downloads kept the local book's folder and flag in both apps. The same code kept it on an ARM64 phone."
   },
   {
     "id": "DL-11",
@@ -183,8 +183,8 @@
     "needs": ["plugin-js", "network", "files", "sqlite"],
     "proof": "same-input",
     "check": "Download same chapter; diff index.html.",
-    "status": "open",
-    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
+    "status": "passed",
+    "evidence": "Both apps downloaded the same three chapters, each with one good and one missing image, on an Android 15 emulator. Requests, downloaded flags and the nine saved files are the same byte for byte once the app ID in image addresses is replaced; index.html differs only there, and each address points to that app's own saved image."
   },
   {
     "id": "DL-12",
@@ -194,8 +194,8 @@
     "needs": ["network", "files"],
     "proof": "same-input",
     "check": "Diff folder contents and HTML.",
-    "status": "open",
-    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
+    "status": "passed",
+    "evidence": "Both apps downloaded the same three chapters, each with one good and one missing image, on an Android 15 emulator. Requests, downloaded flags and the nine saved files are the same byte for byte once the app ID in image addresses is replaced; index.html differs only there, and each address points to that app's own saved image."
   },
   {
     "id": "DL-13",
@@ -205,8 +205,8 @@
     "needs": ["network", "files"],
     "proof": "same-input",
     "check": "Serve a 404 image and diff HTML.",
-    "status": "open",
-    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
+    "status": "passed",
+    "evidence": "Both apps downloaded the same three chapters, each with one good and one missing image, on an Android 15 emulator. Requests, downloaded flags and the nine saved files are the same byte for byte once the app ID in image addresses is replaced; index.html differs only there, and each address points to that app's own saved image."
   },
   {
     "id": "DL-14",
@@ -216,8 +216,8 @@
     "needs": ["files"],
     "proof": "same-input",
     "check": "List the folder.",
-    "status": "open",
-    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
+    "status": "passed",
+    "evidence": "Both apps downloaded the same three chapters, each with one good and one missing image, on an Android 15 emulator. Requests, downloaded flags and the nine saved files are the same byte for byte once the app ID in image addresses is replaced; index.html differs only there, and each address points to that app's own saved image."
   },
   {
     "id": "DL-15",
@@ -227,8 +227,8 @@
     "needs": ["sqlite"],
     "proof": "same-flow",
     "check": "Re-queue a downloaded chapter; no request made.",
-    "status": "open",
-    "evidence": "The emulator matched the full reference result when the second queued chapter became downloaded before its turn, including requests, flags, notification and untouched sentinel. Re-queuing an already-downloaded chapter itself remains untested; queue it again in both Android apps and verify no request."
+    "status": "passed",
+    "evidence": "On an Android 15 emulator beside LNReader, asking for the same novel's downloads twice queued two tasks; the second found the chapters saved and requested nothing. A chapter saved by the time its turn came was also skipped."
   },
   {
     "id": "DL-16",
@@ -282,8 +282,8 @@
     "needs": ["background-schedule", "sqlite"],
     "proof": "phone",
     "check": "Kill app mid-download; it resumes where it stopped.",
-    "status": "open",
-    "evidence": "The reference emulator was interrupted and requested the in-flight chapter again, but its queue remained running after 120 seconds; no matching Blood and ARM64 interruption comparison is recorded. Run the same kill-and-resume scenario on both apps and verify checkpoint, requests and flags on the phone."
+    "status": "blocked",
+    "reason": "Not proven on a phone, which this check asks for. On an Android 15 emulator beside LNReader, both apps, force-stopped during chapter 2, asked for it again and saved all three chapters. LNReader then left its notification at 3/3 and its task running; this app ends the task. To close: force-stop this app during a download on a phone and open it again."
   },
   {
     "id": "DL-21",
