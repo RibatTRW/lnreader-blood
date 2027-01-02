@@ -39,6 +39,10 @@ public final class Report {
     private static final Pattern QUERY = Pattern.compile("(?i)(https?:(?:\\\\*/){2}[^\\s?#]+)\\?[^\\s#\"')\\]]+");
     /** JSON inside a text has its quotes escaped, so a value ends at a quote escaped as its name's, or where the line was cut. */
     private static final Pattern JSON = Pattern.compile("(?im)((?:token|authorization|cookie)(\\\\*)\"\\s*:\\s*\\2\").*?(?=(?<!\\\\)\\2\"|$)");
+    /** From a list's first text to its last, also over several lines. A text the log cut off ends it, and so does a line for HEADER. */
+    private static final Pattern LIST = Pattern.compile("(?im)((?:token|authorization|cookie)s?(\\\\*)\"\\s*:\\s*\\[)(?:(?<=[\\[\"])(?![^\\]\"]*(?:authorization|cookie)\\s*[:=])[^\\]\"]*?\\2\".*?(?:(?<!\\\\)\\2\"|$))++");
+    /** In a form body, after a URL's #, or in an address of the app's own. "Unexpected token = in" holds no token. */
+    private static final Pattern TOKEN = Pattern.compile("(?i)(token=)[^\\s&\"']+(?<!\\\\)");
 
     private Report() {}
 
@@ -69,8 +73,9 @@ public final class Report {
     }
 
     public static String redacted(String s) {
-        String words = JSON.matcher(s).replaceAll("$1[REDACTED]");
-        return QUERY.matcher(HEADER.matcher(words).replaceAll("$1$2[REDACTED]")).replaceAll("$1?[REDACTED]");
+        String words = LIST.matcher(JSON.matcher(s).replaceAll("$1[REDACTED]")).replaceAll("$1[REDACTED]");
+        words = QUERY.matcher(HEADER.matcher(words).replaceAll("$1$2[REDACTED]")).replaceAll("$1?[REDACTED]");
+        return TOKEN.matcher(words).replaceAll("$1[REDACTED]");
     }
 
     private static String text(Context app, JSONObject about) throws IOException, PackageManager.NameNotFoundException {
