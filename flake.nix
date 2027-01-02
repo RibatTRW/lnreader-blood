@@ -100,7 +100,7 @@
                   echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "ReactNative_API35" -k "system-images;android-35;google_apis;x86_64" -d "pixel_8"
                   echo "AVD created. First launch may take longer."
                 fi
-                echo "To launch emulator: emulator -avd ReactNative_API35 -gpu host -no-metrics -no-audio"
+                echo "To launch emulator: emulator -avd ReactNative_API35 -gpu swangle_indirect -no-metrics -no-audio"
                 echo "React Native development environment loaded!"
                 echo "Android SDK: $ANDROID_HOME"
                 echo "Android NDK: $ANDROID_NDK_HOME"

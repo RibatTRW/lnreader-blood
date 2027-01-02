@@ -92,10 +92,10 @@ pnpm run dev:start
 1.  **Launch Emulator**:
 
     ```bash
-    emulator -avd ReactNative_API35 -gpu host -no-metrics -no-audio
+    emulator -avd ReactNative_API35 -gpu swangle_indirect -no-metrics -no-audio
     ```
 
-    - Use `-gpu swiftshader_indirect` if hardware acceleration (`-gpu host`) fails.
+    - Use `-gpu host` if `swangle_indirect` fails. Do not use `-gpu swiftshader_indirect`, `guest`, `software` or no flag: these load the legacy SwiftShader GLES renderer, which crashes the emulator on image-heavy screens. After boot, the emulator log should show `ANGLE (… SwiftShader …)`, not `Google SwiftShader`.
 
 2.  **Verify Emulator**:
     ```bash
