@@ -92,10 +92,11 @@ pnpm run dev:start
 1.  **Launch Emulator**:
 
     ```bash
-    emulator -avd ReactNative_API35 -gpu swangle_indirect -no-metrics -no-audio
+    emulator -avd ReactNative_API35 -gpu host -no-metrics -no-audio
     ```
 
-    - Use `-gpu host` if `swangle_indirect` fails. Do not use `-gpu swiftshader_indirect`, `guest`, `software` or no flag: these load the legacy SwiftShader GLES renderer, which crashes the emulator on image-heavy screens. After boot, the emulator log should show `ANGLE (… SwiftShader …)`, not `Google SwiftShader`.
+    - On a headless run (no window, such as a server or CI), use `-gpu swangle_indirect` instead. With `-gpu host` there, the emulator can log `null ctx` errors from the gfxstream backend and exit with code 139.
+    - On a headless run, avoid `-gpu swiftshader_indirect`, `guest`, `software` or no flag. These load SwiftShader's legacy GLES renderer, which segfaults on image-heavy screens. After boot, the log should show `ANGLE (… SwiftShader …)` and not `Google SwiftShader`.
 
 2.  **Verify Emulator**:
     ```bash
