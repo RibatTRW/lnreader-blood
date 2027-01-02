@@ -19,7 +19,7 @@
     "proof": "same-flow",
     "check": "Force a crash and inspect the pending crash file.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: a Java crash and a native crash were each kept and shown at the next launch. Android before version 11 tells an app nothing about a native crash, so there only Java crashes are kept."
+    "evidence": "On an Android 15 emulator a Java crash was kept and shown at the next launch in both apps, and a native crash in this one. This app writes the time of the crash in UTC, LNReader in local time with its offset. Android before version 11 tells an app nothing about a native crash, so there only Java crashes are kept."
   },
   {
     "id": "BG-58",
@@ -30,7 +30,7 @@
     "proof": "same-input",
     "check": "Compare reports generated from identical inputs.",
     "status": "differs",
-    "reason": "The report has LNReader's sections and limits, read from its code; on an Android 15 emulator a crash was in it with the app, device and WebView. Its JavaScript engine line reads QuickJS, which this app runs plugins with. Reports with a crash were not compared side by side with LNReader's."
+    "reason": "The same Java crash was shared from both apps on an Android 15 emulator, and the reports were compared: same sections, order and words. Apart from each app's own name, version and log lines, the JavaScript engine line reads QuickJS, which this app runs plugins with, and the time of the crash is in UTC, where LNReader writes local time with its offset."
   },
   {
     "id": "BG-59",
@@ -52,7 +52,7 @@
     "proof": "same-flow",
     "check": "Fresh install, start a download, confirm the permission prompt.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: the first library update asked for the permission. Refused, the update still ran; allowed, its notification showed."
+    "evidence": "Same in both apps on an Android 15 emulator: the first library update asked for the permission, and refused, the update still ran. Allowed, the notification had the same words, progress and buttons."
   },
   {
     "id": "APP-22",
@@ -63,7 +63,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://repo/add?url=X with adb and compare the resulting screen.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: the repository settings open to add the given address, with and without the last slash."
+    "evidence": "The repository settings open to add the given address. Same in both apps on an Android 15 emulator, with the app running and force-stopped: an address without a last slash. After Android ends the app in the background only this app opens the link (APP-26). With a last slash it was tried in this app only."
   },
   {
     "id": "APP-23",
@@ -106,8 +106,8 @@
     "needs": ["share-intent"],
     "proof": "same-flow",
     "check": "Share to a force-stopped app and confirm the target opens.",
-    "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: a share or link that starts the app is opened once the app is ready. While the app is locked it waits for the unlock."
+    "status": "differs",
+    "reason": "A share that starts a force-stopped app opened the same novel in both apps on an Android 15 emulator. After Android ended the app in the background, LNReader came back to its Library and lost the link or share; this app opens it, which was kept on purpose. While locked, both wait for the unlock."
   },
   {
     "id": "APP-28",
@@ -118,7 +118,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/chapter?novelId=&chapterId= for existing and deleted ids.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: an existing chapter opens, a deleted one gives the Library."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: an existing chapter opens, a deleted one gives the Library. After Android ends the app in the background only this app opens the link (APP-26)."
   },
   {
     "id": "APP-29",
@@ -129,7 +129,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/updates with the tab shown and hidden.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: Updates opens, or the Library when the tab is hidden."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: Updates opens, or the Library when the tab is hidden. After Android ends the app in the background only this app opens the link (APP-26)."
   },
   {
     "id": "APP-30",
@@ -140,7 +140,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/history with the tab shown and hidden.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: History opens, or the Library when the tab is hidden."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: History opens, or the Library when the tab is hidden. After Android ends the app in the background only this app opens the link (APP-26)."
   },
   {
     "id": "APP-31",
@@ -151,7 +151,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/browse.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: Browse opens."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: Browse opens. After Android ends the app in the background only this app opens the link (APP-26)."
   },
   {
     "id": "APP-32",
@@ -162,7 +162,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/search.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: the global search opens."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: the global search opens. After Android ends the app in the background only this app opens the link (APP-26)."
   },
   {
     "id": "APP-33",
@@ -184,7 +184,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/random with a filled and an empty library.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: a novel of the library opens, and with an empty library the Library."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: a novel of the library opens. With an empty library and the app running, both open the Library. After Android ends the app in the background only this app opens the link (APP-26)."
   },
   {
     "id": "APP-35",
@@ -195,7 +195,7 @@
     "proof": "same-flow",
     "check": "Fire lnreader://widget/library and an unknown target.",
     "status": "passed",
-    "evidence": "Same link in both apps on an Android 15 emulator, with the app running and after Android ended it: the Library opens for both."
+    "evidence": "Same in both apps on an Android 15 emulator, with the app running and force-stopped: the Library opens for both. After Android ended the app, both show the Library too."
   },
   {
     "id": "APP-36",
@@ -206,7 +206,7 @@
     "proof": "phone",
     "check": "Place each size and compare content with the same data.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: placed as 2x2, 4x2 and 4x3, each with its own layout. The sizes were chosen when adding them, not by dragging."
+    "evidence": "On an Android 17 phone with a made-up library: placed as 2x2, 4x2 and 4x3, each with its own layout. The sizes were chosen when adding them, not by dragging. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
   },
   {
     "id": "APP-37",
@@ -217,7 +217,7 @@
     "proof": "phone",
     "check": "Compare widget screenshots and tap through to the chapter.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: cover, progress and chapter show, and a tap opened the chapter."
+    "evidence": "On an Android 17 phone with a made-up library: cover, progress and chapter show, and a tap opened the chapter. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
   },
   {
     "id": "APP-38",
@@ -228,7 +228,7 @@
     "proof": "phone",
     "check": "Read four novels and compare list order and taps.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: the novels read last are listed newest first, a row opened its chapter and the header opened History."
+    "evidence": "On an Android 17 phone with a made-up library: the novels read last are listed newest first, a row opened its chapter and the header opened History. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
   },
   {
     "id": "APP-39",
@@ -239,7 +239,7 @@
     "proof": "phone",
     "check": "After an update compare rows, count, \"more\" footer and taps.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: both sizes listed the new chapters with their count after an update; a row opened its chapter and the header opened Updates. The \"more\" line is checked by a test."
+    "evidence": "On an Android 17 phone with a made-up library: both sizes listed the new chapters with their count after an update; a row opened its chapter and the header opened Updates. The \"more\" line is checked by a test. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
   },
   {
     "id": "APP-40",
@@ -272,7 +272,7 @@
     "proof": "same-input",
     "check": "Feed identical read dates and compare chapters, dots and streak.",
     "status": "passed",
-    "evidence": "`parts/system` gives LNReader's streaks and days for the same recorded dates. On an Android 17 phone the widget showed them, and a tap opened History."
+    "evidence": "`parts/system` gives LNReader's streaks and days for the same recorded dates. On an Android 17 phone the widget showed them, and a tap opened History. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
   },
   {
     "id": "APP-43",
@@ -294,7 +294,7 @@
     "proof": "same-flow",
     "check": "Enable incognito and inspect widgets and stored snapshot.",
     "status": "passed",
-    "evidence": "On an Android 17 phone with a made-up library: incognito hid every title, count and cover on all seven widgets. A test finds nothing of the library in what the widgets are given."
+    "evidence": "On an Android 17 phone with a made-up library: incognito hid every title, count and cover on all seven widgets. A test finds nothing of the library in what the widgets are given. On an Android 15 emulator, side by side with LNReader, its words and layout were the same."
   },
   {
     "id": "APP-45",
@@ -349,7 +349,7 @@
     "proof": "phone",
     "check": "Enable lock, cold start and authenticate.",
     "status": "blocked",
-    "reason": "On an Android 15 emulator: launch asked for a made-up PIN and opened with it. On a phone only the first question and cancelling it were tried. Cure: the phone's owner answers its question there."
+    "reason": "In both apps on an Android 15 emulator launch asked for a made-up PIN and opened with it. On a phone only the first question and cancelling it were tried. Cure: the phone's owner answers its question there."
   },
   {
     "id": "APP-50",
@@ -360,7 +360,7 @@
     "proof": "same-input",
     "check": "Compare relock decision for identical timestamps and delays.",
     "status": "passed",
-    "evidence": "`parts/system` decides as LNReader does for the recorded times and delays. On an Android 15 emulator with a delay of 1 minute it did not ask after 4 seconds and asked after 63."
+    "evidence": "`parts/system` decides as LNReader does for the recorded times and delays. In both apps on an Android 15 emulator a delay of 1 minute did not ask after 4 seconds and asked after 63."
   },
   {
     "id": "APP-51",
@@ -371,7 +371,7 @@
     "proof": "phone",
     "check": "Leave with a sheet open, return and confirm it is covered.",
     "status": "blocked",
-    "reason": "On an Android 15 emulator: the lock covered an open dialog, a chapter and the preview of the reader settings; nothing behind it could be read or moved, and Back left the app. Not tried on a phone. Cure: the phone's owner answers its question there."
+    "reason": "On an Android 15 emulator the lock covered an open dialog, a chapter and the preview of the reader settings; nothing behind it could be read or moved, and Back left the app as it does in LNReader. LNReader left an open dialog above its lock there, where it could be read and closed; this app covers it on purpose. Not tried on a phone. Cure: the phone's owner answers its question there."
   },
   {
     "id": "APP-52",
@@ -382,7 +382,7 @@
     "proof": "phone",
     "check": "Remove device PIN and reopen.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: with the PIN removed the app opened, said that the lock was turned off, and the setting was off. Not tried on a phone, whose own lock would have to go."
+    "evidence": "Same in both apps on an Android 15 emulator: with the PIN removed the app opened, said that the lock was turned off, and the setting was off. Not tried on a phone, whose own lock would have to go."
   },
   {
     "id": "APP-53",
@@ -404,7 +404,7 @@
     "proof": "same-flow",
     "check": "Inject a render error and compare the screen.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: an error raised on purpose showed the screen with its words, details and the version."
+    "evidence": "On an Android 15 emulator an error raised on purpose showed the screen with its words and details. After the same Java crash both apps showed the same words and the version with build type and commit."
   },
   {
     "id": "APP-55",
@@ -415,7 +415,7 @@
     "proof": "same-flow",
     "check": "Press Share crash logs and inspect the shared file.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: Share crash logs opened the share sheet with the report's file. With the report made impossible to write, the app said that the stack trace was copied instead, and it was on the clipboard."
+    "evidence": "In both apps on an Android 15 emulator Share crash logs opened the share sheet with a file of the same name. In this app only, with the report made impossible to write, it said that the stack trace was copied instead, and it was on the clipboard."
   },
   {
     "id": "APP-56",
@@ -426,7 +426,7 @@
     "proof": "same-flow",
     "check": "Press restart and confirm a fresh launch.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: Restart opened the app anew, and the screen did not come back."
+    "evidence": "Same in both apps on an Android 15 emulator: Restart opened the app anew, and the screen did not come back."
   },
   {
     "id": "APP-57",
@@ -437,7 +437,7 @@
     "proof": "same-flow",
     "check": "Force a crash and relaunch.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: after a Java crash and after a native crash the next launch showed the report first."
+    "evidence": "On an Android 15 emulator the next launch showed the report first after a Java crash in both apps, and after a native crash in this one."
   },
   {
     "id": "APP-59",
@@ -448,6 +448,6 @@
     "proof": "same-flow",
     "check": "Trigger common actions and compare toast text.",
     "status": "passed",
-    "evidence": "On an Android 15 emulator: failed updates named the novel and the reason, a removed device lock said that the app lock was turned off, and a report that could not be shared said so."
+    "evidence": "In both apps on an Android 15 emulator failed updates named the novel and the reason in the same words, and a removed device lock said that the app lock was turned off. In this app a report that could not be shared said so."
   }
 ]
