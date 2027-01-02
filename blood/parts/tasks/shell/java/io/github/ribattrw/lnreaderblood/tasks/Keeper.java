@@ -192,7 +192,11 @@ final class Keeper {
     static void watch() { queue(Keeper::send); }
 
     static void news() {
-        if (told.compareAndSet(false, true)) main.postDelayed(() -> { told.set(false); queue(Keeper::send); }, NEWS_MS);
+        if (told.compareAndSet(false, true)) main.postDelayed(() -> {
+            told.set(false);
+            queue(Keeper::send);
+            io.github.ribattrw.lnreaderblood.system.Calls.tasksMoved();
+        }, NEWS_MS);
     }
 
     private static void send() {

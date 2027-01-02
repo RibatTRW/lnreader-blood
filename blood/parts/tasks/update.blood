@@ -118,6 +118,20 @@ struct Active { plugin: str, name: str }
 @derive(std.Json, Eq)
 struct Run { total: i64, not_due: i64 = 0, lines: Vec<Line>, active: Vec<Active> = [] }
 
+@derive(std.Json)
+struct Far { done: i64, total: i64 }
+
+/// How far the library update is that waits or runs, for the widgets; "" when there is none. One that a person
+/// paused does not move, so it counts as none, and as in LNReader so does one that was cut off and has stood still
+/// for twenty minutes.
+fn far(db: data.Db) -> str needs { data.Sqlite, std.sys.Clock } fails { data.SqlError } {
+    let .Some(t) = data.tasks.active_of_type(db, tasks.UPDATE_LIBRARY)? else { return "" }
+    if t.state == "paused" || tasks.now_ms() - t.updated_at > 20 * 60_000 { return "" }
+    let kept = match t.checkpoint { .Some(c) => c.clone(), .None => "" }
+    let far = match try std.json.decode<Run>(kept) { .Ok(r) => Far { done: r.total - r.left(), total: r.total }, .Err(_) => Far { done: 0, total: 0 } }
+    std.json.encode(far)
+}
+
 fn Run.left(r: Run) -> i64 {
     let n: u64 = 0
     for l in r.lines { n += l.left.len() }

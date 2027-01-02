@@ -16,6 +16,9 @@ public final class Calls {
     /** Runs {@code step} between two steps of the queue, for a job of Android's that adds a task. */
     public static void queue(Runnable step) { Keeper.queue(step); }
 
+    /** Queues a library update for a widget, from any thread. One under way keeps this one out. */
+    public static void updateLibrary() { Keeper.tell("tasks.enqueue", UpdateJob.LIBRARY); }
+
     public static byte[] call(String name, byte[] arg) throws Exception {
         String text = new String(arg, StandardCharsets.UTF_8);
         switch (name) {

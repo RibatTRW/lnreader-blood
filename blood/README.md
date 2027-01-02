@@ -1,7 +1,7 @@
 # LNReader Blood
 
 LNReader rewritten in [Blood](https://github.com/anomalyco/blood), as an Android app that installs beside the original.
-It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file, WebDAV, S3 or one's own server and restore from there, the statistics, About, the four trackers and the two Discover pages. Signing in to AniList and MyAnimeList, and backup to Google Drive, wait for the app's registration there. A page whose part is not built yet says so.
+It is under construction: `parity/` lists all 847 LNReader functions and which of them work here. Today it opens onboarding, the five tabs, the library with its categories, the updates, what is upcoming, the history, the task queue, the plugins of the Browse tab, the sources with their filters, the search through all of them, the choice of a novel to migrate, a novel's page, the chapter reader with its settings and custom code, the settings, backup to a file, WebDAV, S3 or one's own server and restore from there, the statistics, About, the four trackers and the two Discover pages. It has the home-screen widgets, opens links and shared addresses, can lock itself and block screenshots, shows a report after a crash, and offers its own new releases. Signing in to AniList and MyAnimeList, and backup to Google Drive, wait for the app's registration there. A page whose part is not built yet says so.
 
 The original source stays in this repository, unchanged from LNReader `40443a6c`, as the reference to port from.
 
@@ -134,6 +134,16 @@ LNB_CLOUD_ROWS=blood/measure/parts/cloud_backup.jsonl npx jest -c blood/measure/
 `parts/cloud_backup/compare/README.md` says how the two apps are compared on an emulator with an Apache and a MinIO server.
 
 Google lets an app into Drive by its package name and the fingerprint of its signing key, both registered in a Google Cloud project. The app holds no ID or key for this. A build signed with another key needs its own registration, or the sign-in fails. Google shows each app only the files it made itself, so a backup that LNReader put into Drive does not appear here: carry it over as a backup file.
+
+## Widgets, links, lock and updates
+
+`parts/system/fixtures/decisions.jsonl` holds what LNReader's own code decides about the app lock, a new release, the reading streak and the rows of Continue Reading. The tests in `parts/system` ask the port the same. To record it again, run this in the repository's root after `pnpm install`:
+
+```bash
+npx jest -c blood/parts/system/compare/jest.config.js
+```
+
+With adb, a link opens as a widget would open it: `adb shell am start -a android.intent.action.VIEW -d lnreader://widget/updates io.github.ribattrw.lnreaderblood.preview`.
 
 ## Custom code
 

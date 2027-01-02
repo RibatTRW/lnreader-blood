@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:baselineAligned="false" android:padding="12dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/system_search" android:layout_weight="1" android:gravity="center" android:background="@drawable/system_widget_tile">
+        <FrameLayout android:layout_width="24dp" android:layout_height="24dp" android:layout_marginBottom="4dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/system_widget_ic_search" android:tint="@color/system_widget_primary" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <TextView android:id="@+id/system_search_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/system_widget_on" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/system_random" android:layout_weight="1" android:gravity="center" android:background="@drawable/system_widget_tile" android:layout_marginStart="8dp">
+        <FrameLayout android:layout_width="24dp" android:layout_height="24dp" android:layout_marginBottom="4dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/system_widget_ic_shuffle" android:tint="@color/system_widget_primary" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <TextView android:id="@+id/system_random_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/system_widget_on" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/system_downloads" android:layout_weight="1" android:gravity="center" android:background="@drawable/system_widget_tile" android:layout_marginStart="8dp">
+        <FrameLayout android:layout_width="24dp" android:layout_height="24dp" android:layout_marginBottom="4dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/system_widget_ic_download" android:tint="@color/system_widget_primary" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <TextView android:id="@+id/system_downloads_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/system_widget_on" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/system_update" android:layout_weight="1" android:gravity="center" android:background="@drawable/system_widget_tile" android:layout_marginStart="8dp">
+        <FrameLayout android:layout_width="24dp" android:layout_height="24dp" android:layout_marginBottom="4dp">
+            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/system_widget_ic_sync" android:tint="@color/system_widget_primary" android:importantForAccessibility="no" android:id="@+id/system_icon" />
+            <ProgressBar style="@android:style/Widget.Material.ProgressBar.Small" android:id="@+id/system_spinner" android:layout_width="24dp" android:layout_height="24dp" android:indeterminateTint="@color/system_widget_primary" android:visibility="gone" />
+        </FrameLayout>
+        <TextView android:id="@+id/system_update_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="@color/system_widget_on" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+</LinearLayout>

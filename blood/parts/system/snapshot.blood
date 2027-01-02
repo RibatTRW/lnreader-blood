@@ -1,0 +1,132 @@
+/// What the home screen widgets show. Java draws it, and decides only what fits into a widget's size.
+namespace system
+
+const READING: i64 = 4
+const UPDATES: i64 = 6
+
+/// A novel in progress. `bar` is how far its bar goes, from 0 to 1.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct ReadingRow { pub novel_id: i64, pub chapter_id: i64, pub name: str, pub chapter: str, pub label: str, pub line: str, pub progress: str, pub bar: f64, pub cover: Option<str> }
+
+/// An unread chapter of a library update.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct UpdateRow { pub novel_id: i64, pub chapter_id: i64, pub name: str, pub line: str, pub updated_at: i64, pub cover: Option<str> }
+
+@derive(std.Json, Eq, Show)
+pub struct Dot { pub day: str, pub read: bool }
+
+/// The last seven days, today at the end. `streak` is empty without one.
+@derive(std.Json, Eq, Show)
+pub struct Week { pub chapters: i64, pub days: Vec<Dot>, pub streak: str }
+
+/// The widgets' own words. `more` and `updating_progress` keep places for numbers that Java knows.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Texts {
+    pub continue_reading: str, pub new_chapters: str, pub resume: str, pub more: str, pub updating: str, pub updating_progress: str
+    pub update: str, pub search: str, pub random: str, pub downloads: str, pub chapters_this_week: str, pub nothing_read: str
+    pub nothing_read_desc: str, pub browse: str, pub caught_up: str, pub caught_up_desc: str, pub open_library: str
+    pub no_chapters_this_week: str, pub incognito: str, pub incognito_desc: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Snapshot { pub incognito: bool, pub reading: Vec<ReadingRow>, pub count: i64, pub updates: Vec<UpdateRow>, pub week: Week, pub texts: Texts }
+
+/// What the library says, as the queries answer it.
+pub struct Books { pub reading: Vec<data.widgets.Reading> = [], pub updates: Vec<data.widgets.Update> = [], pub count: i64 = 0, pub days: Vec<data.widgets.Day> = [], pub dates: Vec<str> = [] }
+
+pub fn read_books(db: data.Db) -> Books needs { data.Sqlite } fails { data.SqlError } {
+    Books {
+        reading: data.widgets.reading(db, READING)?, updates: data.widgets.updates(db, UPDATES)?, count: data.widgets.updates_count(db)?
+        days: data.widgets.days(db, 7)?, dates: data.widgets.dates(db)?
+    }
+}
+
+fn texts(w: words.Words) -> Texts {
+    Texts {
+        continue_reading: w.get(.Widgets_ContinueReading), new_chapters: w.get(.Widgets_NewChapters), resume: w.get(.Widgets_Resume)
+        more: w.with(.Widgets_More, [("remaining", "{remaining}")]), updating: w.get(.Widgets_Updating)
+        updating_progress: w.with(.Widgets_UpdatingProgress, [("done", "{done}"), ("total", "{total}")]), update: w.get(.Widgets_Update)
+        search: w.get(.Widgets_Search), random: w.get(.Widgets_Random), downloads: w.get(.Widgets_Downloads)
+        chapters_this_week: w.get(.Widgets_ChaptersThisWeek), nothing_read: w.get(.Widgets_NothingRead), nothing_read_desc: w.get(.Widgets_NothingReadDesc)
+        browse: w.get(.Widgets_Browse), caught_up: w.get(.Widgets_CaughtUp), caught_up_desc: w.get(.Widgets_CaughtUpDesc)
+        open_library: w.get(.Widgets_OpenLibrary), no_chapters_this_week: w.get(.Widgets_NoChaptersThisWeek)
+        incognito: w.get(.Widgets_Incognito), incognito_desc: w.get(.Widgets_IncognitoDesc)
+    }
+}
+
+/// The number the source gave, or the one in the chapter's name; below 0 when there is none.
+fn number_of(given: Option<f64>, novel: str, chapter: str) -> f64 { given ?? data.chapter_number(novel, chapter, .None) }
+
+/// "Ch. 412", or the chapter's name when it has no number, and the line with both.
+fn label(w: words.Words, number: str, name: str) -> (str, str) {
+    if number == "" { return (name.clone(), name.clone()) }
+    let short = w.with(.Widgets_Chapter, [("number", number.clone())])
+    (short.clone(), "$short · $name")
+}
+
+fn reading_row(w: words.Words, r: data.widgets.Reading, written: |f64| -> str) -> ReadingRow {
+    let n = number_of(r.chapter_number, r.novel_name, r.chapter_name)
+    let number = if n >= 0.0 { written(n) } else { "" }
+    let (short, line) = label(w, number, r.chapter_name)
+    let far: Option<f64> = if r.total_chapters > 0 && r.chapter_position > 0 { .Some(std.num.min<f64>(r.chapter_position.to_f64() / r.total_chapters.to_f64(), 1.0)) } else { .None }
+    // LNReader's widgets count in short numbers, where 0.29 * 100 is 29 and not a little less.
+    let percent = "${((far ?? 0.0).to_f32() * 100.0).to_i64()}"
+    let progress = if far is .None || number == "" { short.clone() }
+        else if n == r.chapter_position.to_f64() { w.with(.Widgets_ChapterProgress, [("number", number), ("total", written(r.total_chapters.to_f64())), ("percent", percent)]) }
+        // Numbers that skip or start late would read "Ch. 412 of 100".
+        else { w.with(.Widgets_ChapterPercent, [("number", number), ("percent", percent)]) }
+    let inside = std.num.max<f64>(std.num.min<f64>((r.progress ?? 0).to_f64() / 100.0, 1.0), 0.0)
+    ReadingRow { novel_id: r.novel_id, chapter_id: r.chapter_id, name: r.novel_name.clone(), chapter: r.chapter_name.clone(), label: short, line, progress, bar: far ?? inside, cover: r.novel_cover.clone() }
+}
+
+fn update_row(w: words.Words, u: data.widgets.Update, written: |f64| -> str) -> UpdateRow needs { words.Zone } {
+    let n = number_of(u.chapter_number, u.novel_name, u.chapter_name)
+    let (_, line) = label(w, if n >= 0.0 { written(n) } else { "" }, u.chapter_name)
+    let at = if u.updated_time is .Some(t) { words.parse_time(t) ?? 0 } else { 0 }
+    UpdateRow { novel_id: u.novel_id, chapter_id: u.chapter_id, name: u.novel_name.clone(), line, updated_at: at, cover: u.novel_cover.clone() }
+}
+
+/// The day of a date such as "2026-12-31", counted from 1970.
+fn day_of(date: str) -> Option<i64> needs { words.Zone } { if words.parse_time(date) is .Some(ms) { .Some(words.day(ms)) } else { .None } }
+
+/// How many days in a row were read up to `today`. A streak that ended yesterday still counts, as today is not over.
+pub fn streak(dates: [str], today: i64) -> i64 needs { words.Zone } {
+    let run: i64 = 0
+    let next: i64 = 0
+    for date in dates {
+        let .Some(day) = day_of(date) else { break }
+        if run == 0 { if day != today && day != today - 1 { return 0 } } else if day != next { break }
+        run += 1
+        next = day - 1
+    }
+    run
+}
+
+fn week(w: words.Words, days: [data.widgets.Day], dates: [str], now: i64) -> Week needs { words.Zone } {
+    let today = words.day(now)
+    let plain = words.Words.open("en", "")
+    let all: Vec<Dot> = []
+    let chapters: i64 = 0
+    for back in 0..7i64 {
+        let day = plain.format(words.at_hour(today - 6 + back, 12), "YYYY-MM-DD")
+        let read: i64 = 0
+        for d in days { if d.day == day { read = d.chapters } }
+        chapters += read
+        all.push(Dot { day, read: read > 0 })
+    }
+    let run = streak(dates, today)
+    Week { chapters, days: all, streak: if run > 0 { w.with(.Widgets_Streak, [("days", "$run")]) } else { "" } }
+}
+
+/// The widgets at `now`. `written` puts a number in the phone's own way. Nothing of the library is in it while
+/// `incognito` is on.
+pub fn snapshot(w: words.Words, b: Books, incognito: bool, now: i64, written: |f64| -> str) -> Snapshot needs { words.Zone } {
+    if incognito { return Snapshot { incognito, reading: [], count: 0, updates: [], week: Week { chapters: 0, days: [], streak: "" }, texts: texts(w) } }
+    Snapshot {
+        incognito, reading: [reading_row(w, r, written) for r in b.reading], count: b.count, updates: [update_row(w, u, written) for u in b.updates]
+        week: week(w, b.days, b.dates, now), texts: texts(w)
+    }
+}

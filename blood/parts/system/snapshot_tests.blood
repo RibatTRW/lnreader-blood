@@ -1,0 +1,52 @@
+namespace system
+
+fn read(id: i64, name: str, number: Option<f64>, position: i64, total: i64, progress: Option<i64>) -> data.widgets.Reading {
+    data.widgets.Reading { novel_id: id, novel_name: "Novel $id", novel_cover: .Some("file:///c$id.png"), total_chapters: total, chapter_id: id * 10, chapter_name: name.clone(), chapter_number: number, chapter_position: position, progress, read_time: .None }
+}
+
+fn written(n: f64) -> str { if n == n.floor() { "${n.to_i64()}" } else { "$n" } }
+
+/// The third of March 2026 at noon in the zone the tests run in.
+const NOW: i64 = 1772539200000
+
+fn some_books() -> Books {
+    Books {
+        reading: [read(1, "Chapter 7 - The Gate", .None, 7, 24, .Some(40)), read(2, "Chapter 412", .Some(412.0), 29, 100, .Some(5)), read(3, "Epilogue", .None, 0, 0, .Some(55)), read(4, "Side 2.5", .Some(2.5), 300, 200, .None)]
+        updates: [data.widgets.Update { novel_id: 1, novel_name: "Novel 1", novel_cover: .None, chapter_id: 11, chapter_name: "Gate", chapter_number: .Some(8.0), updated_time: .Some("2026-03-03 11:00:00") }]
+        count: 120
+        days: [data.widgets.Day { day: "2026-02-24", chapters: 9 }, data.widgets.Day { day: "2026-02-28", chapters: 2 }, data.widgets.Day { day: "2026-03-02", chapters: 3 }]
+        dates: ["2026-03-02", "2026-03-01", "2026-02-28", "2026-02-26"]
+    }
+}
+
+test "APP-36 to APP-41: each row says what LNReader's widgets say" {
+    provide { words.Zone } {
+        let s = snapshot(words.Words.open("en", ""), some_books(), false, NOW, written)
+        assert [r.progress.clone() for r in s.reading] == ["Ch. 7 of 24 · 29%", "Ch. 412 · 29%", "Epilogue", "Ch. 2.5 · 100%"]
+        assert s.reading[0].line == "Ch. 7 · Chapter 7 - The Gate" && s.reading[0].label == "Ch. 7" && s.reading[2].line == "Epilogue"
+        assert s.reading[2].bar == 0.55 && s.reading[3].bar == 1.0
+        assert s.count == 120 && s.updates[0].line == "Ch. 8 · Gate" && NOW - s.updates[0].updated_at == 3600000
+        assert s.texts.more == "+{remaining} more" && s.texts.updating_progress == "Updating · {done}/{total}"
+    }
+}
+
+test "APP-42: seven days that end today, and a streak that lives until the end of the next day" {
+    provide { words.Zone } {
+        let s = snapshot(words.Words.open("en", ""), some_books(), false, NOW, written)
+        assert s.week.chapters == 5 && s.week.streak == "3-day streak"
+        assert s.week.days[0].day == "2026-02-25" && s.week.days[6].day == "2026-03-03"
+        assert [d.read for d in s.week.days] == [false, false, false, true, false, true, false]
+        let today = words.day(NOW)
+        assert streak(["2026-03-03", "2026-03-02"], today) == 2
+        assert streak(["2026-03-01", "2026-02-28"], today) == 0 && streak([], today) == 0
+    }
+}
+
+test "APP-44: nothing of the library is in the widgets while incognito is on" {
+    provide { words.Zone } {
+        let s = snapshot(words.Words.open("en", ""), some_books(), true, NOW, written)
+        assert s.incognito && s.reading.is_empty() && s.updates.is_empty() && s.count == 0 && s.week == Week { chapters: 0, days: [], streak: "" }
+        let said = std.json.encode(s)
+        for word in ["Novel", "Chapter 7", "c1.png", "2026"] { assert !said.contains(word) }
+    }
+}

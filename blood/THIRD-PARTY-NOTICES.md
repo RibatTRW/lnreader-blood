@@ -63,6 +63,7 @@ The full licence is in `LICENSE-APACHE-2.0.txt` beside this file.
 - Okio 3.16.0, Copyright Square, Inc.
 - Kotlin standard library 2.2.20, Copyright JetBrains s.r.o. and Kotlin contributors.
 - [Mihon](https://github.com/mihonapp/mihon), Copyright Mihon Open Source Project and Javier Tomás. `parts/novel/schedule.blood` and its tests are a translation into Blood, changed to fit this app, of LNReader's `releaseSchedule.ts`, which follows Mihon's `ReleaseSchedule`, `ReleasePattern` and `FetchInterval`.
+- [Material Symbols](https://github.com/google/material-design-icons), Copyright Google LLC: the pictures `system_widget_ic_*.xml` in `parts/system/shell/res/`, as LNReader's widgets draw them.
 - Material Design Icons by Pictogrammers: the close, arrow and menu pictures in `parts/network/shell/res/`.
 
 ## Blood

@@ -2,8 +2,20 @@
 namespace browse
 
 /// Reads an address as LNReader does, and finds the longer path a stored novel of Royal Road has.
-fn Pages.resolve(s: Pages, text: str, files: str) -> Option<Address> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } {
-    let .Some((found, longer)) = address(text, s.all) else { return .None }
+fn Pages.resolve(s: Pages, text: str, files: str) -> Option<Address> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } { resolved(text, s.all, files) }
+
+/// The page for a text that another app shared, `all` being the installed plugins: the novel at that address, or the
+/// search for it. A text that is no web address opens nothing.
+pub fn shared(text: str, all: [plugins.PluginItem], files: str) -> Option<kit.Page> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    match resolved(text, all, files) {
+        .None => .None
+        .Some(.Novel { plugin, path }) => .Some(kit.Page { name: "novel", arg: std.json.encode(Wanted { plugin_id: plugin.clone(), path: path.clone(), name: "", cover: "" }) })
+        .Some(.Unknown) => .Some(kit.Page { name: GLOBAL_PAGE.clone(), arg: std.text.trim_matches(text, data.SPACE) })
+    }
+}
+
+fn resolved(text: str, all: [plugins.PluginItem], files: str) -> Option<Address> needs { data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let .Some((found, longer)) = address(text, all) else { return .None }
     if longer && found is .Novel { plugin, path } {
         let own: Option<Option<str>> = try stored(files, path, plugin)
         if own is .Some(.Some(own)) { return .Some(.Novel { plugin: plugin.clone(), path: own.clone() }) }

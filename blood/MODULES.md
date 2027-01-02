@@ -22,7 +22,7 @@ Each part of the port owns one Blood package in `parts/<part>/` and one checklis
 | `parts/backup`          | Local backup and restore, both ways with LNReader                                                                                  | tasks, settings, plugins                    |
 | `parts/cloud_backup`    | Drive, WebDAV, S3, own server                                                                                                      | backup, network                             |
 | `parts/trackers`        | Four trackers, the two Discover pages                                                                                              | data, look, words, network, novel, reader   |
-| `parts/system`          | Widgets, app lock, links, crash reports                                                                                            | tasks, library, settings, novel             |
+| `parts/system`          | Home-screen widgets, app lock, screenshot blocking, links and shared text, crash reports, the update check                         | data, look, words, network, plugins, tasks  |
 
 Work that is not a part has its own place too:
 

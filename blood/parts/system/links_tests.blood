@@ -1,0 +1,42 @@
+namespace system
+
+test "APP-29 to APP-35: widget links name the requested destination and reject malformed escapes" {
+    assert widget_link("lnreader://widget/updates") is .Some(_)
+    assert (widget_link("lnreader://widget/updates") ?? WidgetLink {}).target == "updates"
+    assert (widget_link("lnreader://widget/history/") ?? WidgetLink {}).target == "history"
+    assert (widget_link("lnreader://widget/browse") ?? WidgetLink {}).target == "browse"
+    assert (widget_link("lnreader://widget/search") ?? WidgetLink {}).target == "search"
+    assert (widget_link("lnreader://widget/downloads") ?? WidgetLink {}).target == "downloads"
+    assert (widget_link("lnreader://widget/random") ?? WidgetLink {}).target == "random"
+    assert (widget_link("lnreader://widget/unknown") ?? WidgetLink {}).target == "unknown"
+    assert widget_link("lnreader://widget/") is .None
+    assert widget_link("https://example.org/widget/updates") is .None
+    assert widget_link("lnreader://widget/chapter?novelId=%") is .None
+}
+
+test "APP-29 to APP-35: widget destinations honor hidden tabs and unknown targets" {
+    assert (widget_link("lnreader://widget/updates") ?? WidgetLink {}).destination(true, true) is .Updates
+    assert (widget_link("lnreader://widget/updates") ?? WidgetLink {}).destination(false, true) is .Library
+    assert (widget_link("lnreader://widget/history") ?? WidgetLink {}).destination(true, true) is .History
+    assert (widget_link("lnreader://widget/history") ?? WidgetLink {}).destination(true, false) is .Library
+    assert (widget_link("lnreader://widget/browse") ?? WidgetLink {}).destination(true, true) is .Browse
+    assert (widget_link("lnreader://widget/search") ?? WidgetLink {}).destination(true, true) is .Search
+    assert (widget_link("lnreader://widget/downloads") ?? WidgetLink {}).destination(true, true) is .Downloads
+    assert (widget_link("lnreader://widget/random") ?? WidgetLink {}).destination(true, true) is .Random
+    assert (widget_link("lnreader://widget/library") ?? WidgetLink {}).destination(true, true) is .Library
+    assert (widget_link("lnreader://widget/unrecognized") ?? WidgetLink {}).destination(true, true) is .Library
+}
+
+test "APP-28: chapter widget links preserve decoded identifiers" {
+    let link = widget_link("lnreader://widget/chapter?novelId=%31%32&chapterId=34") ?? WidgetLink {}
+    assert link.target == "chapter"
+    assert (link.params.get("novelId") ?? "") == "12"
+    assert (link.params.get("chapterId") ?? "") == "34"
+}
+
+test "BG-57: a link that adds a repository gives its address, and one of another place gives nothing" {
+    assert repository("lnreader://repo/add?url=https%3A%2F%2Fplugins.example%2Fv3%2Findex.json") == .Some("https://plugins.example/v3/index.json")
+    assert repository("lnreader://repo/add/?name=a&url=https://plugins.example/a.json") == .Some("https://plugins.example/a.json")
+    assert repository("lnreader://repo/add") == .Some("") && repository("lnreader://repo/add?url=%") == .Some("")
+    assert repository("lnreader://repo/address?url=a") is .None && repository("lnreader://widget/updates") is .None
+}

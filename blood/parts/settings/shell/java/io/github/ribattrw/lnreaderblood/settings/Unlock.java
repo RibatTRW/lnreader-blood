@@ -9,15 +9,35 @@ import android.os.Build;
 import android.os.CancellationSignal;
 import android.view.View;
 import io.github.ribattrw.lnreaderblood.Shell;
+import java.util.function.Consumer;
 
 /** Asks for the phone's own lock: finger, face, PIN, pattern or password. */
-final class Unlock {
+public final class Unlock {
+    /** How something that was asked for ended. */
+    public interface Answer { void told(boolean ok, String why); }
+
+    /** Who waits for the answer; one question is open at a time. It belongs to the main thread. */
+    private static Answer waiting;
+
     private Unlock() {}
 
-    static void ask(String prompt) {
+    public static boolean isOpen() { return waiting != null; }
+
+    /** Also tells {@code next} whether the open question was answered rightly. */
+    public static void then(Consumer<Boolean> next) {
+        Answer first = waiting;
+        waiting = (ok, why) -> { first.told(ok, why); next.accept(ok); };
+    }
+
+    /** Whether {@code a} is the screen that asks for the phone's lock on Android 9 and 10. */
+    public static boolean isOwn(Activity a) { return a instanceof UnlockActivity; }
+
+    public static void ask(String prompt, Answer answer) {
         View view = Shell.screen();
         if (view == null) return;
         view.post(() -> {
+            if (waiting != null) return;
+            waiting = answer;
             Activity activity = (Activity) view.getContext();
             if (!activity.getSystemService(KeyguardManager.class).isDeviceSecure()) told(false, "none");
             else if (Build.VERSION.SDK_INT >= 30) sheet(activity, prompt);
@@ -37,5 +57,10 @@ final class Unlock {
                 });
     }
 
-    static void told(boolean ok, String why) { Calls.tell("unlock", ok, why); }
+    /** Nobody waits any more when Android ended the process behind its own lock page. */
+    static void told(boolean ok, String why) {
+        Answer then = waiting;
+        waiting = null;
+        if (then != null) then.told(ok, why);
+    }
 }

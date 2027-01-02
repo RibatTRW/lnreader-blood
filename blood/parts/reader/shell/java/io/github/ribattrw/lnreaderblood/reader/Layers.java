@@ -28,6 +28,9 @@ public final class Layers extends FrameLayout {
 
     private static WeakReference<Layers> shown = new WeakReference<>(null);
 
+    /** The app lock stands over everything. */
+    private static boolean shut;
+
     final Activity activity;
     final BloodView blood;
     private final float density;
@@ -61,6 +64,15 @@ public final class Layers extends FrameLayout {
 
     static Layers shown() { return shown.get(); }
 
+    /** Takes the page from sight, so that TalkBack and the keyboard do not reach it behind the app lock either. */
+    public static void shut(boolean on) {
+        shut = on;
+        Layers layers = shown();
+        if (layers == null || layers.page == null) return;
+        layers.page.setVisibility(on ? INVISIBLE : VISIBLE);
+        if (on) layers.blood.requestFocus();
+    }
+
     void open(boolean now) {
         if (open == now) return;
         open = now;
@@ -78,6 +90,7 @@ public final class Layers extends FrameLayout {
     void put(View web) {
         if (page != null) removeView(page);
         page = web;
+        if (web != null) web.setVisibility(shut ? INVISIBLE : VISIBLE);
         if (target != blood) target = null;
         if (web != null) addView(web, 0, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         if (findFocus() == null) blood.requestFocus();
@@ -256,7 +269,7 @@ public final class Layers extends FrameLayout {
         if (code == KeyEvent.KEYCODE_BACK) return blood.dispatchKeyEvent(e);
         boolean turns = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
                 || code == KeyEvent.KEYCODE_PAGE_UP || code == KeyEvent.KEYCODE_PAGE_DOWN;
-        if (!keys || !turns) return super.dispatchKeyEvent(e);
+        if (!keys || !turns || shut) return super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             Page.tell("key", "name", code == KeyEvent.KEYCODE_VOLUME_UP ? "up" : code == KeyEvent.KEYCODE_VOLUME_DOWN ? "down"
                     : code == KeyEvent.KEYCODE_PAGE_UP ? "page_up" : "page_down");

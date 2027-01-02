@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:id="@+id/system_page" android:gravity="center" android:padding="16dp">
+    <FrameLayout android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/system_widget_circle" android:layout_marginBottom="12dp">
+        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/system_widget_ic_menu_book" android:tint="@color/system_widget_on_variant" android:importantForAccessibility="no" android:id="@+id/system_icon" android:layout_gravity="center" />
+    </FrameLayout>
+    <TextView android:id="@+id/system_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/system_widget_on" android:maxLines="2" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:gravity="center" />
+    <FrameLayout android:layout_width="wrap_content" android:layout_height="48dp" android:id="@+id/system_button" android:layout_marginTop="4dp">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="40dp" android:orientation="horizontal" android:baselineAligned="false" android:layout_gravity="center_vertical" android:gravity="center_vertical" android:background="@drawable/system_widget_pill" android:paddingStart="18dp" android:paddingEnd="18dp">
+            <TextView android:id="@+id/system_action" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/system_widget_on_container" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

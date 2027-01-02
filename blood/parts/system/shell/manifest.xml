@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <provider
+        android:name="io.github.ribattrw.lnreaderblood.system.Start"
+        android:authorities="${applicationId}.system"
+        android:exported="false"
+        android:initOrder="200"/>
+    <activity
+        android:name="io.github.ribattrw.lnreaderblood.system.DoorActivity"
+        android:exported="true"
+        android:excludeFromRecents="true"
+        android:noHistory="true"
+        android:taskAffinity=""
+        android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="lnreader" android:host="widget"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="lnreader" android:host="repo" android:path="/add"/>
+        <data android:scheme="lnreader" android:host="repo" android:path="/add/"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="text/plain"/>
+      </intent-filter>
+    </activity>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$ContinueSmall"
+        android:exported="false"
+        android:label="@string/system_widget_continue_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_continue_info"/>
+    </receiver>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$ContinueMedium"
+        android:exported="false"
+        android:label="@string/system_widget_continue_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_continue_medium_info"/>
+    </receiver>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$ContinueLarge"
+        android:exported="false"
+        android:label="@string/system_widget_continue_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_continue_large_info"/>
+    </receiver>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$UpdatesMedium"
+        android:exported="false"
+        android:label="@string/system_widget_updates_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_updates_info"/>
+    </receiver>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$UpdatesLarge"
+        android:exported="false"
+        android:label="@string/system_widget_updates_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_updates_large_info"/>
+    </receiver>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$Stats"
+        android:exported="false"
+        android:label="@string/system_widget_stats_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_stats_info"/>
+    </receiver>
+    <receiver
+        android:name="io.github.ribattrw.lnreaderblood.system.WidgetProvider$Actions"
+        android:exported="false"
+        android:label="@string/system_widget_actions_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_widget_actions_info"/>
+    </receiver>
+  </application>
+</manifest>

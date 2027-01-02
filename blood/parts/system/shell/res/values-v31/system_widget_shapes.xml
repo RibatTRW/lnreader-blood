@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="system_widget_corner">@android:dimen/system_app_widget_background_radius</dimen>
+    <!-- The launcher cuts the widget, at times with other corners than it was asked for. -->
+    <dimen name="system_widget_scrim_corner">0dp</dimen>
+</resources>
