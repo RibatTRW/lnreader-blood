@@ -107,8 +107,12 @@ test "a failed group load folds every open group" {
     p.enter()
     let generation = p.generation
     p.jobs.clear()
-    p.heard(Job { action: .Load, generation, groups: [group()] })
+    let other = group()
+    other.novel.id = 12
+    p.heard(Job { action: .Load, generation, groups: [group(), other] })
     p.on(.Fold(11))
+    p.on(.Fold(12))
+    assert p.expanded == [11, 12]
     p.heard(Job { action: .Chapters(11), generation, why: "database unavailable" })
     assert p.expanded.is_empty()
 }
