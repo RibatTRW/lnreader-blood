@@ -1,0 +1,158 @@
+namespace downloads
+
+pub fn Page.draw(s: Page, l: kit.Look, mut v: ui.View<Press>, covers: kit.Covers) {
+    v.col("page", ui.Box { h: .Fill }) { mut v =>
+        kit.app_bar(l, mut v, l.tr(.Common_Downloads), .Some(.Back), .Large) { mut v =>
+            if !s.groups.is_empty() { kit.icon_button(l, mut v, "clear", kit.icons.DELETE_SWEEP, l.tr(.Common_Remove), .AskClear) }
+        }
+        v.col("info", ui.Box { pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, top: 12.0, bottom: 12.0, specified: true } }) { mut v =>
+            l.icon(mut v, "icon", kit.icons.INFORMATION_OUTLINE, 20.0, l.t.p.primary)
+            v.spacer("gap", .Fill, .Fixed(12.0))
+            l.text(mut v, "words", l.tr(.DownloadScreen_StorageInfo), kit.Type { size: 12.0 }, l.t.p.on_surface_variant)
+        }
+        if !s.loaded {
+            for i in 0..6u64 {
+                v.row_at("loading", i, ui.Box { h: .Fixed(64.0), align: .Center, gap: 16.0, pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } }) { mut v =>
+                    v.decorative()
+                    kit.skeleton(l, mut v, "cover", 40.0, 40.0, 4.0)
+                    v.col("text", ui.Box { gap: 4.0 }) { mut v =>
+                        let width = l.w - l.edges.left - l.edges.right - 88.0
+                        kit.skeleton(l, mut v, "title", width * 0.65, 16.0, 4.0)
+                        kit.skeleton(l, mut v, "subtitle", width * 0.28, 12.0, 4.0)
+                    }
+                }
+            }
+        } else if s.error != "" {
+            kit.error_view(l, mut v, "error", s.error, [(l.tr(.Common_Retry), kit.icons.REFRESH, .Retry)])
+        } else if s.groups.is_empty() {
+            kit.empty_view(l, mut v, "empty", "(˘･_･˘)", l.tr(.DownloadScreen_NoDownloads), [])
+        } else {
+            v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
+                let (first, end) = s.near(l, s.rows.len())
+                v.spacer("before", .Fill, .Fixed(first.to_f32() * 64.0))
+                for i in first..end {
+                    match s.rows[i] {
+                        .Group(g) => draw_group(s, l, covers, mut v, g)
+                        .Chapter(n, c) => draw_chapter(l, covers, mut v, n, c)
+                    }
+                }
+                v.spacer("after", .Fill, .Fixed((s.rows.len() - end).to_f32() * 64.0))
+            }
+        }
+    }
+    if s.anchor is .Some(id) {
+        if l.rect(id) is .Some(at) { kit.phone_menu(l, mut v, "delete chapter", at, [(l.tr(.Common_Delete), Press.ConfirmDelete)], .CancelDelete) }
+    }
+    if s.asking {
+        let remove = l.tr(.Common_Remove)
+        let downloads = l.tr(.Common_Downloads)
+        kit.alert(l, mut v, "remove downloads", "$remove $downloads", l.tr(.DownloadScreen_RemoveDownloadsWarning), [(l.tr(.Common_Cancel), Press.Keep), (remove, Press.Clear)], .Some(.Keep), true)
+    }
+}
+
+fn face(l: kit.Look, covers: kit.Covers, mut v: ui.View<Press>, n: data.Brief) {
+    v.stack("novel", ui.Box { w: .Fixed(56.0), h: .Fixed(40.0) }) { mut v =>
+        v.on_click(.Novel(n.id))
+        v.describe_label(n.name)
+        kit.cover(l, mut v, "cover", covers, n.cover ?? "", 40.0, 40.0, 4.0, 20.0)
+    }
+}
+
+fn draw_group(s: Page, l: kit.Look, covers: kit.Covers, mut v: ui.View<Press>, g: data.chapters.Downloads) {
+    let p = l.t.p
+    let id = g.novel.id
+    let open = s.expanded.contains(id)
+    let name = g.novel.name.clone()
+    let count = g.count
+    let label = l.tr(.DownloadScreen_DownloadsLower)
+    let style = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } })
+    v.row("group $id", ui.Box { h: .Fixed(64.0), align: .Center, style }) { mut v =>
+        v.on_click(.Fold(id))
+        v.describe_label("$name, $count $label")
+        if open { v.describe(ui.EXPANDED, "") }
+        face(l, covers, mut v, g.novel)
+        v.col("words", ui.Box {}) { mut v =>
+            let wide = l.w - l.edges.left - l.edges.right - 128.0
+            l.line(mut v, "name", g.novel.name, kit.PLAIN, p.on_surface, wide)
+            v.spacer("gap", .Fill, .Fixed(4.0))
+            l.line(mut v, "count", "$count $label", kit.Type { size: 12.0 }, p.on_surface_variant, wide)
+            v.decorative()
+        }
+        v.stack("turn", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), pad: ui.Insets.all(7.5) }) { mut v =>
+            l.icon(mut v, "icon", if open { kit.icons.CHEVRON_UP } else { kit.icons.CHEVRON_DOWN }, 25.0, p.on_surface_variant)
+        }
+    }
+}
+
+fn draw_chapter(l: kit.Look, covers: kit.Covers, mut v: ui.View<Press>, n: data.Brief, c: data.Chapter) {
+    let p = l.t.p
+    let id = c.id
+    let plugin = n.plugin_id.clone()
+    let novel = n.id
+    let raw = display_number(n.name, c.name, c.chapter_number)
+    let num = if raw == raw.trunc() && std.f64.abs(raw) < 1e15 { let whole = raw.to_i64(); "$whole" } else { "$raw" }
+    let title = l.words.with(.NovelScreen_ChapterChapnum, [("num", num)])
+    let unread = c.unread ?? false
+    let marked = c.bookmark ?? false
+    let delete = l.tr(.Common_Delete)
+    let name = c.name.clone()
+    let said = "$delete $name"
+    let style = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } })
+    v.row("chapter $id", ui.Box { h: .Fixed(64.0), align: .Center, style }) { mut v =>
+        v.on_click(.Chapter(id))
+        v.describe_label(title)
+        face(l, covers, mut v, n)
+        if marked { v.row("marked", ui.Box { w: .Fixed(36.0), pad: ui.Insets { left: 10.0, right: 8.0, specified: true } }) { mut v => l.icon(mut v, "mark", kit.icons.BOOKMARK, 18.0, p.primary) } }
+        v.col("words", ui.Box {}) { mut v =>
+            let wide = l.w - l.edges.left - l.edges.right - 128.0 - if marked { 36.0 } else { 0.0 }
+            l.line(mut v, "name", n.name, kit.PLAIN, if unread { p.on_surface } else { p.outline }, wide)
+            v.spacer("gap", .Fill, .Fixed(4.0))
+            v.row("chapter", ui.Box { align: .Center, gap: 4.0 }) { mut v =>
+                if unread { l.icon(mut v, "dot", kit.icons.CIRCLE, 8.0, p.primary) }
+                l.line(mut v, "number", title, kit.Type { size: 12.0 }, if !unread { p.outline } else if marked { p.primary } else { p.on_surface }, wide - (if unread { 12.0 } else { 0.0 }))
+            }
+            v.decorative()
+        }
+        kit.icon_button(l, mut v, "delete", kit.icons.CHECK_CIRCLE, l.tr(.NovelScreen_ChapterDeleteA11y), .Delete { id, novel, plugin, said }, .Some(p.on_surface), 25.0)
+    }
+}
+
+enum Display { Group(data.chapters.Downloads), Chapter(data.Brief, data.Chapter) }
+
+fn Page.rebuild_rows(mut s: Page) {
+    s.rows.clear()
+    for g in s.groups {
+        if g.count > 1 {
+            s.rows.push(.Group(g.clone()))
+            if s.expanded.contains(g.novel.id) {
+                for c in s.chapters { if c.chapter.novel_id == g.novel.id { s.rows.push(.Chapter(g.novel.clone(), c.chapter.clone())) } }
+            }
+        } else if g.chapter is .Some(c) { s.rows.push(.Chapter(g.novel.clone(), c.clone())) }
+    }
+}
+
+fn Page.near(s: Page, l: kit.Look, count: u64) -> (u64, u64) {
+    let place = l.place(s.list)
+    if place.view <= 0.0 { place.view = l.h }
+    visible(place, count)
+}
+
+fn visible(place: kit.Place, count: u64) -> (u64, u64) {
+    let (first, end) = kit.rows_near(place, 0.0, 64.0, count, 2)
+    (std.num.min<u64>(first, end), end)
+}
+
+pub fn Page.shown(s: Page, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
+    let out: Vec<kit.Shown> = []
+    let (first, end) = s.near(l, s.rows.len())
+    for i in first..end {
+        let novel = match s.rows[i] { .Group(g) => g.novel.clone(), .Chapter(n, _) => n.clone() }
+        if novel.cover is .Some(uri) { out.push(kit.Shown { uri: uri.clone(), w: (40.0 * scale).to_u32(), h: (40.0 * scale).to_u32() }) }
+    }
+    out
+}
+
+fn display_number(novel: str, chapter: str, given: Option<f64>) -> f64 {
+    let n = given ?? 0.0
+    if n != 0.0 { n } else { data.chapter_number(novel, chapter, .None) }
+}

@@ -1,0 +1,149 @@
+namespace downloads
+
+@derive(std.Json, Eq, Show)
+pub enum Action { Load, Chapters(i64), Delete { id: i64, novel: i64, plugin: str }, Clear }
+
+@derive(std.Json, Eq)
+pub struct Job { pub action: Action, pub generation: u64 = 0, pub groups: Vec<data.chapters.Downloads> = [], pub chapters: Vec<data.Listed> = [], pub why: str = "", pub said: str = "" }
+
+@derive(Eq, Show)
+pub enum Press { Back, Retry, Fold(i64), Novel(i64), Chapter(i64), Delete { id: i64, novel: i64, plugin: str, said: str }, ConfirmDelete, CancelDelete, AskClear, Keep, Clear }
+
+pub struct Page {
+    pub groups: Vec<data.chapters.Downloads> = []
+    pub chapters: Vec<data.Listed> = []
+    pub expanded: Vec<i64> = []
+    rows: Vec<Display> = []
+    pub jobs: Vec<Job> = []
+    pub goes: Vec<kit.Go> = []
+    pub said: Vec<str> = []
+    pub deleting: Option<Job> = .None
+    pub anchor: Option<ui.Id> = .None
+    pub asking: bool = false
+    pub clearing: bool = false
+    pub loaded: bool = false
+    pub error: str = ""
+    pub generation: u64 = 0
+    pub list: ui.Id = default_list()
+}
+
+pub fn Page.enter(mut s: Page) {
+    s.generation += 1
+    s.asking = false
+    s.deleting = .None
+    s.clearing = false
+    s.jobs.clear()
+    s.jobs.push(Job { action: .Load, generation: s.generation })
+}
+
+pub fn Page.close(mut s: Page) {
+    s.generation += 1
+    s.loaded = false
+    s.error = ""
+    s.groups.clear()
+    s.chapters.clear()
+    s.expanded.clear()
+    s.rows.clear()
+    s.jobs.clear()
+}
+
+pub fn Page.on(mut s: Page, m: Press) {
+    match m {
+        .Back => if s.clearing {} else if s.deleting is .Some(_) { s.deleting = .None } else if s.asking { s.asking = false } else { s.goes.push(.Back) }
+        .Retry => if s.error != "" {
+            s.error = ""
+            s.loaded = false
+            s.jobs.push(Job { action: .Load, generation: s.generation })
+        }
+        .Novel(id) => s.goes.push(.Open(kit.Page { name: "novel", arg: "$id" }))
+        .Chapter(id) => s.goes.push(.Open(kit.shortcut(id)))
+        .Fold(id) => {
+            if s.expanded.contains(id) {
+                s.expanded.retain(|n| n != id)
+                s.chapters.retain(|c| c.chapter.novel_id != id)
+            } else {
+                s.expanded.push(id)
+                s.jobs.push(Job { action: .Chapters(id), generation: s.generation })
+            }
+            s.rebuild_rows()
+        }
+        .Delete { id, novel, plugin, said } => s.deleting = .Some(Job { action: .Delete { id, novel, plugin: plugin.clone() }, generation: s.generation, said: said.clone() })
+        .ConfirmDelete => if std.mem.take(mut s.deleting) is .Some(job) { s.jobs.push(job.clone()) }
+        .CancelDelete => s.deleting = .None
+        .AskClear => s.asking = true
+        .Keep => if !s.clearing { s.asking = false }
+        .Clear => if s.asking && !s.clearing {
+            s.clearing = true
+            s.jobs.push(Job { action: .Clear, generation: s.generation })
+        }
+    }
+}
+
+pub fn Page.heard(mut s: Page, job: Job) {
+    if job.generation != s.generation { return }
+    if job.why != "" {
+        if job.action is .Clear { s.asking = false; s.clearing = false }
+        if job.action is .Chapters(_) { s.expanded.clear(); s.chapters.clear(); s.rebuild_rows() }
+        if job.action is .Load { s.loaded = true; s.error = job.why.clone() } else { s.said.push(job.why.clone()) }
+        if job.action is .Delete { .. } | .Clear { s.jobs.push(Job { action: .Load, generation: s.generation }) }
+        return
+    }
+    match job.action {
+        .Load => {
+            s.loaded = true
+            s.error = ""
+            s.groups = job.groups.clone()
+            s.expanded.retain(|n| s.groups.any(|g| g.novel.id == n))
+            s.chapters.retain(|c| s.expanded.contains(c.chapter.novel_id))
+            for id in s.expanded { s.jobs.push(Job { action: .Chapters(id), generation: s.generation }) }
+            s.rebuild_rows()
+        }
+        .Chapters(id) => if s.expanded.contains(id) {
+            s.chapters.retain(|c| c.chapter.novel_id != id)
+            for c in job.chapters { s.chapters.push(c.clone()) }
+            s.rebuild_rows()
+        }
+        .Delete { .. } => {
+            if job.said != "" { s.said.push(job.said.clone()) }
+            s.jobs.push(Job { action: .Load, generation: s.generation })
+        }
+        .Clear => {
+            s.asking = false
+            s.clearing = false
+            s.expanded.clear()
+            s.chapters.clear()
+            s.rebuild_rows()
+            s.jobs.push(Job { action: .Load, generation: s.generation })
+        }
+    }
+}
+
+
+pub fn Page.watch(mut s: Page, mut l: kit.Look, id: ui.Id) { s.list = id; l.watch(id) }
+pub fn Page.track_menu(mut s: Page, mut l: kit.Look) {
+    if s.anchor is .Some(id) { l.forget(id) }
+    s.anchor = .None
+    if s.deleting is .Some(job) {
+        if job.action is .Delete { id, .. } {
+            let at = s.list.child("chapter $id").child("delete")
+            l.watch(at)
+            s.anchor = .Some(at)
+        }
+    }
+}
+pub fn Page.unwatch(mut s: Page, mut l: kit.Look) {
+    l.forget(s.list)
+    if s.anchor is .Some(id) { l.forget(id) }
+    s.anchor = .None
+    s.deleting = .None
+    s.asking = false
+    s.clearing = false
+}
+
+fn default_list() -> ui.Id { ui.key("page").child("list") }
+
+pub fn Page.failed(mut s: Page, job: Job, why: str) {
+    let failed = job.clone()
+    failed.why = why.clone()
+    s.heard(failed)
+}

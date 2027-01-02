@@ -1,0 +1,288 @@
+namespace downloads
+
+@derive(std.Json, Eq)
+struct RecordedDownload { name: str, data: tasks.Download }
+
+test "recorded download choices queue the same full payloads" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Clock.Live, std.sys.Random.Live, bridge.Java, data.Sqlite, plugins.Js, words.Zone } {
+        let records = std.sys.Fs.read_text("measure/parts/downloads.jsonl")?
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        {
+        let db = data.open_library(files, data.BuiltIn { default: "Default", local: "Local" })?
+        defer db.close()
+        let _ = db.run("INSERT INTO Novel (id, path, pluginId, name) VALUES (11, 'river/1', 'river', 'River Tale 1'); INSERT INTO Chapter (id, novelId, path, name, unread, isDownloaded, page, position, chapterNumber) VALUES (111,11,'river/1/1','Chapter 1',1,0,'1',0,1),(112,11,'river/1/2','Chapter 2',1,0,'1',1,2),(113,11,'river/1/3','Chapter 3',1,0,'1',2,3)")?
+        }
+        for (id, option, take) in [
+            ("DL-01", "", novel.Take.Given),
+            ("DL-04", "Next chapter", novel.Take.Next { count: 1, only_unread: false }),
+            ("DL-04", "Next 5 chapters", novel.Take.Next { count: 5, only_unread: false }),
+            ("DL-04", "Next 10 chapters", novel.Take.Next { count: 10, only_unread: false }),
+            ("DL-06", "", novel.Take.Next { count: 12, only_unread: true }),
+            ("DL-07", "", novel.Take.Unread),
+            ("DL-08", "", novel.Take.All),
+            ("DL-05", "", novel.Take.Next { count: 5, only_unread: false }),
+        ] {
+            let expected: Vec<RecordedDownload> = []
+            for line in records.lines() {
+                let row = std.json.Value.parse(line)?
+                if ((row.get("id") ?? std.json.Value.Null).as_str() ?? "") != id { continue }
+                let result = row.get("expected") ?? std.json.Value.Null
+                let payloads = result.get(if option == "" { "payloads" } else { option }) ?? std.json.Value.Null
+                for i in 0..payloads.len() { expected.push(std.json.decode<RecordedDownload>((payloads.at(i) ?? std.json.Value.Null).encode())?) }
+            }
+            assert expected.len() == 1
+            if id == "DL-05" {
+                let db = data.open_library(files, data.BuiltIn { default: "Default", local: "Local" })?
+                defer db.close()
+                let _ = db.run("UPDATE Chapter SET unread = CASE WHEN id = 111 THEN 0 ELSE 1 END, scanlator = CASE WHEN id = 112 THEN 'Team B' ELSE 'Team A' END WHERE novelId = 11")?
+            }
+            let arranged = if id == "DL-05" { novel.Arranged { filter: [.NotRead], excluded: ["Team B"] }.json() } else { "" }
+            let job = novel.Job { act: .Queue, novel: 11, plugin: "river", name: "River Tale 1", ids: [111], page: "1", arranged, take: take.clone(), label: "Downloading Chapter" }
+            novel.work(mut job, files)
+            assert job.why == ""
+            let tasks_db = data.tasks.open(files, 0)?
+            defer tasks_db.close()
+            let active = data.tasks.active(tasks_db)?
+            let actual = [std.json.decode<RecordedDownload>(t.payload)? for t in active]
+            assert actual == expected
+            let _ = tasks_db.run("DELETE FROM background_tasks")?
+        }
+    }
+}
+
+layer RecordedFailures(log: str): Chapters, Render, tasks.Phone, std.sys.Clock needs { std.sys.Fs } {
+    fn present(_plugin: str) -> bool fails { Failed } { true }
+    fn fetch(_plugin: str, path: str) -> str fails { Failed } {
+        let f = std.sys.Fs.open(log, .Append) catch { _ => fail Failed { why: "fixture log unavailable" } }
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "/chapter/$path\n") catch { _ => fail Failed { why: "fixture log unavailable" } }
+        if path.ends_with("/1") || path.ends_with("/3") { fail Failed { why: "The site said 500" } }
+        "<p>Made-up chapter</p>"
+    }
+    fn chapter(_plugin: str, html: str, _folder: str) -> str fails { Failed } { html.clone() }
+    fn toast(_text: str) {}
+    fn show(notice: tasks.Notice) {
+        let f = std.sys.Fs.open("$log.progress", .Append) ?? { assert false; return }
+        defer std.sys.Fs.close_quiet(move f)
+        let line = std.json.encode(notice)
+        let _ = std.sys.Fs.write_all(f, "$line\n") ?? { assert false }
+    }
+    fn dismiss(_id: str) {}
+    fn withdraw(_id: str) {}
+    fn warn(_id: str, title: str, message: str) {
+        let f = std.sys.Fs.open("$log.warning", .Append) ?? { assert false; return }
+        defer std.sys.Fs.close_quiet(move f)
+        let _ = std.sys.Fs.write_all(f, "$title\n$message") ?? { assert false }
+    }
+    fn kick() {}
+    fn online() -> bool { true }
+    fn lanes(_id: str, _count: u64) -> str { "" }
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn sleep(_duration: std.time.Duration) {}
+    fn zone_offset(_at: std.time.Timestamp) -> i64 { 0 }
+}
+
+test "recorded chapter failures have the same full results and warning" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let expected = std.json.Value.Null
+        for line in std.sys.Fs.read_text("measure/parts/downloads.jsonl")?.lines() {
+            let row = std.json.Value.parse(line)?
+            if ((row.get("id") ?? std.json.Value.Null).as_str() ?? "") == "DL-19" { expected = row.get("expected") ?? std.json.Value.Null; break }
+        }
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/requests")
+        provide { RecordedFailures(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let _ = b.library.run("UPDATE Chapter SET path = 'river/1/' || (id - 110) WHERE id BETWEEN 111 AND 115")?
+            let _ = b.tasks.run("UPDATE background_tasks SET title = 'Downloading Chapter: River Tale 1' WHERE id = 'job'")?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([111,112,113,114,115]), .None)?
+            let after = expected.get("after") ?? std.json.Value.Null
+            let completion = (after.at(0) ?? std.json.Value.Null).get("text") ?? std.json.Value.Null
+            match result {
+                .Failed { why } => assert "Failed: $why" == (completion.as_str() ?? "")
+                _ => assert false
+            }
+            let flags = ""
+            for id in 111i64..116i64 { let value = if data.chapters.is_downloaded(b.library, id)? { "1" } else { "0" }; flags.push("$id|$value\n") }
+            assert flags == ((expected.get("flags") ?? std.json.Value.Null).as_str() ?? "")
+            let paths = expected.get("requests") ?? std.json.Value.Null
+            let requests = ""
+            for i in 0..paths.len() { let path = (paths.at(i) ?? std.json.Value.Null).as_str() ?? ""; requests.push("$path\n") }
+            assert std.sys.Fs.read_text(log)? == requests
+            let warning = expected.get("warning") ?? std.json.Value.Null
+            let notice = ((warning.get("notifications") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null)
+            let title = (notice.get("title") ?? std.json.Value.Null).as_str() ?? ""
+            let message = (notice.get("text") ?? std.json.Value.Null).as_str() ?? ""
+            assert std.sys.Fs.read_text("$log.warning")? == "$title\n$message"
+            let progress = std.json.Value.Null
+            for line in std.sys.Fs.read_text("measure/parts/downloads.jsonl")?.lines() {
+                let row = std.json.Value.parse(line)?
+                if ((row.get("id") ?? std.json.Value.Null).as_str() ?? "") == "DL-21" { progress = row.get("expected") ?? std.json.Value.Null; break }
+            }
+            let observed = [std.json.decode<tasks.Notice>(line)? for line in std.sys.Fs.read_text("$log.progress")?.lines()]
+            let first = ((progress.get("progress") ?? std.json.Value.Null).get("notifications") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+            let second = ((progress.get("warning") ?? std.json.Value.Null).get("notifications") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+            assert observed.len() >= 2
+            for (notice, recorded) in [(observed[0].clone(), first), (observed[1].clone(), second)] {
+                assert notice.text == ((recorded.get("text") ?? std.json.Value.Null).as_str() ?? "")
+                assert notice.title == ((recorded.get("title") ?? std.json.Value.Null).as_str() ?? "")
+                assert notice.percent == ((recorded.get("percent") ?? std.json.Value.Null).as_i64() ?? -3)
+            }
+        }
+    }
+}
+
+layer RecordedTiming(log: str): Chapters, Render, tasks.Phone, std.sys.Clock needs { std.sys.Fs } {
+    fn present(_plugin: str) -> bool fails { Failed } { true }
+    fn fetch(_plugin: str, path: str) -> str fails { Failed } {
+        let before = std.sys.Fs.read_text(log) ?? ""
+        let f = std.sys.Fs.open(log, .Append) catch { _ => fail Failed { why: "fixture log unavailable" } }
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "/chapter/$path\n") catch { _ => fail Failed { why: "fixture log unavailable" } }
+        if path.ends_with("/1") && before == "" { fail Failed { why: "limited", limited: true } }
+        "<p>Made-up chapter</p>"
+    }
+    fn chapter(_plugin: str, html: str, _folder: str) -> str fails { Failed } { html.clone() }
+    fn toast(_text: str) {}
+    fn show(_notice: tasks.Notice) {}
+    fn dismiss(_id: str) {}
+    fn withdraw(_id: str) {}
+    fn warn(_id: str, _title: str, _message: str) { assert false }
+    fn kick() {}
+    fn online() -> bool { true }
+    fn lanes(_id: str, _count: u64) -> str { "" }
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn sleep(duration: std.time.Duration) {
+        let f = std.sys.Fs.open("$log.sleep", .Append) ?? { assert false; return }
+        defer std.sys.Fs.close_quiet(move f)
+        let ms = (duration.to_seconds_f64() * 1000.0).round().to_i64()
+        let _ = std.sys.Fs.write_all(f, "$ms\n") ?? { assert false }
+    }
+    fn zone_offset(_at: std.time.Timestamp) -> i64 { 0 }
+}
+
+test "recorded rate-limit requests and configured cooldown match on the host" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let expected = std.json.Value.Null
+        for line in std.sys.Fs.read_text("measure/parts/downloads.jsonl")?.lines() {
+            let row = std.json.Value.parse(line)?
+            if ((row.get("id") ?? std.json.Value.Null).as_str() ?? "") == "DL-18" { expected = row.get("expected") ?? std.json.Value.Null; break }
+        }
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/requests")
+        provide { RecordedTiming(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let _ = b.library.run("UPDATE Chapter SET path = 'river/1/' || (id - 110) WHERE id BETWEEN 111 AND 113")?
+            data.settings.set(b.settings, "APP_SETTINGS", .Text(r#"{"chapterDownloadCooldownMs":2000}"#))?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([111,112,113]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            let paths = expected.get("paths") ?? std.json.Value.Null
+            let requests = ""
+            for i in 0..paths.len() { let path = (paths.at(i) ?? std.json.Value.Null).as_str() ?? ""; requests.push("$path\n") }
+            assert std.sys.Fs.read_text(log)? == requests
+            assert std.sys.Fs.read_text("$log.sleep")? == "4000\n2000\n2000\n2000\n"
+            let flags = ""
+            for id in 111i64..114i64 { let value = if data.chapters.is_downloaded(b.library, id)? { "1" } else { "0" }; flags.push("$id|$value\n") }
+            assert flags == ((expected.get("chapter_flags") ?? std.json.Value.Null).as_str() ?? "")
+        }
+    }
+}
+
+layer RecordedErrors(log: str, mode: str): Chapters, Render, tasks.Phone, std.sys.Clock needs { std.sys.Fs } {
+    fn present(_plugin: str) -> bool fails { Failed } { mode != "missing" || (std.sys.Fs.read_text(log) ?? "") == "" }
+    fn fetch(_plugin: str, path: str) -> str fails { Failed } {
+        let f = std.sys.Fs.open(log, .Append) catch { _ => fail Failed { why: "fixture log unavailable" } }
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "/chapter/$path\n") catch { _ => fail Failed { why: "fixture log unavailable" } }
+        if mode == "empty" { "" } else { "<p>Made-up chapter</p>" }
+    }
+    fn chapter(_plugin: str, html: str, _folder: str) -> str fails { Failed } { html.clone() }
+    fn toast(_text: str) {}
+    fn show(_notice: tasks.Notice) {}
+    fn dismiss(_id: str) {}
+    fn withdraw(_id: str) {}
+    fn warn(_id: str, _title: str, _message: str) {}
+    fn kick() {}
+    fn online() -> bool { true }
+    fn lanes(_id: str, _count: u64) -> str { "" }
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn sleep(_duration: std.time.Duration) {}
+    fn zone_offset(_at: std.time.Timestamp) -> i64 { 0 }
+}
+
+test "recorded empty chapter and missing plugin failures match on the host" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let expected = std.json.Value.Null
+        for line in std.sys.Fs.read_text("measure/parts/downloads.jsonl")?.lines() {
+            let row = std.json.Value.parse(line)?
+            if ((row.get("id") ?? std.json.Value.Null).as_str() ?? "") == "DL-16" { expected = row.get("expected") ?? std.json.Value.Null; break }
+        }
+        for (mode, key) in [("empty", "empty"), ("missing", "missing_plugin")] {
+            let want = expected.get(key) ?? std.json.Value.Null
+            let dir = std.r#test.TempDir.new()?
+            defer dir.close_quiet()
+            let log = dir.path().clone()
+            log.push("/requests")
+            provide { RecordedErrors(log, mode) } {
+                let b = fixture(dir.path())?
+                defer b.close()
+                let _ = b.library.run("UPDATE Chapter SET path = 'river/1/' || (id - 110) WHERE id BETWEEN 111 AND 113")?
+                let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([111,112,113]), .None)?
+                let notice = ((want.get("notifications") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null)
+                let text = (notice.get("text") ?? std.json.Value.Null).as_str() ?? ""
+                match result { .Failed { why } => assert "Failed: $why" == text, _ => assert false }
+                let flags = ""
+                for id in 111i64..114i64 { let value = if data.chapters.is_downloaded(b.library, id)? { "1" } else { "0" }; flags.push("$id|$value\n") }
+                assert flags == ((want.get("flags") ?? std.json.Value.Null).as_str() ?? "")
+                let paths = want.get("requests") ?? std.json.Value.Null
+                let requests = ""
+                for i in 0..paths.len() { let path = (paths.at(i) ?? std.json.Value.Null).as_str() ?? ""; requests.push("$path\n") }
+                assert std.sys.Fs.read_text(log)? == requests
+            }
+        }
+    }
+}
+
+test "recorded repeat download skips the saved chapter on the host" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let expected = std.json.Value.Null
+        for line in std.sys.Fs.read_text("measure/parts/downloads.jsonl")?.lines() {
+            let row = std.json.Value.parse(line)?
+            if ((row.get("id") ?? std.json.Value.Null).as_str() ?? "") == "DL-15" { expected = row.get("expected") ?? std.json.Value.Null; break }
+        }
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/requests")
+        provide { RecordedErrors(log, "skip") } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let _ = b.library.run("UPDATE Chapter SET path = 'river/1/' || (id - 110) WHERE id BETWEEN 111 AND 113")?
+            data.chapters.set_downloaded(b.library, [112], true)?
+            let folder = data.storage.chapter(dir.path(), "river", 11, 112)
+            std.sys.Fs.make_dir_all(folder)?
+            write("$folder/index.html", "untouched sentinel")?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([111,112,113]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            let paths = expected.get("requests") ?? std.json.Value.Null
+            let requests = ""
+            for i in 0..paths.len() { let path = (paths.at(i) ?? std.json.Value.Null).as_str() ?? ""; requests.push("$path\n") }
+            assert std.sys.Fs.read_text(log)? == requests
+            assert std.sys.Fs.read_text("$folder/index.html")? == ((expected.get("sentinel") ?? std.json.Value.Null).as_str() ?? "")
+            let flags = ""
+            for id in 111i64..114i64 { let value = if data.chapters.is_downloaded(b.library, id)? { "1" } else { "0" }; flags.push("$id|$value\n") }
+            assert flags == ((expected.get("flags") ?? std.json.Value.Null).as_str() ?? "")
+        }
+    }
+}

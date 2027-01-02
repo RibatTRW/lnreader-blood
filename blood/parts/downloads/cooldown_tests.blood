@@ -1,0 +1,21 @@
+namespace downloads
+
+test "download cooldown comes from saved app settings" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.settings.open(dir.path())?
+        defer db.close()
+        assert cooldown(db)? == 1000.0
+        data.settings.set(db, "APP_SETTINGS", .Text("{\"chapterDownloadCooldownMs\":2000}"))?
+        assert cooldown(db)? == 2000.0
+        for value in ["-1", "true", "\"2000\"", "null"] {
+            data.settings.set(db, "APP_SETTINGS", .Text("{\"chapterDownloadCooldownMs\":$value}"))?
+            assert cooldown(db)? == 1000.0
+        }
+        data.settings.set(db, "APP_SETTINGS", .Text("{\"chapterDownloadCooldownMs\":0}"))?
+        assert cooldown(db)? == 0.0
+        data.settings.set(db, "APP_SETTINGS", .Text("{\"chapterDownloadCooldownMs\":1750.5}"))?
+        assert cooldown(db)? == 1750.5
+    }
+}

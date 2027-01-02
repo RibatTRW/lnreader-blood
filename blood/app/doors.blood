@@ -15,7 +15,9 @@ fn answer(op: str, arg: [u8]) -> Option<Vec<u8>>
         "browse" => browse.call(name, arg)
         "cloud_backup" => provide { tasks.Android, backup.Android, cloud_backup.Android } { cloud_backup.call(name, arg, saved_language()) }
         "data" => data.call(name, arg)
-        "downloads" => downloads.call(name, arg)
+        "downloads" => provide { tasks.Android, downloads.NativePages, downloads.NativeChapters } {
+            provide { downloads.Android } { downloads.call(name, arg, saved_language()) }
+        }
         "epub" => epub.call(name, arg)
         "library" => library.call(name, arg)
         "look" => look.call(name, arg)

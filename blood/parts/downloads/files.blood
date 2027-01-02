@@ -1,0 +1,24 @@
+namespace downloads
+
+pub shareable service Render {
+    /// Saves images in the chapter folder and answers the serialized page.
+    fn chapter(plugin: str, html: str, folder: str) -> str fails { Failed }
+}
+
+fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let f = std.sys.Fs.open(path, .Truncate)?
+    defer std.sys.Fs.close_quiet(move f)
+    std.sys.Fs.write_all(f, text)?
+}
+
+pub fn save_files(plugin: str, folder: str, html: str) needs { std.sys.Fs, Render } fails { Failed } {
+    plugins.make_folder(folder) catch { plugins.Failed { why } => fail Failed { why } }
+    write("$folder/.nomedia", ",") catch { std.sys.IoError { kind, path } => fail Failed { why: "$kind at $path" } }
+    let page = Render.chapter(plugin, html, folder)?
+    write("$folder/index.html", page) catch { std.sys.IoError { kind, path } => fail Failed { why: "$kind at $path" } }
+}
+
+pub fn save_and_mark(db: data.Db, id: i64, plugin: str, folder: str, html: str) needs { data.Sqlite, std.sys.Clock, std.sys.Fs, Render } fails { Failed } {
+    save_files(plugin, folder, html)?
+    data.chapters.set_downloaded(db, [id], true) catch { data.SqlError { code, why } => fail Failed { why: "SQLite error $code: $why" } }
+}

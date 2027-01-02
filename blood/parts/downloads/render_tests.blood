@@ -1,0 +1,31 @@
+namespace downloads
+
+layer RecordedPictures: Pages needs { std.sys.Fs } {
+    fn page(_plugin: str, _html: str, _folder: str, failed: Vec<plugins.SavedPicture>) -> plugins.SavedPage fails { Failed } {
+        let pics: Vec<plugins.SavedPicture> = [plugins.SavedPicture { file: "0.b64.png", url: "https://test/a" }, plugins.SavedPicture { file: "1.b64.png", url: "https://test/missing" }]
+        if failed.is_empty() { return plugins.SavedPage { html: "before", pictures: pics } }
+        assert failed.len() == 1
+        assert failed[0].file == "1.b64.png"
+        assert failed[0].url == "https://test/missing"
+        assert (failed[0].error ?? "") == "Error: Failed to download: 404"
+        plugins.SavedPage { html: "after failure", pictures: pics }
+    }
+    fn picture(_plugin: str, url: str, path: str) fails { Failed } {
+        if url.ends_with("missing") { fail Failed { why: "Failed to download: 404" } }
+        let f = std.sys.Fs.open(path, .Truncate) catch { _ => fail Failed { why: "open failed" } }
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "image") catch { _ => fail Failed { why: "write failed" } }
+    }
+}
+
+test "a missing image is reported to the saved page while other images are kept" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, RecordedPictures } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let page = rendered("river", "fixture", dir.path())?
+        assert page == "after failure"
+        let image = dir.path().clone()
+        image.push("/0.b64.png")
+        assert std.sys.Fs.read_text(image)? == "image"
+    }
+}

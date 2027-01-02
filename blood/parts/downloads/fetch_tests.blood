@@ -1,0 +1,14 @@
+namespace downloads
+
+test "only a structured rate limit is retryable" {
+    assert plugin_error(plugins.Failed { why: "busy", status: .Some(429) }).limited
+    assert plugin_error(plugins.Failed { why: "busy", code: .Some("Too many requests (429). Please try again later.") }).limited
+    assert !plugin_error(plugins.Failed { why: "429" }).limited
+}
+
+test "a plugin that cannot load is reported as missing without hiding other errors" {
+    assert missing_plugin("river", plugins.Failed { why: "Unknown plugin: river" })
+    assert !missing_plugin("river", plugins.Failed { why: "Unknown plugin: hill" })
+    assert !missing_plugin("river", plugins.Failed { why: "Unknown plugin: river", status: .Some(429) })
+    assert !missing_plugin("river", plugins.Failed { why: "network offline" })
+}

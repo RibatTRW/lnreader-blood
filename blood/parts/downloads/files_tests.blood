@@ -1,0 +1,43 @@
+namespace downloads
+
+layer RecordedPage: Render needs { std.sys.Fs } {
+    fn chapter(plugin: str, html: str, folder: str) -> str fails { Failed } {
+        if plugin != "river" { fail Failed { why: "wrong plugin" } }
+        if (std.sys.Fs.read_text("$folder/.nomedia") ?? "") != "," { fail Failed { why: "missing .nomedia" } }
+        let f = std.sys.Fs.open("$folder/0.b64.png", .Truncate) catch { _ => fail Failed { why: "image open" } }
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "image") catch { _ => fail Failed { why: "image write" } }
+        html.clone()
+    }
+}
+
+test "chapter folder stores the marker, rendered page and image" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, RecordedPage } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let folder = dir.path().clone()
+        folder.push("/river/11/111")
+        save_files("river", folder, "<html>fixture</html>")?
+        assert std.sys.Fs.read_text("$folder/.nomedia")? == ","
+        assert std.sys.Fs.read_text("$folder/0.b64.png")? == "image"
+        assert std.sys.Fs.read_text("$folder/index.html")? == "<html>fixture</html>"
+    }
+}
+
+test "chapter is marked downloaded only after the files are saved" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.Clock.Live, data.Sqlite, RecordedPage } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.open_library(dir.path(), data.BuiltIn { default: "Default", local: "Local" })?
+        defer db.close()
+        let _ = db.run("INSERT INTO Novel (id, path, pluginId, name) VALUES (11, 'novel', 'river', 'River'); INSERT INTO Chapter (id, novelId, path, name, isDownloaded) VALUES (111, 11, 'chapter', 'Chapter 1', 0), (112, 11, 'chapter2', 'Chapter 2', 0)")?
+        let folder = dir.path().clone()
+        folder.push("/river/11/111")
+        save_and_mark(db, 111, "river", folder, "<html>fixture</html>")?
+        assert data.chapters.is_downloaded(db, 111)?
+        let blocked = folder.clone()
+        blocked.push("/.nomedia/subfolder")
+        assert (try save_and_mark(db, 112, "river", blocked, "<html>fixture</html>")) is .Err(_)
+        assert !data.chapters.is_downloaded(db, 112)?
+    }
+}

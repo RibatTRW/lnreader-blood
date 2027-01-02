@@ -1,5 +1,33 @@
 /// Offline chapters.
 namespace downloads
 
+@derive(std.Json)
+struct DownloadPayload { name: str, data: tasks.Download }
+
+fn work(id: str, language: str) -> tasks.Ended
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Chapters, Render }
+    fails { bridge.Refused, tasks.Wrong, data.SqlError, std.sys.IoError, std.json.Bad, tasks.Stopped } {
+    let w = words.open(language)
+    let b = tasks.books(w)?
+    defer b.close()
+    let task = match data.tasks.get(b.tasks, id)? { .Some(t) => t.clone(), .None => return .Stopped }
+    let payload = std.json.decode<DownloadPayload>(task.payload)?
+    let folder = data.storage.folders()?.novels()
+    run(b, w, folder, id, payload.data, task.checkpoint)?
+}
+
 /// Answers `downloads.name` calls from Java. `.None` means this part has no such operation.
-pub fn call(_name: str, _arg: [u8]) -> Option<Vec<u8>> needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, std.sys.Random } { .None }
+pub fn call(name: str, arg: [u8], language: str) -> Option<Vec<u8>>
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, tasks.Phone, Chapters, Render } {
+    if name == "page" { return .Some(page_answer(arg, language)) }
+    if name != "work" { return .None }
+    let end = work(std.text.from_utf8_lossy(arg), language) catch {
+        tasks.Stopped {} => tasks.Ended.Stopped
+        bridge.Refused { why } => tasks.Ended.Failed { why }
+        tasks.Wrong { why } => tasks.Ended.Failed { why }
+        data.SqlError { code, why } => tasks.Ended.Failed { why: "SQLite error $code: $why" }
+        std.sys.IoError { kind, path } => tasks.Ended.Failed { why: "$kind at $path" }
+        std.json.Bad { .. } => tasks.Ended.Failed { why: "A download's text cannot be read." }
+    }
+    .Some(std.bytes.of_str(std.json.encode(end)))
+}

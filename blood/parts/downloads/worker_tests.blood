@@ -1,0 +1,180 @@
+namespace downloads
+
+layer WorkerFixture(log: str): Chapters, Render, tasks.Phone, std.sys.Clock needs { std.sys.Fs } {
+    fn present(plugin: str) -> bool fails { Failed } { plugin != "missing" }
+    fn fetch(plugin: str, path: str) -> str fails { Failed } {
+        if plugin == "missing" { fail Failed { why: "Plugin not found!" } }
+        let before = std.sys.Fs.read_text(log) ?? ""
+        let f = std.sys.Fs.open(log, .Append) catch { _ => fail Failed { why: "log" } }
+        defer std.sys.Fs.close_quiet(move f)
+        std.sys.Fs.write_all(f, "$path\n") catch { _ => fail Failed { why: "log" } }
+        if path == "rate" && !before.contains("rate") { fail Failed { why: "limited", limited: true } }
+        if path == "bad1" || path == "bad3" { fail Failed { why: "The site said 500" } }
+        if path == "empty" { return "" }
+        "<p>fixture</p>"
+    }
+    fn chapter(_plugin: str, html: str, _folder: str) -> str fails { Failed } { html.clone() }
+    fn toast(_text: str) {}
+    fn show(_notice: tasks.Notice) {}
+    fn dismiss(_id: str) {}
+    fn withdraw(_id: str) {}
+    fn warn(_id: str, title: str, message: str) {
+        let f = std.sys.Fs.open("$log.warning", .Append) ?? { assert false; return }
+        defer std.sys.Fs.close_quiet(move f)
+        let _ = std.sys.Fs.write_all(f, "$title: $message\n") ?? { assert false }
+    }
+    fn kick() {}
+    fn online() -> bool { true }
+    fn lanes(_id: str, _count: u64) -> str { "" }
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
+    fn sleep(d: std.time.Duration) {
+        let f = std.sys.Fs.open("$log.sleep", .Append) ?? { assert false; return }
+        defer std.sys.Fs.close_quiet(move f)
+        let ms = (d.to_seconds_f64() * 1000.0).round().to_i64()
+        let _ = std.sys.Fs.write_all(f, "$ms\n") ?? { assert false }
+    }
+    fn zone_offset(_at: std.time.Timestamp) -> i64 { 0 }
+}
+
+fn fixture(folder: str) -> tasks.update.Books needs { data.Sqlite, std.sys.Fs, std.sys.Clock } fails { data.SqlError, std.sys.IoError } {
+    let library = data.open_library(folder, data.BuiltIn { default: "Default", local: "Local" })?
+    errdefer library.close()
+    let _ = library.run("INSERT INTO Novel (id, path, pluginId, name) VALUES (11, 'novel', 'river', 'River Tale 1'); INSERT INTO Chapter (id, novelId, path, name, isDownloaded) VALUES (111,11,'bad1','Chapter 1',0),(112,11,'ok2','Chapter 2',0),(113,11,'bad3','Chapter 3',0),(114,11,'ok4','Chapter 4',0),(115,11,'ok5','Chapter 5',0),(116,11,'empty','Empty',0),(117,11,'rate','Chapter 7',0);")?
+    let task_db = data.tasks.open(folder, 0)?
+    errdefer task_db.close()
+    let _ = data.tasks.add(task_db, data.tasks.Task { id: "job", type: data.tasks.DOWNLOAD, payload: "{}", title: "Download", description: "", queue_name: "lane", state: "running", created_at: 0, updated_at: 0 }, false)?
+    let settings = data.settings.open(folder)?
+    tasks.update.Books.of(move library, move task_db, move settings)
+}
+
+fn selection(ids: [i64]) -> tasks.Download {
+    tasks.Download { novel_name: "River Tale 1", novel_id: .Some(11), plugin_id: .Some("river"), chapters: [tasks.Chapter { chapter_id: id, chapter_name: if id == 116 { "Empty" } else { "Chapter ${id - 110}" } } for id in ids] }
+}
+
+test "download worker records failures, progress and a single warning" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([111,112,113,114,115]), .None)?
+            assert result == tasks.Ended.Failed { why: "2 of 5 chapters failed: Chapter 1: The site said 500; Chapter 3: The site said 500" }
+            assert std.sys.Fs.read_text(log)? == "bad1\nok2\nbad3\nok4\nok5\n"
+            assert std.sys.Fs.read_text("$log.warning")? == "Chapter download failed for River Tale 1: Chapter 1: The site said 500\n"
+            assert !data.chapters.is_downloaded(b.library, 111)? && data.chapters.is_downloaded(b.library, 112)? && !data.chapters.is_downloaded(b.library, 113)? && data.chapters.is_downloaded(b.library, 114)? && data.chapters.is_downloaded(b.library, 115)?
+            let kept = data.tasks.get(b.tasks, "job")? ?? { assert false; return }
+            assert kept.progress == .Some(1.0)
+            assert kept.checkpoint == .Some("{\"nextIndex\":5,\"failures\":[\"Chapter 1: The site said 500\",\"Chapter 3: The site said 500\"]}")
+        }
+    }
+}
+
+test "download worker resumes after its checkpoint and rejects an empty chapter" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([111,116]), .Some("{\"nextIndex\":1,\"failures\":[]}"))?
+            assert result == tasks.Ended.Failed { why: "1 of 2 chapters failed: Empty: Either chapter is empty or the app couldn't scrape it" }
+            assert std.sys.Fs.read_text(log)? == "empty\n"
+            assert !data.chapters.is_downloaded(b.library, 116)?
+        }
+    }
+}
+
+test "download worker skips an already downloaded chapter" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            data.chapters.set_downloaded(b.library, [112], true)?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([112]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            assert !(std.sys.Fs.exists(log) ?? false)
+            let kept = data.tasks.get(b.tasks, "job")? ?? { assert false; return }
+            assert kept.checkpoint == .Some("{\"nextIndex\":1,\"failures\":[]}")
+        }
+    }
+}
+
+test "download worker reports a missing plugin" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let _ = b.library.exec("UPDATE Novel SET pluginId = 'missing' WHERE id = 11", [])?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([112]), .None)?
+            assert result == tasks.Ended.Failed { why: "1 of 1 chapters failed: Chapter 2: Plugin not found!" }
+            assert !data.chapters.is_downloaded(b.library, 112)?
+        }
+    }
+}
+
+test "download worker retries a rate-limited chapter once and rests" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([117]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            assert std.sys.Fs.read_text(log)? == "rate\nrate\n"
+            assert std.sys.Fs.read_text("$log.sleep")? == "3500\n1000\n"
+            assert data.chapters.is_downloaded(b.library, 117)?
+        }
+    }
+}
+
+test "download worker applies fractional cooldown to retry and success" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            data.settings.set(b.settings, "APP_SETTINGS", .Text("{\"chapterDownloadCooldownMs\":1750.5}"))?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([117]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            assert std.sys.Fs.read_text("$log.sleep")? == "3501\n1750\n"
+        }
+    }
+}
+
+test "download worker writes into the chapter's source and novel folder" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([112]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            let folder = data.storage.chapter(dir.path(), "river", 11, 112)
+            assert std.sys.Fs.read_text("$folder/.nomedia")? == ","
+            assert std.sys.Fs.read_text("$folder/index.html")? == "<p>fixture</p>"
+        }
+    }
+}
