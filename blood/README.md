@@ -108,13 +108,13 @@ The first also runs for every pull request. It asks in nine time zones, because 
 
 ## Offline chapters
 
-`parts/downloads` saves chapters for reading without a connection. A row's download icon queues one chapter, and the download menu queues the next 1, 5 or 10 unread chapters, all unread ones, all undownloaded ones or a number you choose. Each queued download is a `DOWNLOAD_CHAPTER` task of the queue, with at most a hundred chapters in each, and `downloads.work` runs it. Up to three sources download at once.
+`parts/downloads` saves chapters for reading without a connection. A row's download icon queues one chapter. The download menu queues the next 1, 5 or 10 undownloaded chapters, all undownloaded chapters, all unread undownloaded chapters, or a number you choose of the next unread ones. Each queued download is a `DOWNLOAD_CHAPTER` task of the queue, and `downloads.work` runs it. A library update splits its downloads into tasks of at most a hundred chapters. Up to three sources download at once.
 
-Each chapter is fetched through its plugin and saved as `index.html`, with its pictures beside it, and its folder gets a `.nomedia` file. A chapter already downloaded is skipped. After each chapter the task waits the cooldown in the app's settings, `chapterDownloadCooldownMs`, which is 1000 ms when unset. When the source answers 429, the chapter waits at least 3.5 seconds and is tried once more. A failure posts a warning, and the task reports all of them at its end.
+Each chapter is fetched through its plugin and saved as `index.html`, with its pictures beside it, and its folder gets a `.nomedia` file. A chapter already downloaded is skipped. After each chapter it saves, the task waits the cooldown in the app's settings, `chapterDownloadCooldownMs`, which is 1000 ms when unset; a skipped or failed chapter goes straight on. When the source answers 429, the chapter waits at least 3.5 seconds and is tried once more. Only the task's first failed chapter posts a warning, and the task reports every failure at its end.
 
 The Downloads page, opened from More, lists downloaded chapters grouped by novel. A chapter opens in the reader, a cover opens its novel, and one chapter or all downloads can be deleted after confirmation. Deleting never touches imported local novels.
 
-An interrupted download does not yet go on from its saved chapter: `parity/downloads.json` marks that row, DL-20, as blocked.
+An interrupted download goes on from the last chapter it saved. `parity/downloads.json` keeps row DL-20 blocked until a phone has shown it.
 
 ## Reading aloud
 
