@@ -337,3 +337,26 @@ test "a long name on the statistics page takes two lines" {
 
 /// How many lines of `t` high the box `id` is; 0 when it is not drawn.
 fn Flow.lines(r: Flow, id: ui.Id, t: kit.Type) -> u64 { std.f32.round((match r.w.rect_of(id) { .Some(at) => at.h, .None => 0.0 }) / r.d.sh.look.font(t).line_height).to_u64() }
+
+/// Advanced, delete read chapters: LNReader's deleteDownloadedFiles has one message for whatever kept the folder.
+test "read chapters whose folder cannot be deleted say so in LNReader's words and stay downloaded" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Live, bridge.Java, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        let db = data.open_library(files, data.BuiltIn { default: "Default", local: "Local" })?
+        defer db.close()
+        let _ = db.run("INSERT INTO Novel (id, path, pluginId, name) VALUES (1, 'made/lantern', 'made-up', 'The Far Lantern'); INSERT INTO Chapter (id, novelId, path, name, unread, isDownloaded) VALUES (7, 1, 'ch-7', 'The 7. Lamp', 0, 1)")?
+        let kept = "$files/Novels/made-up/1/7"
+        std.sys.Fs.make_dir_all(kept)?
+        std.sys.Fs.write("$kept/index.html", std.bytes.of_str("<p>made up</p>"))?
+        let r = flow("advanced")
+        let _ = std.sys.run_argvs([["chmod", "500", "$kept"]], 1)?
+        let why = clean_in("delete_read", files, "$files/Novels")
+        let _ = std.sys.run_argvs([["chmod", "700", "$kept"]], 1)?
+        r.d.sh.wants.clear()
+        r.d.p.told(mut r.d.sh, std.json.encode(News { what: "delete_read", ok: why == "", why }))
+        assert r.d.sh.wants == [kit.Want.Toast("Can't delete the chapter folder")]
+        assert db.run("SELECT isDownloaded FROM Chapter WHERE id = 7")? == "1"
+    }
+}

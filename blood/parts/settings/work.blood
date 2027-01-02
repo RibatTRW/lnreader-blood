@@ -258,23 +258,31 @@ pub fn Pages.told(mut s: Pages, mut sh: kit.Shell, news: str) {
             if !n.ok { sh.wants.push(.Toast(w.get(.AdvancedSettingsScreen_ShareCrashLogsFailed))) }
         }
         "clear_cached" => sh.wants.push(.Toast(if n.ok { w.get(.AdvancedSettingsScreen_CachedNovelsDeletedToast) } else { n.why.clone() }))
-        "delete_read" => sh.wants.push(.Toast(if n.ok { w.get(.NovelScreen_ReadChaptersDeleted) } else { n.why.clone() }))
+        "delete_read" => sh.wants.push(.Toast(if n.ok { w.get(.NovelScreen_ReadChaptersDeleted) } else if n.why == STAYS { w.get(.NovelScreen_DeleteChapterError) } else { n.why.clone() }))
         _ => {}
     }
 }
+
+/// What `clean` answers when a chapter's files could not be deleted; `told` has the words, in the app's language.
+const STAYS: str = "files stay"
 
 /// The long work of `Want.Clean`, called back from a thread of its own. Answers what went wrong, or nothing.
 fn clean(what: str) -> str needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
     let files = bridge.ask("app.files_dir", "") catch { bridge.Refused { why } => return why }
     let folder = data.storage.folders() catch { bridge.Refused { why } => return why }
+    clean_in(what, files, folder.novels())
+}
+
+/// `clean`, where the chapters' files are in `novels`.
+fn clean_in(what: str, files: str, novels: str) -> str needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
     let db = library(files, words.open("")) catch { Undone { why } => return why }
     defer db.close()
     if what == "clear_cached" {
         data.novels.delete_cached(db) catch { data.SqlError { code, why } => return "SQLite error $code: $why" }
     } else {
-        data.chapters.delete_read_downloads(db, folder.novels()) catch {
+        data.chapters.delete_read_downloads(db, novels) catch {
             data.SqlError { code, why } => return "SQLite error $code: $why"
-            data.chapters.FilesStay { path, why } => return "$path: $why"
+            data.chapters.FilesStay { .. } => return STAYS.clone()
         }
     }
     ""

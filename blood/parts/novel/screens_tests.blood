@@ -105,13 +105,7 @@ fn Flow.wait(mut r: Flow, frames: u64) needs { plugins.Js, bridge.Java, data.Sql
 }
 
 fn Flow.delete(r: Flow, mut job: Job) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
-    let db = opened(r.files)?
-    defer db.close()
-    store(mut job, db, "${r.files}/Novels") catch {
-        data.SqlError { code: _, why } => fail Wrong { why }
-        data.chapters.FilesStay { path, why } => fail Wrong { why: "$path: $why" }
-        data.novels.Unknown {} => fail Wrong { why: "unknown" }
-    }
+    change_in(mut job, r.files, "${r.files}/Novels")?
 }
 
 /// What a screen reader hears of the controls on the screen, the last one drawn last.
@@ -656,6 +650,30 @@ test "downloads go to the queue once, and a file is deleted from its row or for 
         r.press("Delete")
         assert r.said[3] == "Deleted 2 chapters"
         assert run(files, "SELECT count(*) FROM Chapter WHERE isDownloaded = 1 AND novelId = 1")? == "0"
+    }
+}
+
+/// Checklist NOV-76, NOV-82. LNReader's deleteDownloadedFiles has one message for whatever kept the folder.
+test "a chapter whose folder cannot be deleted says so in LNReader's words and stays downloaded" {
+    provide { plugins.Js, std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files)?
+        let kept = "$files/Novels/made-up/1/7"
+        std.sys.Fs.make_dir_all(kept)?
+        std.sys.Fs.write("$kept/index.html", std.bytes.of_str("<p>made up</p>"))?
+        let _ = std.sys.run_argvs([["chmod", "500", "$kept"]], 1)?
+        let r = flow(files, "1")
+        r.scroll(400.0)
+        r.touch(r.file(6))
+        r.press("Delete")
+        r.hold(r.row(6))
+        r.touch(r.row(1))
+        r.press("Delete")
+        let _ = std.sys.run_argvs([["chmod", "700", "$kept"]], 1)?
+        assert r.said == ["Can't delete the chapter folder", "Can't delete the chapter folder"]
+        assert run(files, "SELECT group_concat(id) FROM Chapter WHERE isDownloaded = 1 AND novelId = 1")? == "1,2,7"
     }
 }
 

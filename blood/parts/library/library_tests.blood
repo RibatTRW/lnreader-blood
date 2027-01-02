@@ -964,6 +964,28 @@ test "a chapter without a number gets the one in its name" {
     }
 }
 
+/// Checklist UPD-13. LNReader's deleteDownloadedFiles has one message for whatever kept the folder.
+test "an update whose folder cannot be deleted says so in LNReader's words and stays downloaded" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let files = dir.path()
+        fill(files, FOUND)?
+        let _ = sql(files, "UPDATE Chapter SET updatedTime = '2026-12-31T09:00:00.000Z' WHERE id = 2")?
+        let r = flow(files, "updates")
+        r.press("The Synthetic 5000-Chapter Chronicle, 3 updates")
+        let kept = "$files/Novels/synthetic-fixture/1/2"
+        std.sys.Fs.make_dir_all(kept)?
+        std.sys.Fs.write("$kept/index.html", std.bytes.of_str("<p>made up</p>"))?
+        let _ = std.sys.run_argvs([["chmod", "500", "$kept"]], 1)?
+        r.touch(r.d.s.file_button(1))
+        r.press("Delete")
+        let _ = std.sys.run_argvs([["chmod", "700", "$kept"]], 1)?
+        assert r.said == ["Can't delete the chapter folder"]
+        assert sql(files, "SELECT isDownloaded FROM Chapter WHERE id = 2")? == "1"
+    }
+}
+
 /// Checklist UPD-16.
 test "no updates and updates that cannot be read say so" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.Clock.Test, std.sys.Random.Live, bridge.Java, data.Sqlite, words.Zone, NoAndroid } {

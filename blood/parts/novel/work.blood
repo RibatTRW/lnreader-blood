@@ -64,6 +64,8 @@ pub struct Job {
 
     /// Why it failed; empty when it did not.
     pub why: str = ""
+    /// A chapter's files could not be deleted. The person is told only that; `why` has the folder.
+    pub stays: bool = false
     /// The source has no such novel.
     pub missing: bool = false
     /// Downloaded chapters that a novel taken out of the library left.
@@ -125,12 +127,16 @@ fn folder() -> str needs { bridge.Java } fails { Wrong } {
 // ---- the library ----
 
 fn change(mut job: Job, files: str) needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
-    let from = if job.act is .Delete | .DeleteAll { folder()? } else { "" }
+    change_in(mut job, files, if job.act is .Delete | .DeleteAll { folder()? } else { "" })?
+}
+
+/// `change`, where the chapters' files are in `from`.
+fn change_in(mut job: Job, files: str, from: str) needs { data.Sqlite, std.sys.Fs, std.sys.Clock, words.Zone } fails { Wrong } {
     let db = opened(files)?
     defer db.close()
     store(mut job, db, from) catch {
         data.SqlError { code: _, why } => fail Wrong { why }
-        data.chapters.FilesStay { path, why } => fail Wrong { why: "$path: $why" }
+        data.chapters.FilesStay { path, why } => { job.stays = true; fail Wrong { why: "$path: $why" } }
         data.novels.Unknown {} => job.missing = true
     }
 }
