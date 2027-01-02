@@ -56,7 +56,8 @@ test "download worker records failures, progress and a single warning" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
-        let log = "${dir.path()}/asked"
+        let log = dir.path().clone()
+        log.push("/asked")
         provide { WorkerFixture(log) } {
             let b = fixture(dir.path())?
             defer b.close()
@@ -76,7 +77,8 @@ test "download worker resumes after its checkpoint and rejects an empty chapter"
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
         let dir = std.r#test.TempDir.new()?
         defer dir.close_quiet()
-        let log = "${dir.path()}/asked"
+        let log = dir.path().clone()
+        log.push("/asked")
         provide { WorkerFixture(log) } {
             let b = fixture(dir.path())?
             defer b.close()
@@ -138,6 +140,41 @@ test "download worker retries a rate-limited chapter once and rests" {
             assert std.sys.Fs.read_text(log)? == "rate\nrate\n"
             assert std.sys.Fs.read_text("$log.sleep")? == "3500\n1000\n"
             assert data.chapters.is_downloaded(b.library, 117)?
+        }
+    }
+}
+
+test "download worker applies fractional cooldown to retry and success" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            data.settings.set(b.settings, "APP_SETTINGS", .Text("{\"chapterDownloadCooldownMs\":1750.5}"))?
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([117]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            assert std.sys.Fs.read_text("$log.sleep")? == "3501\n1750\n"
+        }
+    }
+}
+
+test "download worker writes into the chapter's source and novel folder" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let log = dir.path().clone()
+        log.push("/asked")
+        provide { WorkerFixture(log) } {
+            let b = fixture(dir.path())?
+            defer b.close()
+            let result = run(b, words.Words.open("en", ""), dir.path(), "job", selection([112]), .None)?
+            assert result == tasks.Ended.Done { said: .None }
+            let folder = data.storage.chapter(dir.path(), "river", 11, 112)
+            assert std.sys.Fs.read_text("$folder/.nomedia")? == ","
+            assert std.sys.Fs.read_text("$folder/index.html")? == "<p>fixture</p>"
         }
     }
 }

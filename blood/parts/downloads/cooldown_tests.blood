@@ -1,56 +1,5 @@
 namespace downloads
 
-fn note(path: str, text: str) needs { std.sys.Fs } {
-    let f = std.sys.Fs.open(path, .Append) ?? { assert false; return }
-    defer std.sys.Fs.close_quiet(move f)
-    let _ = std.sys.Fs.write_all(f, "$text\n") ?? { assert false }
-}
-
-layer Recorded(path: str, ms: f64): Source, std.sys.Clock needs { std.sys.Fs } {
-    fn chapter(id: i64, retry: bool) -> bool fails { Failed } {
-        let before = std.sys.Fs.read_text(path) ?? ""
-        note(path, "chapter $id")
-        if id == 118 { note(path, if retry { "cooldown after retry" } else { "cooldown before retry" }) }
-        if (id == 118 && !before.contains("chapter 118")) || (id == 111 && !before.contains("chapter 111")) || (id == 117 && !before.contains("chapter 117")) || id == 116 { fail Failed { why: "limited", limited: true } }
-        if id == 114 { fail Failed { why: "other", limited: false } }
-        id != 115
-    }
-    fn cooldown() -> f64 fails { Failed } {
-        let log = std.sys.Fs.read_text(path) ?? ""
-        if log.contains("cooldown after retry") { 1200.0 } else if log.contains("cooldown before retry") { 1000.0 } else { ms }
-    }
-    fn now() -> u64 { 0 }
-    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: 0 } }
-    fn sleep(d: std.time.Duration) { let ms = (d.to_seconds_f64() * 1000.0).round().to_i64(); note(path, "rest $ms") }
-    fn zone_offset(at: std.time.Timestamp) -> i64 { let _ = at; 0 }
-}
-
-test "a rate limited chapter retries once and successful chapters rest" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live } {
-        let dir = std.r#test.TempDir.new()?
-        defer dir.close_quiet()
-        let path = dir.path().clone()
-        path.push("/calls")
-        provide { Recorded(path, 2000.0) } {
-            download_one(111)?
-            download_one(112)?
-            download_one(113)?
-            assert (try download_one(114)) is .Err(_)
-            download_one(115)?
-            download_one(118)?
-        }
-        provide { Recorded(path, 1000.0) } {
-            assert (try download_one(116)) is .Err(_)
-            download_one(117)?
-        }
-        let fractional = dir.path().clone()
-        fractional.push("/fractional")
-        provide { Recorded(fractional, 1750.5) } { download_one(117)? }
-        assert std.sys.Fs.read_text(fractional)? == "chapter 117\nrest 3501\nchapter 117\nrest 1750\n"
-        assert std.sys.Fs.read_text(path)? == "chapter 111\nrest 4000\nchapter 111\nrest 2000\nchapter 112\nrest 2000\nchapter 113\nrest 2000\nchapter 114\nchapter 115\nchapter 118\ncooldown before retry\nrest 3500\nchapter 118\ncooldown after retry\nrest 1200\nchapter 116\nrest 3500\nchapter 116\nchapter 117\nrest 3500\nchapter 117\nrest 1200\n"
-    }
-}
-
 test "download cooldown comes from saved app settings" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.Clock.Live, data.Sqlite } {
         let dir = std.r#test.TempDir.new()?

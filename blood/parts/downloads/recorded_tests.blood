@@ -194,7 +194,6 @@ test "recorded rate-limit requests and configured cooldown match on the host" {
             let flags = ""
             for id in 111i64..114i64 { let value = if data.chapters.is_downloaded(b.library, id)? { "1" } else { "0" }; flags.push("$id|$value\n") }
             assert flags == ((expected.get("chapter_flags") ?? std.json.Value.Null).as_str() ?? "")
-            assert (expected.get("retry_gap_at_least_4000") ?? std.json.Value.Null).as_bool() == .Some(true)
         }
     }
 }

@@ -169,7 +169,10 @@ fn App.arrive(mut s: App, was: str) {
     s.settings.opened(mut s.shell, was, now)
     if was == "task queue" { s.tasks.leave(mut s.shell.look) }
     if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
-    if was == "downloads" { s.downloads.unwatch(mut s.shell.look) }
+    if was == "downloads" {
+        s.downloads.unwatch(mut s.shell.look)
+        if !s.has("downloads") { s.downloads.close() }
+    }
     if now == "downloads" {
         let at = s.shell.pages.len()
         s.downloads.watch(mut s.shell.look, ui.key("root").child("page$at").child("in").child("downloads").child("page").child("list"))

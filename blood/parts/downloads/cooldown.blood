@@ -3,24 +3,6 @@ namespace downloads
 
 pub struct Failed { pub why: str, pub limited: bool = false }
 
-pub shareable service Source {
-    /// False means the chapter was already downloaded and no cooldown is due.
-    fn chapter(id: i64, retry: bool) -> bool fails { Failed }
-    fn cooldown() -> f64 fails { Failed }
-}
-
-pub fn download_one(id: i64) needs { Source, std.sys.Clock } fails { Failed } {
-    let saved = match try Source.chapter(id, false) {
-        .Ok(saved) => saved
-        .Err(e) => {
-            if !e.limited { fail e }
-            retry_wait(Source.cooldown()?)?
-            Source.chapter(id, true)?
-        }
-    }
-    if saved { std.sys.Clock.sleep(std.time.millis(Source.cooldown()?.to_i64())) }
-}
-
 pub fn cooldown(db: data.Db) -> f64 needs { data.Sqlite } fails { data.SqlError } {
     let text = data.settings.text(db, "APP_SETTINGS")? ?? ""
     let settings = std.json.Value.parse(text) ?? std.json.Value.Null

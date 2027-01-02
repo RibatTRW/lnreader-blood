@@ -13,6 +13,7 @@ pub struct Page {
     pub groups: Vec<data.chapters.Downloads> = []
     pub chapters: Vec<data.Listed> = []
     pub expanded: Vec<i64> = []
+    rows: Vec<Display> = []
     pub jobs: Vec<Job> = []
     pub goes: Vec<kit.Go> = []
     pub said: Vec<str> = []
@@ -31,11 +32,19 @@ pub fn Page.enter(mut s: Page) {
     s.asking = false
     s.deleting = .None
     s.clearing = false
+    s.jobs.clear()
+    s.jobs.push(Job { action: .Load, generation: s.generation })
+}
+
+pub fn Page.close(mut s: Page) {
+    s.generation += 1
     s.loaded = false
     s.error = ""
     s.groups.clear()
+    s.chapters.clear()
+    s.expanded.clear()
+    s.rows.clear()
     s.jobs.clear()
-    s.jobs.push(Job { action: .Load, generation: s.generation })
 }
 
 pub fn Page.on(mut s: Page, m: Press) {
@@ -48,12 +57,15 @@ pub fn Page.on(mut s: Page, m: Press) {
         }
         .Novel(id) => s.goes.push(.Open(kit.Page { name: "novel", arg: "$id" }))
         .Chapter(id) => s.goes.push(.Open(kit.shortcut(id)))
-        .Fold(id) => if s.expanded.contains(id) {
-            s.expanded.retain(|n| n != id)
-            s.chapters.retain(|c| c.chapter.novel_id != id)
-        } else {
-            s.expanded.push(id)
-            s.jobs.push(Job { action: .Chapters(id), generation: s.generation })
+        .Fold(id) => {
+            if s.expanded.contains(id) {
+                s.expanded.retain(|n| n != id)
+                s.chapters.retain(|c| c.chapter.novel_id != id)
+            } else {
+                s.expanded.push(id)
+                s.jobs.push(Job { action: .Chapters(id), generation: s.generation })
+            }
+            s.rebuild_rows()
         }
         .Delete { id, novel, plugin, said } => s.deleting = .Some(Job { action: .Delete { id, novel, plugin: plugin.clone() }, generation: s.generation, said: said.clone() })
         .ConfirmDelete => if std.mem.take(mut s.deleting) is .Some(job) { s.jobs.push(job.clone()) }
@@ -71,6 +83,7 @@ pub fn Page.heard(mut s: Page, job: Job) {
     if job.generation != s.generation { return }
     if job.why != "" {
         if job.action is .Clear { s.asking = false; s.clearing = false }
+        if job.action is .Chapters(_) { s.expanded.clear(); s.chapters.clear(); s.rebuild_rows() }
         if job.action is .Load { s.loaded = true; s.error = job.why.clone() } else { s.said.push(job.why.clone()) }
         if job.action is .Delete { .. } | .Clear { s.jobs.push(Job { action: .Load, generation: s.generation }) }
         return
@@ -83,10 +96,12 @@ pub fn Page.heard(mut s: Page, job: Job) {
             s.expanded.retain(|n| s.groups.any(|g| g.novel.id == n))
             s.chapters.retain(|c| s.expanded.contains(c.chapter.novel_id))
             for id in s.expanded { s.jobs.push(Job { action: .Chapters(id), generation: s.generation }) }
+            s.rebuild_rows()
         }
         .Chapters(id) => if s.expanded.contains(id) {
             s.chapters.retain(|c| c.chapter.novel_id != id)
             for c in job.chapters { s.chapters.push(c.clone()) }
+            s.rebuild_rows()
         }
         .Delete { .. } => {
             if job.said != "" { s.said.push(job.said.clone()) }
@@ -97,6 +112,7 @@ pub fn Page.heard(mut s: Page, job: Job) {
             s.clearing = false
             s.expanded.clear()
             s.chapters.clear()
+            s.rebuild_rows()
             s.jobs.push(Job { action: .Load, generation: s.generation })
         }
     }

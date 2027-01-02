@@ -32,7 +32,7 @@ fn page_answer(arg: [u8], language: str) -> Vec<u8>
         bridge.Refused { why } => Job { why, ..job.clone() }
         data.SqlError { code, why } => Job { why: "SQLite error $code: $why", ..job.clone() }
         std.sys.IoError { kind, path } => Job { why: "$kind at $path", ..job.clone() }
-        data.chapters.FilesStay { path, why } => Job { why: "$why at $path", ..job.clone() }
+        data.chapters.FilesStay { .. } => Job { why: words.open(language).get(.NovelScreen_DeleteChapterError), ..job.clone() }
     }
     std.bytes.of_str(std.json.encode(out))
 }

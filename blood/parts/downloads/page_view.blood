@@ -28,16 +28,15 @@ pub fn Page.draw(s: Page, l: kit.Look, mut v: ui.View<Press>, covers: kit.Covers
             kit.empty_view(l, mut v, "empty", "(˘･_･˘)", l.tr(.DownloadScreen_NoDownloads), [])
         } else {
             v.scroll("list", ui.Box { h: .Fill, pad: ui.Insets { bottom: l.edges.bottom, specified: true } }) { mut v =>
-                let rows = s.rows()
-                let (first, end) = s.near(l, rows.len())
+                let (first, end) = s.near(l, s.rows.len())
                 v.spacer("before", .Fill, .Fixed(first.to_f32() * 64.0))
                 for i in first..end {
-                    match rows[i] {
+                    match s.rows[i] {
                         .Group(g) => draw_group(s, l, covers, mut v, g)
                         .Chapter(n, c) => draw_chapter(l, covers, mut v, n, c)
                     }
                 }
-                v.spacer("after", .Fill, .Fixed((rows.len() - end).to_f32() * 64.0))
+                v.spacer("after", .Fill, .Fixed((s.rows.len() - end).to_f32() * 64.0))
             }
         }
     }
@@ -63,12 +62,13 @@ fn draw_group(s: Page, l: kit.Look, covers: kit.Covers, mut v: ui.View<Press>, g
     let p = l.t.p
     let id = g.novel.id
     let open = s.expanded.contains(id)
+    let name = g.novel.name.clone()
     let count = g.count
     let label = l.tr(.DownloadScreen_DownloadsLower)
     let style = v.style(ui.Style { pressed_bg: .Some(l.pressed(.None)), pad: ui.Insets { left: 16.0 + l.edges.left, right: 16.0 + l.edges.right, specified: true } })
     v.row("group $id", ui.Box { h: .Fixed(64.0), align: .Center, style }) { mut v =>
         v.on_click(.Fold(id))
-        v.describe_label(g.novel.name)
+        v.describe_label("$name, $count $label")
         if open { v.describe(ui.EXPANDED, "") }
         face(l, covers, mut v, g.novel)
         v.col("words", ui.Box {}) { mut v =>
@@ -119,17 +119,16 @@ fn draw_chapter(l: kit.Look, covers: kit.Covers, mut v: ui.View<Press>, n: data.
 
 enum Display { Group(data.chapters.Downloads), Chapter(data.Brief, data.Chapter) }
 
-fn Page.rows(s: Page) -> Vec<Display> {
-    let rows: Vec<Display> = []
+fn Page.rebuild_rows(mut s: Page) {
+    s.rows.clear()
     for g in s.groups {
         if g.count > 1 {
-            rows.push(.Group(g.clone()))
+            s.rows.push(.Group(g.clone()))
             if s.expanded.contains(g.novel.id) {
-                for c in s.chapters { if c.chapter.novel_id == g.novel.id { rows.push(.Chapter(g.novel.clone(), c.chapter.clone())) } }
+                for c in s.chapters { if c.chapter.novel_id == g.novel.id { s.rows.push(.Chapter(g.novel.clone(), c.chapter.clone())) } }
             }
-        } else if g.chapter is .Some(c) { rows.push(.Chapter(g.novel.clone(), c.clone())) }
+        } else if g.chapter is .Some(c) { s.rows.push(.Chapter(g.novel.clone(), c.clone())) }
     }
-    rows
 }
 
 fn Page.near(s: Page, l: kit.Look, count: u64) -> (u64, u64) {
@@ -145,10 +144,9 @@ fn visible(place: kit.Place, count: u64) -> (u64, u64) {
 
 pub fn Page.shown(s: Page, l: kit.Look, scale: f32) -> Vec<kit.Shown> {
     let out: Vec<kit.Shown> = []
-    let rows = s.rows()
-    let (first, end) = s.near(l, rows.len())
+    let (first, end) = s.near(l, s.rows.len())
     for i in first..end {
-        let novel = match rows[i] { .Group(g) => g.novel.clone(), .Chapter(n, _) => n.clone() }
+        let novel = match s.rows[i] { .Group(g) => g.novel.clone(), .Chapter(n, _) => n.clone() }
         if novel.cover is .Some(uri) { out.push(kit.Shown { uri: uri.clone(), w: (40.0 * scale).to_u32(), h: (40.0 * scale).to_u32() }) }
     }
     out

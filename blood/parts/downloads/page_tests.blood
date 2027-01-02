@@ -101,3 +101,42 @@ test "Downloads error can be retried and replaced by a successful result" {
     p.heard(Job { action: .Load, generation, groups: [group()] })
     assert p.loaded && p.error == "" && p.groups == [group()]
 }
+
+test "a failed group load folds every open group" {
+    let p = Page {}
+    p.enter()
+    let generation = p.generation
+    p.jobs.clear()
+    p.heard(Job { action: .Load, generation, groups: [group()] })
+    p.on(.Fold(11))
+    p.heard(Job { action: .Chapters(11), generation, why: "database unavailable" })
+    assert p.expanded.is_empty()
+}
+
+test "returning to Downloads keeps its loaded list visible" {
+    let p = Page {}
+    p.enter()
+    let generation = p.generation
+    p.heard(Job { action: .Load, generation, groups: [group()] })
+    p.on(.Fold(11))
+    p.enter()
+    assert p.loaded && p.groups.len() == 1 && p.expanded == [11]
+    p.close()
+    p.enter()
+    assert !p.loaded && p.groups.is_empty() && p.expanded.is_empty()
+}
+
+test "Downloads rows follow loaded chapters and folding" {
+    let chapter = data.Chapter { id: 111, novel_id: 11, path: "chapter", name: "Chapter 1", release_time: .None, read_time: .None, updated_time: .None, chapter_number: .Some(1.0), page: .None, position: .None, progress: .None, scanlator: .None, time_spent: .None }
+    let listed = data.Listed { chapter, plugin_id: "river", novel_name: "River Tale 1", novel_path: "river/1", novel_cover: .None }
+    let p = Page {}
+    p.enter()
+    let generation = p.generation
+    p.heard(Job { action: .Load, generation, groups: [group()] })
+    assert p.rows.len() == 1
+    p.on(.Fold(11))
+    p.heard(Job { action: .Chapters(11), generation, chapters: [listed] })
+    assert p.rows.len() == 2 && p.rows[1] is .Chapter(_, _)
+    p.on(.Fold(11))
+    assert p.rows.len() == 1 && p.rows[0] is .Group(_)
+}

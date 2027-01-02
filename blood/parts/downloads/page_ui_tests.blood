@@ -14,6 +14,7 @@ test "Downloads screen opens a group and asks before clearing" {
     let desk = Desk { look }
     desk.page.loaded = true
     desk.page.groups = [group()]
+    desk.page.rebuild_rows()
     let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
     let shell = ui.FakeShell {}
     let _ = scene.step(desk, mut shell, ui.OutlineText {})
@@ -40,6 +41,7 @@ test "Downloads screen bounds the rows drawn for a long list" {
         g.novel.id = id
         desk.page.groups.push(move g)
     }
+    desk.page.rebuild_rows()
     let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
     let shell = ui.FakeShell {}
     let _ = scene.step(desk, mut shell, ui.OutlineText {})
@@ -62,6 +64,7 @@ test "Downloads chapter row, cover and delete button have distinct actions" {
     g.chapter = .Some(data.Chapter { id: 111, novel_id: 11, path: "chapter", name: "Chapter 1", release_time: .None, unread: .Some(true), read_time: .None, updated_time: .None, chapter_number: .Some(1.0), page: .None, position: .None, progress: .None, scanlator: .None, time_spent: .None })
     desk.page.loaded = true
     desk.page.groups = [g]
+    desk.page.rebuild_rows()
     let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
     let shell = ui.FakeShell {}
     let _ = scene.step(desk, mut shell, ui.OutlineText {})

@@ -24,12 +24,6 @@ pub layer NativeChapters: Chapters needs { plugins.Js, bridge.Java, data.Sqlite,
     }
 }
 
-pub fn fetched(db: data.Db, novels: str, chapter: data.Chapter, novel: data.Novel) needs { data.Sqlite, std.sys.Clock, std.sys.Fs, Chapters, Render } fails { Failed } {
-    let html = Chapters.fetch(novel.plugin_id, chapter.path)?
-    let folder = data.storage.chapter(novels, novel.plugin_id, novel.id, chapter.id)
-    save_and_mark(db, chapter.id, novel.plugin_id, folder, html)?
-}
-
 fn missing_plugin(id: str, error: plugins.Failed) -> bool {
     error.why == "Unknown plugin: $id" && error.code is .None && error.status is .None
 }
