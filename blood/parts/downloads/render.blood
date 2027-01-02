@@ -1,0 +1,37 @@
+namespace downloads
+
+pub shareable service Pages {
+    fn page(plugin: str, html: str, folder: str, failed: Vec<plugins.SavedPicture>) -> plugins.SavedPage fails { Failed }
+    fn picture(plugin: str, url: str, path: str) fails { Failed }
+}
+
+pub fn rendered(plugin: str, html: str, folder: str) -> str needs { Pages } fails { Failed } {
+    let page = Pages.page(plugin, html, folder, [])?
+    let failed: Vec<plugins.SavedPicture> = []
+    for picture in page.pictures {
+        let name = picture.file.clone()
+        if (try Pages.picture(plugin, picture.url, "$folder/$name")) is .Err(e) {
+            let why = e.why.clone()
+            failed.push(plugins.SavedPicture { file: picture.file.clone(), url: picture.url.clone(), error: .Some("Error: $why") })
+        }
+    }
+    if failed.is_empty() { page.html.clone() } else { Pages.page(plugin, html, folder, failed)?.html.clone() }
+}
+
+pub layer NativePages: Pages needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    fn page(plugin: str, html: str, folder: str, failed: Vec<plugins.SavedPicture>) -> plugins.SavedPage fails { Failed } {
+        plugins.saved_page(plugin, html, folder, failed) catch { plugins.Failed { why, .. } => fail Failed { why } }
+    }
+    fn picture(plugin: str, url: str, path: str) fails { Failed } {
+        let about = plugins.about(plugin) catch { plugins.Failed { why, .. } => fail Failed { why } }
+        let request = about.image
+        let body: network.Body = match request.body { .Some(b) => .Text(b.clone()), .None => .Absent }
+        network.download_file(url, path, network.Init { method: request.method.clone(), headers: .Plain(request.headers.clone()), body }) catch { network.Failed { why } => fail Failed { why } }
+    }
+}
+
+pub layer Android: Render needs { Pages } {
+    fn chapter(plugin: str, html: str, folder: str) -> str fails { Failed } {
+        rendered(plugin, html, folder)?
+    }
+}

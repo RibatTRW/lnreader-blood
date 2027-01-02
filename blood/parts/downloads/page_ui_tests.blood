@@ -1,0 +1,121 @@
+namespace downloads
+
+struct Desk { look: kit.Look, page: Page = Page {}, covers: kit.Covers = kit.Covers.new() }
+
+impl ui.App<Press> for Desk {
+    fn draw(s: Desk, mut v: ui.View<Press>) { s.page.draw(s.look, mut v, s.covers) }
+    fn on(mut s: Desk, msg: Press, mut _cmds: ui.Cmds<Press>) { s.page.on(msg) }
+}
+
+test "Downloads screen opens a group and asks before clearing" {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 800.0
+    let desk = Desk { look }
+    desk.page.loaded = true
+    desk.page.groups = [group()]
+    let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(desk, mut shell, ui.OutlineText {})
+    let group = ui.key("page").child("list").child("group 11")
+    let at = scene.rect_of(group) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert at.w > 0.0
+    scene.input(mut desk, .Down { x: at.x + at.w - 30.0, y: at.y + at.h / 2.0 })
+    scene.input(mut desk, .Up { x: at.x + at.w - 30.0, y: at.y + at.h / 2.0 })
+    assert desk.page.expanded == [11]
+    desk.page.on(.AskClear)
+    scene.invalidate()
+    let _ = scene.step(desk, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("remove downloads")) is .Some(_)
+}
+
+test "Downloads screen bounds the rows drawn for a long list" {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 800.0
+    let desk = Desk { look }
+    desk.page.loaded = true
+    for id in 0..100i64 {
+        let g = group()
+        g.novel.id = id
+        desk.page.groups.push(move g)
+    }
+    let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(desk, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("page").child("list").child("group 1")) is .Some(_)
+    assert scene.rect_of(ui.key("page").child("list").child("group 99")) is .None
+}
+
+test "Downloads list clamps its visible range after the list shrinks" {
+    let (first, end) = visible(kit.Place { y: 6400.0, view: 800.0 }, 2)
+    assert first <= end && end <= 2
+}
+
+test "Downloads chapter row, cover and delete button have distinct actions" {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 800.0
+    let desk = Desk { look }
+    let g = group()
+    g.count = 1
+    g.chapter = .Some(data.Chapter { id: 111, novel_id: 11, path: "chapter", name: "Chapter 1", release_time: .None, unread: .Some(true), read_time: .None, updated_time: .None, chapter_number: .Some(1.0), page: .None, position: .None, progress: .None, scanlator: .None, time_spent: .None })
+    desk.page.loaded = true
+    desk.page.groups = [g]
+    let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(desk, mut shell, ui.OutlineText {})
+    let info = ui.key("page").child("info")
+    let icon = scene.rect_of(info.child("icon")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let note = scene.rect_of(info.child("words")) ?? ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    assert icon.h > 0.0 && note.y >= icon.y + icon.h
+    let row = ui.key("page").child("list").child("chapter 111")
+    assert scene.rect_of(row.child("words").child("chapter").child("dot")) is .Some(_)
+    let body = scene.rect_of(row) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert body.w > 0.0
+    scene.input(mut desk, .Down { x: body.x + 160.0, y: body.y + body.h / 2.0 })
+    scene.input(mut desk, .Up { x: body.x + 160.0, y: body.y + body.h / 2.0 })
+    assert desk.page.goes == [.Open(kit.shortcut(111))]
+    desk.page.goes.clear()
+    let cover = scene.rect_of(row.child("novel")) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert cover.w > 0.0
+    scene.input(mut desk, .Down { x: cover.x + cover.w / 2.0, y: cover.y + cover.h / 2.0 })
+    scene.input(mut desk, .Up { x: cover.x + cover.w / 2.0, y: cover.y + cover.h / 2.0 })
+    assert desk.page.goes == [.Open(kit.Page { name: "novel", arg: "11" })]
+    desk.page.goes.clear()
+    let delete = scene.rect_of(row.child("delete")) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert delete.w > 0.0
+    scene.input(mut desk, .Down { x: delete.x + delete.w / 2.0, y: delete.y + delete.h / 2.0 })
+    scene.input(mut desk, .Up { x: delete.x + delete.w / 2.0, y: delete.y + delete.h / 2.0 })
+    assert desk.page.goes.is_empty()
+    assert desk.page.jobs.is_empty()
+    assert desk.page.deleting is .Some(_)
+    desk.page.on(.CancelDelete)
+    assert desk.page.deleting is .None && desk.page.jobs.is_empty()
+    desk.page.on(.Delete { id: 111, novel: 11, plugin: "river", said: "Deleted" })
+    desk.page.on(.ConfirmDelete)
+    assert desk.page.deleting is .None
+    assert desk.page.jobs.len() == 1 && desk.page.jobs[0].action == Action.Delete { id: 111, novel: 11, plugin: "river" }
+}
+
+test "Downloads loading and Retry are visible and actionable" {
+    let look = kit.Look.new(kit.theme(kit.Choice {}, false, .None))
+    look.w = 400.0
+    look.h = 800.0
+    let desk = Desk { look }
+    desk.page.enter()
+    let scene = ui.Scene.open<Press>(4096, 400.0, 800.0)
+    let shell = ui.FakeShell {}
+    let _ = scene.step(desk, mut shell, ui.OutlineText {})
+    assert scene.rect_of(ui.key("page").child("loading").index(0).child("cover")) is .Some(_)
+    desk.page.jobs.clear()
+    desk.page.heard(Job { action: .Load, generation: desk.page.generation, why: "database unavailable" })
+    scene.invalidate()
+    let _ = scene.step(desk, mut shell, ui.OutlineText {})
+    let action = ui.key("page").child("error").child("actions").child("space").index(0).child("action")
+    let rect = scene.rect_of(action) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }
+    assert rect.w > 0.0
+    scene.input(mut desk, .Down { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0 })
+    scene.input(mut desk, .Up { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0 })
+    assert !desk.page.loaded && desk.page.error == "" && desk.page.jobs.len() == 1
+}

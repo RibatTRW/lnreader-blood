@@ -1,0 +1,44 @@
+namespace downloads
+
+layer ChapterFixture: Chapters, Render needs { std.sys.Fs } {
+    fn present(plugin: str) -> bool fails { Failed } { plugin != "missing" }
+    fn fetch(plugin: str, path: str) -> str fails { Failed } {
+        assert plugin == "river" && path == "chapter"
+        "<p>fixture</p>"
+    }
+    fn chapter(plugin: str, html: str, folder: str) -> str fails { Failed } {
+        assert plugin == "river" && html == "<p>fixture</p>"
+        let _ = folder
+        "<html><body><p>fixture</p></body></html>"
+    }
+}
+
+test "a fetched chapter is saved under its source, novel and chapter ids" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.Clock.Live, data.Sqlite, ChapterFixture } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let db = data.open_library(dir.path(), data.BuiltIn { default: "Default", local: "Local" })?
+        defer db.close()
+        let _ = db.run("INSERT INTO Novel (id, path, pluginId, name) VALUES (11, 'novel', 'river', 'River'); INSERT INTO Chapter (id, novelId, path, name, isDownloaded) VALUES (111, 11, 'chapter', 'Chapter 1', 0)")?
+        let chapter = data.chapters.by_id(db, 111)? ?? { assert false; return }
+        let novel = data.novels.by_id(db, 11)? ?? { assert false; return }
+        fetched(db, dir.path(), chapter, novel)?
+        let folder = data.storage.chapter(dir.path(), "river", 11, 111)
+        assert std.sys.Fs.read_text("$folder/.nomedia")? == ","
+        assert std.sys.Fs.read_text("$folder/index.html")? == "<html><body><p>fixture</p></body></html>"
+        assert data.chapters.is_downloaded(db, 111)?
+    }
+}
+
+test "only a structured rate limit is retryable" {
+    assert plugin_error(plugins.Failed { why: "busy", status: .Some(429) }).limited
+    assert plugin_error(plugins.Failed { why: "busy", code: .Some("Too many requests (429). Please try again later.") }).limited
+    assert !plugin_error(plugins.Failed { why: "429" }).limited
+}
+
+test "a plugin that cannot load is reported as missing without hiding other errors" {
+    assert missing_plugin("river", plugins.Failed { why: "Unknown plugin: river" })
+    assert !missing_plugin("river", plugins.Failed { why: "Unknown plugin: hill" })
+    assert !missing_plugin("river", plugins.Failed { why: "Unknown plugin: river", status: .Some(429) })
+    assert !missing_plugin("river", plugins.Failed { why: "network offline" })
+}

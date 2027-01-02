@@ -73,6 +73,7 @@ public final class Shell {
     public static final int CLOUD = 18;
     /** A link or a shared text came, the person left and came back, or something asked of the system part is over. */
     public static final int SYSTEM = 19;
+    public static final int DOWNLOADS = 20;
 
     /** Eleven times the slowest cold start measured so far, 0.9 seconds on an emulator. */
     private static final long DRAW_LIMIT_MS = 10_000;

@@ -1,0 +1,103 @@
+namespace downloads
+
+fn group() -> data.chapters.Downloads {
+    data.chapters.Downloads { novel: data.Brief { id: 11, plugin_id: "river", name: "River Tale 1", path: "river/1", cover: .None }, count: 2, chapter: .None }
+}
+
+test "downloads group expansion and chapter navigation" {
+    let p = Page {}
+    p.enter()
+    assert p.jobs.len() == 1 && p.jobs[0].action is .Load
+    let generation = p.generation
+    p.jobs.clear()
+    p.heard(Job { action: .Load, generation, groups: [group()] })
+    assert p.groups == [group()]
+    p.on(.Fold(11))
+    assert p.expanded == [11] && p.jobs.len() == 1 && p.jobs[0].action == Action.Chapters(11)
+    p.on(.Chapter(112))
+    p.on(.Novel(11))
+    assert p.goes == [.Open(kit.shortcut(112)), .Open(kit.Page { name: "novel", arg: "11" })]
+    p.on(.Fold(11))
+    assert p.expanded.is_empty()
+}
+
+test "downloads clear requires confirmation and stale answers do not replace the current list" {
+    let p = Page {}
+    p.enter()
+    let old = p.generation
+    p.jobs.clear()
+    p.on(.AskClear)
+    assert p.asking && p.jobs.is_empty()
+    p.on(.Keep)
+    assert !p.asking && p.jobs.is_empty()
+    p.on(.AskClear)
+    p.on(.Back)
+    assert !p.asking && p.goes.is_empty()
+    p.on(.AskClear)
+    p.on(.Clear)
+    assert p.asking && p.clearing && p.jobs.len() == 1 && p.jobs[0].action is .Clear
+    p.on(.Back)
+    assert p.asking
+    p.heard(Job { action: .Clear, generation: old })
+    assert !p.asking && !p.clearing
+    p.enter()
+    p.heard(Job { action: .Load, generation: old, groups: [group()] })
+    assert p.groups.is_empty()
+}
+
+test "downloads page lists and deletes remote chapters but leaves local books" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Random.Live, std.sys.Clock.Live, data.Sqlite } {
+        let dir = std.r#test.TempDir.new()?
+        defer dir.close_quiet()
+        let root = dir.path().clone()
+        let b = fixture(root)?
+        defer b.close()
+        let _ = b.library.run("INSERT INTO Novel (id, path, pluginId, name, isLocal) VALUES (12, 'local', 'local', 'Local Book', 1); INSERT INTO Chapter (id, novelId, path, name, isDownloaded) VALUES (121,12,'epub','Local Chapter',1);")?
+        data.chapters.set_downloaded(b.library, [111,112], true)?
+        for path in ["river/11/111", "river/11/112", "local/12/121"] { std.sys.Fs.make_dir_all("$root/$path")? }
+        let loaded = page_work(b.library, root, Job { action: .Load, generation: 1 })?
+        assert loaded.groups.len() == 1 && loaded.groups[0].novel.id == 11 && loaded.groups[0].count == 2
+        let listed = page_work(b.library, root, Job { action: .Chapters(11), generation: 1 })?
+        assert listed.chapters.len() == 2 && listed.chapters[0].chapter.id == 111
+        let _ = page_work(b.library, root, Job { action: .Delete { id: 111, novel: 11, plugin: "river" }, generation: 1 })?
+        assert !data.chapters.is_downloaded(b.library, 111)? && data.chapters.is_downloaded(b.library, 112)?
+        assert !(std.sys.Fs.exists("$root/river/11/111") ?? true)
+        let _ = page_work(b.library, root, Job { action: .Clear, generation: 1 })?
+        assert !data.chapters.is_downloaded(b.library, 112)? && data.chapters.is_downloaded(b.library, 121)?
+        assert std.sys.Fs.exists("$root/local/12/121")?
+    }
+}
+
+test "downloaded chapter number follows the source fallback for zero" {
+    assert display_number("River Tale 1", "Chapter 2", .Some(0.0)) == 2.0
+    assert display_number("River Tale 1", "Chapter 2", .None) == 2.0
+    assert display_number("River Tale 1", "Chapter 2", .Some(-1.0)) == -1.0
+}
+
+test "a rejected Downloads job releases its confirmation and refreshes" {
+    let p = Page {}
+    p.enter()
+    p.jobs.clear()
+    p.on(.AskClear)
+    p.on(.Clear)
+    let job = p.jobs[0].clone()
+    p.jobs.clear()
+    p.failed(job, "storage unavailable")
+    assert !p.asking && !p.clearing
+    assert p.said == ["storage unavailable"]
+    assert p.jobs.len() == 1 && p.jobs[0].action is .Load
+}
+
+test "Downloads error can be retried and replaced by a successful result" {
+    let p = Page {}
+    p.enter()
+    let generation = p.generation
+    p.jobs.clear()
+    p.heard(Job { action: .Load, generation, why: "database unavailable" })
+    assert p.error == "database unavailable" && p.loaded
+    p.on(.Retry)
+    assert p.error == "" && !p.loaded
+    assert p.jobs.len() == 1 && p.jobs[0].action is .Load
+    p.heard(Job { action: .Load, generation, groups: [group()] })
+    assert p.loaded && p.error == "" && p.groups == [group()]
+}

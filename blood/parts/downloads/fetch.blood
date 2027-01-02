@@ -1,0 +1,35 @@
+namespace downloads
+
+pub shareable service Chapters {
+    fn present(plugin: str) -> bool fails { Failed }
+    fn fetch(plugin: str, path: str) -> str fails { Failed }
+}
+
+pub fn plugin_error(e: plugins.Failed) -> Failed {
+    Failed { why: e.why.clone(), limited: e.status == .Some(429) || e.code == .Some("Too many requests (429). Please try again later.") }
+}
+
+pub layer NativeChapters: Chapters needs { plugins.Js, bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    fn present(plugin: str) -> bool fails { Failed } {
+        let found = false
+        for item in plugins.installed() catch { e => fail plugin_error(e) } { if item.id == plugin { found = true; break } }
+        if !found { return false }
+        match try plugins.about(plugin) {
+            .Ok(_) => true
+            .Err(e) => if missing_plugin(plugin, e) { false } else { fail plugin_error(e) }
+        }
+    }
+    fn fetch(plugin: str, path: str) -> str fails { Failed } {
+        plugins.chapter(plugin, path) catch { e => fail plugin_error(e) }
+    }
+}
+
+pub fn fetched(db: data.Db, novels: str, chapter: data.Chapter, novel: data.Novel) needs { data.Sqlite, std.sys.Clock, std.sys.Fs, Chapters, Render } fails { Failed } {
+    let html = Chapters.fetch(novel.plugin_id, chapter.path)?
+    let folder = data.storage.chapter(novels, novel.plugin_id, novel.id, chapter.id)
+    save_and_mark(db, chapter.id, novel.plugin_id, folder, html)?
+}
+
+fn missing_plugin(id: str, error: plugins.Failed) -> bool {
+    error.why == "Unknown plugin: $id" && error.code is .None && error.status is .None
+}

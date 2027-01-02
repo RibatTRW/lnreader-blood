@@ -7,7 +7,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-input",
     "check": "Compare overview query output on a fixture database.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "A UTC replay compared the full LNReader and Blood overview results for local-only, singleton and multiple-download fixtures, plus the requested chapter results. This checks the query, not the Android screen."
   },
   {
     "id": "DLQ-02",
@@ -17,7 +18,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare files and database.",
-    "status": "open"
+    "status": "open",
+    "evidence": "Both screens opened the chapter Delete menu. On the emulator LNReader removed its files and cleared the flag, while Blood retained both after remove_tree returned Invalid argument, matching the documented ARM-translation filesystem issue. Repeat on the ARM64 phone and compare files and flags."
   },
   {
     "id": "DLQ-03",
@@ -27,7 +29,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete all with a local EPUB present and compare filesystem.",
-    "status": "open"
+    "status": "open",
+    "evidence": "A real-phone comparison of clear-all with the approved synthetic EPUB is still required; the reference phone UI preserved the local book, but Blood filesystem results are not yet recorded. Repeat both apps on the phone and compare the remaining files and flags."
   },
   {
     "id": "DLQ-04",
@@ -37,7 +40,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Tap a row and a cover.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "With matching saved-chapter fixtures, tapping the chapter opened the same chapter and failed-image message in each Android reader; tapping its cover opened the same novel. Reader accessibility exposure and novel toolbar labels differ."
   },
   {
     "id": "DLQ-05",
@@ -47,7 +51,8 @@
     "needs": ["ui", "i18n"],
     "proof": "same-flow",
     "check": "Compare each state.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Android recordings of the storage note, six loading placeholders, empty view and fault/Retry were compared; Retry returns to empty in both apps. Blood gives the concise SQLite cause instead of exposing LNReader’s full failed SQL query."
   },
   {
     "id": "MORE-01",
@@ -57,7 +62,8 @@
     "needs": ["ui", "settings-store"],
     "proof": "same-flow",
     "check": "Toggle and confirm library and persisted value.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Both Android apps started with downloaded-only off, showed an empty filtered library for the same undownloaded fixture after toggling it, and retained the on state after restart. Accessibility labels and general navigation presentation differ."
   },
   {
     "id": "DL-01",
@@ -67,7 +73,8 @@
     "needs": ["ui", "sqlite", "network"],
     "proof": "same-flow",
     "check": "Tap icon; compare queue entry.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Tapping the first chapter download icon on each Android app queued an identical full payload for chapter 111 and ended with identical chapter flags."
   },
   {
     "id": "DL-02",
@@ -77,7 +84,8 @@
     "needs": ["ui"],
     "proof": "same-flow",
     "check": "Queue several and watch spinners clear one by one.",
-    "status": "open"
+    "status": "open",
+    "evidence": "One emulator run matched all four successive flag and spinner snapshots as three chapters finished. Repeat the timing-sensitive journey before closing this row."
   },
   {
     "id": "DL-03",
@@ -87,7 +95,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Download with the screen open.",
-    "status": "open"
+    "status": "open",
+    "evidence": "Success was observed on Android; failure and cancellation while the novel screen remains open were not compared. Run both flows on the emulator and compare each row icon."
   },
   {
     "id": "DL-04",
@@ -97,7 +106,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Each option queues the same chapter ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same Android menu selection produced the complete recorded LNReader queue payload on the synthetic fixture; custom amount was set to 12. Next 1, 5, 10, Custom, Unread and All all matched."
   },
   {
     "id": "DL-05",
@@ -107,7 +117,8 @@
     "needs": ["sqlite"],
     "proof": "same-flow",
     "check": "Filter then Next 5; compare ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "With the same unread and ignored-scanlator filters set in both Android apps, Next 5 queued the identical complete payload containing chapter 113."
   },
   {
     "id": "DL-06",
@@ -117,7 +128,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Enter 12; compare queued ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same Android menu selection produced the complete recorded LNReader queue payload on the synthetic fixture; custom amount was set to 12. Next 1, 5, 10, Custom, Unread and All all matched."
   },
   {
     "id": "DL-07",
@@ -127,7 +139,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare queued ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same Android menu selection produced the complete recorded LNReader queue payload on the synthetic fixture; custom amount was set to 12. Next 1, 5, 10, Custom, Unread and All all matched."
   },
   {
     "id": "DL-08",
@@ -137,7 +150,8 @@
     "needs": ["ui", "sqlite"],
     "proof": "same-flow",
     "check": "Compare queued ids.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same Android menu selection produced the complete recorded LNReader queue payload on the synthetic fixture; custom amount was set to 12. Next 1, 5, 10, Custom, Unread and All all matched."
   },
   {
     "id": "DL-09",
@@ -147,7 +161,8 @@
     "needs": ["ui", "files", "sqlite"],
     "proof": "same-flow",
     "check": "Delete and compare files and flags.",
-    "status": "open"
+    "status": "open",
+    "evidence": "The reference novel deletion was recorded, but a matching Blood filesystem comparison is missing. The emulator returns Invalid argument from remove_tree; repeat the same action on the ARM64 phone and compare files and flags."
   },
   {
     "id": "DL-10",
@@ -157,7 +172,8 @@
     "needs": ["files", "sqlite"],
     "proof": "same-input",
     "check": "Run delete on a local novel; files remain.",
-    "status": "open"
+    "status": "open",
+    "evidence": "Host tests preserve synthetic local files; the reference phone UI preserved an imported EPUB, but the Blood filesystem has not been compared. Repeat local deletion and clear-all with the approved synthetic EPUB on the ARM64 phone."
   },
   {
     "id": "DL-11",
@@ -167,7 +183,8 @@
     "needs": ["plugin-js", "network", "files", "sqlite"],
     "proof": "same-input",
     "check": "Download same chapter; diff index.html.",
-    "status": "open"
+    "status": "open",
+    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
   },
   {
     "id": "DL-12",
@@ -177,7 +194,8 @@
     "needs": ["network", "files"],
     "proof": "same-input",
     "check": "Diff folder contents and HTML.",
-    "status": "open"
+    "status": "open",
+    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
   },
   {
     "id": "DL-13",
@@ -187,7 +205,8 @@
     "needs": ["network", "files"],
     "proof": "same-input",
     "check": "Serve a 404 image and diff HTML.",
-    "status": "open"
+    "status": "open",
+    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
   },
   {
     "id": "DL-14",
@@ -197,7 +216,8 @@
     "needs": ["files"],
     "proof": "same-input",
     "check": "List the folder.",
-    "status": "open"
+    "status": "open",
+    "evidence": "An isolated emulator replay matched request paths, downloaded flags, directory entries, .nomedia bytes and image bytes for three chapters including a failed image. All three HTML files differ literally only in the apps’ absolute package-specific file URI; the HTML matches after substituting that package. Real-phone filesystem proof remains open. Literal HTML equality cannot hold with the observed app-specific absolute URIs; confirm each URI points to its own saved image and repeat the byte comparison on the ARM64 phone."
   },
   {
     "id": "DL-15",
@@ -207,7 +227,8 @@
     "needs": ["sqlite"],
     "proof": "same-flow",
     "check": "Re-queue a downloaded chapter; no request made.",
-    "status": "open"
+    "status": "open",
+    "evidence": "The emulator matched the full reference result when the second queued chapter became downloaded before its turn, including requests, flags, notification and untouched sentinel. Re-queuing an already-downloaded chapter itself remains untested; queue it again in both Android apps and verify no request."
   },
   {
     "id": "DL-16",
@@ -217,7 +238,8 @@
     "needs": ["i18n", "plugin-js"],
     "proof": "same-input",
     "check": "Use plugin returning empty text.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "Running both apps on the same synthetic source produced identical complete request paths, flags and failure notifications for empty chapters and a plugin removed mid-download."
   },
   {
     "id": "DL-17",
@@ -227,7 +249,8 @@
     "needs": ["settings-store"],
     "proof": "same-input",
     "check": "Time requests in a multi-chapter download.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On the same synthetic source and 2-second cooldown, LNReader retried after 4.012 seconds. Ten Blood emulator trials matched the complete request sequence, all chapter flags and the completed notification; retry gaps were 4.013–4.021 seconds and later gaps 2.015–2.028 seconds."
   },
   {
     "id": "DL-18",
@@ -237,7 +260,8 @@
     "needs": ["network", "plugin-js"],
     "proof": "same-input",
     "check": "Mock HTTP 429 once; chapter succeeds.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "On the same synthetic source and 2-second cooldown, LNReader retried after 4.012 seconds. Ten Blood emulator trials matched the complete request sequence, all chapter flags and the completed notification; retry gaps were 4.013–4.021 seconds and later gaps 2.015–2.028 seconds."
   },
   {
     "id": "DL-19",
@@ -247,7 +271,8 @@
     "needs": ["notification"],
     "proof": "same-flow",
     "check": "Fail two of five; compare notifications.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "A five-chapter emulator comparison matched request paths, flags, warning and final notifications, and both captured progress states including task checkpoints, apart from generated task IDs. One earlier progress sample contained an extra identical notification; a fresh run did not reproduce it."
   },
   {
     "id": "DL-20",
@@ -257,7 +282,8 @@
     "needs": ["background-schedule", "sqlite"],
     "proof": "phone",
     "check": "Kill app mid-download; it resumes where it stopped.",
-    "status": "open"
+    "status": "open",
+    "evidence": "The reference emulator was interrupted and requested the in-flight chapter again, but its queue remained running after 120 seconds; no matching Blood and ARM64 interruption comparison is recorded. Run the same kill-and-resume scenario on both apps and verify checkpoint, requests and flags on the phone."
   },
   {
     "id": "DL-21",
@@ -267,7 +293,8 @@
     "needs": ["notification"],
     "proof": "same-flow",
     "check": "Compare notification during a download.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "A five-chapter emulator comparison matched request paths, flags, warning and final notifications, and both captured progress states including task checkpoints, apart from generated task IDs. One earlier progress sample contained an extra identical notification; a fresh run did not reproduce it."
   },
   {
     "id": "DL-22",
@@ -277,6 +304,7 @@
     "needs": ["background-schedule", "foreground-service"],
     "proof": "same-flow",
     "check": "Queue four sources; three run, fourth waits.",
-    "status": "open"
+    "status": "passed",
+    "evidence": "The same Android menu flow queued four synthetic sources in each app. The full queue payloads and source states matched: River, Hill and Lake running; Moor queued."
   }
 ]

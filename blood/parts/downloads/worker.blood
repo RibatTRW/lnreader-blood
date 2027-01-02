@@ -1,0 +1,90 @@
+namespace downloads
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+struct Checkpoint { next_index: i64 = 0, failures: Vec<str> = [] }
+
+fn checkpoint(text: Option<str>, count: i64) -> Checkpoint {
+    let v = std.json.Value.parse(text ?? "") ?? std.json.Value.Null
+    let n = (v.get("nextIndex") ?? std.json.Value.Null).as_f64() ?? -1.0
+    let next = if n.is_finite() && n.round() == n { std.num.clamp(n.to_i64(), 0, count) } else { 0 }
+    let f = v.get("failures") ?? std.json.Value.Null
+    let failures: Vec<str> = []
+    if f.is_array() {
+        for i in 0..f.len() {
+            if (f.at(i) ?? std.json.Value.Null).as_str() is .Some(s) { failures.push(s.clone()) }
+        }
+    }
+    Checkpoint { next_index: next, failures }
+}
+
+fn sql(e: data.SqlError) -> Failed { let code = e.code; let why = e.why.clone(); Failed { why: "SQLite error $code: $why" } }
+
+fn one(db: data.Db, w: words.Words, folder: str, id: i64) -> bool
+    needs { data.Sqlite, std.sys.Clock, std.sys.Fs, Chapters, Render } fails { Failed } {
+    let chapter = match data.chapters.by_id(db, id) catch { e => fail sql(e) } {
+        .Some(c) => c.clone()
+        .None => fail Failed { why: "Chapter not found with id: $id" }
+    }
+    if chapter.is_downloaded ?? false { return false }
+    let novel = match data.novels.by_id(db, chapter.novel_id) catch { e => fail sql(e) } {
+        .Some(n) => n.clone()
+        .None => { let name = chapter.name.clone(); fail Failed { why: "Novel not found for chapter: $name" } }
+    }
+    if !Chapters.present(novel.plugin_id)? { fail Failed { why: w.get(.DownloadScreen_PluginNotFound) } }
+    let html = Chapters.fetch(novel.plugin_id, chapter.path)?
+    if html.is_empty() { fail Failed { why: w.get(.DownloadScreen_ChapterEmptyOrScrapeError) } }
+    let at = data.storage.chapter(folder, novel.plugin_id, novel.id, chapter.id)
+    save_and_mark(db, chapter.id, novel.plugin_id, at, html)?
+    true
+}
+
+pub fn run(b: tasks.update.Books, w: words.Words, folder: str, id: str, download: tasks.Download, kept: Option<str>) -> tasks.Ended
+    needs { data.Sqlite, std.sys.Clock, std.sys.Fs, tasks.Phone, Chapters, Render } fails { data.SqlError, tasks.Stopped } {
+    let total = download.chapters.len().to_i64()
+    if total == 0 { return .Done { said: .None } }
+    let state = checkpoint(kept, total)
+    let index = state.next_index
+    while index < total {
+        let c = download.chapters[index.to_u64()]
+        let position = index + 1
+        let name = c.chapter_name.clone()
+        let text = "$position/$total · $name"
+        tasks.progress(b.tasks, id, .Some(index.to_f64() / total.to_f64()), .Some(text.clone()))?
+        let result = try one(b.library, w, folder, c.chapter_id)
+        if result is .Err(e) && e.limited {
+            let pause = cooldown(b.settings)?
+            result = match try retry_wait(pause) {
+                .Ok(_) => {
+                    tasks.progress(b.tasks, id, .Some(index.to_f64() / total.to_f64()), .Some(text.clone()))?
+                    try one(b.library, w, folder, c.chapter_id)
+                }
+                .Err(e) => .Err(e.clone())
+            }
+        }
+        let warning: Option<str> = .None
+        match result {
+            .Ok(saved) => if saved { std.sys.Clock.sleep(std.time.millis(cooldown(b.settings)?.to_i64())) }
+            .Err(e) => {
+                let why = e.why.clone()
+                let message = "$name: $why"
+                if state.failures.is_empty() { warning = .Some(message.clone()) }
+                state.failures.push(message)
+            }
+        }
+        index += 1
+        state.next_index = index
+        tasks.checkpoint(b.tasks, id, std.json.encode(state))?
+        if warning is .Some(message) {
+            tasks.warn(b.tasks, id, w.with(.Notifications_ChapterDownloadFailed, [("novelName", download.novel_name.clone())]), message)?
+        }
+    }
+    let last = download.chapters[(total - 1).to_u64()].chapter_name.clone()
+    tasks.progress(b.tasks, id, .Some(1.0), .Some("$total/$total · $last"))?
+    if !state.failures.is_empty() {
+        let count = state.failures.len()
+        let messages = std.text.join(state.failures, "; ")
+        return .Failed { why: "$count of $total chapters failed: $messages" }
+    }
+    .Done { said: .None }
+}

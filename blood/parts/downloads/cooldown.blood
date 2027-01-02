@@ -1,0 +1,41 @@
+/// Cooldown and retry for a chapter fetched by a background download.
+namespace downloads
+
+pub struct Failed { pub why: str, pub limited: bool = false }
+
+pub shareable service Source {
+    /// False means the chapter was already downloaded and no cooldown is due.
+    fn chapter(id: i64, retry: bool) -> bool fails { Failed }
+    fn cooldown() -> f64 fails { Failed }
+}
+
+pub fn download_one(id: i64) needs { Source, std.sys.Clock } fails { Failed } {
+    let saved = match try Source.chapter(id, false) {
+        .Ok(saved) => saved
+        .Err(e) => {
+            if !e.limited { fail e }
+            retry_wait(Source.cooldown()?)?
+            Source.chapter(id, true)?
+        }
+    }
+    if saved { std.sys.Clock.sleep(std.time.millis(Source.cooldown()?.to_i64())) }
+}
+
+pub fn cooldown(db: data.Db) -> f64 needs { data.Sqlite } fails { data.SqlError } {
+    let text = data.settings.text(db, "APP_SETTINGS")? ?? ""
+    let settings = std.json.Value.parse(text) ?? std.json.Value.Null
+    let value = (settings.get("chapterDownloadCooldownMs") ?? std.json.Value.Null).as_f64() ?? -1.0
+    if std.f64.is_finite(value) && value >= 0.0 { value } else { 1000.0 }
+}
+
+fn retry_wait(ms: f64) needs { std.sys.Clock } fails { Failed } {
+    let doubled = ms * 2.0
+    let delay = if doubled < 3500.0 { 3500 } else { doubled.to_i64() }
+    let ns = std.u64.saturating_mul(delay.to_u64(), 1_000_000)
+    let plan = schedule.spaced(ns).with_recurs(1) catch { _ => fail Failed { why: "Cannot schedule the retry." } }
+    let driver = plan.start()
+    match driver.step(std.sys.Clock.now(), 0, .None) {
+        .Continue { delay_ns, .. } => std.sys.Clock.sleep(std.time.nanos(std.num.min(delay_ns, std.i64.MAX.to_u64())))
+        .Done => fail Failed { why: "Cannot schedule the retry." }
+    }
+}

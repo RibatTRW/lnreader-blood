@@ -6,7 +6,7 @@ namespace app
 
 extern service Bridge { fn register(vm: u64) -> i32 = "blood_android_register_view" }
 
-@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press), Cloud(cloud_backup.Msg), Lock(system.LockPress), Offer(system.Offer) }
+@derive(Eq) pub enum Msg { Go(kit.Go), Play(kit.Play), Test(Test), Plugins(plugins.Act), Library(library.Msg), Settings(settings.Msg), Read(reader.Act), Novel(novel.Act), Browse(browse.Msg), Tasks(tasks.Press), Adjust(reader_settings.Act), Trackers(trackers.Msg), Backup(backup.Press), Cloud(cloud_backup.Msg), Lock(system.LockPress), Offer(system.Offer), Downloads(downloads.Press) }
 
 pub struct App {
     pub shell: kit.Shell
@@ -38,6 +38,7 @@ pub struct App {
     lock: system.Lock = system.Lock {}
     /// A newer version of the app, while its dialog is open.
     release: Option<system.Release> = .None
+    pub downloads: downloads.Page = downloads.Page {}
 }
 
 impl ui.App<Msg> for App {
@@ -58,6 +59,11 @@ impl ui.App<Msg> for App {
             .Tasks(m) => {
                 s.tasks.on(s.shell.look, m)
                 if std.mem.take(mut s.tasks.back) { s.go(.Back) }
+            }
+            .Downloads(m) => {
+                s.downloads.on(m)
+                s.downloads.track_menu(mut s.shell.look)
+                for g in std.mem.take(mut s.downloads.goes) { s.go(g) }
             }
             .Backup(m) => {
                 s.backup.on(mut s.shell.prefs, m)
@@ -122,6 +128,7 @@ impl ui.App<Msg> for App {
 }
 
 fn App.go(mut s: App, msg: kit.Go) {
+    if msg is .Back && s.shell.top().name == "downloads" && (s.downloads.asking || s.downloads.deleting is .Some(_)) { s.downloads.on(.Back); s.downloads.track_menu(mut s.shell.look); return }
     if msg is .Back && s.shell.ask is .None && s.reader_back() { return }
     s.move_to(msg)
 }
@@ -162,6 +169,12 @@ fn App.arrive(mut s: App, was: str) {
     s.settings.opened(mut s.shell, was, now)
     if was == "task queue" { s.tasks.leave(mut s.shell.look) }
     if now == "task queue" { s.tasks.enter(mut s.shell.look, s.shell.pages.len()) }
+    if was == "downloads" { s.downloads.unwatch(mut s.shell.look) }
+    if now == "downloads" {
+        let at = s.shell.pages.len()
+        s.downloads.watch(mut s.shell.look, ui.key("root").child("page$at").child("in").child("downloads").child("page").child("list"))
+        s.downloads.enter()
+    }
     if was == "backup" { s.backup.leave(); s.cloud.shut(mut s.shell.look) }
     if was == "gallery" { s.gallery.stop(mut s.shell.look) }
     if now == "gallery" { s.gallery.start(mut s.shell.look) }
@@ -247,6 +260,7 @@ pub fn draw(s: App, mut v: ui.View<Msg>) {
             }
             "plugin" => v.scope("plugins", |move m: plugins.Act| -> Msg { .Plugins(move m) }) { mut v => s.plugins.draw_plugin(l, s.covers, mut v) }
             "novel" => v.scope("novel", |move m: novel.Act| -> Msg { .Novel(move m) }) { mut v => s.novels.draw(l, mut v, s.covers) }
+            "downloads" => v.scope("downloads", |move m: downloads.Press| -> Msg { .Downloads(move m) }) { mut v => s.downloads.draw(l, mut v, s.covers) }
             "task queue" => v.scope("tasks", |move m: tasks.Press| -> Msg { .Tasks(move m) }) { mut v => s.tasks.draw(l, mut v) }
             "backup" => v.scope("backup", |move m: backup.Press| -> Msg { .Backup(move m) }) { mut v => s.backup.draw(l, s.shell.prefs, mut v) }
             _ => {
@@ -304,6 +318,7 @@ const SPEECH: i32 = 16
 const BACKUP: i32 = 17
 const CLOUD: i32 = 18
 const SYSTEM: i32 = 19
+const DOWNLOADS: i32 = 20
 
 pub struct Host {
     pub app: App
@@ -681,6 +696,11 @@ fn Host.news(mut h: Host, handle: u64, ev: ui.engine.HostEvent, text: [u8]) need
         BACKUP => h.app.backup.heard()
         CLOUD => h.clouded(text)
         SYSTEM => h.phone_says(text)
+        DOWNLOADS => {
+            let said = bridge.call("downloads.take", text) catch { bridge.Refused { why } => { h.toast(why); return } }
+            let job = std.json.decode_bytes<downloads.Job>(said) catch { b => { h.toast("$b"); return } }
+            h.app.downloads.heard(job)
+        }
         _ => return
     }
     h.changed()
@@ -824,6 +844,10 @@ fn Host.send(mut h: Host, handle: u64, now_ns: u64)
         if (try bridge.call("plugins.start", std.bytes.of_str(std.json.encode(j)))) is .Err(e) { h.toast(e.why) }
     }
     for words in std.mem.take(mut h.app.plugins.said) { h.toast(words) }
+    for job in std.mem.take(mut h.app.downloads.jobs) {
+        if (try bridge.call("downloads.start", std.bytes.of_str(std.json.encode(job)))) is .Err(e) { h.app.downloads.failed(job, e.why) }
+    }
+    for words in std.mem.take(mut h.app.downloads.said) { h.toast(words) }
     for job in std.mem.take(mut h.app.novels.jobs) {
         if (try bridge.call(if job.act.is_slow() { "novel.start" } else { "novel.work" }, std.bytes.of_str(std.json.encode(job)))) is .Err(e) { h.toast(e.why) }
     }
@@ -930,6 +954,7 @@ fn Host.show(mut h: Host, handle: u64, now_ns: u64) needs { ui.WindowHost, bridg
         "browse" if h.app.plugins.at_sources() => h.app.browse.shown(h.app.shell.look, h.scale)
         "browse" | "plugin" => h.app.plugins.shown(h.app.shell.look, top, h.scale)
         "novel" => h.app.novels.shown(h.app.shell.look, h.scale)
+        "downloads" => h.app.downloads.shown(h.app.shell.look, h.scale)
         "statistics" => h.app.settings.shown(h.app.shell.look, h.scale)
         _ => { let own = h.app.library.shown(h.app.shell.look, h.scale); own.append_move(h.app.browse.shown(h.app.shell.look, h.scale)); own }
     }

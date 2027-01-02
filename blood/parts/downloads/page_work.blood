@@ -1,0 +1,38 @@
+namespace downloads
+
+fn page_work(db: data.Db, folder: str, job: Job) -> Job
+    needs { data.Sqlite, std.sys.Fs, std.sys.Clock }
+    fails { data.SqlError, data.chapters.FilesStay } {
+    let answer = job.clone()
+    match job.action {
+        .Load => answer.groups = data.chapters.downloads_overview(db)?
+        .Chapters(id) => answer.chapters = data.chapters.downloaded(db, .Some([id]))?
+        .Delete { id, novel, plugin } => data.chapters.delete_downloads(db, folder, [data.chapters.Downloaded { id, novel_id: novel, plugin_id: plugin.clone() }])?
+        .Clear => data.chapters.delete_all_downloads(db, folder)?
+    }
+    answer
+}
+
+fn page_call(job: Job, language: str) -> Job
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock }
+    fails { bridge.Refused, data.SqlError, std.sys.IoError, data.chapters.FilesStay } {
+    let files = bridge.ask("app.files_dir", "")?
+    let w = words.open(language)
+    let db = data.open_library(files, data.BuiltIn { default: w.get(.Categories_Default), local: w.get(.Categories_Local) })?
+    defer db.close()
+    let folder = data.storage.folders()?.novels()
+    page_work(db, folder, job)?
+}
+
+fn page_answer(arg: [u8], language: str) -> Vec<u8>
+    needs { bridge.Java, data.Sqlite, std.sys.Fs, std.sys.Clock } {
+    let text = std.text.from_utf8_lossy(arg)
+    let job = std.json.decode<Job>(text) catch { std.json.Bad { .. } => return [] }
+    let out = page_call(job, language) catch {
+        bridge.Refused { why } => Job { why, ..job.clone() }
+        data.SqlError { code, why } => Job { why: "SQLite error $code: $why", ..job.clone() }
+        std.sys.IoError { kind, path } => Job { why: "$kind at $path", ..job.clone() }
+        data.chapters.FilesStay { path, why } => Job { why: "$why at $path", ..job.clone() }
+    }
+    std.bytes.of_str(std.json.encode(out))
+}
